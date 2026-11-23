@@ -153,7 +153,7 @@ async function runDataPreflight(page: Page): Promise<DataStatus> {
 
   // Review-Fragen prüfen
   try {
-    const r = await fetch(`${BACKEND}/api/v1/questions/review?limit=1`, { headers });
+    const r = await fetch(`${BACKEND}/api/v1/questions/review?limit=25`, { headers });
     if (!r.ok) {
       console.warn(`  ⚠ Preflight Review-Fragen: HTTP ${r.status}`);
     } else {

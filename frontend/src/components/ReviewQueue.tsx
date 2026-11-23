@@ -79,13 +79,13 @@ const ReviewQueue: React.FC = () => {
     status: undefined,
     difficulty: undefined,
     question_type: undefined,
-    limit: 20,
+    limit: 25,
     offset: 0,
   });
 
   // Pagination
   const [page, setPage] = useState(1);
-  const pageSize = 20;
+  const pageSize = 25;
 
   // Editor Dialog
   const [editorOpen, setEditorOpen] = useState(false);

@@ -11,6 +11,14 @@ from sqlalchemy.orm import Session
 from datetime import datetime
 
 from utils.question_options import normalize_options
+from utils.question_query import (
+    QuestionListParams,
+    parse_document_ids,
+    parse_tag_ids,
+    run_list_query,
+    validate_paging_and_sort,
+    validate_status,
+)
 
 from database import get_db
 from models.question_review import (
@@ -367,7 +375,11 @@ class ReviewQueueResponse(BaseModel):
 @router.get("/review", response_model=ReviewQueueResponse)
 async def get_review_queue(
     status: Optional[str] = Query(
-        None, pattern="^(pending|approved|rejected|edited|in_review)$"
+        None,
+        description=(
+            "pending, in_review, approved, rejected, withdrawn "
+            "(matches nothing yet) or edited (legacy)"
+        ),
     ),
     difficulty: Optional[str] = Query(None, pattern="^(easy|medium|hard)$"),
     question_type: Optional[str] = Query(
@@ -376,46 +388,74 @@ async def get_review_queue(
     exam_id: Optional[str] = None,
     include_archived: bool = Query(False),
     archived_only: bool = Query(False),
-    limit: int = Query(50, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    # EXAMCRAFT-194: same parameters as the pool (/exams/approved-questions).
+    search: Optional[str] = Query(
+        None, max_length=500, description="Question text or ID (#412 / 412)"
+    ),
+    topic: Optional[str] = None,
+    bloom_level: Optional[int] = Query(None, ge=1, le=6),
+    ln_level: Optional[int] = Query(None, ge=1, le=4),
+    competency_id: Optional[int] = Query(None, ge=1),
+    quality_tier: Optional[str] = Query(None, pattern="^(A|B|C)$"),
+    tag_ids: Optional[str] = Query(None, description="Comma-separated tag IDs"),
+    document_ids: Optional[str] = Query(
+        None, description="Comma-separated document IDs"
+    ),
+    unused: bool = Query(False, description="Only questions with no exam usage"),
+    sort: str = Query(
+        "newest",
+        description=(
+            "newest, oldest, most_used, least_used, difficulty or bloom (ties by id)"
+        ),
+    ),
+    limit: int = Query(50, description="Page size: 25, 50 or 100"),
+    offset: int = Query(0, ge=0, le=1_000_000_000),
     request: Request = None,
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
     """
-    Fetch the review queue with filters
+    Fetch the question catalog with filters (institution + permission scope,
+    no visibility filter; see utils/question_visibility.py).
 
     **Required:** Authenticated user
 
-    - **status**: filter by review status
-    - **difficulty**: filter by difficulty level
-    - **question_type**: filter by question type
-    - **exam_id**: filter by exam ID
-    - **limit**: maximum number of results
-    - **offset**: offset for pagination
+    Search/filter/sort/pagination come from the shared query builder
+    (``utils/question_query``), identical to the pool. Response: ``total`` is
+    the number of matches for the filters, the status counters follow only the
+    archive flags.
     """
     locale = get_request_locale(request, current_user)
+    # Parameter errors are client errors: raise them before the try block,
+    # which maps everything else to a 500.
+    validate_paging_and_sort(limit, sort, locale)
+    validate_status(status, locale)
+    params = QuestionListParams(
+        search=search,
+        topic=topic,
+        difficulty=difficulty,
+        bloom_level=bloom_level,
+        question_type=question_type,
+        ln_level=ln_level,
+        competency_id=competency_id,
+        quality_tier=quality_tier,
+        tag_ids=parse_tag_ids(tag_ids, locale),
+        document_ids=parse_document_ids(document_ids, locale),
+        unused=unused,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+        status=status,
+        exam_id=exam_id,
+        include_archived=include_archived,
+        archived_only=archived_only,
+    )
     try:
         # Base Query — institution-scoped
         tenant_context = get_tenant_context(current_user)
-        query = TenantFilter.filter_by_tenant(
+        base_query = TenantFilter.filter_by_tenant(
             db.query(QuestionReview), QuestionReview, tenant_context
         )
-
-        # Apply Filters
-        if status:
-            query = query.filter(QuestionReview.review_status == status)
-        if difficulty:
-            query = query.filter(QuestionReview.difficulty == difficulty)
-        if question_type:
-            query = query.filter(QuestionReview.question_type == question_type)
-        if exam_id:
-            query = query.filter(QuestionReview.exam_id == exam_id)
-        # TF-396: archive axis. Default: only active questions (archived_at IS NULL).
-        if archived_only:
-            query = query.filter(QuestionReview.archived_at.isnot(None))
-        elif not include_archived:
-            query = query.filter(QuestionReview.archived_at.is_(None))
 
         # Get Statistics — also institution-scoped
         base_stats = TenantFilter.filter_by_tenant(
@@ -428,7 +468,6 @@ async def get_review_queue(
             base_stats = base_stats.filter(QuestionReview.archived_at.isnot(None))
         elif not include_archived:
             base_stats = base_stats.filter(QuestionReview.archived_at.is_(None))
-        total = query.count()
         pending = base_stats.filter(
             QuestionReview.review_status == ReviewStatus.PENDING.value
         ).count()
@@ -443,12 +482,7 @@ async def get_review_queue(
         ).count()
 
         # Get Questions with Pagination
-        question_list = (
-            query.order_by(QuestionReview.created_at.desc())
-            .limit(limit)
-            .offset(offset)
-            .all()
-        )
+        total, question_list = run_list_query(base_query, params, db)
 
         # Batch-fetch reviewer info to avoid N+1 queries
         reviewer_ids = {q.reviewed_by for q in question_list if q.reviewed_by}
@@ -487,9 +521,11 @@ async def get_review_queue(
             questions=questions,
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Error fetching review queue: {e}")
-        raise api_error(500, "review_fetch_queue_failed", locale)
+        logger.exception("Error fetching review queue: %s", e)
+        raise api_error(500, "review_fetch_queue_failed", locale) from e
 
 
 @router.get("/{question_id}/review", response_model=QuestionReviewDetailResponse)

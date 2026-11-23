@@ -7,7 +7,7 @@ from typing import List, Optional, Union
 from datetime import date, datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func as sa_func
+from sqlalchemy import func as sa_func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
 
@@ -20,6 +20,13 @@ from models.tag import QuestionTag
 from api.tags import TagOut
 from api.question_review import _serialize_competency
 from utils.question_options import normalize_options
+from utils.question_query import (
+    QuestionListParams,
+    parse_document_ids,
+    parse_tag_ids,
+    run_list_query,
+    validate_paging_and_sort,
+)
 from services.translation_service import DEFAULT_LOCALE, get_request_locale, t
 from utils.auth_utils import require_permission
 from utils.download_filename import content_disposition, filename_stem
@@ -677,8 +684,7 @@ async def list_approved_questions(
         None, pattern="^(single_choice|multiple_choice|open_ended|true_false)$"
     ),
     # TF-406: subject filter facets (competency level, competency,
-    # quality tier) and "never used". Fields live on the QuestionReview
-    # model; facets are AND-combined.
+    # quality tier) and "never used". Facets are AND-combined.
     ln_level: Optional[int] = Query(
         None, ge=1, le=4, description="TF-400 competency level (1-4)"
     ),
@@ -687,108 +693,56 @@ async def list_approved_questions(
     unused: bool = Query(
         False, description="Only questions with no exam usage (usage_count=0)"
     ),
-    search: Optional[str] = Query(None, max_length=500),
+    search: Optional[str] = Query(
+        None, max_length=500, description="Question text or ID (#412 / 412)"
+    ),
     tag_ids: Optional[str] = Query(None, description="Comma-separated tag IDs"),
     document_ids: Optional[str] = Query(
         None, description="Comma-separated document IDs"
     ),
     sort: str = Query(
         "newest",
-        pattern="^(most_used|newest|difficulty)$",
-        description="Sort order for the results",
+        description=(
+            "newest, oldest, most_used, least_used, difficulty or bloom (ties by id)"
+        ),
     ),
-    limit: int = Query(50, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    limit: int = Query(50, description="Page size: 25, 50 or 100"),
+    offset: int = Query(0, ge=0, le=1_000_000_000),
     current_user: User = Depends(require_permission("create_exams")),
     db: Session = Depends(get_db),
 ):
-    """Browse approved questions for exam composition."""
+    """Browse approved questions for exam composition.
+
+    Search/filter/sort/pagination come from the shared query builder
+    (``utils/question_query``, EXAMCRAFT-194), the same semantics as the catalog.
+    """
     locale = get_request_locale(request, current_user)
-    query = db.query(QuestionReview).filter(
+    validate_paging_and_sort(limit, sort, locale)
+    params = QuestionListParams(
+        search=search,
+        topic=topic,
+        difficulty=difficulty,
+        bloom_level=bloom_level,
+        question_type=question_type,
+        ln_level=ln_level,
+        competency_id=competency_id,
+        quality_tier=quality_tier,
+        tag_ids=parse_tag_ids(tag_ids, locale),
+        document_ids=parse_document_ids(document_ids, locale),
+        unused=unused,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+    base_query = db.query(QuestionReview).filter(
         QuestionReview.review_status == ReviewStatus.APPROVED.value,
         # TF-396: don't offer archived questions for reuse
         QuestionReview.archived_at.is_(None),
     )
     # TF-642: visibility-aware question pool (private/team/institution +
     # questions:read_all bypass), replaces the plain institution boundary.
-    query = filter_questions_for_user(query, current_user, db)
-
-    if topic:
-        query = query.filter(QuestionReview.topic.ilike(f"%{topic}%"))
-    if difficulty:
-        query = query.filter(QuestionReview.difficulty == difficulty)
-    if bloom_level:
-        query = query.filter(QuestionReview.bloom_level == bloom_level)
-    if question_type:
-        query = query.filter(QuestionReview.question_type == question_type)
-    if ln_level:
-        query = query.filter(QuestionReview.ln_level == ln_level)
-    if competency_id:
-        query = query.filter(QuestionReview.competency_id == competency_id)
-    if quality_tier:
-        query = query.filter(QuestionReview.quality_tier == quality_tier)
-    if search:
-        query = query.filter(QuestionReview.question_text.ilike(f"%{search}%"))
-    if tag_ids:
-        parsed_tag_ids = [int(i) for i in tag_ids.split(",") if i.strip().isdigit()]
-        if not parsed_tag_ids:
-            raise api_error(422, "exams_tag_ids_invalid", locale)
-        query = query.filter(
-            QuestionReview.id.in_(
-                db.query(QuestionTag.question_id).filter(
-                    QuestionTag.tag_id.in_(parsed_tag_ids)
-                )
-            )
-        )
-    if document_ids:
-        parsed_ids = [int(i) for i in document_ids.split(",") if i.strip().isdigit()]
-        if parsed_ids:
-            linked_ids_select = (
-                db.query(QuestionSourceDocument.question_id)
-                .filter(QuestionSourceDocument.document_id.in_(parsed_ids))
-                .distinct()
-            )
-            query = query.filter(QuestionReview.id.in_(linked_ids_select))
-
-    if unused:
-        # "never used" — no ExamQuestion row references the question at
-        # all (usage_count=0). Correlated NOT EXISTS subquery.
-        query = query.filter(
-            ~db.query(ExamQuestion.id)
-            .filter(ExamQuestion.question_id == QuestionReview.id)
-            .exists()
-        )
-
-    total = query.count()
-
-    # TF-406: sorting. "newest" (default) = previous behavior.
-    if sort == "most_used":
-        usage_sort_sq = (
-            db.query(
-                ExamQuestion.question_id.label("qid"),
-                sa_func.count(ExamQuestion.id).label("uses"),
-            )
-            .group_by(ExamQuestion.question_id)
-            .subquery()
-        )
-        query = query.outerjoin(
-            usage_sort_sq, usage_sort_sq.c.qid == QuestionReview.id
-        ).order_by(
-            sa_func.coalesce(usage_sort_sq.c.uses, 0).desc(),
-            QuestionReview.created_at.desc(),
-        )
-    elif sort == "difficulty":
-        difficulty_rank = case(
-            (QuestionReview.difficulty == "easy", 1),
-            (QuestionReview.difficulty == "medium", 2),
-            (QuestionReview.difficulty == "hard", 3),
-            else_=4,
-        )
-        query = query.order_by(difficulty_rank.asc(), QuestionReview.created_at.desc())
-    else:  # "newest"
-        query = query.order_by(QuestionReview.created_at.desc())
-
-    questions = query.limit(limit).offset(offset).all()
+    base_query = filter_questions_for_user(base_query, current_user, db)
+    total, questions = run_list_query(base_query, params, db)
 
     question_ids = [q.id for q in questions]
     usage_counts = {}
