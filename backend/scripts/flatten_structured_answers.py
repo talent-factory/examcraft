@@ -36,6 +36,7 @@ CHANGED_BY = "script:flatten_structured_answers"
 def flatten(ids: list[int], apply: bool) -> int:
     from database import SessionLocal
     from models.question_review import QuestionReview, ReviewHistory
+    from models.question_version import QuestionVersion
     from services.structured_text import structured_to_markdown
 
     db = SessionLocal()
@@ -77,6 +78,19 @@ def flatten(ids: list[int], apply: bool) -> int:
                     change["new"],
                 )
                 setattr(question, field, change["new"])
+            # EXAMCRAFT-189: the review UI reads the versions, and the legacy
+            # columns are re-mirrored from them on the next workflow action.
+            # Render the stored versions too, otherwise this fix is lost.
+            for version in (
+                db.query(QuestionVersion)
+                .filter(QuestionVersion.question_id == question.id)
+                .all()
+            ):
+                for field in FIELDS:
+                    value = getattr(version, field)
+                    rendered = structured_to_markdown(value)
+                    if rendered != value:
+                        setattr(version, field, rendered)
             db.add(
                 ReviewHistory(
                     question_id=question.id,

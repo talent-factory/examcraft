@@ -258,6 +258,17 @@ def test_exam_question_without_pin_still_valid(test_db):
 
 
 @pytest.fixture(scope="module")
+def migration_189():
+    """Folgemigration (EXAMCRAFT-189): hängt per FK an question_versions und muss
+    vor dem Downgrade von ec192 zurückgebaut werden."""
+    path = _PATH.with_name("2026_11_23_ec189_review_workflow.py")
+    spec = importlib.util.spec_from_file_location("ec189_review_workflow", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
 def migration():
     spec = importlib.util.spec_from_file_location("ec192_question_versions", _PATH)
     module = importlib.util.module_from_spec(spec)
@@ -277,11 +288,14 @@ def test_migration_revision_id_fits_limit(migration):
     assert len(ScriptDirectory.from_config(cfg).get_heads()) == 1
 
 
-def test_migration_backfills_version_one_and_pins_positions(test_db, migration):
+def test_migration_backfills_version_one_and_pins_positions(
+    test_db, migration, migration_189
+):
     conn = test_db.connection()
     ctx = MigrationContext.configure(conn)
     with Operations.context(ctx):
         # Stand vor der Migration herstellen (alles in der Transaktion).
+        migration_189.downgrade()
         migration.downgrade()
 
     exam_id = _exam(test_db).id

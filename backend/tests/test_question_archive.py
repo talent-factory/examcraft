@@ -258,7 +258,7 @@ def test_restore_clears_archive(qa_db, qa_client):
     assert q.review_status == ReviewStatus.APPROVED.value  # status unchanged
     h = (
         qa_db.query(ReviewHistory)
-        .filter_by(question_id=q.id, action="restored")
+        .filter_by(question_id=q.id, action="unarchived")
         .first()
     )
     assert h is not None

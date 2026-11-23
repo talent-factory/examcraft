@@ -200,6 +200,21 @@ class QuestionReview(Base):
         index=True,
     )
 
+    # EXAMCRAFT-189: the approved version that is currently valid for the pool.
+    # NULL while no version is approved or after the current one was withdrawn
+    # (no fallback to an older version). Circular FK with question_versions,
+    # hence ``use_alter``; SET NULL keeps a cascade delete of the versions safe.
+    current_approved_version_id = Column(
+        Integer,
+        ForeignKey(
+            "question_versions.id",
+            ondelete="SET NULL",
+            name="fk_question_reviews_current_approved_version_id",
+            use_alter=True,
+        ),
+        nullable=True,
+    )
+
     # TF-396: archive axis (orthogonal to review_status).
     # archived_at IS NULL  => active; set => archived (hidden from bank/lists,
     # but retained in exams). Restoring = archived_at back to NULL,
@@ -323,6 +338,19 @@ class ReviewComment(Base):
         index=True,
     )
 
+    # EXAMCRAFT-189: the version a comment (e.g. a rejection or withdrawal
+    # reason) belongs to. NULL for comments on the question as a whole and for
+    # all comments created before EXAMCRAFT-189 (no backfill).
+    version_id = Column(
+        Integer,
+        ForeignKey(
+            "question_versions.id",
+            ondelete="CASCADE",
+            name="fk_review_comments_version_id",
+        ),
+        nullable=True,
+        index=True,
+    )
     # Comment Content
     comment_text = Column(Text, nullable=False)
     comment_type = Column(
@@ -359,6 +387,20 @@ class ReviewHistory(Base):
         Integer,
         ForeignKey("question_reviews.id", ondelete="CASCADE"),
         nullable=False,
+        index=True,
+    )
+
+    # EXAMCRAFT-189: version the entry refers to; NULL for question-level
+    # entries (``metadata_changed``, ``archived``, ``unarchived``) and for all
+    # entries created before EXAMCRAFT-189 (no backfill).
+    version_id = Column(
+        Integer,
+        ForeignKey(
+            "question_versions.id",
+            ondelete="CASCADE",
+            name="fk_review_history_version_id",
+        ),
+        nullable=True,
         index=True,
     )
 

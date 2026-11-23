@@ -30,6 +30,8 @@ from sqlalchemy.orm import Query, Session
 from errors import api_error
 from models.exam import ExamQuestion
 from models.question_review import QuestionReview, ReviewStatus
+from models.question_version import QuestionVersion
+from services import question_version_service as versions_svc
 from models.tag import QuestionTag
 from models.question_review import QuestionSourceDocument
 
@@ -48,9 +50,8 @@ ALLOWED_SORTS = (
     "bloom",
 )
 
-# Statuses currently stored on QuestionReview (incl. legacy "edited", kept for
-# backward compatibility with clients) plus "withdrawn" from the version model
-# (EXAMCRAFT-192). "withdrawn" matches nothing until the read paths switch.
+# Statuses of the catalog filter: the version statuses plus the legacy "edited"
+# (kept for backward compatibility with clients; filters like "pending").
 CATALOG_STATUSES = tuple(s.value for s in ReviewStatus) + ("withdrawn",)
 
 _LIKE_ESCAPE = "\\"
@@ -113,6 +114,11 @@ class QuestionListParams:
     exam_id: Optional[str] = None
     include_archived: bool = False
     archived_only: bool = False
+    # Catalog only (EXAMCRAFT-189): status and the editable content columns
+    # (question_text, difficulty, bloom_level) refer to the head version (open,
+    # else current approved, else latest). The pool reads the legacy columns,
+    # which mirror the current approved version.
+    head_view: bool = False
 
 
 def validate_paging_and_sort(limit: int, sort: str, locale: str) -> None:
@@ -167,10 +173,21 @@ def validate_status(status: Optional[str], locale: str) -> None:
         )
 
 
+def _content(name: str, head_view: bool):
+    """Content column ``name``: of the head version (catalog) or the legacy row."""
+    if head_view:
+        return versions_svc.head_column(getattr(QuestionVersion, name))
+    return getattr(Content, name)
+
+
 def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Query:
     """AND-combine all filters on top of the caller's base query."""
     if params.status:
-        query = query.filter(Content.review_status == params.status)
+        if params.head_view:
+            status = "pending" if params.status == "edited" else params.status
+            query = query.filter(versions_svc.head_status_column() == status)
+        else:
+            query = query.filter(Content.review_status == params.status)
     if params.exam_id:
         query = query.filter(Content.exam_id == params.exam_id)
     if params.archived_only:
@@ -183,9 +200,13 @@ def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Quer
             Content.topic.ilike(f"%{escape_like(params.topic)}%", escape=_LIKE_ESCAPE)
         )
     if params.difficulty:
-        query = query.filter(Content.difficulty == params.difficulty)
+        query = query.filter(
+            _content("difficulty", params.head_view) == params.difficulty
+        )
     if params.bloom_level:
-        query = query.filter(Content.bloom_level == params.bloom_level)
+        query = query.filter(
+            _content("bloom_level", params.head_view) == params.bloom_level
+        )
     if params.question_type:
         query = query.filter(Content.question_type == params.question_type)
     if params.ln_level:
@@ -197,7 +218,11 @@ def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Quer
 
     if params.search:
         pattern = f"%{escape_like(params.search)}%"
-        conditions = [Content.question_text.ilike(pattern, escape=_LIKE_ESCAPE)]
+        conditions = [
+            _content("question_text", params.head_view).ilike(
+                pattern, escape=_LIKE_ESCAPE
+            )
+        ]
         question_id = _parse_question_id(params.search)
         if question_id is not None:
             conditions.append(Content.id == question_id)
@@ -228,7 +253,7 @@ def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Quer
     return query
 
 
-def apply_sort(query: Query, sort: str, db: Session) -> Query:
+def apply_sort(query: Query, sort: str, db: Session, head_view: bool = False) -> Query:
     """Order by ``sort``; ties are always broken by ``id`` (stable paging)."""
     if sort in ("most_used", "least_used"):
         usage_sq = (
@@ -247,17 +272,19 @@ def apply_sort(query: Query, sort: str, db: Session) -> Query:
             Content.id.desc(),
         )
     if sort == "difficulty":
+        difficulty = _content("difficulty", head_view)
         rank = case(
-            (Content.difficulty == "easy", 1),
-            (Content.difficulty == "medium", 2),
-            (Content.difficulty == "hard", 3),
+            (difficulty == "easy", 1),
+            (difficulty == "medium", 2),
+            (difficulty == "hard", 3),
             else_=4,
         )
         return query.order_by(rank.asc(), Content.created_at.desc(), Content.id.desc())
     if sort == "bloom":
+        bloom = _content("bloom_level", head_view)
         return query.order_by(
-            Content.bloom_level.is_(None).asc(),
-            Content.bloom_level.asc(),
+            bloom.is_(None).asc(),
+            bloom.asc(),
             Content.created_at.desc(),
             Content.id.desc(),
         )
@@ -273,7 +300,7 @@ def run_list_query(
     query = apply_filters(base_query, params, db)
     total = query.count()
     rows = (
-        apply_sort(query, params.sort, db)
+        apply_sort(query, params.sort, db, params.head_view)
         .limit(params.limit)
         .offset(params.offset)
         .all()

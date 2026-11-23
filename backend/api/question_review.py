@@ -7,7 +7,8 @@ from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
 from datetime import datetime
 
 from utils.question_options import normalize_options
@@ -28,10 +29,13 @@ from models.question_review import (
     ReviewHistory,
     ReviewStatus,
 )
-from models.auth import User
+from models.auth import Institution, User
+from models.question_version import QuestionVersion
 from models.tag import Tag, QuestionTag
+from services import question_version_service as versions_svc
 from api.tags import TagOut
 from schemas.generation_metadata import GenerationMetadata
+from services.audit_service import AuditService
 from services.org_unit_service import get_user_accessible_org_unit_ids
 from services.translation_service import DEFAULT_LOCALE, get_request_locale, t
 from utils.auth_utils import get_current_active_user, require_permission
@@ -90,8 +94,30 @@ def _serialize_competency(question: QuestionReview) -> dict | None:
 def _question_to_dict(
     question: QuestionReview, counts: dict[int, int] | None = None
 ) -> dict:
-    """Convert QuestionReview to dict (without reviewer lookup)."""
+    """Convert QuestionReview to dict (without reviewer lookup).
+
+    EXAMCRAFT-189: content and review status come from the *head* version (the
+    open one, else the current approved one, else the latest); questions that
+    do not have a version yet fall back to their legacy columns.
+    """
     counts = counts or {}
+    data = _question_columns(question, counts)
+    head = versions_svc.head_version(question)
+    data["version_id"] = head.id if head else None
+    data["version_number"] = head.version_number if head else None
+    data["current_approved_version_id"] = question.current_approved_version_id
+    if head is not None:
+        for field in versions_svc.CONTENT_FIELDS:
+            data[field] = getattr(head, field)
+        data["review_status"] = head.review_status
+        data["reviewed_by"] = head.reviewed_by
+        data["reviewed_at"] = head.reviewed_at
+    elif data["review_status"] == "edited":
+        data["review_status"] = ReviewStatus.PENDING.value
+    return data
+
+
+def _question_columns(question: QuestionReview, counts: dict[int, int]) -> dict:
     return {
         "id": question.id,
         "question_text": question.question_text,
@@ -137,8 +163,8 @@ def _attach_reviewer_info(question: QuestionReview, db: Session) -> dict:
     """Convert QuestionReview to dict with reviewer_info joined."""
     counts = _live_tag_counts(db, [t.id for t in question.tags])
     data = _question_to_dict(question, counts)
-    if question.reviewed_by:
-        reviewer = db.query(User).filter(User.id == question.reviewed_by).first()
+    if data["reviewed_by"]:
+        reviewer = db.query(User).filter(User.id == data["reviewed_by"]).first()
         if reviewer:
             data["reviewer_info"] = {
                 "id": reviewer.id,
@@ -148,10 +174,16 @@ def _attach_reviewer_info(question: QuestionReview, db: Session) -> dict:
         else:
             logger.warning(
                 "Reviewer user_id=%s not found for question_id=%s",
-                question.reviewed_by,
+                data["reviewed_by"],
                 question.id,
             )
     return data
+
+
+def _is_head_reviewer(question: QuestionReview, user: User) -> bool:
+    head = versions_svc.head_version(question)
+    reviewer_id = head.reviewed_by if head is not None else question.reviewed_by
+    return bool(reviewer_id and user.id == reviewer_id)
 
 
 def _get_scoped_question(
@@ -284,6 +316,10 @@ class QuestionReviewResponse(BaseModel):
     quality_tier: Optional[str]
     generation_metadata: Optional[GenerationMetadata] = None
     review_status: str
+    # EXAMCRAFT-189: the version shown (head) and the one valid for the pool.
+    version_id: Optional[int] = None
+    version_number: Optional[int] = None
+    current_approved_version_id: Optional[int] = None
     reviewed_by: Optional[int]
     reviewer_info: Optional[ReviewerInfo] = None
     reviewed_at: Optional[datetime]
@@ -325,6 +361,7 @@ class CommentResponse(BaseModel):
 
     id: int
     question_id: int
+    version_id: Optional[int] = None
     comment_text: str
     comment_type: str
     author: str
@@ -341,6 +378,7 @@ class HistoryResponse(BaseModel):
 
     id: int
     question_id: int
+    version_id: Optional[int] = None
     action: str
     old_status: Optional[str]
     new_status: Optional[str]
@@ -368,6 +406,7 @@ class ReviewQueueResponse(BaseModel):
     approved: int
     rejected: int
     in_review: int
+    withdrawn: int = 0
     questions: List[QuestionReviewResponse]
 
 
@@ -378,7 +417,7 @@ async def get_review_queue(
         None,
         description=(
             "pending, in_review, approved, rejected, withdrawn "
-            "(matches nothing yet) or edited (legacy)"
+            "or edited (legacy, same as pending); refers to the head version"
         ),
     ),
     difficulty: Optional[str] = Query(None, pattern="^(easy|medium|hard)$"),
@@ -449,6 +488,7 @@ async def get_review_queue(
         exam_id=exam_id,
         include_archived=include_archived,
         archived_only=archived_only,
+        head_view=True,
     )
     try:
         # Base Query — institution-scoped
@@ -457,6 +497,8 @@ async def get_review_queue(
             db.query(QuestionReview), QuestionReview, tenant_context
         )
 
+        # EXAMCRAFT-189: the status counters refer to the head version.
+        head_status = versions_svc.head_status_column()
         # Get Statistics — also institution-scoped
         base_stats = TenantFilter.filter_by_tenant(
             db.query(QuestionReview), QuestionReview, tenant_context
@@ -468,46 +510,47 @@ async def get_review_queue(
             base_stats = base_stats.filter(QuestionReview.archived_at.isnot(None))
         elif not include_archived:
             base_stats = base_stats.filter(QuestionReview.archived_at.is_(None))
-        pending = base_stats.filter(
-            QuestionReview.review_status == ReviewStatus.PENDING.value
-        ).count()
-        approved = base_stats.filter(
-            QuestionReview.review_status == ReviewStatus.APPROVED.value
-        ).count()
-        rejected = base_stats.filter(
-            QuestionReview.review_status == ReviewStatus.REJECTED.value
-        ).count()
+        pending = base_stats.filter(head_status == ReviewStatus.PENDING.value).count()
+        approved = base_stats.filter(head_status == ReviewStatus.APPROVED.value).count()
+        rejected = base_stats.filter(head_status == ReviewStatus.REJECTED.value).count()
         in_review = base_stats.filter(
-            QuestionReview.review_status == ReviewStatus.IN_REVIEW.value
+            head_status == ReviewStatus.IN_REVIEW.value
         ).count()
+        withdrawn = base_stats.filter(head_status == "withdrawn").count()
 
         # Get Questions with Pagination
-        total, question_list = run_list_query(base_query, params, db)
+        total, question_list = run_list_query(
+            base_query.options(selectinload(QuestionReview.versions)), params, db
+        )
 
         # Batch-fetch reviewer info to avoid N+1 queries
-        reviewer_ids = {q.reviewed_by for q in question_list if q.reviewed_by}
+        question_dicts = {}
+        tag_ids = {t.id for q in question_list for t in q.tags}
+        counts = _live_tag_counts(db, list(tag_ids))
+        for q in question_list:
+            question_dicts[q.id] = _question_to_dict(q, counts)
+        reviewer_ids = {
+            d["reviewed_by"] for d in question_dicts.values() if d["reviewed_by"]
+        }
         reviewer_map = {}
         if reviewer_ids:
             reviewers = db.query(User).filter(User.id.in_(reviewer_ids)).all()
             reviewer_map = {r.id: r for r in reviewers}
 
-        tag_ids = {t.id for q in question_list for t in q.tags}
-        counts = _live_tag_counts(db, list(tag_ids))
-
         questions = []
         for q in question_list:
-            data = _question_to_dict(q, counts)
-            if q.reviewed_by and q.reviewed_by in reviewer_map:
-                r = reviewer_map[q.reviewed_by]
+            data = question_dicts[q.id]
+            if data["reviewed_by"] and data["reviewed_by"] in reviewer_map:
+                r = reviewer_map[data["reviewed_by"]]
                 data["reviewer_info"] = {
                     "id": r.id,
                     "first_name": r.first_name,
                     "last_name": r.last_name,
                 }
-            elif q.reviewed_by:
+            elif data["reviewed_by"]:
                 logger.warning(
                     "Reviewer user_id=%s not found for question_id=%s",
-                    q.reviewed_by,
+                    data["reviewed_by"],
                     q.id,
                 )
             questions.append(data)
@@ -518,6 +561,7 @@ async def get_review_queue(
             approved=approved,
             rejected=rejected,
             in_review=in_review,
+            withdrawn=withdrawn,
             questions=questions,
         )
 
@@ -608,6 +652,7 @@ async def create_question_review(
 
         db.add(question)
         db.flush()
+        versions_svc.ensure_first_version(db, question)
 
         if request.tag_ids:
             _assign_tags_to_question(
@@ -626,8 +671,6 @@ async def create_question_review(
         db.refresh(question)
 
         # Audit log: Question created
-        from services.audit_service import AuditService
-
         AuditService.log_question_action(
             db,
             AuditService.ACTION_CREATE_QUESTION,
@@ -735,6 +778,53 @@ def _resolve_question_visibility_update(
     return new_visibility, new_org_unit_id
 
 
+def _raise_for_integrity_error(error: IntegrityError, locale: str) -> None:
+    """409 only for the concurrent-version constraints, 500 (logged) otherwise."""
+    if versions_svc.is_version_conflict(error):
+        logger.warning(f"Version conflict: {error.orig}")
+        raise api_error(409, "review_version_conflict", locale)
+    logger.error(f"Integrity error in review workflow: {error}", exc_info=True)
+    raise api_error(500, "review_edit_failed", locale)
+
+
+def _audit_question(
+    db: Session,
+    action: str,
+    user: User,
+    question_id: int,
+    http_request: Request,
+    fields: list[str] | None = None,
+) -> None:
+    """Audit-log entry for a workflow action.
+
+    EXAMCRAFT-189: only field *names* go into ``audit_logs`` — no values and no
+    free-text reasons (those live in ``review_comments`` / ``review_history``).
+    """
+    entry = AuditService.log_question_action(
+        db,
+        action,
+        user.id,
+        question_id,
+        request=http_request,
+        additional_data={"changed_fields": sorted(fields)} if fields else None,
+    )
+    if entry is None:
+        # log_action swallows DB errors; the workflow change is already
+        # committed, so make the missing audit entry visible.
+        logger.error(
+            "Audit entry %s for question %s was not persisted", action, question_id
+        )
+
+
+def _require_second_reviewer(db: Session, question: QuestionReview) -> bool:
+    if not question.institution_id:
+        return False
+    institution = (
+        db.query(Institution).filter(Institution.id == question.institution_id).first()
+    )
+    return bool(institution and institution.require_second_reviewer)
+
+
 @router.put("/{question_id}/edit", response_model=QuestionReviewResponse)
 async def edit_question(
     question_id: int,
@@ -744,7 +834,15 @@ async def edit_question(
     db: Session = Depends(get_db),
 ):
     """
-    Edit a question (inline editing)
+    Edit a question.
+
+    EXAMCRAFT-189: content changes go to the *open* version (``pending`` or
+    ``in_review``). Without an open version (latest is approved, rejected or
+    withdrawn) a content change creates a new ``pending`` version; existing
+    versions are never changed. An edit of an ``in_review`` version by anybody
+    except the reviewer sets it back to ``pending``; the reviewer's own
+    corrections keep the review running. Visibility / org-unit changes (TF-642) are
+    head metadata: no new version, history entry ``metadata_changed``.
 
     **Required Permission:** `edit_questions` (Dozent, Assistant, Admin)
     """
@@ -755,172 +853,76 @@ async def edit_question(
         if not question:
             raise api_error(404, "review_question_not_found", locale)
 
-        # EXAMCRAFT-171: approved questions may be part of exams; editing them
-        # would silently change the wording of existing exams. Minimal lock
-        # until versioning (EXAMCRAFT-172) replaces it.
-        # Visibility / org-unit changes (TF-642) do not alter the wording and
-        # stay allowed.
-        if question.review_status == ReviewStatus.APPROVED.value and any(
-            new is not None and new != getattr(question, field)
-            for field, new in (
-                ("question_text", request.question_text),
-                ("options", request.options),
-                ("correct_answer", request.correct_answer),
-                ("explanation", request.explanation),
-                ("difficulty", request.difficulty),
-                ("bloom_level", request.bloom_level),
-                ("estimated_time_minutes", request.estimated_time_minutes),
-            )
-        ):
-            raise api_error(409, "review_question_locked_approved", locale)
+        versions_svc.lock_question(db, question)
+        versions_svc.ensure_first_version(db, question)
 
-        # Track changes
-        changed_fields = {}
-        old_status = question.review_status
+        updates = {
+            field: getattr(request, field) for field in versions_svc.EDITABLE_FIELDS
+        }
+        open_version = versions_svc.get_open_version(question)
+        base = open_version or versions_svc.head_version(question)
+        content_changes = {
+            f: v for f, v in updates.items() if v is not None and v != getattr(base, f)
+        }
 
-        # Update fields
-        if (
-            request.question_text is not None
-            and request.question_text != question.question_text
-        ):
-            changed_fields["question_text"] = {
-                "old": question.question_text,
-                "new": request.question_text,
-            }
-            question.question_text = request.question_text
-
-        if request.options is not None and request.options != question.options:
-            changed_fields["options"] = {
-                "old": question.options,
-                "new": request.options,
-            }
-            question.options = request.options
-
-        if (
-            request.correct_answer is not None
-            and request.correct_answer != question.correct_answer
-        ):
-            changed_fields["correct_answer"] = {
-                "old": question.correct_answer,
-                "new": request.correct_answer,
-            }
-            question.correct_answer = request.correct_answer
-
-        if (
-            request.explanation is not None
-            and request.explanation != question.explanation
-        ):
-            changed_fields["explanation"] = {
-                "old": question.explanation,
-                "new": request.explanation,
-            }
-            question.explanation = request.explanation
-
-        if request.difficulty is not None and request.difficulty != question.difficulty:
-            changed_fields["difficulty"] = {
-                "old": question.difficulty,
-                "new": request.difficulty,
-            }
-            question.difficulty = request.difficulty
-
-        if (
-            request.bloom_level is not None
-            and request.bloom_level != question.bloom_level
-        ):
-            changed_fields["bloom_level"] = {
-                "old": question.bloom_level,
-                "new": request.bloom_level,
-            }
-            question.bloom_level = request.bloom_level
-
-        if (
-            request.estimated_time_minutes is not None
-            and request.estimated_time_minutes != question.estimated_time_minutes
-        ):
-            changed_fields["estimated_time_minutes"] = {
-                "old": question.estimated_time_minutes,
-                "new": request.estimated_time_minutes,
-            }
-            question.estimated_time_minutes = request.estimated_time_minutes
+        if content_changes:
+            if open_version is not None:
+                versions_svc.edit_open_version(
+                    db, open_version, question, current_user, content_changes
+                )
+            else:
+                versions_svc.create_version(
+                    db, question, current_user, updates=content_changes, locale=locale
+                )
 
         visibility_update = _resolve_question_visibility_update(
             question, request, current_user, db, locale=locale
         )
+        metadata_changes: dict = {}
         if visibility_update is not None:
             new_visibility, new_org_unit_id = visibility_update
-            # Bugfix: record each field that actually changed independently
-            # — moving a TEAM question between Org-Units with visibility
-            # unchanged previously still wrote {"visibility": {"old": "team",
-            # "new": "team"}}, an entry that reads as "nothing changed" while
-            # the accessible audience for the question actually did.
+            # Record each field that actually changed independently — moving a
+            # TEAM question between Org-Units with visibility unchanged must
+            # not write {"visibility": {"old": "team", "new": "team"}}.
             if new_visibility != question.visibility:
-                changed_fields["visibility"] = {
+                metadata_changes["visibility"] = {
                     "old": question.visibility.value if question.visibility else None,
                     "new": new_visibility.value,
                 }
             if new_org_unit_id != question.org_unit_id:
-                changed_fields["org_unit_id"] = {
+                metadata_changes["org_unit_id"] = {
                     "old": question.org_unit_id,
                     "new": new_org_unit_id,
                 }
             question.visibility = new_visibility
             question.org_unit_id = new_org_unit_id
-
-        # Set status to EDITED if changes were made
-        if changed_fields:
-            if (
-                question.review_status == ReviewStatus.IN_REVIEW.value
-                and current_user.id == question.reviewed_by
-            ):
-                pass  # Reviewer edits stay in_review
-            elif question.review_status == ReviewStatus.APPROVED.value:
-                # EXAMCRAFT-171: only visibility/org-unit changes reach this
-                # point for approved questions (content is locked above).
-                # They must not drop the approval, otherwise a second PUT
-                # would bypass the lock.
-                pass
-            else:
-                question.review_status = ReviewStatus.EDITED.value
+            versions_svc.record_metadata_change(
+                db, question, current_user, metadata_changes
+            )
 
         db.commit()
         db.refresh(question)
 
-        # Create History Entry
-        if changed_fields:
-            history = ReviewHistory(
-                question_id=question.id,
-                action="edited",
-                old_status=old_status,
-                new_status=question.review_status,
-                changed_fields=changed_fields,
-                changed_by=current_user.email,
-                change_reason="Question edited",
-            )
-            db.add(history)
-            db.commit()
-
-        # TF-504: question edits were only recorded in review_history, not in
-        # audit_logs (the edit action was defined but emitted by no code path,
-        # unlike create/approve/reject/delete which are audited). Store only the
-        # changed-field *keys* here — the full old/new values already live in
-        # review_history, so duplicating them into audit_logs would bloat the row
-        # without adding signal.
-        from services.audit_service import AuditService
-
-        AuditService.log_question_action(
+        # TF-504: audit only the changed-field *keys* (values live in
+        # review_history).
+        _audit_question(
             db,
             AuditService.ACTION_EDIT_QUESTION,
-            current_user.id,
+            current_user,
             question.id,
-            request=http_request,
-            additional_data={"changed_fields": sorted(changed_fields.keys())},
+            http_request,
+            fields=[*content_changes, *metadata_changes],
         )
 
         logger.info(f"Edited question {question_id} by {current_user.email}")
         return _attach_reviewer_info(question, db)
 
     except HTTPException:
+        db.rollback()
         raise
+    except IntegrityError as e:
+        db.rollback()
+        _raise_for_integrity_error(e, locale)
     except Exception as e:
         db.rollback()
         logger.error(f"Error editing question {question_id}: {e}")
@@ -935,11 +937,11 @@ async def start_review(
     db: Session = Depends(get_db),
 ):
     """
-    Mark a question as 'In Review'.
+    Start the review of the open version (``pending`` -> ``in_review``).
 
-    Signals to other reviewers that this question is currently being worked on.
+    Signals to other reviewers that this version is currently being worked on.
 
-    **Required Permission:** `approve_questions` (Dozent, Admin)
+    **Required Permission:** `review_questions` (Dozent, Admin)
     """
     locale = get_request_locale(request, current_user)
     try:
@@ -948,27 +950,8 @@ async def start_review(
         if not question:
             raise api_error(404, "review_question_not_found", locale)
 
-        if question.review_status not in (
-            ReviewStatus.PENDING.value,
-            ReviewStatus.EDITED.value,
-        ):
-            raise api_error(400, "review_invalid_status_for_review", locale)
-
-        old_status = question.review_status
-
-        question.review_status = ReviewStatus.IN_REVIEW.value
-        question.reviewed_by = current_user.id
-        question.reviewed_at = datetime.utcnow()
-
-        history = ReviewHistory(
-            question_id=question.id,
-            action="status_changed",
-            old_status=old_status,
-            new_status=ReviewStatus.IN_REVIEW.value,
-            changed_by=str(current_user.id),
-            change_reason="Review gestartet",
-        )
-        db.add(history)
+        versions_svc.lock_question(db, question)
+        versions_svc.start_review(db, question, current_user, locale=locale)
         db.commit()
         db.refresh(question)
 
@@ -978,6 +961,7 @@ async def start_review(
         return _attach_reviewer_info(question, db)
 
     except HTTPException:
+        db.rollback()
         raise
     except Exception as e:
         db.rollback()
@@ -996,9 +980,13 @@ async def approve_question(
     db: Session = Depends(get_db),
 ):
     """
-    Approve a question
+    Approve the open version.
 
-    **Required Permission:** `approve_questions` (Dozent, Admin)
+    Four-eyes (``require_second_reviewer``): the author of the version and anybody
+    who edited its content (or the version it was copied from) must not approve it.
+    The version becomes the question's current approved version.
+
+    **Required Permission:** `review_questions` (Dozent, Admin)
     """
     locale = get_request_locale(http_request, current_user)
     try:
@@ -1007,76 +995,31 @@ async def approve_question(
         if not question:
             raise api_error(404, "review_question_not_found", locale)
 
-        # Four-eyes principle check
-        if question.institution_id:
-            from models.auth import Institution
-
-            institution = (
-                db.query(Institution)
-                .filter(Institution.id == question.institution_id)
-                .first()
-            )
-            if institution and institution.require_second_reviewer:
-                is_reviewer = (
-                    question.reviewed_by and current_user.id == question.reviewed_by
-                )
-                is_creator = (
-                    question.created_by and current_user.id == question.created_by
-                )
-                if is_reviewer or is_creator:
-                    raise api_error(403, "review_four_eyes_principle", locale)
-
-        old_status = question.review_status
-
-        # Update Question
-        question.review_status = ReviewStatus.APPROVED.value
-        question.reviewed_at = datetime.utcnow()
-        if not question.reviewed_by:
-            question.reviewed_by = current_user.id
-
+        versions_svc.lock_question(db, question)
+        versions_svc.approve(
+            db,
+            question,
+            current_user,
+            require_second_reviewer=_require_second_reviewer(db, question),
+            comment=request.comment,
+            locale=locale,
+        )
         db.commit()
         db.refresh(question)
 
-        # Create History Entry
-        history = ReviewHistory(
-            question_id=question.id,
-            action="approved",
-            old_status=old_status,
-            new_status=ReviewStatus.APPROVED.value,
-            changed_by=current_user.email,
-            change_reason=request.reason or "Question approved",
-        )
-        db.add(history)
-
-        # Add Comment if provided
-        if request.comment:
-            comment = ReviewComment(
-                question_id=question.id,
-                comment_text=request.comment,
-                comment_type="approval_note",
-                author=f"{current_user.first_name} {current_user.last_name}",
-                author_role="reviewer",
-            )
-            db.add(comment)
-
-        db.commit()
-
-        # Audit log: Question approved
-        from services.audit_service import AuditService
-
-        AuditService.log_question_action(
+        _audit_question(
             db,
             AuditService.ACTION_APPROVE_QUESTION,
-            current_user.id,
+            current_user,
             question_id,
-            request=http_request,
-            additional_data={"reason": request.reason, "topic": question.topic},
+            http_request,
         )
 
         logger.info(f"Approved question {question_id} by {current_user.email}")
         return _attach_reviewer_info(question, db)
 
     except HTTPException:
+        db.rollback()
         raise
     except Exception as e:
         db.rollback()
@@ -1093,9 +1036,10 @@ async def reject_question(
     db: Session = Depends(get_db),
 ):
     """
-    Reject a question
+    Reject the open version (final). The reason is mandatory and is stored as
+    a review comment on the version.
 
-    **Required Permission:** `approve_questions` (Dozent, Admin)
+    **Required Permission:** `review_questions` (Dozent, Admin)
     """
     locale = get_request_locale(http_request, current_user)
     try:
@@ -1104,60 +1048,271 @@ async def reject_question(
         if not question:
             raise api_error(404, "review_question_not_found", locale)
 
-        old_status = question.review_status
-
-        # Update Question
-        question.review_status = ReviewStatus.REJECTED.value
-        question.reviewed_at = datetime.utcnow()
-
+        versions_svc.lock_question(db, question)
+        versions_svc.reject(
+            db, question, current_user, request.reason or request.comment, locale=locale
+        )
         db.commit()
         db.refresh(question)
 
-        # Create History Entry
-        history = ReviewHistory(
-            question_id=question.id,
-            action="rejected",
-            old_status=old_status,
-            new_status=ReviewStatus.REJECTED.value,
-            changed_by=current_user.email,
-            change_reason=request.reason or "Question rejected",
-        )
-        db.add(history)
-
-        # Add Comment if provided
-        if request.comment:
-            comment = ReviewComment(
-                question_id=question.id,
-                comment_text=request.comment,
-                comment_type="issue",
-                author=f"{current_user.first_name} {current_user.last_name}",
-                author_role="reviewer",
-            )
-            db.add(comment)
-
-        db.commit()
-
-        # Audit log: Question rejected
-        from services.audit_service import AuditService
-
-        AuditService.log_question_action(
+        _audit_question(
             db,
             AuditService.ACTION_REJECT_QUESTION,
-            current_user.id,
+            current_user,
             question_id,
-            request=http_request,
-            additional_data={"reason": request.reason, "topic": question.topic},
+            http_request,
         )
 
         logger.info(f"Rejected question {question_id} by {current_user.email}")
         return _attach_reviewer_info(question, db)
 
     except HTTPException:
+        db.rollback()
         raise
     except Exception as e:
         db.rollback()
         logger.error(f"Error rejecting question {question_id}: {e}", exc_info=True)
         raise api_error(500, "review_reject_failed", locale)
+
+
+# ---------------------------------------------------------------------------
+# EXAMCRAFT-189: versions (list, new version, withdraw, restore)
+# ---------------------------------------------------------------------------
+
+
+class QuestionVersionCreate(BaseModel):
+    """Content changes for a new version (all optional: plain copy of the head)."""
+
+    question_text: Optional[str] = Field(None, min_length=10, max_length=5000)
+    options: Optional[List[str]] = None
+    correct_answer: Optional[str] = None
+    explanation: Optional[str] = None
+    difficulty: Optional[str] = Field(None, pattern="^(easy|medium|hard)$")
+    bloom_level: Optional[int] = Field(None, ge=1, le=6)
+    estimated_time_minutes: Optional[int] = Field(None, ge=1, le=180)
+
+
+class QuestionVersionResponse(BaseModel):
+    """One version of a question."""
+
+    id: int
+    question_id: int
+    version_number: int
+    review_status: str
+    is_current_approved: bool
+    is_open: bool
+    question_text: str
+    question_type: str
+    options: Optional[List[str]] = None
+    correct_answer: Optional[str] = None
+    explanation: Optional[str] = None
+    difficulty: str
+    bloom_level: Optional[int] = None
+    estimated_time_minutes: Optional[int] = None
+    created_by: Optional[int] = None
+    reviewed_by: Optional[int] = None
+    reviewed_at: Optional[datetime] = None
+    created_at: datetime
+
+    @field_validator("options", mode="before")
+    @classmethod
+    def _normalize_options(cls, value: Any) -> Any:
+        return normalize_options(value)
+
+
+def _version_to_response(
+    question: QuestionReview, version: QuestionVersion
+) -> QuestionVersionResponse:
+    return QuestionVersionResponse(
+        id=version.id,
+        question_id=question.id,
+        version_number=version.version_number,
+        review_status=version.review_status,
+        is_current_approved=question.current_approved_version_id == version.id,
+        is_open=version.review_status in versions_svc.OPEN_VERSION_STATUSES,
+        question_text=version.question_text,
+        question_type=version.question_type,
+        options=version.options,
+        correct_answer=version.correct_answer,
+        explanation=version.explanation,
+        difficulty=version.difficulty,
+        bloom_level=version.bloom_level,
+        estimated_time_minutes=version.estimated_time_minutes,
+        created_by=version.created_by,
+        reviewed_by=version.reviewed_by,
+        reviewed_at=version.reviewed_at,
+        created_at=version.created_at,
+    )
+
+
+@router.get("/{question_id}/versions", response_model=List[QuestionVersionResponse])
+async def list_question_versions(
+    question_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """List all versions of a question (oldest first)."""
+    locale = get_request_locale(request, current_user)
+    question = _get_scoped_question(db, question_id, current_user)
+    if not question:
+        raise api_error(404, "review_question_not_found", locale)
+    return [_version_to_response(question, v) for v in question.versions]
+
+
+@router.post(
+    "/{question_id}/versions",
+    response_model=QuestionReviewResponse,
+    status_code=201,
+)
+async def create_question_version(
+    question_id: int,
+    request: QuestionVersionCreate,
+    http_request: Request,
+    current_user: User = Depends(require_permission("edit_questions")),
+    db: Session = Depends(get_db),
+):
+    """New ``pending`` version from the head content (409 if one is open).
+
+    **Required Permission:** `edit_questions`
+    """
+    locale = get_request_locale(http_request, current_user)
+    try:
+        question = _get_scoped_question(db, question_id, current_user)
+        if not question:
+            raise api_error(404, "review_question_not_found", locale)
+        versions_svc.lock_question(db, question)
+        updates = {
+            f: getattr(request, f)
+            for f in versions_svc.EDITABLE_FIELDS
+            if getattr(request, f) is not None
+        }
+        versions_svc.create_version(
+            db, question, current_user, updates=updates, locale=locale
+        )
+        db.commit()
+        db.refresh(question)
+        _audit_question(
+            db,
+            AuditService.ACTION_CREATE_QUESTION_VERSION,
+            current_user,
+            question_id,
+            http_request,
+            fields=list(updates),
+        )
+        return _attach_reviewer_info(question, db)
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as e:
+        db.rollback()
+        _raise_for_integrity_error(e, locale)
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error creating version for {question_id}: {e}", exc_info=True)
+        raise api_error(500, "review_edit_failed", locale)
+
+
+@router.post(
+    "/{question_id}/versions/{version_id}/withdraw",
+    response_model=QuestionReviewResponse,
+)
+async def withdraw_question_version(
+    question_id: int,
+    version_id: int,
+    request: ReviewActionRequest,
+    http_request: Request,
+    current_user: User = Depends(require_permission("review_questions")),
+    db: Session = Depends(get_db),
+):
+    """Withdraw an approved version (final, reason mandatory).
+
+    Withdrawing the current approved version clears
+    ``current_approved_version_id``: the question leaves the pool.
+
+    **Required Permission:** `review_questions`
+    """
+    locale = get_request_locale(http_request, current_user)
+    try:
+        question = _get_scoped_question(db, question_id, current_user)
+        if not question:
+            raise api_error(404, "review_question_not_found", locale)
+        versions_svc.lock_question(db, question)
+        versions_svc.withdraw(
+            db,
+            question,
+            version_id,
+            current_user,
+            request.reason or request.comment,
+            locale=locale,
+        )
+        db.commit()
+        db.refresh(question)
+        _audit_question(
+            db,
+            AuditService.ACTION_WITHDRAW_QUESTION,
+            current_user,
+            question_id,
+            http_request,
+        )
+        return _attach_reviewer_info(question, db)
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error withdrawing version {version_id}: {e}", exc_info=True)
+        raise api_error(500, "review_withdraw_failed", locale)
+
+
+@router.post(
+    "/{question_id}/versions/{version_id}/restore",
+    response_model=QuestionReviewResponse,
+    status_code=201,
+)
+async def restore_question_version(
+    question_id: int,
+    version_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("edit_questions")),
+    db: Session = Depends(get_db),
+):
+    """New ``pending`` version with the content of any version of the question.
+
+    409 if a version is already open or the question is archived. The restored
+    version always needs a fresh approval.
+
+    **Required Permission:** `edit_questions`
+    """
+    locale = get_request_locale(http_request, current_user)
+    try:
+        question = _get_scoped_question(db, question_id, current_user)
+        if not question:
+            raise api_error(404, "review_question_not_found", locale)
+        versions_svc.lock_question(db, question)
+        versions_svc.restore_version(
+            db, question, version_id, current_user, locale=locale
+        )
+        db.commit()
+        db.refresh(question)
+        _audit_question(
+            db,
+            AuditService.ACTION_RESTORE_QUESTION_VERSION,
+            current_user,
+            question_id,
+            http_request,
+        )
+        return _attach_reviewer_info(question, db)
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as e:
+        db.rollback()
+        _raise_for_integrity_error(e, locale)
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error restoring version {version_id}: {e}", exc_info=True)
+        raise api_error(500, "review_restore_version_failed", locale)
 
 
 # ---------------------------------------------------------------------------
@@ -1237,15 +1392,13 @@ async def archive_question(
         question.archived_at = datetime.utcnow()
         question.archived_by = current_user.id
         question.archive_reason = request.reason
-        db.add(
-            ReviewHistory(
-                question_id=question.id,
-                action="archived",
-                old_status=question.review_status,
-                new_status=question.review_status,
-                changed_by=current_user.email,
-                change_reason=request.reason or "Question archived",
-            )
+        versions_svc.record_metadata_change(
+            db,
+            question,
+            current_user,
+            {"archived_at": {"old": None, "new": "set"}},
+            action="archived",
+            reason=request.reason or "Question archived",
         )
         db.commit()
         db.refresh(question)
@@ -1281,15 +1434,13 @@ async def restore_question(
         question.archived_at = None
         question.archived_by = None
         question.archive_reason = None
-        db.add(
-            ReviewHistory(
-                question_id=question.id,
-                action="restored",
-                old_status=question.review_status,
-                new_status=question.review_status,
-                changed_by=current_user.email,
-                change_reason="Question restored",
-            )
+        versions_svc.record_metadata_change(
+            db,
+            question,
+            current_user,
+            {"archived_at": {"old": "set", "new": None}},
+            action="unarchived",
+            reason="Question unarchived",
         )
         db.commit()
         db.refresh(question)
@@ -1319,8 +1470,6 @@ async def delete_question(
     **Required Permission:** `delete_questions`
     """
     locale = get_request_locale(http_request, current_user)
-    from services.audit_service import AuditService
-
     try:
         question = _get_scoped_question(db, question_id, current_user)
         if not question:
@@ -1386,8 +1535,6 @@ async def bulk_delete_questions(
     **Required Permission:** `delete_questions`
     """
     locale = get_request_locale(http_request, current_user)
-    from services.audit_service import AuditService
-
     deleted: list[int] = []
     blocked: list[dict] = []
     try:
@@ -1496,7 +1643,7 @@ async def add_comment(
             comment_type=request.comment_type,
             author=f"{current_user.first_name} {current_user.last_name}",
             author_role="reviewer"
-            if question.reviewed_by and current_user.id == question.reviewed_by
+            if _is_head_reviewer(question, current_user)
             else "user",
         )
 
@@ -1613,7 +1760,14 @@ async def set_question_tags(
     if not question:
         raise api_error(404, "question_review_question_not_found", locale)
 
+    old_tag_ids = sorted(t.id for t in question.tags)
     _assign_tags_to_question(db, question_id, body.tag_ids, current_user, locale=locale)
+    versions_svc.record_metadata_change(
+        db,
+        question,
+        current_user,
+        {"tags": {"old": old_tag_ids, "new": sorted(set(body.tag_ids))}},
+    )
     db.commit()
     db.refresh(question)
     return _QuestionTagsOut(tags=question.tags)
@@ -1633,10 +1787,21 @@ async def remove_question_tag(
     if not question:
         raise api_error(404, "question_review_question_not_found", locale)
 
-    db.query(QuestionTag).filter(
-        QuestionTag.question_id == question_id,
-        QuestionTag.tag_id == tag_id,
-    ).delete()
+    removed = (
+        db.query(QuestionTag)
+        .filter(
+            QuestionTag.question_id == question_id,
+            QuestionTag.tag_id == tag_id,
+        )
+        .delete()
+    )
+    if removed:
+        versions_svc.record_metadata_change(
+            db,
+            question,
+            current_user,
+            {"tags": {"removed": [tag_id]}},
+        )
     db.commit()
     db.refresh(question)
     return _QuestionTagsOut(tags=question.tags)

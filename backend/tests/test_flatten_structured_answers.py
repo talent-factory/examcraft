@@ -25,8 +25,9 @@ class _FakeSession:
         self.committed = False
         self.rolled_back = False
 
-    def query(self, _model):
-        rows = self._rows
+    def query(self, model):
+        # Versions (EXAMCRAFT-189) are not part of these scenarios.
+        rows = self._rows if model.__name__ == "QuestionReview" else []
 
         class _Query:
             def filter(self, *_args):

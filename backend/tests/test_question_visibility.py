@@ -921,11 +921,12 @@ def test_org_unit_id_only_change_gets_its_own_audit_entry(qv_db, qv_client):
 
     history = (
         qv_db.query(ReviewHistory)
-        .filter_by(question_id=q.id, action="edited")
+        .filter_by(question_id=q.id, action="metadata_changed")
         .order_by(ReviewHistory.id.desc())
         .first()
     )
     assert history is not None
+    assert history.version_id is None  # EXAMCRAFT-189: Kopf-Metadaten
     assert "org_unit_id" in history.changed_fields
     assert history.changed_fields["org_unit_id"]["old"] == ou1.id
     assert history.changed_fields["org_unit_id"]["new"] == ou2.id
@@ -933,9 +934,11 @@ def test_org_unit_id_only_change_gets_its_own_audit_entry(qv_db, qv_client):
     assert "visibility" not in history.changed_fields
 
 
-def test_visibility_change_keeps_approved_status_and_content_lock(qv_db, qv_client):
-    """EXAMCRAFT-171: a visibility-only edit must not drop the approval,
-    otherwise a follow-up content edit would bypass the lock."""
+def test_visibility_change_keeps_approved_status_and_content_edit_makes_new_version(
+    qv_db, qv_client
+):
+    """EXAMCRAFT-189: a visibility-only edit keeps the approval; a content edit
+    creates a new pending version and leaves the approved one untouched."""
     inst = make_institution(qv_db, "lk1")
     editor = make_user_with_role(qv_db, inst.id, "lk1a", ["edit_questions"])
     q = make_question(
@@ -954,7 +957,13 @@ def test_visibility_change_keeps_approved_status_and_content_lock(qv_db, qv_clie
         f"/api/v1/questions/{q.id}/edit",
         json={"question_text": "Silently changed wording"},
     )
-    assert resp.status_code == 409
+    assert resp.status_code == 200
+    assert resp.json()["version_number"] == 2
+    assert resp.json()["review_status"] == ReviewStatus.PENDING.value
+    qv_db.expire_all()
+    qv_db.refresh(q)
+    assert q.review_status == ReviewStatus.APPROVED.value
+    assert q.question_text != "Silently changed wording"
 
 
 def test_noop_edit_of_approved_question_is_allowed(qv_db, qv_client):
@@ -987,4 +996,4 @@ def test_content_edit_of_non_approved_question_is_allowed(qv_db, qv_client):
         json={"question_text": "Updated wording of the question"},
     )
     assert resp.status_code == 200
-    assert resp.json()["review_status"] == ReviewStatus.EDITED.value
+    assert resp.json()["review_status"] == ReviewStatus.PENDING.value

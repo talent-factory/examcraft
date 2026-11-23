@@ -1915,6 +1915,24 @@ async def finalize_exam(
     if non_approved:
         raise api_error(400, "exams_questions_not_approved", locale)
 
+    # EXAMCRAFT-189: a pinned version that was withdrawn blocks finalization
+    # until it is swapped or removed. Frozen (finalized) exams stay unchanged.
+    from models.question_version import QuestionVersion, QuestionVersionStatus
+
+    pinned_ids = [
+        eq.question_version_id for eq in exam.questions if eq.question_version_id
+    ]
+    if pinned_ids and (
+        db.query(QuestionVersion.id)
+        .filter(
+            QuestionVersion.id.in_(pinned_ids),
+            QuestionVersion.review_status == QuestionVersionStatus.WITHDRAWN.value,
+        )
+        .first()
+        is not None
+    ):
+        raise api_error(400, "exams_questions_not_approved", locale)
+
     exam.status = ExamStatus.FINALIZED.value
     try:
         db.commit()
