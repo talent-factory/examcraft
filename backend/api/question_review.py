@@ -13,6 +13,7 @@ from datetime import datetime
 
 from utils.question_options import normalize_options
 from utils.question_query import (
+    VIEW_HEAD,
     QuestionListParams,
     parse_document_ids,
     parse_has_approved_version,
@@ -515,7 +516,7 @@ async def get_review_queue(
         exam_id=exam_id,
         include_archived=include_archived,
         archived_only=archived_only,
-        head_view=True,
+        view=VIEW_HEAD,
         has_approved_version=approved_filter,
         has_open_version=open_filter,
     )

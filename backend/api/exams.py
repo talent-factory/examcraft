@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func as sa_func, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from database import get_db
 from models.exam import Exam, ExamQuestion, ExamStatus, ExamVisibility
@@ -21,6 +21,7 @@ from api.tags import TagOut
 from api.question_review import _serialize_competency
 from utils.question_options import normalize_options
 from utils.question_query import (
+    VIEW_APPROVED,
     QuestionListParams,
     parse_document_ids,
     parse_tag_ids,
@@ -824,11 +825,16 @@ async def list_approved_questions(
         sort=sort,
         limit=limit,
         offset=offset,
+        view=VIEW_APPROVED,
     )
-    base_query = db.query(QuestionReview).filter(
-        QuestionReview.review_status == ReviewStatus.APPROVED.value,
-        # TF-396: don't offer archived questions for reuse
-        QuestionReview.archived_at.is_(None),
+    base_query = (
+        db.query(QuestionReview)
+        .options(selectinload(QuestionReview.versions))
+        .filter(
+            QuestionReview.review_status == ReviewStatus.APPROVED.value,
+            # TF-396: don't offer archived questions for reuse
+            QuestionReview.archived_at.is_(None),
+        )
     )
     # TF-642: visibility-aware question pool (private/team/institution +
     # questions:read_all bypass), replaces the plain institution boundary.
@@ -857,15 +863,17 @@ async def list_approved_questions(
 
     result = []
     for q in questions:
+        # EXAMCRAFT-204: content of the current approved version.
+        content = qvs.approved_content(q)
         result.append(
             {
                 "id": q.id,
-                "question_text": q.question_text,
-                "question_type": q.question_type,
-                "difficulty": q.difficulty,
-                "topic": q.topic,
-                "bloom_level": q.bloom_level,
-                "options": q.options,
+                "question_text": content.question_text,
+                "question_type": content.question_type,
+                "difficulty": content.difficulty,
+                "topic": content.topic,
+                "bloom_level": content.bloom_level,
+                "options": content.options,
                 "usage_count": usage_counts.get(q.id, 0),
                 "tags": [
                     {

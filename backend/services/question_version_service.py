@@ -40,6 +40,7 @@ stored as ``rejected``, the legacy CHECK has no ``withdrawn``). ``question.versi
 is ordered by ``version_number``; "latest" is its last element.
 """
 
+import logging
 from datetime import datetime
 from typing import Any, Optional
 
@@ -93,6 +94,8 @@ EDITABLE_FIELDS = (
     "bloom_level",
     "estimated_time_minutes",
 )
+
+logger = logging.getLogger(__name__)
 
 _PENDING = QuestionVersionStatus.PENDING.value
 _IN_REVIEW = QuestionVersionStatus.IN_REVIEW.value
@@ -170,42 +173,78 @@ def head_version(question: QuestionReview) -> Optional[QuestionVersion]:
     )
 
 
-def head_column(version_column, legacy_column=None):
-    """SQL expression for a column of ``head_version`` (queue filters).
+def _version_value(version_column, version_id, legacy):
+    """Column of the version ``version_id``; legacy column if there is none.
 
-    Open version, else the current approved one, else the latest; questions
-    without any version fall back to the legacy column of ``question_reviews``.
+    Decided on the version *id*, not on the value: a nullable column that is
+    NULL on the version must stay NULL and not fall back to another version.
+    """
+    value = (
+        select(version_column)
+        .where(QuestionVersion.id == version_id)
+        .correlate(QuestionReview)
+        .scalar_subquery()
+    )
+    return case((version_id.isnot(None), value), else_=legacy)
+
+
+def head_version_id(open_id=None):
+    """SQL expression for the id of ``head_version`` (NULL without versions).
+
+    Used as join condition by ``utils/question_query``: evaluated once per
+    question, then the version is read by primary key. ``open_id`` may supply
+    the id of the open version from an already joined alias; otherwise it is
+    looked up by a correlated subquery.
     """
     qv = QuestionVersion
-    legacy = (
-        legacy_column
-        if legacy_column is not None
-        else getattr(QuestionReview, version_column.key)
-    )
-    open_value = (
-        select(version_column)
-        .where(
-            qv.question_id == QuestionReview.id,
-            qv.review_status.in_(OPEN_VERSION_STATUSES),
+    if open_id is None:
+        open_id = (
+            select(qv.id)
+            .where(
+                qv.question_id == QuestionReview.id,
+                qv.review_status.in_(OPEN_VERSION_STATUSES),
+            )
+            .correlate(QuestionReview)
+            .scalar_subquery()
         )
-        .correlate(QuestionReview)
-        .scalar_subquery()
-    )
-    approved_value = (
-        select(version_column)
-        .where(qv.id == QuestionReview.current_approved_version_id)
-        .correlate(QuestionReview)
-        .scalar_subquery()
-    )
-    latest_value = (
-        select(version_column)
+    latest_id = (
+        select(qv.id)
         .where(qv.question_id == QuestionReview.id)
         .order_by(qv.version_number.desc())
         .limit(1)
         .correlate(QuestionReview)
         .scalar_subquery()
     )
-    return func.coalesce(open_value, approved_value, latest_value, legacy)
+    return func.coalesce(open_id, QuestionReview.current_approved_version_id, latest_id)
+
+
+def head_column(version_column, legacy_column=None):
+    """SQL expression for a column of ``head_version`` (queue status counters).
+
+    Open version, else the current approved one, else the latest; questions
+    without any version fall back to the legacy column of ``question_reviews``.
+    """
+    legacy = (
+        legacy_column
+        if legacy_column is not None
+        else getattr(QuestionReview, version_column.key)
+    )
+    return _version_value(version_column, head_version_id(), legacy)
+
+
+def approved_content(question: QuestionReview):
+    """Object carrying the pool content of ``question``: its current approved
+    version, or the question itself while it has none (legacy mirror)."""
+    version = get_current_approved_version(question)
+    if version is None and question.current_approved_version_id is not None:
+        # Dangling pointer (or versions not loaded): do not hide it silently.
+        logger.warning(
+            "question_id=%s: current_approved_version_id=%s not found, "
+            "falling back to legacy columns",
+            question.id,
+            question.current_approved_version_id,
+        )
+    return version or question
 
 
 def head_status_column():

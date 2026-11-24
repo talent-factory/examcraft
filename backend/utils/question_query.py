@@ -12,20 +12,26 @@ filters, sorting and pagination, so both routes apply the same search, filter,
 sort and paging semantics. The result sets still differ by the caller's base
 filter (pool: approved and visible; catalog: tenant scope only).
 
-Content binding: all content columns (text, topic, difficulty, ...) are read
-through ``Content``. Today that is ``QuestionReview``, which is still the source
-of truth for the running application (see the transition note in
-``models/question_version.py``). When the read paths switch to versions
-(EXAMCRAFT-175 / EXAMCRAFT-189), ``Content`` and the id-keyed subqueries in
-``apply_filters`` / ``apply_sort`` (tags, source documents, usage) must be
-adapted together. The usage counter is keyed by ``ExamQuestion.question_id``.
+Content binding (EXAMCRAFT-204): the content columns (text, topic, type,
+difficulty, Bloom/LN level, competency, quality tier, RAG exam) are read from
+question versions, selected by ``QuestionListParams.view``:
+
+* ``VIEW_HEAD`` (catalog): the head version (open, else current approved, else
+  latest);
+* ``VIEW_APPROVED`` (pool): the current approved version.
+
+A question without any version row (created lazily, see
+``question_version_service.ensure_first_version``) falls back to its legacy
+``question_reviews`` columns. Identity columns (id, institution, archive,
+created_at) stay on ``Content`` (``QuestionReview``); tags, source documents and
+the usage counter are keyed by question id.
 """
 
 from dataclasses import dataclass, field
 from typing import Optional
 
 from sqlalchemy import and_, case, func, or_
-from sqlalchemy.orm import Query, Session
+from sqlalchemy.orm import Query, Session, aliased
 
 from errors import api_error
 from models.exam import ExamQuestion
@@ -36,6 +42,16 @@ from models.tag import QuestionTag
 from models.question_review import QuestionSourceDocument
 
 Content = QuestionReview
+
+VIEW_HEAD = "head"
+VIEW_APPROVED = "approved"
+
+# The version a list row shows (head or current approved). Joined once per query
+# by ``with_content_version``; a correlated subquery per column and row was 3-5x
+# slower in the measurement (docs/research/question-list-index-measurement.md).
+ContentVersion = aliased(QuestionVersion, name="content_version")
+# At most one open version per question (partial unique index): a 1:1 join.
+OpenVersion = aliased(QuestionVersion, name="open_version")
 
 ALLOWED_LIMITS = (25, 50, 100)
 DEFAULT_LIMIT = 50
@@ -114,11 +130,10 @@ class QuestionListParams:
     exam_id: Optional[str] = None
     include_archived: bool = False
     archived_only: bool = False
-    # Catalog only (EXAMCRAFT-189): status and the editable content columns
-    # (question_text, difficulty, bloom_level) refer to the head version (open,
-    # else current approved, else latest). The pool reads the legacy columns,
-    # which mirror the current approved version.
-    head_view: bool = False
+    # Which version the content columns and the status refer to
+    # (EXAMCRAFT-189/204): ``VIEW_HEAD`` for the catalog, ``VIEW_APPROVED`` for
+    # the pool. ``status`` is only meaningful with ``VIEW_HEAD``.
+    view: str = VIEW_APPROVED
     # Catalog only (EXAMCRAFT-202): has / has no current approved version,
     # independent of the head version. ``None`` = no filter.
     has_approved_version: Optional[bool] = None
@@ -205,23 +220,54 @@ def parse_has_open_version(raw: Optional[str], locale: str) -> Optional[bool]:
         raise api_error(422, "questions_has_open_version_invalid", locale) from None
 
 
-def _content(name: str, head_view: bool):
-    """Content column ``name``: of the head version (catalog) or the legacy row."""
-    if head_view:
-        return versions_svc.head_column(getattr(QuestionVersion, name))
-    return getattr(Content, name)
+def with_content_version(query: Query, view: str) -> Query:
+    """Outer-join the version the content columns are read from (1:1)."""
+    if view == VIEW_HEAD:
+        query = query.outerjoin(
+            OpenVersion,
+            and_(
+                OpenVersion.question_id == Content.id,
+                OpenVersion.review_status.in_(OPEN_VERSION_STATUSES),
+            ),
+        )
+        on = ContentVersion.id == versions_svc.head_version_id(OpenVersion.id)
+    else:
+        on = ContentVersion.id == Content.current_approved_version_id
+    return query.outerjoin(ContentVersion, on)
+
+
+def _content(name: str):
+    """Content column ``name`` of the joined version; legacy column without one."""
+    return case(
+        (ContentVersion.id.isnot(None), getattr(ContentVersion, name)),
+        else_=getattr(Content, name),
+    )
+
+
+def _head_status():
+    legacy = case(
+        (Content.review_status == "edited", "pending"), else_=Content.review_status
+    )
+    return case(
+        (ContentVersion.id.isnot(None), ContentVersion.review_status), else_=legacy
+    )
 
 
 def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Query:
-    """AND-combine all filters on top of the caller's base query."""
+    """AND-combine all filters on top of the caller's base query.
+
+    Joins the content version (see ``with_content_version``); ``apply_sort``
+    expects a query returned by this function.
+    """
+    query = with_content_version(query, params.view)
     if params.status:
-        if params.head_view:
+        if params.view == VIEW_HEAD:
             status = "pending" if params.status == "edited" else params.status
-            query = query.filter(versions_svc.head_status_column() == status)
+            query = query.filter(_head_status() == status)
         else:
             query = query.filter(Content.review_status == params.status)
     if params.exam_id:
-        query = query.filter(Content.exam_id == params.exam_id)
+        query = query.filter(_content("exam_id") == params.exam_id)
     if params.has_approved_version is not None:
         approved = Content.current_approved_version_id
         query = query.filter(
@@ -257,32 +303,26 @@ def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Quer
 
     if params.topic:
         query = query.filter(
-            Content.topic.ilike(f"%{escape_like(params.topic)}%", escape=_LIKE_ESCAPE)
+            _content("topic").ilike(
+                f"%{escape_like(params.topic)}%", escape=_LIKE_ESCAPE
+            )
         )
     if params.difficulty:
-        query = query.filter(
-            _content("difficulty", params.head_view) == params.difficulty
-        )
+        query = query.filter(_content("difficulty") == params.difficulty)
     if params.bloom_level:
-        query = query.filter(
-            _content("bloom_level", params.head_view) == params.bloom_level
-        )
+        query = query.filter(_content("bloom_level") == params.bloom_level)
     if params.question_type:
-        query = query.filter(Content.question_type == params.question_type)
+        query = query.filter(_content("question_type") == params.question_type)
     if params.ln_level:
-        query = query.filter(Content.ln_level == params.ln_level)
+        query = query.filter(_content("ln_level") == params.ln_level)
     if params.competency_id:
-        query = query.filter(Content.competency_id == params.competency_id)
+        query = query.filter(_content("competency_id") == params.competency_id)
     if params.quality_tier:
-        query = query.filter(Content.quality_tier == params.quality_tier)
+        query = query.filter(_content("quality_tier") == params.quality_tier)
 
     if params.search:
         pattern = f"%{escape_like(params.search)}%"
-        conditions = [
-            _content("question_text", params.head_view).ilike(
-                pattern, escape=_LIKE_ESCAPE
-            )
-        ]
+        conditions = [_content("question_text").ilike(pattern, escape=_LIKE_ESCAPE)]
         question_id = _parse_question_id(params.search)
         if question_id is not None:
             conditions.append(Content.id == question_id)
@@ -313,8 +353,11 @@ def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Quer
     return query
 
 
-def apply_sort(query: Query, sort: str, db: Session, head_view: bool = False) -> Query:
-    """Order by ``sort``; ties are always broken by ``id`` (stable paging)."""
+def apply_sort(query: Query, sort: str, db: Session) -> Query:
+    """Order by ``sort``; ties are always broken by ``id`` (stable paging).
+
+    ``query`` must come from ``apply_filters`` (it carries the version join).
+    """
     if sort in ("most_used", "least_used"):
         usage_sq = (
             db.query(
@@ -332,7 +375,7 @@ def apply_sort(query: Query, sort: str, db: Session, head_view: bool = False) ->
             Content.id.desc(),
         )
     if sort == "difficulty":
-        difficulty = _content("difficulty", head_view)
+        difficulty = _content("difficulty")
         rank = case(
             (difficulty == "easy", 1),
             (difficulty == "medium", 2),
@@ -341,7 +384,7 @@ def apply_sort(query: Query, sort: str, db: Session, head_view: bool = False) ->
         )
         return query.order_by(rank.asc(), Content.created_at.desc(), Content.id.desc())
     if sort == "bloom":
-        bloom = _content("bloom_level", head_view)
+        bloom = _content("bloom_level")
         return query.order_by(
             bloom.is_(None).asc(),
             bloom.asc(),
@@ -360,7 +403,7 @@ def run_list_query(
     query = apply_filters(base_query, params, db)
     total = query.count()
     rows = (
-        apply_sort(query, params.sort, db, params.head_view)
+        apply_sort(query, params.sort, db)
         .limit(params.limit)
         .offset(params.offset)
         .all()
