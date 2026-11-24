@@ -17,6 +17,7 @@ import {
   ReviewHistory,
   QuestionVersion,
   QuestionVersionContent,
+  BulkActionResult,
 } from '../types/review';
 import { appErrorFromResponse } from '../errors';
 
@@ -53,6 +54,12 @@ export class ReviewService {
     if (filters?.tag_ids?.length) params.append('tag_ids', filters.tag_ids.join(','));
     if (filters?.document_ids?.length) params.append('document_ids', filters.document_ids.join(','));
     if (filters?.unused) params.append('unused', 'true');
+    if (filters?.has_approved_version !== undefined) {
+      params.append('has_approved_version', String(filters.has_approved_version));
+    }
+    if (filters?.has_open_version !== undefined) {
+      params.append('has_open_version', String(filters.has_open_version));
+    }
     if (filters?.sort && filters.sort !== 'newest') params.append('sort', filters.sort);
     if (filters?.limit) params.append('limit', filters.limit.toString());
     if (filters?.offset) params.append('offset', filters.offset.toString());
@@ -70,6 +77,54 @@ export class ReviewService {
     }
 
     return response.json();
+  }
+
+  /**
+   * EXAMCRAFT-202: one bulk action on up to 100 questions. Partial success is
+   * the normal case: the result lists done and blocked questions.
+   */
+  private static async bulk(
+    action: 'approve' | 'reject' | 'archive' | 'tags',
+    body: Record<string, unknown>,
+    fallbackCode:
+      | 'review_approve_failed'
+      | 'review_reject_failed'
+      | 'archive_failed'
+      | 'review_edit_failed'
+  ): Promise<BulkActionResult> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/questions/bulk/${action}`, {
+      method: 'POST',
+      headers: this.getAuthHeaders(),
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, fallbackCode);
+    }
+    return response.json();
+  }
+
+  static bulkApprove(ids: number[], comment?: string): Promise<BulkActionResult> {
+    return this.bulk('approve', { ids, comment: comment || undefined }, 'review_approve_failed');
+  }
+
+  static bulkReject(ids: number[], reason: string): Promise<BulkActionResult> {
+    return this.bulk('reject', { ids, reason }, 'review_reject_failed');
+  }
+
+  static bulkArchive(ids: number[], reason?: string): Promise<BulkActionResult> {
+    return this.bulk('archive', { ids, reason: reason || undefined }, 'archive_failed');
+  }
+
+  static bulkSetTags(
+    ids: number[],
+    addTagIds: number[],
+    removeTagIds: number[]
+  ): Promise<BulkActionResult> {
+    return this.bulk(
+      'tags',
+      { ids, add_tag_ids: addTagIds, remove_tag_ids: removeTagIds },
+      'review_edit_failed'
+    );
   }
 
   /**

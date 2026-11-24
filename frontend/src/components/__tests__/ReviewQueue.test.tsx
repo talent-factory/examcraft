@@ -453,4 +453,308 @@ describe('ReviewQueue', () => {
       await waitForIdle();
     });
   });
+  describe('Quick-filter tiles and bulk actions (EXAMCRAFT-203)', () => {
+    const lastFilters = () =>
+      mockReviewService.getReviewQueue.mock.calls[
+        mockReviewService.getReviewQueue.mock.calls.length - 1
+      ][0];
+
+    it('filters by the "Neue Version" tile and clears it on a second click', async () => {
+      mockReviewService.getReviewQueue.mockResolvedValue({
+        ...mockReviewQueueResponse,
+        new_version: 4,
+      });
+      renderQueue();
+      await waitForQuestions();
+
+      const tile = screen.getByRole('button', { name: /Nach «Neue Version» filtern/ });
+      expect(within(tile).getByText('4')).toBeInTheDocument();
+      await userEvent.click(tile);
+
+      await waitFor(() =>
+        expect(lastFilters()).toMatchObject({
+          has_approved_version: true,
+          has_open_version: true,
+        }),
+      );
+      expect(lastFilters()?.status).toBeUndefined();
+
+      await userEvent.click(screen.getByRole('button', { name: /Nach «Neue Version» filtern/ }));
+      await waitFor(() => expect(lastFilters()?.has_open_version).toBeUndefined());
+      expect(lastFilters()?.has_approved_version).toBeUndefined();
+    });
+
+    it('sets the status filter from a status tile', async () => {
+      renderQueue();
+      await waitForQuestions();
+
+      await userEvent.click(screen.getByRole('button', { name: /Nach «Genehmigt» filtern/ }));
+
+      await waitFor(() => expect(lastFilters()).toMatchObject({ status: 'approved' }));
+    });
+
+    it('shows no bulk bar until a question is selected', async () => {
+      mockHasPermission.mockReturnValue(true);
+      renderQueue();
+      await waitForQuestions();
+      expect(screen.queryByRole('button', { name: 'Genehmigen' })).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Frage #1 auswählen' }));
+
+      expect(screen.getByText('1 Frage ausgewählt')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Genehmigen' })).toBeInTheDocument();
+    });
+
+    it('hides review actions without review_questions', async () => {
+      mockHasPermission.mockImplementation((p: string) => p === 'edit_questions');
+      renderQueue();
+      await waitForQuestions();
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Frage #1 auswählen' }));
+
+      expect(screen.queryByRole('button', { name: 'Genehmigen' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Tags…' })).toBeInTheDocument();
+    });
+
+    it('selects the whole page and sends all ids; blocked questions stay selected and are listed', async () => {
+      mockHasPermission.mockReturnValue(true);
+      mockReviewService.bulkApprove.mockResolvedValue({
+        done: [1],
+        blocked: [{ id: 2, reason: 'Vier-Augen', error_code: 'review_four_eyes_principle' }],
+        audit_failed: [],
+      });
+      renderQueue();
+      await waitForQuestions();
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Alle Fragen dieser Seite auswählen' }));
+      expect(screen.getByText('2 Fragen ausgewählt')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Genehmigen' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Genehmigen' }));
+
+      await waitFor(() => expect(mockReviewService.bulkApprove).toHaveBeenCalledWith([1, 2], ''));
+      expect(await screen.findByText('1 Frage verarbeitet.')).toBeInTheDocument();
+      expect(screen.getByText('1 Frage nicht verarbeitet:')).toBeInTheDocument();
+      expect(screen.getByText(/#2:/)).toBeInTheDocument();
+      expect(screen.getByText('1 Frage ausgewählt')).toBeInTheDocument();
+      await waitForIdle();
+    });
+
+    it('needs a reason to reject in bulk', async () => {
+      mockHasPermission.mockReturnValue(true);
+      mockReviewService.bulkReject.mockResolvedValue({ done: [1], blocked: [], audit_failed: [] });
+      renderQueue();
+      await waitForQuestions();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Frage #1 auswählen' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Ablehnen' }));
+
+      const dialog = await screen.findByRole('dialog');
+      const confirm = within(dialog).getByRole('button', { name: 'Ablehnen' });
+      expect(confirm).toBeDisabled();
+      await userEvent.type(within(dialog).getByRole('textbox'), 'Fachlich falsch');
+      await userEvent.click(confirm);
+
+      await waitFor(() =>
+        expect(mockReviewService.bulkReject).toHaveBeenCalledWith([1], 'Fachlich falsch'),
+      );
+      await waitForIdle();
+    });
+
+    it('lists the ids whose audit entry is missing and warns on an empty result', async () => {
+      mockHasPermission.mockReturnValue(true);
+      mockReviewService.bulkApprove.mockResolvedValue({ done: [1], blocked: [], audit_failed: [1] });
+      renderQueue();
+      await waitForQuestions();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Frage #1 auswählen' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Genehmigen' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Genehmigen' }));
+
+      expect(await screen.findByText(/IDs: #1/)).toBeInTheDocument();
+      await waitForIdle();
+    });
+
+    it('drops selected ids that are no longer on the reloaded page', async () => {
+      mockHasPermission.mockReturnValue(true);
+      mockReviewService.bulkApprove.mockResolvedValue({
+        done: [],
+        blocked: [{ id: 99, reason: 'weg', error_code: null }],
+        audit_failed: [],
+      });
+      renderQueue();
+      await waitForQuestions();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Frage #1 auswählen' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Genehmigen' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Genehmigen' }));
+
+      await screen.findByText('0 Fragen verarbeitet.');
+      expect(screen.queryByText(/ausgewählt/)).not.toBeInTheDocument();
+      await waitForIdle();
+    });
+
+    it('shows the unfiltered sum on the "Gesamt" tile', async () => {
+      mockReviewService.getReviewQueue.mockResolvedValue({
+        ...mockReviewQueueResponse,
+        total: 1,
+        withdrawn: 2,
+      });
+      renderQueue();
+      await waitForQuestions();
+
+      // 3 pending + 2 approved + 1 rejected + 1 in review + 2 withdrawn
+      expect(screen.getByRole('button', { name: /Nach «Gesamt» filtern \(9\)/ })).toBeInTheDocument();
+    });
+
+    it('lets a status tile replace an active version filter', async () => {
+      renderQueue('/?has_approved_version=true&has_open_version=true');
+      await waitForQuestions();
+
+      await userEvent.click(screen.getByRole('button', { name: /Nach «Ausstehend» filtern/ }));
+
+      await waitFor(() => expect(lastFilters()).toMatchObject({ status: 'pending' }));
+      expect(lastFilters()?.has_open_version).toBeUndefined();
+    });
+
+    it('hides review actions in the archive view but keeps tags', async () => {
+      mockHasPermission.mockReturnValue(true);
+      renderQueue('/?archived_only=true');
+      await waitForQuestions();
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Frage #1 auswählen' }));
+
+      expect(screen.queryByText('Archivieren', { selector: 'button' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Tags…' })).toBeInTheDocument();
+    });
+
+    describe('tags dialog', () => {
+      const tags = [
+        { id: 5, name: 'alpha', is_archived: false, usage_count: 1 },
+        { id: 6, name: 'beta', is_archived: false, usage_count: 1 },
+      ];
+      const openTagsDialog = async () => {
+        mockHasPermission.mockReturnValue(true);
+        const { tagsApi } = jest.requireMock('../../api/tagsApi');
+        tagsApi.listTags.mockResolvedValue(tags);
+        mockReviewService.bulkSetTags.mockResolvedValue({ done: [1], blocked: [], audit_failed: [] });
+        renderQueue();
+        await waitForQuestions();
+        await userEvent.click(screen.getByRole('checkbox', { name: 'Frage #1 auswählen' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Tags…' }));
+        const dialog = await screen.findByRole('dialog');
+        const [addBox, removeBox] = within(dialog).getAllByRole('combobox');
+        const pick = async (box: HTMLElement, name: string) => {
+          await userEvent.click(box);
+          await userEvent.click(await screen.findByRole('option', { name }));
+        };
+        return { dialog, addBox, removeBox, pick };
+      };
+
+      it('sends the added tag ids and closes the dialog on success', async () => {
+        const { dialog, addBox, pick } = await openTagsDialog();
+        const apply = within(dialog).getByRole('button', { name: 'Anwenden' });
+        expect(apply).toBeDisabled();
+
+        await pick(addBox, 'alpha');
+        await userEvent.click(apply);
+
+        await waitFor(() => expect(mockReviewService.bulkSetTags).toHaveBeenCalledWith([1], [5], []));
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        await waitForIdle();
+      });
+
+      it('sends added and removed ids in the right order', async () => {
+        const { dialog, addBox, removeBox, pick } = await openTagsDialog();
+
+        await pick(addBox, 'alpha');
+        await pick(removeBox, 'beta');
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Anwenden' }));
+
+        await waitFor(() => expect(mockReviewService.bulkSetTags).toHaveBeenCalledWith([1], [5], [6]));
+        await waitForIdle();
+      });
+
+      it('blocks an overlap until one side is cleared', async () => {
+        const { dialog, addBox, removeBox, pick } = await openTagsDialog();
+        const apply = within(dialog).getByRole('button', { name: 'Anwenden' });
+
+        await pick(addBox, 'alpha');
+        await pick(removeBox, 'alpha');
+        expect(within(dialog).getByRole('alert')).toBeInTheDocument();
+        expect(apply).toBeDisabled();
+
+        await userEvent.click(removeBox);
+        await userEvent.keyboard('{Backspace}');
+        expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+        expect(apply).toBeEnabled();
+      });
+    });
+
+    it('archives with a trimmed reason and omits an empty one', async () => {
+      mockHasPermission.mockReturnValue(true);
+      mockReviewService.bulkArchive.mockResolvedValue({ done: [1], blocked: [], audit_failed: [] });
+      renderQueue();
+      await waitForQuestions();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Frage #1 auswählen' }));
+      await userEvent.click(screen.getByText('Archivieren', { selector: 'button' }));
+      let dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByRole('textbox'), '  veraltet ');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Archivieren' }));
+      await waitFor(() => expect(mockReviewService.bulkArchive).toHaveBeenCalledWith([1], 'veraltet'));
+      await waitForIdle();
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('empties the selection when the filter changes', async () => {
+      mockHasPermission.mockReturnValue(true);
+      renderQueue();
+      await waitForQuestions();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Frage #1 auswählen' }));
+      expect(screen.getByText('1 Frage ausgewählt')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: /Nach «Genehmigt» filtern/ }));
+
+      await waitFor(() => expect(screen.queryByText(/ausgewählt/)).not.toBeInTheDocument());
+      await waitForIdle();
+    });
+
+    it('marks the active tile with aria-pressed and "Gesamt" clears the view', async () => {
+      renderQueue('/?status=approved');
+      await waitForQuestions();
+      expect(screen.getByRole('button', { name: /Nach «Genehmigt» filtern/ })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(screen.getByRole('button', { name: /Nach «Gesamt» filtern/ })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: /Nach «Gesamt» filtern/ }));
+
+      await waitFor(() => expect(lastFilters()?.status).toBeUndefined());
+      expect(screen.getByRole('button', { name: /Nach «Gesamt» filtern/ })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+
+    it('shows a failed bulk request as an error and keeps the selection', async () => {
+      mockHasPermission.mockReturnValue(true);
+      mockReviewService.bulkArchive.mockRejectedValue(new Error('boom'));
+      renderQueue();
+      await waitForQuestions();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Frage #1 auswählen' }));
+      await userEvent.click(screen.getByText('Archivieren', { selector: 'button' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Archivieren' }));
+
+      // The error is shown inside the open dialog, where the user is looking.
+      expect(await within(screen.getByRole('dialog')).findByText('Massenaktion fehlgeschlagen')).toBeInTheDocument();
+      expect(screen.getByText('1 Frage ausgewählt')).toBeInTheDocument();
+      // The dialog stays open so the input is not lost.
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      await waitForIdle();
+    });
+  });
 });

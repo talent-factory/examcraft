@@ -152,3 +152,24 @@ describe('droppedQuestionListParams', () => {
     expect(dropped('status=approved', 'pool')).toEqual([]);
   });
 });
+
+describe('version filters (EXAMCRAFT-202/203)', () => {
+  it('round-trips has_approved_version and has_open_version in the catalog', () => {
+    const params = new URLSearchParams('has_approved_version=true&has_open_version=false');
+    const state = parseQuestionListParams(params, 'catalog');
+    expect(state.has_approved_version).toBe(true);
+    expect(state.has_open_version).toBe(false);
+    const out = serializeQuestionListParams(state);
+    expect(out.get('has_approved_version')).toBe('true');
+    expect(out.get('has_open_version')).toBe('false');
+    expect(activeFilterCount(state)).toBe(2);
+  });
+
+  it('ignores them in the pool and flags invalid values in the catalog', () => {
+    const params = new URLSearchParams('has_open_version=maybe&has_approved_version=true');
+    expect(parseQuestionListParams(params, 'pool').has_approved_version).toBeUndefined();
+    const state = parseQuestionListParams(params, 'catalog');
+    expect(state.has_open_version).toBeUndefined();
+    expect(droppedQuestionListParams(params, 'catalog')).toEqual(['has_open_version']);
+  });
+});

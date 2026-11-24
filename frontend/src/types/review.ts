@@ -171,6 +171,8 @@ export interface ReviewQueueResponse {
   rejected: number;
   in_review: number;
   withdrawn?: number;
+  /** EXAMCRAFT-202: approved questions with an open version (overlaps pending/in_review). */
+  new_version?: number;
   questions: QuestionReview[];
 }
 
@@ -197,6 +199,24 @@ export interface ReviewFilters {
   sort?: QuestionListSort;
   limit?: number;
   offset?: number;
+  // EXAMCRAFT-202
+  has_approved_version?: boolean;
+  has_open_version?: boolean;
+}
+
+/**
+ * Bulk action result (EXAMCRAFT-202)
+ */
+export interface BulkBlockedItem {
+  id: number;
+  reason: string;
+  error_code?: string | null;
+}
+
+export interface BulkActionResult {
+  done: number[];
+  blocked: BulkBlockedItem[];
+  audit_failed: number[];
 }
 
 /**

@@ -63,6 +63,10 @@ export interface QuestionListState {
   status?: CatalogStatus;
   /** Catalog only: archive view. */
   archived_only: boolean;
+  /** Catalog only (EXAMCRAFT-202): question has / has no current approved version. */
+  has_approved_version?: boolean;
+  /** Catalog only (EXAMCRAFT-202): question has / has no open version. */
+  has_open_version?: boolean;
 }
 
 export const EMPTY_QUESTION_LIST_STATE: QuestionListState = {
@@ -93,6 +97,8 @@ export const MANAGED_PARAMS = [
   'offset',
   'status',
   'archived_only',
+  'has_approved_version',
+  'has_open_version',
 ] as const;
 
 const MAX_ID = 999_999_999; // fits a Postgres INTEGER, like the backend parser
@@ -104,6 +110,10 @@ function oneOf<T extends string>(
   return value !== null && (allowed as readonly string[]).includes(value)
     ? (value as T)
     : undefined;
+}
+
+function boolParam(value: string | null): boolean | undefined {
+  return value === 'true' ? true : value === 'false' ? false : undefined;
 }
 
 function intInRange(value: string | null, min: number, max: number): number | undefined {
@@ -141,6 +151,10 @@ export function parseQuestionListParams(
     offset: intInRange(params.get('offset'), 0, 1_000_000_000) ?? 0,
     status: context === 'catalog' ? oneOf(params.get('status'), CATALOG_STATUSES) : undefined,
     archived_only: context === 'catalog' && params.get('archived_only') === 'true',
+    has_approved_version:
+      context === 'catalog' ? boolParam(params.get('has_approved_version')) : undefined,
+    has_open_version:
+      context === 'catalog' ? boolParam(params.get('has_open_version')) : undefined,
   };
 }
 
@@ -174,6 +188,10 @@ export function serializeQuestionListParams(
   if (state.offset > 0) set('offset', state.offset);
   set('status', state.status);
   if (state.archived_only) set('archived_only', 'true');
+  if (state.has_approved_version !== undefined) {
+    set('has_approved_version', String(state.has_approved_version));
+  }
+  if (state.has_open_version !== undefined) set('has_open_version', String(state.has_open_version));
   return next;
 }
 
@@ -191,6 +209,8 @@ export function activeFilterCount(state: QuestionListState): number {
     state.document_ids.length > 0,
     state.unused,
     state.status !== undefined,
+    state.has_approved_version !== undefined,
+    state.has_open_version !== undefined,
   ].filter(Boolean).length;
 }
 
@@ -250,7 +270,11 @@ export function droppedQuestionListParams(
   check('sort', !(QUESTION_SORTS as readonly string[]).includes(params.get('sort') ?? ''));
   check('limit', !(ALLOWED_LIMITS as readonly number[]).includes(Number(params.get('limit'))));
   check('offset', intInRange(params.get('offset'), 0, 1_000_000_000) === undefined);
-  if (context === 'catalog') check('status', state.status === undefined);
+  if (context === 'catalog') {
+    check('status', state.status === undefined);
+    check('has_approved_version', state.has_approved_version === undefined);
+    check('has_open_version', state.has_open_version === undefined);
+  }
   for (const [key, ids] of [
     ['tag_ids', state.tag_ids],
     ['document_ids', state.document_ids],

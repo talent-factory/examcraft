@@ -111,6 +111,26 @@ const QuestionFilterBar: React.FC<QuestionFilterBarProps> = ({
       onChange({ status: undefined }),
     );
   }
+  if (state.has_approved_version === true && state.has_open_version === true) {
+    addPill('newVersion', t('questionList.filters.newVersion'), () =>
+      onChange({ has_approved_version: undefined, has_open_version: undefined }),
+    );
+  } else {
+    if (state.has_approved_version !== undefined) {
+      addPill(
+        'hasApproved',
+        t(state.has_approved_version ? 'questionList.filters.hasApproved' : 'questionList.filters.noApproved'),
+        () => onChange({ has_approved_version: undefined }),
+      );
+    }
+    if (state.has_open_version !== undefined) {
+      addPill(
+        'hasOpen',
+        t(state.has_open_version ? 'questionList.filters.hasOpen' : 'questionList.filters.noOpen'),
+        () => onChange({ has_open_version: undefined }),
+      );
+    }
+  }
   if (state.question_type) {
     addPill('type', t(`questionList.types.${state.question_type}`), () =>
       onChange({ question_type: undefined }),
@@ -163,6 +183,8 @@ const QuestionFilterBar: React.FC<QuestionFilterBarProps> = ({
     search: '',
     question_type: undefined,
     status: undefined,
+    has_approved_version: undefined,
+    has_open_version: undefined,
   });
 
   return (

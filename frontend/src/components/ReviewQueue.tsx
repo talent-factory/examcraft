@@ -17,7 +17,9 @@ import {
   CircularProgress,
   Card,
   Chip,
+  CardActionArea,
   CardContent,
+  Checkbox,
   IconButton,
   Tooltip,
   Dialog,
@@ -25,7 +27,7 @@ import {
   DialogContent,
   DialogActions,
 } from '@mui/material';
-import { Refresh, Archive, Inventory2, } from '@mui/icons-material';
+import { Refresh, Archive, Inventory2 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { ReviewService } from '../services/ReviewService';
 import { translateError } from '../errors';
@@ -45,6 +47,9 @@ import { reviewToRowData } from './questions/questionRowAdapters';
 import { useQuestionListUrlState } from '../hooks/useQuestionListUrlState';
 import { useQuestionFilterOptions } from '../hooks/useQuestionFilterOptions';
 import { toApiParams } from '../utils/questionListParams';
+import QuestionBulkBar from './questions/QuestionBulkBar';
+import type { QuestionListState } from '../utils/questionListParams';
+import type { BulkActionResult } from '../types/review';
 import QuestionEditor from './QuestionEditor';
 import { useActivityHeartbeat } from '../hooks/useActivityHeartbeat';
 
@@ -86,6 +91,8 @@ const ReviewQueue: React.FC = () => {
     approved: 0,
     rejected: 0,
     in_review: 0,
+    withdrawn: 0,
+    new_version: 0,
   });
 
   // The filters `stats` were loaded for; the pager only trusts a total of the current ones.
@@ -105,6 +112,8 @@ const ReviewQueue: React.FC = () => {
       ...toApiParams(listState),
       status: listState.status as ReviewStatus | undefined,
       archived_only: listState.archived_only || undefined,
+      has_approved_version: listState.has_approved_version,
+      has_open_version: listState.has_open_version,
     }),
     [listState],
   );
@@ -144,13 +153,15 @@ const ReviewQueue: React.FC = () => {
         approved: response.approved,
         rejected: response.rejected,
         in_review: response.in_review,
+        withdrawn: response.withdrawn ?? 0,
+        new_version: response.new_version ?? 0,
       });
       setStatsFor(filters);
     } catch (err) {
       if (requestId !== latestRequest.current) return;
       // Never leave the rows of the previous filter standing next to the error.
       setQuestions([]);
-      setStats({ total: 0, pending: 0, approved: 0, rejected: 0, in_review: 0 });
+      setStats({ total: 0, pending: 0, approved: 0, rejected: 0, in_review: 0, withdrawn: 0, new_version: 0 });
       setStatsFor(null);
       setFailure({ error: err, fallbackKey: 'components.reviewQueue.errorLoad' });
     } finally {
@@ -161,6 +172,132 @@ const ReviewQueue: React.FC = () => {
   useEffect(() => {
     loadQuestions();
   }, [loadQuestions]);
+
+  // EXAMCRAFT-203: selection and bulk actions. The selection belongs to the
+  // current list: a new filter, page or sort empties it.
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkResult, setBulkResult] = useState<BulkActionResult | null>(null);
+  const [bulkFailure, setBulkFailure] = useState<Failure | null>(null);
+  useEffect(() => {
+    setSelected(new Set());
+    setBulkResult(null);
+    setBulkFailure(null);
+  }, [filters]);
+  // Never keep a selection the user cannot see: drop ids that are no longer on
+  // the page (reload after an action, failed reload, concurrent change).
+  useEffect(() => {
+    setSelected((prev) => {
+      const visible = new Set(questions.map((q) => q.id));
+      const kept = Array.from(prev).filter((id) => visible.has(id));
+      return kept.length === prev.size ? prev : new Set(kept);
+    });
+  }, [questions]);
+
+  const pageIds = questions.map((q) => q.id);
+  const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+  const someSelected = pageIds.some((id) => selected.has(id));
+  const toggleOne = (id: number) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(pageIds));
+
+  /** Resolves true when the request went through (the dialog may close). */
+  const runBulk = async (call: (ids: number[]) => Promise<BulkActionResult>): Promise<boolean> => {
+    setBulkBusy(true);
+    setBulkFailure(null);
+    setBulkResult(null);
+    try {
+      const result = await call(Array.from(selected));
+      setBulkResult(result);
+      // Questions that were not processed stay selected, so they can be retried.
+      setSelected(new Set(result.blocked.map((b) => b.id).filter((id) => pageIds.includes(id))));
+      await loadQuestions();
+      return true;
+    } catch (err) {
+      // Inline in the still-open dialog (like TF-408), not in the page banner behind it.
+      setBulkFailure({ error: err, fallbackKey: 'components.reviewQueue.errorBulk' });
+      return false;
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  // Quick-filter tiles: one click sets exactly one view; "Gesamt" clears it.
+  const NO_VIEW: Partial<QuestionListState> = {
+    status: undefined,
+    has_approved_version: undefined,
+    has_open_version: undefined,
+  };
+  const noVersionFilter =
+    listState.has_approved_version === undefined && listState.has_open_version === undefined;
+  const isNewVersionView =
+    listState.has_approved_version === true &&
+    listState.has_open_version === true &&
+    listState.status === undefined;
+  const tiles: Array<{
+    key: string;
+    label: string;
+    value: number;
+    bg?: string;
+    hint?: string;
+    active: boolean;
+    patch: Partial<QuestionListState>;
+  }> = [
+    {
+      key: 'total',
+      label: t('components.reviewQueue.statsTotal'),
+      // `stats.total` follows the active filters; the tile shows the unfiltered sum.
+      value: stats.pending + stats.approved + stats.rejected + stats.in_review + stats.withdrawn,
+      active: listState.status === undefined && noVersionFilter,
+      patch: NO_VIEW,
+    },
+    {
+      key: 'pending',
+      label: t('components.reviewQueue.statsPending'),
+      value: stats.pending,
+      bg: 'warning.light',
+      active: listState.status === 'pending' && noVersionFilter,
+      patch: { ...NO_VIEW, status: 'pending' },
+    },
+    {
+      key: 'approved',
+      label: t('components.reviewQueue.statsApproved'),
+      value: stats.approved,
+      bg: 'success.light',
+      active: listState.status === 'approved' && noVersionFilter,
+      patch: { ...NO_VIEW, status: 'approved' },
+    },
+    {
+      key: 'rejected',
+      label: t('components.reviewQueue.statsRejected'),
+      value: stats.rejected,
+      bg: 'error.light',
+      active: listState.status === 'rejected' && noVersionFilter,
+      patch: { ...NO_VIEW, status: 'rejected' },
+    },
+    {
+      key: 'in_review',
+      label: t('components.reviewQueue.statsInReview'),
+      value: stats.in_review,
+      bg: 'info.light',
+      active: listState.status === 'in_review' && noVersionFilter,
+      patch: { ...NO_VIEW, status: 'in_review' },
+    },
+    {
+      key: 'new_version',
+      label: t('components.reviewQueue.statsNewVersion'),
+      value: stats.new_version,
+      bg: 'secondary.light',
+      hint: t('components.reviewQueue.statsNewVersionHint'),
+      active: isNewVersionView,
+      patch: { ...NO_VIEW, has_approved_version: true, has_open_version: true },
+    },
+  ];
 
   const handleStartReview = async (questionId: number) => {
     try {
@@ -288,48 +425,34 @@ const ReviewQueue: React.FC = () => {
         </Typography>
       </Box>
 
-      {/* Statistics */}
+      {/* Statistics = quick-filter tiles (EXAMCRAFT-203) */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={6} md={2.4}>
-          <Card>
-            <CardContent>
-              <Typography variant="h4">{stats.total}</Typography>
-              <Typography variant="body2" color="text.secondary">{t('components.reviewQueue.statsTotal')}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={2.4}>
-          <Card sx={{ bgcolor: 'warning.light' }}>
-            <CardContent>
-              <Typography variant="h4">{stats.pending}</Typography>
-              <Typography variant="body2">{t('components.reviewQueue.statsPending')}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={2.4}>
-          <Card sx={{ bgcolor: 'success.light' }}>
-            <CardContent>
-              <Typography variant="h4">{stats.approved}</Typography>
-              <Typography variant="body2">{t('components.reviewQueue.statsApproved')}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={2.4}>
-          <Card sx={{ bgcolor: 'error.light' }}>
-            <CardContent>
-              <Typography variant="h4">{stats.rejected}</Typography>
-              <Typography variant="body2">{t('components.reviewQueue.statsRejected')}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={2.4}>
-          <Card sx={{ bgcolor: 'info.light' }}>
-            <CardContent>
-              <Typography variant="h4">{stats.in_review}</Typography>
-              <Typography variant="body2">{t('components.reviewQueue.statsInReview')}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
+        {tiles.map((tile) => (
+          <Grid item xs={6} sm={4} md={2} key={tile.key}>
+            <Tooltip title={tile.hint ?? ''} describeChild disableHoverListener={!tile.hint}>
+              <Card
+                sx={{
+                  bgcolor: tile.bg,
+                  outline: tile.active ? '2px solid' : 'none',
+                  outlineColor: 'primary.main',
+                }}
+              >
+                <CardActionArea
+                  aria-pressed={tile.active}
+                  aria-label={t('components.reviewQueue.tileFilter', { label: tile.label, count: tile.value })}
+                  onClick={() => updateList(tile.active ? NO_VIEW : tile.patch)}
+                >
+                  <CardContent>
+                    <Typography variant="h4">{tile.value}</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {tile.label}
+                    </Typography>
+                  </CardContent>
+                </CardActionArea>
+              </Card>
+            </Tooltip>
+          </Grid>
+        ))}
       </Grid>
 
       {/* Filters (shared bar with the exam composer, EXAMCRAFT-195) */}
@@ -392,6 +515,78 @@ const ReviewQueue: React.FC = () => {
         </Alert>
       )}
 
+      {bulkResult && (
+        <Alert
+          severity={
+            bulkResult.done.length === 0 ||
+            bulkResult.blocked.length > 0 ||
+            bulkResult.audit_failed.length > 0
+              ? 'warning'
+              : 'success'
+          }
+          sx={{ mb: 2 }}
+          onClose={() => setBulkResult(null)}
+        >
+          <div>{t('components.reviewQueue.bulkResultDone', { count: bulkResult.done.length })}</div>
+          {bulkResult.audit_failed.length > 0 && (
+            <div>
+              {t('components.reviewQueue.bulkResultAuditFailed', {
+                count: bulkResult.audit_failed.length,
+                ids: bulkResult.audit_failed.map((id) => `#${id}`).join(', '),
+              })}
+            </div>
+          )}
+          {bulkResult.blocked.length > 0 && (
+            <>
+              <div>
+                {t('components.reviewQueue.bulkResultBlocked', { count: bulkResult.blocked.length })}
+              </div>
+              <ul>
+                {bulkResult.blocked.map((b) => (
+                  <li key={b.id}>
+                    {t('components.reviewQueue.bulkResultItem', {
+                      id: b.id,
+                      reason: b.error_code
+                        ? t(`errors.${b.error_code}`, { defaultValue: b.reason })
+                        : b.reason,
+                    })}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Alert>
+      )}
+
+      <QuestionBulkBar
+        count={selected.size}
+        busy={bulkBusy}
+        canReview={hasPermission('review_questions')}
+        canEdit={hasPermission('edit_questions')}
+        archivedView={listState.archived_only}
+        tags={filterTags}
+        error={bulkFailure ? translateError(bulkFailure.error, t, bulkFailure.fallbackKey) : null}
+        onResetError={() => setBulkFailure(null)}
+        onClear={() => setSelected(new Set())}
+        onApprove={(comment) => runBulk((ids) => ReviewService.bulkApprove(ids, comment))}
+        onReject={(reason) => runBulk((ids) => ReviewService.bulkReject(ids, reason))}
+        onArchive={(reason) => runBulk((ids) => ReviewService.bulkArchive(ids, reason))}
+        onTags={(add, remove) => runBulk((ids) => ReviewService.bulkSetTags(ids, add, remove))}
+      />
+
+      {questions.length > 0 && (
+        <Box sx={{ mb: 1 }}>
+          <Checkbox
+            size="small"
+            checked={allSelected}
+            indeterminate={someSelected && !allSelected}
+            onChange={toggleAll}
+            disabled={loading || bulkBusy}
+            inputProps={{ 'aria-label': t('components.reviewQueue.selectAll') }}
+          />
+        </Box>
+      )}
+
       <Stack spacing={1.5}>
         {questions.map((question) => (
           <QuestionRow
@@ -399,6 +594,15 @@ const ReviewQueue: React.FC = () => {
             context="catalog"
             question={reviewToRowData(question)}
             highlight={question.review_status === ReviewStatus.PENDING}
+            leading={
+              <Checkbox
+                size="small"
+                checked={selected.has(question.id)}
+                onChange={() => toggleOne(question.id)}
+                disabled={bulkBusy}
+                inputProps={{ 'aria-label': t('components.reviewQueue.selectRow', { id: question.id }) }}
+              />
+            }
             statusChip={
               <Chip
                 size="small"

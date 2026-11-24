@@ -49,6 +49,8 @@ interface QuestionRowProps {
   highlight?: boolean;
   /** Status chip of the catalog; rendered by the caller (colour mapping lives there). */
   statusChip?: React.ReactNode;
+  /** Catalog: selection checkbox in front of the row (EXAMCRAFT-203). */
+  leading?: React.ReactNode;
 }
 
 const TAG_LIMIT = 4;
@@ -67,6 +69,7 @@ const QuestionRow: React.FC<QuestionRowProps> = ({
   onPreview,
   highlight = false,
   statusChip,
+  leading,
 }) => {
   const { t } = useTranslation();
   const [tagsExpanded, setTagsExpanded] = useState(false);
@@ -102,6 +105,11 @@ const QuestionRow: React.FC<QuestionRowProps> = ({
       } ${dimmed ? 'bg-gray-50 opacity-60' : 'bg-white'}`}
     >
       <div className="flex items-start gap-3">
+        {leading && (
+          <div className="shrink-0 -ml-1" onDoubleClick={(e) => e.stopPropagation()}>
+            {leading}
+          </div>
+        )}
         <div className="flex-1 min-w-0">
           {context === 'catalog' && (
             <div className="flex flex-wrap items-center gap-2 mb-1 text-xs text-gray-500">
