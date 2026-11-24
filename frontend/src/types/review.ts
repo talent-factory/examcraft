@@ -4,6 +4,7 @@
  */
 
 import type { Tag } from '../api/tagsApi';
+import type { QuestionListSort } from '../utils/questionListParams';
 
 /**
  * Review Status Enum
@@ -13,7 +14,9 @@ export enum ReviewStatus {
   APPROVED = 'approved',
   REJECTED = 'rejected',
   EDITED = 'edited',
-  IN_REVIEW = 'in_review'
+  IN_REVIEW = 'in_review',
+  // EXAMCRAFT-189: head version withdrawn by its author.
+  WITHDRAWN = 'withdrawn'
 }
 
 /**
@@ -96,6 +99,14 @@ export interface QuestionReview {
   quality_tier?: string;
   generation_metadata?: GenerationMetadata | null;
   review_status: ReviewStatus;
+  // EXAMCRAFT-189: shown (head) version and the current approved one. They
+  // differ while an open version exists next to an approved one.
+  version_id?: number | null;
+  version_number?: number | null;
+  current_approved_version_id?: number | null;
+  // Number of exams using the question (all versions); not delivered by the
+  // catalog endpoint yet, the row shows it as soon as it is.
+  usage_count?: number | null;
   reviewed_by?: number;
   reviewer_info?: ReviewerInfo;
   reviewed_at?: string;
@@ -159,6 +170,7 @@ export interface ReviewQueueResponse {
   approved: number;
   rejected: number;
   in_review: number;
+  withdrawn?: number;
   questions: QuestionReview[];
 }
 
@@ -173,6 +185,16 @@ export interface ReviewFilters {
   // TF-396: archive filter. Default (both false) = active questions only.
   include_archived?: boolean;
   archived_only?: boolean;
+  // EXAMCRAFT-194/195: same parameters as the exam composer pool.
+  search?: string;
+  bloom_level?: number;
+  ln_level?: number;
+  competency_id?: number;
+  quality_tier?: string;
+  tag_ids?: number[];
+  document_ids?: number[];
+  unused?: boolean;
+  sort?: QuestionListSort;
   limit?: number;
   offset?: number;
 }

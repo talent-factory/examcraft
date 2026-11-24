@@ -43,6 +43,15 @@ export class ReviewService {
     if (filters?.exam_id) params.append('exam_id', filters.exam_id);
     if (filters?.include_archived) params.append('include_archived', 'true');
     if (filters?.archived_only) params.append('archived_only', 'true');
+    if (filters?.search) params.append('search', filters.search);
+    if (filters?.bloom_level) params.append('bloom_level', filters.bloom_level.toString());
+    if (filters?.ln_level) params.append('ln_level', filters.ln_level.toString());
+    if (filters?.competency_id) params.append('competency_id', filters.competency_id.toString());
+    if (filters?.quality_tier) params.append('quality_tier', filters.quality_tier);
+    if (filters?.tag_ids?.length) params.append('tag_ids', filters.tag_ids.join(','));
+    if (filters?.document_ids?.length) params.append('document_ids', filters.document_ids.join(','));
+    if (filters?.unused) params.append('unused', 'true');
+    if (filters?.sort && filters.sort !== 'newest') params.append('sort', filters.sort);
     if (filters?.limit) params.append('limit', filters.limit.toString());
     if (filters?.offset) params.append('offset', filters.offset.toString());
 

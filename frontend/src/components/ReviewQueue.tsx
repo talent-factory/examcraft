@@ -3,24 +3,20 @@
  * Main component for question review workflow
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
   Paper,
   Grid,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
   TextField,
   Button,
   Stack,
   Alert,
   CircularProgress,
-  Pagination,
   Card,
+  Chip,
   CardContent,
   IconButton,
   Tooltip,
@@ -29,12 +25,7 @@ import {
   DialogContent,
   DialogActions,
 } from '@mui/material';
-import {
-  FilterList,
-  Refresh,
-  Archive,
-  Inventory2,
-} from '@mui/icons-material';
+import { Refresh, Archive, Inventory2, } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { ReviewService } from '../services/ReviewService';
 import { translateError } from '../errors';
@@ -43,13 +34,36 @@ import {
   QuestionReview,
   ReviewFilters,
   ReviewStatus,
-  ReviewActionRequest,
   CommentCreateRequest,
   QuestionReviewUpdateRequest,
 } from '../types/review';
-import QuestionReviewCard from './QuestionReviewCard';
+import QuestionRow from './questions/QuestionRow';
+import QuestionFilterBar from './questions/QuestionFilterBar';
+import QuestionListPagination from './questions/QuestionListPagination';
+import CatalogRowActions from './questions/CatalogRowActions';
+import { reviewToRowData } from './questions/questionRowAdapters';
+import { useQuestionListUrlState } from '../hooks/useQuestionListUrlState';
+import { useQuestionFilterOptions } from '../hooks/useQuestionFilterOptions';
+import { toApiParams } from '../utils/questionListParams';
 import QuestionEditor from './QuestionEditor';
 import { useActivityHeartbeat } from '../hooks/useActivityHeartbeat';
+
+const statusColor = (
+  status: ReviewStatus,
+): 'default' | 'success' | 'error' | 'warning' | 'info' => {
+  switch (status) {
+    case ReviewStatus.APPROVED:
+      return 'success';
+    case ReviewStatus.REJECTED:
+      return 'error';
+    case ReviewStatus.EDITED:
+      return 'warning';
+    case ReviewStatus.IN_REVIEW:
+      return 'info';
+    default:
+      return 'default';
+  }
+};
 
 const ReviewQueue: React.FC = () => {
   const { t } = useTranslation();
@@ -74,18 +88,26 @@ const ReviewQueue: React.FC = () => {
     in_review: 0,
   });
 
-  // Filters
-  const [filters, setFilters] = useState<ReviewFilters>({
-    status: undefined,
-    difficulty: undefined,
-    question_type: undefined,
-    limit: 25,
-    offset: 0,
-  });
+  // The filters `stats` were loaded for; the pager only trusts a total of the current ones.
+  const [statsFor, setStatsFor] = useState<ReviewFilters | null>(null);
 
-  // Pagination
-  const [page, setPage] = useState(1);
-  const pageSize = 25;
+  // Filters, sort and paging live in the URL (EXAMCRAFT-195): reload, back
+  // navigation and shared links restore the same view.
+  const { state: listState, update: updateList, reset: resetList, ignored, dismissIgnored } =
+    useQuestionListUrlState('catalog');
+  const {
+    tags: filterTags,
+    competencies: filterCompetencies,
+    error: optionsError,
+  } = useQuestionFilterOptions();
+  const filters = useMemo<ReviewFilters>(
+    () => ({
+      ...toApiParams(listState),
+      status: listState.status as ReviewStatus | undefined,
+      archived_only: listState.archived_only || undefined,
+    }),
+    [listState],
+  );
 
   // Editor Dialog
   const [editorOpen, setEditorOpen] = useState(false);
@@ -96,12 +118,6 @@ const ReviewQueue: React.FC = () => {
   const [commentText, setCommentText] = useState('');
   const [commentQuestionId, setCommentQuestionId] = useState<number | null>(null);
 
-  // Action Dialog
-  const [actionDialogOpen, setActionDialogOpen] = useState(false);
-  const [actionType, setActionType] = useState<'approve' | 'reject' | null>(null);
-  const [actionQuestionId, setActionQuestionId] = useState<number | null>(null);
-  const [actionReason, setActionReason] = useState('');
-
   // TF-396: Permission gating + hard-delete confirmation
   const { hasPermission } = useAuth();
   const canDelete = hasPermission('delete_questions');
@@ -110,12 +126,17 @@ const ReviewQueue: React.FC = () => {
   const [deleteFailure, setDeleteFailure] = useState<Failure | null>(null);
 
   // Load questions
+  // Only the newest request may write its result: a slow answer to an older
+  // filter must not overwrite the list of the current one.
+  const latestRequest = useRef(0);
   const loadQuestions = useCallback(async () => {
+    const requestId = ++latestRequest.current;
     setLoading(true);
     setFailure(null);
 
     try {
       const response = await ReviewService.getReviewQueue(filters);
+      if (requestId !== latestRequest.current) return;
       setQuestions(response.questions);
       setStats({
         total: response.total,
@@ -124,10 +145,16 @@ const ReviewQueue: React.FC = () => {
         rejected: response.rejected,
         in_review: response.in_review,
       });
+      setStatsFor(filters);
     } catch (err) {
+      if (requestId !== latestRequest.current) return;
+      // Never leave the rows of the previous filter standing next to the error.
+      setQuestions([]);
+      setStats({ total: 0, pending: 0, approved: 0, rejected: 0, in_review: 0 });
+      setStatsFor(null);
       setFailure({ error: err, fallbackKey: 'components.reviewQueue.errorLoad' });
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setLoading(false);
     }
   }, [filters]);
 
@@ -135,38 +162,16 @@ const ReviewQueue: React.FC = () => {
     loadQuestions();
   }, [loadQuestions]);
 
-  const handleFilterChange = (field: keyof ReviewFilters, value: any) => {
-    setFilters(prev => ({ ...prev, [field]: value, offset: 0 }));
-    setPage(1);
-  };
-
-  const handlePageChange = (_event: React.ChangeEvent<unknown>, value: number) => {
-    setPage(value);
-    setFilters(prev => ({ ...prev, offset: (value - 1) * pageSize }));
-  };
-
   const handleStartReview = async (questionId: number) => {
     try {
       setLoading(true);
       await ReviewService.startReview(questionId);
-      navigate(`/questions/review/${questionId}`);
+      navigate(`/questions/review/${questionId}`, { state: { fromList: true } });
     } catch (err) {
       setFailure({ error: err, fallbackKey: 'components.reviewQueue.errorStartReview' });
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleApprove = (questionId: number) => {
-    setActionQuestionId(questionId);
-    setActionType('approve');
-    setActionDialogOpen(true);
-  };
-
-  const handleReject = (questionId: number) => {
-    setActionQuestionId(questionId);
-    setActionType('reject');
-    setActionDialogOpen(true);
   };
 
   const handleEdit = (questionId: number) => {
@@ -180,31 +185,6 @@ const ReviewQueue: React.FC = () => {
   const handleComment = (questionId: number) => {
     setCommentQuestionId(questionId);
     setCommentDialogOpen(true);
-  };
-
-  const executeAction = async () => {
-    if (!actionQuestionId || !actionType) return;
-
-    setLoading(true);
-    try {
-      const request: ReviewActionRequest = {
-        reason: actionReason || undefined,
-      };
-
-      if (actionType === 'approve') {
-        await ReviewService.approveQuestion(actionQuestionId, request);
-      } else {
-        await ReviewService.rejectQuestion(actionQuestionId, request);
-      }
-
-      setActionDialogOpen(false);
-      setActionReason('');
-      await loadQuestions();
-    } catch (err) {
-      setFailure({ error: err, fallbackKey: 'components.reviewQueue.errorAction' });
-    } finally {
-      setLoading(false);
-    }
   };
 
   // TF-396: Archive / restore / hard-delete
@@ -296,8 +276,6 @@ const ReviewQueue: React.FC = () => {
     }
   };
 
-  const totalPages = Math.ceil(stats.total / pageSize);
-
   return (
     <Box sx={{ p: 3 }}>
       {/* Header */}
@@ -354,83 +332,43 @@ const ReviewQueue: React.FC = () => {
         </Grid>
       </Grid>
 
-      {/* Filters */}
+      {/* Filters (shared bar with the exam composer, EXAMCRAFT-195) */}
       <Paper sx={{ p: 2, mb: 3 }}>
-        <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
-          <FilterList />
-          <FormControl size="small" sx={{ minWidth: 150 }}>
-            <InputLabel shrink>{t('components.reviewQueue.filterStatus')}</InputLabel>
-            <Select
-              displayEmpty
-              notched
-              value={filters.status || ''}
-              onChange={(e) => handleFilterChange('status', e.target.value || undefined)}
-              label={t('components.reviewQueue.filterStatus')}
-            >
-              <MenuItem value="">{t('components.reviewQueue.filterAll')}</MenuItem>
-              <MenuItem value={ReviewStatus.PENDING}>{t('components.reviewQueue.filterPending')}</MenuItem>
-              <MenuItem value={ReviewStatus.APPROVED}>{t('components.reviewQueue.filterApproved')}</MenuItem>
-              <MenuItem value={ReviewStatus.REJECTED}>{t('components.reviewQueue.filterRejected')}</MenuItem>
-              <MenuItem value={ReviewStatus.EDITED}>{t('components.reviewQueue.filterEdited')}</MenuItem>
-              <MenuItem value={ReviewStatus.IN_REVIEW}>{t('components.reviewQueue.filterInReview')}</MenuItem>
-            </Select>
-          </FormControl>
-
-          <FormControl size="small" sx={{ minWidth: 150 }}>
-            <InputLabel shrink>{t('components.reviewQueue.filterDifficulty')}</InputLabel>
-            <Select
-              displayEmpty
-              notched
-              value={filters.difficulty || ''}
-              onChange={(e) => handleFilterChange('difficulty', e.target.value || undefined)}
-              label={t('components.reviewQueue.filterDifficulty')}
-            >
-              <MenuItem value="">{t('components.reviewQueue.filterAll')}</MenuItem>
-              <MenuItem value="easy">{t('components.reviewQueue.filterEasy')}</MenuItem>
-              <MenuItem value="medium">{t('components.reviewQueue.filterMedium')}</MenuItem>
-              <MenuItem value="hard">{t('components.reviewQueue.filterHard')}</MenuItem>
-            </Select>
-          </FormControl>
-
-          <FormControl size="small" sx={{ minWidth: 200 }}>
-            <InputLabel shrink>{t('components.reviewQueue.filterQuestionType')}</InputLabel>
-            <Select
-              displayEmpty
-              notched
-              value={filters.question_type || ''}
-              onChange={(e) => handleFilterChange('question_type', e.target.value || undefined)}
-              label={t('components.reviewQueue.filterQuestionType')}
-            >
-              <MenuItem value="">{t('components.reviewQueue.filterAll')}</MenuItem>
-              <MenuItem value="single_choice">{t('components.reviewQueue.filterSingleChoice')}</MenuItem>
-              <MenuItem value="multiple_choice">{t('components.reviewQueue.filterMultipleResponse')}</MenuItem>
-              <MenuItem value="open_ended">{t('components.reviewQueue.filterOpenEnded')}</MenuItem>
-              <MenuItem value="true_false">{t('components.reviewQueue.filterTrueFalse')}</MenuItem>
-            </Select>
-          </FormControl>
-
-          <Box sx={{ flexGrow: 1 }} />
-
-          {/* TF-396: Archiv-Ansicht umschalten */}
-          <Button
-            variant={filters.archived_only ? 'contained' : 'outlined'}
-            startIcon={filters.archived_only ? <Inventory2 /> : <Archive />}
-            onClick={() =>
-              handleFilterChange('archived_only', filters.archived_only ? undefined : true)
-            }
-            size="small"
-          >
-            {filters.archived_only
-              ? t('components.reviewQueue.showActive')
-              : t('components.reviewQueue.showArchived')}
-          </Button>
-
-          <Tooltip title={t('components.reviewQueue.refresh')}>
-            <IconButton onClick={loadQuestions} disabled={loading}>
-              <Refresh />
-            </IconButton>
-          </Tooltip>
-        </Stack>
+        <QuestionFilterBar
+          context="catalog"
+          optionsError={optionsError}
+          ignoredParams={ignored}
+          onDismissIgnored={dismissIgnored}
+          state={listState}
+          onChange={updateList}
+          onReset={resetList}
+          tags={filterTags}
+          competencies={filterCompetencies}
+          extra={
+            <>
+              {/* TF-396: Archiv-Ansicht umschalten */}
+              <Button
+                variant={listState.archived_only ? 'contained' : 'outlined'}
+                startIcon={listState.archived_only ? <Inventory2 /> : <Archive />}
+                onClick={() => updateList({ archived_only: !listState.archived_only })}
+                size="small"
+              >
+                {listState.archived_only
+                  ? t('components.reviewQueue.showActive')
+                  : t('components.reviewQueue.showArchived')}
+              </Button>
+              <Tooltip title={t('components.reviewQueue.refresh')}>
+                <IconButton
+                  aria-label={t('components.reviewQueue.refresh')}
+                  onClick={loadQuestions}
+                  disabled={loading}
+                >
+                  <Refresh />
+                </IconButton>
+              </Tooltip>
+            </>
+          }
+        />
       </Paper>
 
       {/* Error Alert */}
@@ -448,40 +386,53 @@ const ReviewQueue: React.FC = () => {
       )}
 
       {/* Questions List */}
-      {!loading && questions.length === 0 && (
+      {!loading && !failure && questions.length === 0 && (
         <Alert severity="info">
           {t('components.reviewQueue.noQuestions')}
         </Alert>
       )}
 
-      {questions.map((question) => (
-        <QuestionReviewCard
-          key={question.id}
-          question={question}
-          onStartReview={handleStartReview}
-          onApprove={handleApprove}
-          onReject={handleReject}
-          onEdit={handleEdit}
-          onComment={handleComment}
-          onArchive={handleArchive}
-          onRestore={handleRestore}
-          onDelete={handleDelete}
-          canDelete={canDelete}
-          loading={loading}
-        />
-      ))}
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 3 }}>
-          <Pagination
-            count={totalPages}
-            page={page}
-            onChange={handlePageChange}
-            color="primary"
-            disabled={loading}
+      <Stack spacing={1.5}>
+        {questions.map((question) => (
+          <QuestionRow
+            key={question.id}
+            context="catalog"
+            question={reviewToRowData(question)}
+            highlight={question.review_status === ReviewStatus.PENDING}
+            statusChip={
+              <Chip
+                size="small"
+                label={t(`questionList.status.${question.review_status}`, question.review_status)}
+                color={statusColor(question.review_status)}
+              />
+            }
+            actions={
+              <CatalogRowActions
+                question={question}
+                loading={loading}
+                canDelete={canDelete}
+                onStartReview={handleStartReview}
+                onEdit={handleEdit}
+                onComment={handleComment}
+                onArchive={handleArchive}
+                onRestore={handleRestore}
+                onDelete={handleDelete}
+              />
+            }
           />
-        </Box>
+        ))}
+      </Stack>
+
+      {/* Pagination: page size 25/50/100, page = offset / limit */}
+      {stats.total > 0 && (
+        <QuestionListPagination
+          total={stats.total}
+          limit={listState.limit}
+          offset={listState.offset}
+          disabled={loading}
+          totalCurrent={statsFor === filters}
+          onChange={updateList}
+        />
       )}
 
       {/* Editor Dialog */}
@@ -514,36 +465,6 @@ const ReviewQueue: React.FC = () => {
           <Button onClick={() => setCommentDialogOpen(false)}>{t('components.reviewQueue.cancelBtn')}</Button>
           <Button onClick={handleAddComment} variant="contained" disabled={!commentText.trim() || loading}>
             {t('components.reviewQueue.addCommentBtn')}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Action Dialog */}
-      <Dialog open={actionDialogOpen} onClose={() => setActionDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>
-          {actionType === 'approve' ? t('components.reviewQueue.approveTitle') : t('components.reviewQueue.rejectTitle')}
-        </DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            multiline
-            rows={3}
-            fullWidth
-            label={t('components.reviewQueue.reasonLabel')}
-            value={actionReason}
-            onChange={(e) => setActionReason(e.target.value)}
-            sx={{ mt: 1 }}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setActionDialogOpen(false)}>{t('components.reviewQueue.cancelBtn')}</Button>
-          <Button
-            onClick={executeAction}
-            variant="contained"
-            color={actionType === 'approve' ? 'success' : 'error'}
-            disabled={loading}
-          >
-            {actionType === 'approve' ? t('components.reviewQueue.approve') : t('components.reviewQueue.reject')}
           </Button>
         </DialogActions>
       </Dialog>

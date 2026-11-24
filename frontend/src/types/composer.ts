@@ -1,8 +1,9 @@
 import type { Tag } from '../api/tagsApi';
+import type { QuestionListSort } from '../utils/questionListParams';
 export type { Tag };
 
 // TF-406: sort order of the question pool in the exam composer.
-export type QuestionSort = 'newest' | 'most_used' | 'difficulty';
+export type QuestionSort = QuestionListSort;
 
 export enum ExamStatus {
   DRAFT = 'draft',

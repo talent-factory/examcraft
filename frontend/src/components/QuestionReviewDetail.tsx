@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Box, Typography, Paper, Button, Tabs, Tab, TextField,
   Alert, CircularProgress, Chip, Grid, Card, CardContent,
@@ -26,6 +26,14 @@ const QuestionReviewDetail: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Back to the list as the user left it (filters, sort and page live in its URL).
+  // Only when the user came from the list; a deep link or a login redirect
+  // would otherwise leave the app.
+  const goBack = () =>
+    (location.state as { fromList?: boolean } | null)?.fromList
+      ? navigate(-1)
+      : navigate('/questions/review');
   const { user: currentUser } = useAuth();
   // TF-838: same "questions_review" bucket as the queue (ReviewQueue.tsx) —
   // this detail view is the other trigger for that bucket (TF-824 spec).
@@ -181,7 +189,7 @@ const QuestionReviewDetail: React.FC = () => {
         </Alert>
         <Button
           startIcon={<ArrowBack />}
-          onClick={() => navigate('/questions/review')}
+          onClick={goBack}
         >
           {t('components.questionDetail.backToQueue')}
         </Button>
@@ -202,7 +210,7 @@ const QuestionReviewDetail: React.FC = () => {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <Button
             startIcon={<ArrowBack />}
-            onClick={() => navigate('/questions/review')}
+            onClick={goBack}
           >
             {t('components.questionDetail.back')}
           </Button>

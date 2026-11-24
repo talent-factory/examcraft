@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { ExamComposer } from '../ExamComposer';
 import { ComposerService } from '../../services/ComposerService';
 import type { ExamListResponse, ExamDetail } from '../../types/composer';
@@ -46,7 +47,9 @@ jest.mock('../../components/composer/ExamBuilderView', () => ({
 
 const theme = createTheme();
 
-const createWrapper = () => {
+const LocationProbe: React.FC = () => <span data-testid="location">{useLocation().search}</span>;
+
+const createWrapper = (initialEntry = '/') => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -55,7 +58,12 @@ const createWrapper = () => {
   });
   const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider theme={theme}>{children}</ThemeProvider>
+      <ThemeProvider theme={theme}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          {children}
+          <LocationProbe />
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>
   );
   return Wrapper;
@@ -66,6 +74,33 @@ const emptyListResponse: ExamListResponse = { total: 0, exams: [] };
 describe('ExamComposer', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  // EXAMCRAFT-195: the opened exam lives in the `exam` URL parameter
+  describe('exam URL parameter', () => {
+    it('opens the builder directly from a deep link', () => {
+      mockComposerService.listExams.mockResolvedValue(emptyListResponse);
+      render(<ExamComposer />, { wrapper: createWrapper('/?exam=42') });
+      expect(screen.getByTestId('exam-builder-exam-id')).toHaveTextContent('42');
+      expect(mockUseActivityHeartbeat).toHaveBeenLastCalledWith('exam_compose');
+    });
+
+    it.each(['abc', '0', '-3', '1.5'])('shows the list for the invalid value %s', (value) => {
+      mockComposerService.listExams.mockResolvedValue(emptyListResponse);
+      render(<ExamComposer />, { wrapper: createWrapper(`/?exam=${value}`) });
+      expect(screen.queryByTestId('exam-builder-view')).not.toBeInTheDocument();
+      expect(mockUseActivityHeartbeat).toHaveBeenLastCalledWith(null);
+    });
+
+    it('back removes exam and the pool filters but keeps foreign parameters', () => {
+      mockComposerService.listExams.mockResolvedValue(emptyListResponse);
+      render(<ExamComposer />, {
+        wrapper: createWrapper('/?exam=42&search=x&offset=50&limit=25&foo=1'),
+      });
+      fireEvent.click(screen.getByText('Zurück'));
+      expect(screen.getByTestId('location')).toHaveTextContent('?foo=1');
+      expect(screen.queryByTestId('exam-builder-view')).not.toBeInTheDocument();
+    });
   });
 
   // -------------------------------------------------------------------------

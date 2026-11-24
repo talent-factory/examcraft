@@ -32,10 +32,14 @@ jest.mock('../../services/ReviewService', () => ({
   },
 }));
 
+const mockNavigate = jest.fn();
+let mockLocation: { key: string; state?: { fromList: boolean } } = { key: 'default' };
+
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
   useParams: () => ({ id: '42' }),
-  useNavigate: () => jest.fn(),
+  useNavigate: () => mockNavigate,
+  useLocation: () => mockLocation,
 }));
 
 const mockCurrentUser = { id: 1 };
@@ -74,6 +78,8 @@ const mockQuestion = {
 describe('QuestionReviewDetail', () => {
   beforeEach(() => {
     (ReviewService.getComments as jest.Mock).mockResolvedValue([]);
+    mockLocation = { key: 'default' };
+    mockNavigate.mockClear();
   });
 
   it('shows the translated message when getQuestionDetail rejects with a specific code', async () => {
@@ -86,6 +92,39 @@ describe('QuestionReviewDetail', () => {
     expect(
       await screen.findByText('Frage konnte nicht geladen werden'),
     ).toBeInTheDocument();
+  });
+
+  it('goes back in the history so the list keeps its filters', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
+    mockNavigate.mockClear();
+    mockLocation = { key: 'abc123', state: { fromList: true } };
+
+    render(<QuestionReviewDetail />);
+    fireEvent.click(await screen.findByText('components.questionDetail.back'));
+
+    expect(mockNavigate).toHaveBeenCalledWith(-1);
+  });
+
+  it('does not step back out of the app when the history entry is not the list', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
+    mockLocation = { key: 'after-login-redirect' };
+
+    render(<QuestionReviewDetail />);
+    fireEvent.click(await screen.findByText('components.questionDetail.back'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('/questions/review');
+    expect(mockNavigate).not.toHaveBeenCalledWith(-1);
+  });
+
+  it('falls back to the plain list when opened by a deep link', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
+    mockNavigate.mockClear();
+    mockLocation = { key: 'default' };
+
+    render(<QuestionReviewDetail />);
+    fireEvent.click(await screen.findByText('components.questionDetail.back'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('/questions/review');
   });
 
   it('locks saving for approved questions (EXAMCRAFT-171)', async () => {

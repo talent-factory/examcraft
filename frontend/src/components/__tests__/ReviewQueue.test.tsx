@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
@@ -44,9 +44,9 @@ const mockReviewService = ReviewService as jest.Mocked<typeof ReviewService>;
 
 const theme = createTheme();
 
-const renderQueue = () =>
+const renderQueue = (initialEntry = '/') =>
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <ThemeProvider theme={theme}>
         <ReviewQueue />
       </ThemeProvider>
@@ -181,31 +181,135 @@ describe('ReviewQueue', () => {
       expect(await screen.findByText('Fragen konnten nicht geladen werden')).toBeInTheDocument();
       expect(screen.queryByText(/Failed to load/)).not.toBeInTheDocument();
     });
+
+    it('clears rows and the pager after a failed reload instead of keeping the old list', async () => {
+      renderQueue();
+      await waitForQuestions();
+      mockReviewService.getReviewQueue.mockRejectedValueOnce(new Error('boom'));
+
+      fireEvent.change(screen.getByLabelText('Nach Status filtern'), {
+        target: { value: 'approved' },
+      });
+
+      expect(await screen.findByText('Fragen konnten nicht geladen werden')).toBeInTheDocument();
+      expect(screen.queryByText(mockQuestions[0].question_text)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('Keine Fragen gefunden, die deinen Filtern entsprechen.'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('ignores a slow answer to an older filter', async () => {
+      renderQueue();
+      await waitForQuestions();
+      let resolveOld: (v: unknown) => void = () => undefined;
+      mockReviewService.getReviewQueue
+        .mockImplementationOnce(() => new Promise((res) => { resolveOld = res; }))
+        .mockResolvedValueOnce({
+          questions: [], total: 0, pending: 0, approved: 0, rejected: 0, in_review: 0,
+        } as never);
+
+      fireEvent.change(screen.getByLabelText('Nach Status filtern'), { target: { value: 'approved' } });
+      fireEvent.change(screen.getByLabelText('Nach Status filtern'), { target: { value: 'rejected' } });
+      await waitFor(() => expect(mockReviewService.getReviewQueue).toHaveBeenCalledTimes(3));
+      await act(async () => {
+        resolveOld({ questions: mockQuestions, total: 2, pending: 2, approved: 0, rejected: 0, in_review: 0 });
+      });
+
+      expect(screen.queryByText(mockQuestions[0].question_text)).not.toBeInTheDocument();
+    });
   });
 
   describe('Filters', () => {
-    // The three MUI Selects carry no accessible name (InputLabel is not wired
-    // via labelId), so they are addressed by position: status, difficulty, type.
-    const pickFilter = async (index: number, option: string) => {
-      fireEvent.mouseDown(screen.getAllByRole('combobox')[index]);
-      await userEvent.click(within(await screen.findByRole('listbox')).getByText(option));
-    };
-
-    it.each([
-      [0, 'Ausstehend', { status: ReviewStatus.PENDING }],
-      [1, 'Mittel', { difficulty: 'medium' }],
-      [2, 'Einfachauswahl', { question_type: 'single_choice' }],
-    ])('reloads the queue with the chosen filter (select %i: %s)', async (index, option, expected) => {
+    // The shared filter bar (EXAMCRAFT-195) uses native selects with an
+    // accessible name; the state lives in the URL and maps 1:1 to the API call.
+    it('reloads the queue with the chosen status (catalog filter)', async () => {
       renderQueue();
       await waitForQuestions();
 
-      await pickFilter(index, option);
+      fireEvent.change(screen.getByLabelText('Nach Status filtern'), {
+        target: { value: 'in_review' },
+      });
 
       await waitFor(() => {
         expect(mockReviewService.getReviewQueue).toHaveBeenLastCalledWith(
-          expect.objectContaining({ ...expected, offset: 0 })
+          expect.objectContaining({ status: 'in_review', offset: 0 })
         );
       });
+      await waitForIdle();
+    });
+
+    it('offers the withdrawn status next to the four version statuses', async () => {
+      renderQueue();
+      await waitForQuestions();
+
+      const options = within(screen.getByLabelText('Nach Status filtern'))
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('value'));
+      expect(options).toEqual(['', 'pending', 'in_review', 'approved', 'rejected', 'withdrawn']);
+    });
+
+    it('reloads the queue with the chosen type chip and difficulty', async () => {
+      renderQueue();
+      await waitForQuestions();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Einfachauswahl' }));
+      await waitFor(() => {
+        expect(mockReviewService.getReviewQueue).toHaveBeenLastCalledWith(
+          expect.objectContaining({ question_type: 'single_choice' })
+        );
+      });
+
+      await userEvent.click(screen.getByRole('button', { name: /Weitere Filter/ }));
+      fireEvent.change(screen.getByLabelText('Nach Schwierigkeit filtern'), {
+        target: { value: 'medium' },
+      });
+      await waitFor(() => {
+        expect(mockReviewService.getReviewQueue).toHaveBeenLastCalledWith(
+          expect.objectContaining({ question_type: 'single_choice', difficulty: 'medium' })
+        );
+      });
+      await waitForIdle();
+    });
+
+    it('restores filters, sort, page size and page from the URL', async () => {
+      renderQueue('/?status=approved&search=heap&sort=most_used&limit=25&offset=50&tag_ids=3,4');
+
+      await waitFor(() => {
+        expect(mockReviewService.getReviewQueue).toHaveBeenCalledWith(
+          expect.objectContaining({
+            status: 'approved',
+            search: 'heap',
+            sort: 'most_used',
+            limit: 25,
+            offset: 50,
+            tag_ids: [3, 4],
+          })
+        );
+      });
+      expect(screen.getByLabelText('Fragen durchsuchen')).toHaveValue('heap');
+      expect(screen.getByLabelText('Sortierung')).toHaveValue('most_used');
+      await waitForQuestions();
+      await waitForIdle();
+    });
+
+    it('goes back to page 1 when a filter changes, and resets everything on demand', async () => {
+      renderQueue('/?offset=50&limit=25');
+      await waitForQuestions();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Einfachauswahl' }));
+      await waitFor(() => {
+        expect(mockReviewService.getReviewQueue).toHaveBeenLastCalledWith(
+          expect.objectContaining({ question_type: 'single_choice', offset: 0, limit: 25 })
+        );
+      });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Alle zurücksetzen' }));
+      await waitFor(() => {
+        expect(mockReviewService.getReviewQueue).toHaveBeenLastCalledWith(
+          expect.objectContaining({ question_type: undefined, limit: 25 })
+        );
+      });
+      await waitForIdle();
     });
 
     it('switches to the archive view', async () => {
@@ -237,69 +341,12 @@ describe('ReviewQueue', () => {
     });
   });
 
-  describe('Approve/Reject Workflow', () => {
-    it('approves a question through the confirmation dialog and reloads', async () => {
-      mockReviewService.approveQuestion.mockResolvedValue({
-        ...mockQuestions[0],
-        review_status: ReviewStatus.APPROVED
-      });
-
+  describe('Approve/Reject', () => {
+    it('offers no approve or reject button in the row (done in the detail view)', async () => {
       renderQueue();
       await waitForQuestions();
-      await userEvent.click(firstCardButton('Genehmigen'));
-
-      const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByText('Frage genehmigen')).toBeInTheDocument();
-      mockReviewService.getReviewQueue.mockClear();
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Genehmigen' }));
-
-      await waitFor(() => {
-        expect(mockReviewService.approveQuestion).toHaveBeenCalledWith(1, { reason: undefined });
-      });
-      await waitFor(() => {
-        expect(mockReviewService.getReviewQueue).toHaveBeenCalledTimes(1);
-      });
-      expect(mockReviewService.rejectQuestion).not.toHaveBeenCalled();
-      await waitForIdle();
-    });
-
-    it('rejects a question and passes the entered reason', async () => {
-      mockReviewService.rejectQuestion.mockResolvedValue({
-        ...mockQuestions[0],
-        review_status: ReviewStatus.REJECTED
-      });
-
-      renderQueue();
-      await waitForQuestions();
-      await userEvent.click(firstCardButton('Ablehnen'));
-
-      const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByText('Frage ablehnen')).toBeInTheDocument();
-      fireEvent.change(within(dialog).getByLabelText('Begründung (optional)'), {
-        target: { value: 'Question is ambiguous' }
-      });
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Ablehnen' }));
-
-      await waitFor(() => {
-        expect(mockReviewService.rejectQuestion).toHaveBeenCalledWith(1, {
-          reason: 'Question is ambiguous'
-        });
-      });
-      expect(mockReviewService.approveQuestion).not.toHaveBeenCalled();
-      await waitForIdle();
-    });
-
-    it('keeps the dialog open and shows the error when the action fails', async () => {
-      mockReviewService.approveQuestion.mockRejectedValue(new Error('boom'));
-
-      renderQueue();
-      await waitForQuestions();
-      await userEvent.click(firstCardButton('Genehmigen'));
-      const dialog = await screen.findByRole('dialog');
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Genehmigen' }));
-
-      expect(await screen.findByText('Aktion fehlgeschlagen')).toBeInTheDocument();
-      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Genehmigen' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Ablehnen' })).not.toBeInTheDocument();
       await waitForIdle();
     });
   });
@@ -310,10 +357,12 @@ describe('ReviewQueue', () => {
 
       renderQueue();
       await waitForQuestions();
-      await userEvent.click(firstCardButton('Review starten'));
+      await userEvent.click(firstCardButton('Prüfen'));
 
       await waitFor(() => {
-        expect(mockNavigate).toHaveBeenCalledWith('/questions/review/1');
+        expect(mockNavigate).toHaveBeenCalledWith('/questions/review/1', {
+          state: { fromList: true },
+        });
       });
       expect(mockReviewService.startReview).toHaveBeenCalledWith(1);
       await waitForIdle();
