@@ -101,6 +101,7 @@
     "review_invalid_status_for_withdraw": "Seules les versions approuvées peuvent être retirées",
     "review_reason_required": "Un motif est requis",
     "review_version_not_found": "Version introuvable",
+    "review_fetch_versions_failed": "Impossible de charger les versions",
     "review_question_archived_locked": "La question est archivée ; les versions ne peuvent pas être restaurées",
     "review_version_conflict": "La question a été modifiée simultanément, veuillez réessayer",
     "review_withdraw_failed": "Échec du retrait de la version",

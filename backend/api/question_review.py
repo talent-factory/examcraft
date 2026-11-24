@@ -30,7 +30,7 @@ from models.question_review import (
     ReviewStatus,
 )
 from models.auth import Institution, User
-from models.question_version import QuestionVersion
+from models.question_version import QuestionVersion, QuestionVersionStatus
 from models.tag import Tag, QuestionTag
 from services import question_version_service as versions_svc
 from api.tags import TagOut
@@ -1092,15 +1092,31 @@ class QuestionVersionCreate(BaseModel):
     estimated_time_minutes: Optional[int] = Field(None, ge=1, le=180)
 
 
+class VersionPersonInfo(BaseModel):
+    """Author or reviewer of a version (same data as ``reviewer_info``)."""
+
+    id: int
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+
+
 class QuestionVersionResponse(BaseModel):
-    """One version of a question."""
+    """One version of a question (list entry)."""
 
     id: int
     question_id: int
     version_number: int
+    # "#<question id> v<version number>" (EXAMCRAFT-201)
+    reference: str
     review_status: str
     is_current_approved: bool
+    # Approved, but replaced by a newer current approved version (derived).
+    is_superseded: bool
     is_open: bool
+    # Number of the version this one was restored from ("aus vN"), if any.
+    restored_from_version: Optional[int] = None
+    # Reason of a rejection or withdrawal (mandatory when set).
+    status_reason: Optional[str] = None
     question_text: str
     question_type: str
     options: Optional[List[str]] = None
@@ -1110,7 +1126,9 @@ class QuestionVersionResponse(BaseModel):
     bloom_level: Optional[int] = None
     estimated_time_minutes: Optional[int] = None
     created_by: Optional[int] = None
+    created_by_info: Optional[VersionPersonInfo] = None
     reviewed_by: Optional[int] = None
+    reviewer_info: Optional[VersionPersonInfo] = None
     reviewed_at: Optional[datetime] = None
     created_at: datetime
 
@@ -1120,44 +1138,225 @@ class QuestionVersionResponse(BaseModel):
         return normalize_options(value)
 
 
-def _version_to_response(
-    question: QuestionReview, version: QuestionVersion
-) -> QuestionVersionResponse:
-    return QuestionVersionResponse(
-        id=version.id,
-        question_id=question.id,
-        version_number=version.version_number,
-        review_status=version.review_status,
-        is_current_approved=question.current_approved_version_id == version.id,
-        is_open=version.review_status in versions_svc.OPEN_VERSION_STATUSES,
-        question_text=version.question_text,
-        question_type=version.question_type,
-        options=version.options,
-        correct_answer=version.correct_answer,
-        explanation=version.explanation,
-        difficulty=version.difficulty,
-        bloom_level=version.bloom_level,
-        estimated_time_minutes=version.estimated_time_minutes,
-        created_by=version.created_by,
-        reviewed_by=version.reviewed_by,
-        reviewed_at=version.reviewed_at,
-        created_at=version.created_at,
+class QuestionVersionDetailResponse(QuestionVersionResponse):
+    """Full version: content and metadata (the frontend computes the diff)."""
+
+    topic: str
+    language: Optional[str] = None
+    ln_level: Optional[int] = None
+    quality_tier: Optional[str] = None
+    confidence_score: Optional[float] = None
+    competency_id: Optional[int] = None
+    source_chunks: Optional[Any] = None
+    source_documents: Optional[Any] = None
+    generation_metadata: Optional[Any] = None
+    exam_id: Optional[str] = None
+
+
+_VERSION_REASON_STATUSES = (
+    QuestionVersionStatus.REJECTED.value,
+    QuestionVersionStatus.WITHDRAWN.value,
+)
+
+
+def _load_version_people(
+    db: Session, versions: list[QuestionVersion]
+) -> dict[int, VersionPersonInfo]:
+    """Author and reviewer users of the given versions, in one query."""
+    user_ids = {uid for v in versions for uid in (v.created_by, v.reviewed_by) if uid}
+    if not user_ids:
+        return {}
+    users = db.query(User).filter(User.id.in_(user_ids)).all()
+    return {
+        u.id: VersionPersonInfo(id=u.id, first_name=u.first_name, last_name=u.last_name)
+        for u in users
+    }
+
+
+def _load_version_reasons(
+    db: Session, question: QuestionReview, versions: list[QuestionVersion]
+) -> dict[int, str]:
+    """Latest rejection/withdrawal reason per version (stored as comment)."""
+    version_ids = [
+        v.id for v in versions if v.review_status in _VERSION_REASON_STATUSES
+    ]
+    if not version_ids:
+        return {}
+    comments = (
+        db.query(ReviewComment)
+        .filter(
+            ReviewComment.question_id == question.id,
+            ReviewComment.version_id.in_(version_ids),
+            ReviewComment.comment_type == "issue",
+        )
+        .order_by(ReviewComment.id)
+        .all()
     )
+    return {c.version_id: c.comment_text for c in comments}
+
+
+def _load_restored_from(db: Session, question: QuestionReview) -> dict[int, int]:
+    """Map version id -> source version number for restored versions."""
+    entries = (
+        db.query(ReviewHistory)
+        .filter(
+            ReviewHistory.question_id == question.id,
+            ReviewHistory.action == "version_restored",
+            ReviewHistory.version_id.isnot(None),
+        )
+        .all()
+    )
+    result: dict[int, int] = {}
+    for entry in entries:
+        source = (entry.changed_fields or {}).get("restored_from_version")
+        if isinstance(source, int):
+            result[entry.version_id] = source
+    return result
+
+
+def _versions_to_responses(
+    db: Session,
+    question: QuestionReview,
+    versions: list[QuestionVersion],
+    detail: bool = False,
+) -> list[QuestionVersionResponse]:
+    current = versions_svc.get_current_approved_version(question)
+    current_number = current.version_number if current is not None else None
+    people = _load_version_people(db, versions)
+    reasons = _load_version_reasons(db, question, versions)
+    restored = _load_restored_from(db, question)
+    responses = []
+    for version in versions:
+        is_current = question.current_approved_version_id == version.id
+        data = dict(
+            id=version.id,
+            question_id=question.id,
+            version_number=version.version_number,
+            reference=f"#{question.id} v{version.version_number}",
+            review_status=version.review_status,
+            is_current_approved=is_current,
+            # Replaced by a newer approved version. Without a current approved
+            # version (it was withdrawn, no fallback) nothing replaced it.
+            is_superseded=(
+                version.review_status == QuestionVersionStatus.APPROVED.value
+                and current_number is not None
+                and version.version_number < current_number
+            ),
+            is_open=version.review_status in versions_svc.OPEN_VERSION_STATUSES,
+            restored_from_version=restored.get(version.id),
+            status_reason=reasons.get(version.id),
+            question_text=version.question_text,
+            question_type=version.question_type,
+            options=version.options,
+            correct_answer=version.correct_answer,
+            explanation=version.explanation,
+            difficulty=version.difficulty,
+            bloom_level=version.bloom_level,
+            estimated_time_minutes=version.estimated_time_minutes,
+            created_by=version.created_by,
+            created_by_info=people.get(version.created_by),
+            reviewed_by=version.reviewed_by,
+            reviewer_info=people.get(version.reviewed_by),
+            reviewed_at=version.reviewed_at,
+            created_at=version.created_at,
+        )
+        if detail:
+            responses.append(
+                QuestionVersionDetailResponse(
+                    **data,
+                    topic=version.topic,
+                    language=version.language,
+                    ln_level=version.ln_level,
+                    quality_tier=version.quality_tier,
+                    confidence_score=version.confidence_score,
+                    competency_id=version.competency_id,
+                    source_chunks=version.source_chunks,
+                    source_documents=version.source_documents,
+                    generation_metadata=version.generation_metadata,
+                    exam_id=version.exam_id,
+                )
+            )
+        else:
+            responses.append(QuestionVersionResponse(**data))
+    return responses
 
 
 @router.get("/{question_id}/versions", response_model=List[QuestionVersionResponse])
 async def list_question_versions(
     question_id: int,
     request: Request,
+    include_rejected_withdrawn: bool = Query(
+        False,
+        description="Include rejected and withdrawn versions (default: hidden)",
+    ),
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
-    """List all versions of a question (oldest first)."""
+    """List the versions of a question, newest first (EXAMCRAFT-201).
+
+    Rejected and withdrawn versions are hidden unless
+    ``include_rejected_withdrawn`` is set. Tenant scope and rights as the
+    catalog (no visibility filter, TF-642).
+
+    **Required:** Authenticated user
+    """
     locale = get_request_locale(request, current_user)
-    question = _get_scoped_question(db, question_id, current_user)
-    if not question:
-        raise api_error(404, "review_question_not_found", locale)
-    return [_version_to_response(question, v) for v in question.versions]
+    try:
+        question = _get_scoped_question(db, question_id, current_user)
+        if not question:
+            raise api_error(404, "review_question_not_found", locale)
+        versions = sorted(
+            (
+                v
+                for v in question.versions
+                if include_rejected_withdrawn
+                or v.review_status not in _VERSION_REASON_STATUSES
+            ),
+            key=lambda v: v.version_number,
+            reverse=True,
+        )
+        return _versions_to_responses(db, question, versions)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error listing versions of {question_id}: {e}", exc_info=True)
+        raise api_error(500, "review_fetch_versions_failed", locale)
+
+
+@router.get(
+    "/{question_id}/versions/{version_id}",
+    response_model=QuestionVersionDetailResponse,
+)
+async def get_question_version(
+    question_id: int,
+    version_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """Full content and metadata of one version (EXAMCRAFT-201).
+
+    The frontend computes the field diff from two such responses.
+
+    **Required:** Authenticated user
+    """
+    locale = get_request_locale(request, current_user)
+    try:
+        question = _get_scoped_question(db, question_id, current_user)
+        if not question:
+            raise api_error(404, "review_question_not_found", locale)
+        version = versions_svc.get_version(question, version_id)
+        if version is None:
+            raise api_error(404, "review_version_not_found", locale)
+        return _versions_to_responses(db, question, [version], detail=True)[0]
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(
+            f"Error fetching version {version_id} of {question_id}: {e}",
+            exc_info=True,
+        )
+        raise api_error(500, "review_fetch_versions_failed", locale)
 
 
 @router.post(

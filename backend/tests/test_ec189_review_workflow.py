@@ -637,10 +637,11 @@ def test_versions_list_and_new_version_endpoint(wf_db, wf_client, world):
     assert resp.status_code == 201, resp.text
     assert wf_client.post(f"{BASE}/{q.id}/versions", json={}).status_code == 409
     listing = wf_client.get(f"{BASE}/{q.id}/versions").json()
-    assert [v["version_number"] for v in listing] == [1, 2]
-    assert listing[0]["is_current_approved"] is True
-    assert listing[1]["is_open"] is True
-    assert listing[1]["difficulty"] == "hard"
+    # EXAMCRAFT-201: absteigend nach Versionsnummer
+    assert [v["version_number"] for v in listing] == [2, 1]
+    assert listing[1]["is_current_approved"] is True
+    assert listing[0]["is_open"] is True
+    assert listing[0]["difficulty"] == "hard"
     # Legacy-Frage ohne Version: Version 1 entstand lazy aus den Altspalten und
     # wurde als genehmigt übernommen.
     wf_db.refresh(q)

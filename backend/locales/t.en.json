@@ -101,6 +101,7 @@
     "review_invalid_status_for_withdraw": "Only approved versions can be withdrawn",
     "review_reason_required": "A reason is required",
     "review_version_not_found": "Version not found",
+    "review_fetch_versions_failed": "Versions could not be loaded",
     "review_question_archived_locked": "The question is archived; versions cannot be restored",
     "review_version_conflict": "The question was changed concurrently, please try again",
     "review_withdraw_failed": "Failed to withdraw version",

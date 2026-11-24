@@ -101,6 +101,7 @@
     "review_invalid_status_for_withdraw": "Nur genehmigte Versionen können zurückgezogen werden",
     "review_reason_required": "Ein Grund ist erforderlich",
     "review_version_not_found": "Version nicht gefunden",
+    "review_fetch_versions_failed": "Versionen konnten nicht geladen werden",
     "review_question_archived_locked": "Die Frage ist archiviert; Versionen können nicht wiederhergestellt werden",
     "review_version_conflict": "Die Frage wurde gleichzeitig geändert, bitte erneut versuchen",
     "review_withdraw_failed": "Version konnte nicht zurückgezogen werden",
