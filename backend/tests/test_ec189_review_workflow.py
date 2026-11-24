@@ -472,7 +472,7 @@ def test_withdrawn_pinned_version_blocks_finalize(wf_db, wf_client, world):
     login(wf_client, exam_user)
     resp = wf_client.post(f"/api/v1/exams/{exam.id}/finalize")
     assert resp.status_code == 400
-    assert "exams_questions_not_approved" in resp.text
+    assert "exams_pinned_version_withdrawn" in resp.text
 
 
 # ---------------------------------------------------------------------------

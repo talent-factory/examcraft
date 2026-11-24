@@ -257,6 +257,10 @@ class ExamQuestion(Base):
 
     exam = relationship("Exam", back_populates="questions")
     question = relationship("QuestionReview")
+    # EXAMCRAFT-198: the pinned content snapshot of this position.
+    question_version = relationship(
+        "QuestionVersion", foreign_keys=[question_version_id]
+    )
 
     __table_args__ = (
         UniqueConstraint("exam_id", "question_id", name="uq_exam_question"),

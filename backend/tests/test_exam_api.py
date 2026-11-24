@@ -1906,6 +1906,12 @@ class TestExamWorkflowApiExtra(
 
         question = exam_db.query(QuestionReview).filter_by(id=q.id).first()
         question.review_status = "pending"
+        # EXAMCRAFT-198: finalize judges the *pinned* version, not the question.
+        from models.question_version import QuestionVersion
+
+        exam_db.query(QuestionVersion).filter_by(question_id=q.id).update(
+            {"review_status": "pending"}
+        )
         exam_db.commit()
 
         response = exam_client.post(f"/api/v1/exams/{exam_id}/finalize")

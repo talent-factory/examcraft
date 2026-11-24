@@ -673,6 +673,7 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             "update_exam",
             "update_exam_grading_scheme",
             "update_exam_question",
+            "adopt_exam_question_version",
             "remove_exam_question",
             "delete_exam",
             "archive_exam",

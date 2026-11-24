@@ -3,11 +3,11 @@ Exam Composer API Endpoints for ExamCraft AI
 CRUD, question management, auto-fill, finalize, and export.
 """
 
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 from datetime import date, datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func as sa_func
+from sqlalchemy import func as sa_func, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
 
@@ -27,6 +27,8 @@ from utils.question_query import (
     run_list_query,
     validate_paging_and_sort,
 )
+from services import question_version_service as qvs
+from models.question_version import QuestionVersion, QuestionVersionStatus
 from services.translation_service import DEFAULT_LOCALE, get_request_locale, t
 from utils.auth_utils import require_permission
 from utils.download_filename import content_disposition, filename_stem
@@ -125,9 +127,20 @@ class ExamGradingSchemeUpdate(BaseModel):
     updated_at: datetime = Field(..., description="For optimistic locking")
 
 
+class NewerVersionOut(BaseModel):
+    """EXAMCRAFT-198: the current approved version differs from the pinned one."""
+
+    id: int
+    version_number: int
+
+
 class ExamQuestionOut(BaseModel):
     id: int
     question_id: int
+    # EXAMCRAFT-198: the pinned version (content below comes from it).
+    question_version_id: Optional[int] = None
+    version_number: Optional[int] = None
+    newer_version: Optional[NewerVersionOut] = None
     position: int
     points: float
     section: Optional[str]
@@ -181,6 +194,28 @@ class ExamDetailOut(ExamOut):
     questions: List[ExamQuestionOut] = []
 
 
+class AdoptVersionOut(BaseModel):
+    """Result of adopting the current approved version for one position."""
+
+    exam: ExamDetailOut
+    moodle_reference_reset: bool
+
+
+class VersionDiffField(BaseModel):
+    field: str
+    pinned: Optional[Any] = None
+    current: Optional[Any] = None
+    changed: bool
+
+
+class VersionDiffOut(BaseModel):
+    pinned_version_id: Optional[int] = None
+    pinned_version_number: Optional[int] = None
+    current_version_id: Optional[int] = None
+    current_version_number: Optional[int] = None
+    fields: List[VersionDiffField] = []
+
+
 class ExamListOut(BaseModel):
     total: int
     exams: List[ExamOut]
@@ -229,7 +264,15 @@ def _get_exam_or_404(
     """
     exam = (
         db.query(Exam)
-        .options(joinedload(Exam.questions).joinedload(ExamQuestion.question))
+        .options(
+            joinedload(Exam.questions).joinedload(ExamQuestion.question),
+            # EXAMCRAFT-198: avoid one lazy load per position (pinned version,
+            # and the question's versions for the "newer version" hint).
+            joinedload(Exam.questions).joinedload(ExamQuestion.question_version),
+            joinedload(Exam.questions)
+            .joinedload(ExamQuestion.question)
+            .selectinload(QuestionReview.versions),
+        )
         .filter(Exam.id == exam_id)
         .first()
     )
@@ -353,28 +396,76 @@ def _resolve_grading_scheme_id(
     return institution.default_grading_scheme_id if institution else None
 
 
+def _newer_version(exam: Exam, eq: ExamQuestion) -> Optional[dict]:
+    """Hint «new version available»: draft exams only, never for frozen ones."""
+    if exam.status != ExamStatus.DRAFT.value or eq.question_version_id is None:
+        return None
+    current_id = eq.question.current_approved_version_id
+    if current_id is None or current_id == eq.question_version_id:
+        return None
+    current = qvs.get_current_approved_version(eq.question)
+    if current is None:
+        return None
+    return {"id": current.id, "version_number": current.version_number}
+
+
 def _exam_detail_to_out(exam: Exam) -> dict:
     data = _exam_to_out(exam)
-    data["questions"] = [
-        {
-            "id": eq.id,
-            "question_id": eq.question_id,
-            "position": eq.position,
-            "points": eq.points,
-            "section": eq.section,
-            "question_text": eq.question.question_text,
-            "question_type": eq.question.question_type,
-            "difficulty": eq.question.difficulty,
-            "topic": eq.question.topic,
-            "bloom_level": eq.question.bloom_level,
-            "review_status": eq.question.review_status,
-            "options": eq.question.options,
-            "correct_answer": eq.question.correct_answer,
-            "explanation": eq.question.explanation,
-        }
-        for eq in exam.questions
-    ]
+    rows = []
+    for eq in exam.questions:
+        # EXAMCRAFT-198: content comes from the pinned version; positions
+        # without a pin (legacy rows) fall back to the question row.
+        src = eq.question_version or eq.question
+        rows.append(
+            {
+                "id": eq.id,
+                "question_id": eq.question_id,
+                "question_version_id": eq.question_version_id,
+                "version_number": (
+                    eq.question_version.version_number if eq.question_version else None
+                ),
+                "newer_version": _newer_version(exam, eq),
+                "position": eq.position,
+                "points": eq.points,
+                "section": eq.section,
+                "question_text": src.question_text,
+                "question_type": src.question_type,
+                "difficulty": src.difficulty,
+                "topic": src.topic,
+                "bloom_level": src.bloom_level,
+                "review_status": src.review_status,
+                "options": src.options,
+                "correct_answer": src.correct_answer,
+                "explanation": src.explanation,
+            }
+        )
+    data["questions"] = rows
     return data
+
+
+def _pin_current_version(
+    db: Session, question: QuestionReview, locale: str
+) -> QuestionVersion:
+    """The version a new position pins: the current approved one (EXAMCRAFT-198)."""
+    try:
+        qvs.ensure_first_version(db, question)
+    except IntegrityError as exc:
+        # Concurrent first-version creation for the same question.
+        db.rollback()
+        logger.error("IntegrityError pinning question %s: %s", question.id, exc)
+        raise api_error(409, "exams_conflict", locale)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error("Database error pinning question %s: %s", question.id, exc)
+        raise api_error(500, "exams_db_error", locale)
+    version = qvs.get_current_approved_version(question)
+    if version is None:
+        logger.warning(
+            "Question %s is approved but has no current approved version",
+            question.id,
+        )
+        raise api_error(400, "exams_question_not_approved", locale)
+    return version
 
 
 def _resolve_exam_visibility_for_create(
@@ -1350,12 +1441,14 @@ async def add_questions(
 
         if question.review_status != ReviewStatus.APPROVED.value:
             raise api_error(400, "exams_question_not_approved", locale)
+        version = _pin_current_version(db, question, locale)
 
         max_pos += 1
-        points = suggest_points(question.question_type, question.difficulty)
+        points = suggest_points(version.question_type, version.difficulty)
         eq = ExamQuestion(
             exam_id=exam.id,
             question_id=qid,
+            question_version_id=version.id,
             position=max_pos,
             points=points,
         )
@@ -1688,6 +1781,13 @@ def _build_candidate_query(
         QuestionReview.review_status == ReviewStatus.APPROVED.value,
         # TF-396: don't offer archived questions for reuse
         QuestionReview.archived_at.is_(None),
+        # EXAMCRAFT-198: only questions that can be pinned. Inconsistent rows
+        # (approved but no current version) must not abort the whole bulk run.
+        # Questions without any version yet are backfilled lazily on pinning.
+        or_(
+            QuestionReview.current_approved_version_id.isnot(None),
+            ~QuestionReview.versions.any(),
+        ),
     )
     # TF-642: same question pool as list_approved_questions — auto-compose
     # must not propose questions that manual search hides.
@@ -1840,13 +1940,18 @@ def _auto_compose(
             ),
         )
 
-    # Apply mode: add questions to exam
+    # Apply mode: add questions to exam, pinned to the current approved version
+    by_id = {c.id: c for c in all_candidates}
+    pins = {
+        q.id: _pin_current_version(db, by_id[q.id], locale).id for q in result.questions
+    }
     max_pos = max((eq.position for eq in exam.questions), default=0)
     for q in result.questions:
         max_pos += 1
         eq = ExamQuestion(
             exam_id=exam.id,
             question_id=q.id,
+            question_version_id=pins[q.id],
             position=max_pos,
             points=q.suggested_points,
         )
@@ -1874,16 +1979,146 @@ def _auto_fill_simple(
     max_pos = max((eq.position for eq in exam.questions), default=0)
     for q in candidates:
         max_pos += 1
+        version = _pin_current_version(db, q, locale)
         eq = ExamQuestion(
             exam_id=exam.id,
             question_id=q.id,
+            question_version_id=version.id,
             position=max_pos,
-            points=suggest_points(q.question_type, q.difficulty),
+            points=suggest_points(version.question_type, version.difficulty),
         )
         db.add(eq)
 
     _commit_exam_changes(exam, db, "auto_fill", locale=locale)
     return _exam_detail_to_out(exam)
+
+
+# --- Version pin: adopt / diff (EXAMCRAFT-198) ---
+
+_DIFF_FIELDS = (
+    "question_text",
+    "question_type",
+    "options",
+    "correct_answer",
+    "explanation",
+    "difficulty",
+    "topic",
+    "bloom_level",
+    "ln_level",
+    "estimated_time_minutes",
+)
+
+
+def _get_exam_question_or_404(exam: Exam, eq_id: int, locale: str) -> ExamQuestion:
+    eq = next((q for q in exam.questions if q.id == eq_id), None)
+    if eq is None:
+        raise api_error(404, "exams_exam_question_not_found", locale)
+    return eq
+
+
+@router.get("/{exam_id}/questions/{eq_id}/version-diff", response_model=VersionDiffOut)
+async def get_exam_question_version_diff(
+    exam_id: int,
+    eq_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_exams")),
+    db: Session = Depends(get_db),
+):
+    """Field-wise comparison of the pinned and the current approved version."""
+    locale = get_request_locale(http_request, current_user)
+    exam = _get_exam_or_404(exam_id, db, current_user, locale)
+    eq = _get_exam_question_or_404(exam, eq_id, locale)
+    pinned = eq.question_version
+    current = qvs.get_current_approved_version(eq.question)
+    return VersionDiffOut(
+        pinned_version_id=pinned.id if pinned else None,
+        pinned_version_number=pinned.version_number if pinned else None,
+        current_version_id=current.id if current else None,
+        current_version_number=current.version_number if current else None,
+        fields=[
+            VersionDiffField(
+                field=f,
+                pinned=getattr(pinned, f, None),
+                current=getattr(current, f, None),
+                changed=getattr(pinned, f, None) != getattr(current, f, None),
+            )
+            for f in _DIFF_FIELDS
+        ],
+    )
+
+
+@router.post(
+    "/{exam_id}/questions/{eq_id}/adopt-version", response_model=AdoptVersionOut
+)
+async def adopt_current_version(
+    exam_id: int,
+    eq_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_exams")),
+    db: Session = Depends(get_db),
+):
+    """Re-pin one position to the current approved version.
+
+    Draft exams without submissions only. Points, position and section stay;
+    the Moodle question reference and any version link in ``external_refs``
+    are cleared (slot and quiz id stay) because Moodle holds the old content.
+    """
+    locale = get_request_locale(http_request, current_user)
+    exam = _get_exam_or_404(
+        exam_id, db, current_user, locale, allow_read_all_bypass=False
+    )
+    _require_draft(exam, locale)
+    if _exam_has_submissions(db, exam.id):
+        raise api_error(409, "exams_adopt_has_submissions", locale)
+    eq = _get_exam_question_or_404(exam, eq_id, locale)
+
+    current = qvs.get_current_approved_version(eq.question)
+    if current is None:
+        raise api_error(400, "exams_question_not_approved", locale)
+    if eq.question_version_id == current.id:
+        raise api_error(409, "exams_version_already_current", locale)
+
+    old_version_id = eq.question_version_id
+    eq.question_version_id = current.id
+    refs = dict(eq.external_refs or {})
+    reset = any(k in refs for k in ("moodle_question_id", "question_version_id"))
+    refs.pop("moodle_question_id", None)
+    refs.pop("question_version_id", None)
+    eq.external_refs = refs or None
+
+    try:
+        db.flush()
+        db.commit()
+        db.refresh(exam)
+    except IntegrityError as exc:
+        db.rollback()
+        logger.error("IntegrityError in adopt_version for exam %s: %s", exam_id, exc)
+        raise api_error(409, "exams_conflict", locale)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error("Database error in adopt_version for exam %s: %s", exam_id, exc)
+        raise api_error(500, "exams_db_error", locale)
+
+    from services.audit_service import AuditService
+
+    # Audit: field names and ids only, never question content.
+    AuditService.log_action(
+        db,
+        action="adopt_exam_question_version",
+        status=AuditService.STATUS_SUCCESS,
+        user_id=current_user.id,
+        resource_type="exam",
+        resource_id=str(exam.id),
+        request=http_request,
+        additional_data={
+            "exam_question_id": eq_id,
+            "question_id": eq.question_id,
+            "from_version_id": old_version_id,
+            "to_version_id": current.id,
+            "moodle_reference_reset": reset,
+        },
+    )
+    return AdoptVersionOut(exam=_exam_detail_to_out(exam), moodle_reference_reset=reset)
 
 
 # --- Finalize / Unfinalize ---
@@ -1906,31 +2141,33 @@ async def finalize_exam(
     if not exam.questions:
         raise api_error(400, "exams_cannot_finalize_empty", locale)
 
-    # Check all questions are still approved
+    # EXAMCRAFT-198: a position is valid if its *pinned* version is approved.
+    # A withdrawn pinned version blocks finalization (error names the
+    # positions); legacy positions without a pin fall back to the question.
+    withdrawn = [
+        eq.position
+        for eq in exam.questions
+        if eq.question_version is not None
+        and eq.question_version.review_status == QuestionVersionStatus.WITHDRAWN.value
+    ]
+    if withdrawn:
+        raise api_error(
+            400,
+            "exams_pinned_version_withdrawn",
+            locale,
+            positions=", ".join(str(p) for p in sorted(withdrawn)),
+        )
     non_approved = [
         eq
         for eq in exam.questions
-        if eq.question.review_status != ReviewStatus.APPROVED.value
+        if (
+            eq.question_version.review_status
+            if eq.question_version is not None
+            else eq.question.review_status
+        )
+        != ReviewStatus.APPROVED.value
     ]
     if non_approved:
-        raise api_error(400, "exams_questions_not_approved", locale)
-
-    # EXAMCRAFT-189: a pinned version that was withdrawn blocks finalization
-    # until it is swapped or removed. Frozen (finalized) exams stay unchanged.
-    from models.question_version import QuestionVersion, QuestionVersionStatus
-
-    pinned_ids = [
-        eq.question_version_id for eq in exam.questions if eq.question_version_id
-    ]
-    if pinned_ids and (
-        db.query(QuestionVersion.id)
-        .filter(
-            QuestionVersion.id.in_(pinned_ids),
-            QuestionVersion.review_status == QuestionVersionStatus.WITHDRAWN.value,
-        )
-        .first()
-        is not None
-    ):
         raise api_error(400, "exams_questions_not_approved", locale)
 
     exam.status = ExamStatus.FINALIZED.value
