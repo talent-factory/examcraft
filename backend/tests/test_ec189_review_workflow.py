@@ -5,126 +5,32 @@ Echte DB, echte Rechteprüfung (Rollen mit genau den nötigen Permissions).
 
 import importlib.util
 import json
-import uuid
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from fastapi.testclient import TestClient
 from sqlalchemy import text
-from sqlalchemy.orm import Session, sessionmaker
 
-from database import get_db
-from main import app
-from models.auth import Institution, Role, User, UserStatus
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview, ReviewComment, ReviewHistory
+from models.question_review import ReviewComment, ReviewHistory
 from models.question_version import QuestionVersion
-from utils.auth_utils import get_current_active_user, get_current_user
 
-EDIT = "edit_questions"
-REVIEW = "review_questions"
-BASE = "/api/v1/questions"
-
-
-@pytest.fixture()
-def wf_db(test_engine):
-    session = sessionmaker(bind=test_engine)()
-    yield session
-    session.close()
+from tests.review_workflow_support import (
+    BASE,
+    EDIT,
+    REVIEW,
+    login,
+    make_institution,
+    make_question,
+    make_user,
+)
 
 
 @pytest.fixture()
-def wf_client(wf_db: Session):
-    import api.exams as exams_module
-    import api.question_review as qr_module
-
-    app.include_router(qr_module.router)
-    app.include_router(exams_module.router)
-
-    def override_get_db():
-        yield wf_db
-
-    app.dependency_overrides[get_db] = override_get_db
-    yield TestClient(app, raise_server_exceptions=True)
-    app.dependency_overrides.clear()
-
-
-def _sfx() -> str:
-    return uuid.uuid4().hex[:8]
-
-
-def make_institution(db, require_second=False):
-    sfx = _sfx()
-    inst = Institution(
-        name=f"WF Uni {sfx}",
-        slug=f"wf-uni-{sfx}",
-        subscription_tier="professional",
-        max_users=10,
-        max_documents=100,
-        max_questions_per_month=1000,
-        require_second_reviewer=require_second,
-    )
-    db.add(inst)
-    db.flush()
-    return inst
-
-
-def make_user(db, institution_id, perms):
-    sfx = _sfx()
-    user = User(
-        email=f"wf-{sfx}@test.com",
-        first_name="WF",
-        last_name=sfx,
-        password_hash="dummy_hash",  # pragma: allowlist secret
-        institution_id=institution_id,
-        status=UserStatus.ACTIVE.value,
-        is_superuser=False,
-    )
-    db.add(user)
-    db.flush()
-    role = Role(
-        name=f"wf-role-{sfx}",
-        display_name=f"WF {sfx}",
-        permissions=json.dumps(perms),
-    )
-    db.add(role)
-    db.flush()
-    user.roles.append(role)
-    db.flush()
-    return user
-
-
-def make_question(db, institution_id, author_id, status="pending", **kw):
-    q = QuestionReview(
-        question_text=kw.pop("question_text", "Was ist ein Heap-Speicher?"),
-        question_type="open_ended",
-        difficulty="easy",
-        topic="Speicher",
-        review_status=status,
-        institution_id=institution_id,
-        created_by=author_id,
-        **kw,
-    )
-    db.add(q)
-    db.flush()
-    return q
-
-
-def login(client, user):
-    client.app.dependency_overrides[get_current_user] = lambda: user
-    client.app.dependency_overrides[get_current_active_user] = lambda: user
-
-
-@pytest.fixture()
-def world(wf_db):
-    inst = make_institution(wf_db)
-    author = make_user(wf_db, inst.id, [EDIT, REVIEW])
-    reviewer = make_user(wf_db, inst.id, [EDIT, REVIEW])
-    wf_db.commit()
-    return inst, author, reviewer
+def world(wf_world):
+    return wf_world
 
 
 def _versions(db, question_id):

@@ -42,10 +42,10 @@ if sys.getrecursionlimit() < 15000:
     sys.setrecursionlimit(15000)
 
 from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 from fastapi.testclient import TestClient
 
-from database import Base, _normalize_db_url
+from database import Base, _normalize_db_url, get_db
 from main import app
 
 # Ensure all models are registered with Base before create_all() is called.
@@ -443,3 +443,48 @@ def login_headers(test_client, email: str, password: str | None = None) -> dict:
     user = db.query(User).filter(User.email == email).one()
     token, _row = session_service.create_session(db, user.id)
     return {"Cookie": f"{session_service.SESSION_COOKIE_NAME}={token}"}
+
+
+# ---------------------------------------------------------------------------
+# Review-workflow API fixtures (EXAMCRAFT-189/201); helpers: review_workflow_support
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def wf_db(test_engine):
+    session = sessionmaker(bind=test_engine)()
+    yield session
+    session.close()
+
+
+@pytest.fixture()
+def wf_client(wf_db: Session):
+    import api.exams as exams_module
+    import api.question_review as qr_module
+
+    app.include_router(qr_module.router)
+    app.include_router(exams_module.router)
+
+    def override_get_db():
+        yield wf_db
+
+    app.dependency_overrides[get_db] = override_get_db
+    yield TestClient(app, raise_server_exceptions=True)
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def wf_world(wf_db):
+    """Institution with an author and a reviewer who hold edit and review rights."""
+    from tests.review_workflow_support import (
+        EDIT,
+        REVIEW,
+        make_institution,
+        make_user,
+    )
+
+    inst = make_institution(wf_db)
+    author = make_user(wf_db, inst.id, [EDIT, REVIEW])
+    reviewer = make_user(wf_db, inst.id, [EDIT, REVIEW])
+    wf_db.commit()
+    return inst, author, reviewer

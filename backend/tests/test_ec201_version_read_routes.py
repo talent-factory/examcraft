@@ -1,12 +1,10 @@
-# ruff: noqa: F811
-
 """EXAMCRAFT-201: Leserouten für Versionsliste und Einzelversion.
 
-Echte DB, echte Rechteprüfung. Setup und Fixtures stammen aus den
-EXAMCRAFT-189-Tests.
+Echte DB, echte Rechteprüfung. Fixtures (``wf_db``, ``wf_client``,
+``wf_world``) in ``conftest.py``, Helfer in ``review_workflow_support.py``.
 """
 
-from tests.test_ec189_review_workflow import (  # noqa: F401  (Fixtures)
+from tests.review_workflow_support import (
     BASE,
     EDIT,
     REVIEW,
@@ -14,9 +12,6 @@ from tests.test_ec189_review_workflow import (  # noqa: F401  (Fixtures)
     make_institution,
     make_question,
     make_user,
-    wf_client,
-    wf_db,
-    world,
 )
 
 
@@ -58,8 +53,8 @@ def _five_status_question(db, client, inst, author, reviewer):
     return q
 
 
-def test_list_default_hides_rejected_and_withdrawn(wf_db, wf_client, world):
-    inst, author, reviewer = world
+def test_list_default_hides_rejected_and_withdrawn(wf_db, wf_client, wf_world):
+    inst, author, reviewer = wf_world
     q = _five_status_question(wf_db, wf_client, inst, author, reviewer)
 
     resp = wf_client.get(f"{BASE}/{q.id}/versions")
@@ -69,8 +64,8 @@ def test_list_default_hides_rejected_and_withdrawn(wf_db, wf_client, world):
     assert [v["review_status"] for v in items] == ["pending", "approved", "approved"]
 
 
-def test_list_all_flags_status_and_reasons(wf_db, wf_client, world):
-    inst, author, reviewer = world
+def test_list_all_flags_status_and_reasons(wf_db, wf_client, wf_world):
+    inst, author, reviewer = wf_world
     q = _five_status_question(wf_db, wf_client, inst, author, reviewer)
 
     resp = wf_client.get(f"{BASE}/{q.id}/versions?include_rejected_withdrawn=true")
@@ -103,8 +98,8 @@ def test_list_all_flags_status_and_reasons(wf_db, wf_client, world):
     assert v1["status_reason"] is None
 
 
-def test_get_single_version_returns_full_content(wf_db, wf_client, world):
-    inst, author, reviewer = world
+def test_get_single_version_returns_full_content(wf_db, wf_client, wf_world):
+    inst, author, reviewer = wf_world
     q = _five_status_question(wf_db, wf_client, inst, author, reviewer)
     items = wf_client.get(
         f"{BASE}/{q.id}/versions?include_rejected_withdrawn=true"
@@ -123,8 +118,8 @@ def test_get_single_version_returns_full_content(wf_db, wf_client, world):
         assert field in body
 
 
-def test_unknown_version_and_foreign_version_are_404(wf_db, wf_client, world):
-    inst, author, reviewer = world
+def test_unknown_version_and_foreign_version_are_404(wf_db, wf_client, wf_world):
+    inst, author, reviewer = wf_world
     q1 = make_question(wf_db, inst.id, author.id)
     q2 = make_question(wf_db, inst.id, author.id)
     wf_db.commit()
@@ -139,8 +134,8 @@ def test_unknown_version_and_foreign_version_are_404(wf_db, wf_client, world):
     assert resp.status_code == 404
 
 
-def test_other_tenant_gets_404(wf_db, wf_client, world):
-    inst, author, _reviewer = world
+def test_other_tenant_gets_404(wf_db, wf_client, wf_world):
+    inst, author, _reviewer = wf_world
     q = make_question(wf_db, inst.id, author.id)
     other_inst = make_institution(wf_db)
     outsider = make_user(wf_db, other_inst.id, [EDIT, REVIEW])
@@ -155,9 +150,9 @@ def test_other_tenant_gets_404(wf_db, wf_client, world):
 
 
 def test_withdrawn_current_leaves_older_approved_not_superseded(
-    wf_db, wf_client, world
+    wf_db, wf_client, wf_world
 ):
-    inst, author, reviewer = world
+    inst, author, reviewer = wf_world
     q = make_question(wf_db, inst.id, author.id)
     wf_db.commit()
     _approve(wf_client, reviewer, q.id)  # v1
@@ -182,10 +177,10 @@ def test_withdrawn_current_leaves_older_approved_not_superseded(
     assert items[0]["status_reason"] == "Fehler"
 
 
-def test_list_failure_answers_localized_500(wf_db, wf_client, world, monkeypatch):
+def test_list_failure_answers_localized_500(wf_db, wf_client, wf_world, monkeypatch):
     import api.question_review as qr
 
-    inst, author, _reviewer = world
+    inst, author, _reviewer = wf_world
     q = make_question(wf_db, inst.id, author.id)
     wf_db.commit()
     _approve(wf_client, author, q.id)

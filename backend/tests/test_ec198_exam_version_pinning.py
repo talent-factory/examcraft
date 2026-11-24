@@ -1,29 +1,28 @@
 """EXAMCRAFT-198: Prüfungen pinnen die Fragen-Version, Übernahme-Endpunkt."""
 
+import pytest
+
 from models.exam import Exam, ExamQuestion
 from models.question_version import QuestionVersion
 from models.student import Student
 from models.submission import Submission
-from tests.test_ec189_review_workflow import (
+from tests.review_workflow_support import (
     BASE,
     EDIT,
     REVIEW,
-    _approve_flow,
-    _versions,
     login,
     make_institution,
     make_question,
     make_user,
 )
+from tests.test_ec189_review_workflow import _approve_flow, _versions
 
-# Fixtures are shared with the EXAMCRAFT-189 suite (real DB, real permissions).
-from tests.test_ec189_review_workflow import wf_client as _wf_client  # noqa: E402
-from tests.test_ec189_review_workflow import wf_db as _wf_db  # noqa: E402
-from tests.test_ec189_review_workflow import world as _world  # noqa: E402
 
-wf_db = _wf_db
-wf_client = _wf_client
-world = _world
+# wf_db and wf_client come from conftest.py (real DB, real permissions).
+@pytest.fixture()
+def world(wf_world):
+    return wf_world
+
 
 EXAMS = "/api/v1/exams"
 

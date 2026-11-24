@@ -1061,7 +1061,9 @@ def test_rag_retry_already_succeeded(test_db: Session) -> None:
     )
     test_db.commit()
 
-    resp = _client(test_db, user).post("/api/v1/rag/retry-generation/rag-409-task")
+    resp = _client(test_db, user, "api.rag_exams").post(
+        "/api/v1/rag/retry-generation/rag-409-task"
+    )
 
     assert resp.status_code == 409
     body = resp.json()
