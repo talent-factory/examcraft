@@ -25,6 +25,7 @@ jest.mock('../../services/ReviewService', () => ({
   ReviewService: {
     getQuestionDetail: jest.fn(),
     getComments: jest.fn(),
+    getVersions: jest.fn(),
     editQuestion: jest.fn(),
     approveQuestion: jest.fn(),
     rejectQuestion: jest.fn(),
@@ -78,6 +79,7 @@ const mockQuestion = {
 describe('QuestionReviewDetail', () => {
   beforeEach(() => {
     (ReviewService.getComments as jest.Mock).mockResolvedValue([]);
+    (ReviewService.getVersions as jest.Mock).mockResolvedValue([]);
     mockLocation = { key: 'default' };
     mockNavigate.mockClear();
   });

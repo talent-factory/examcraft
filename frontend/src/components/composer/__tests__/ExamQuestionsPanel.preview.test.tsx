@@ -64,3 +64,67 @@ describe('ExamQuestionsPanel — TF-405 preview from the right panel', () => {
     expect(defaultProps.onPreview).toHaveBeenCalledWith(42);
   });
 });
+
+describe('ExamQuestionsPanel — EXAMCRAFT-190 pinned version hints', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('shows version, offers adopting a newer version and reports the row id', () => {
+    const onAdoptVersion = jest.fn();
+    render(
+      <ExamQuestionsPanel
+        {...defaultProps}
+        questions={[{ ...examQuestion, version_number: 1, newer_version: { id: 7, version_number: 2 } }]}
+        onAdoptVersion={onAdoptVersion}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(screen.getByText('v1')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Auf v2 umhängen'));
+    expect(onAdoptVersion).toHaveBeenCalledWith(999);
+  });
+
+  it('marks a withdrawn pinned version and points to adopting or removing', () => {
+    render(
+      <ExamQuestionsPanel
+        {...defaultProps}
+        questions={[{ ...examQuestion, review_status: 'withdrawn', newer_version: { id: 7, version_number: 2 } }]}
+        onAdoptVersion={jest.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(screen.getByTestId('pinned-withdrawn')).toHaveTextContent('Version zurückgezogen');
+    expect(screen.getByText(/Neue Version übernehmen oder Frage entfernen/)).toBeInTheDocument();
+    expect(screen.queryByText('Nicht genehmigt')).not.toBeInTheDocument();
+  });
+
+  it('offers no adopt action on a frozen exam', () => {
+    render(
+      <ExamQuestionsPanel
+        {...defaultProps}
+        disabled
+        questions={[{ ...examQuestion, version_number: 1, newer_version: { id: 7, version_number: 2 } }]}
+        onAdoptVersion={jest.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(screen.queryByText('Auf v2 umhängen')).not.toBeInTheDocument();
+  });
+
+  it('offers no adopt action and points to removal when the exam has submissions', () => {
+    render(
+      <ExamQuestionsPanel
+        {...defaultProps}
+        canAdopt={false}
+        questions={[{ ...examQuestion, review_status: 'withdrawn', newer_version: { id: 7, version_number: 2 } }]}
+        onAdoptVersion={jest.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(screen.queryByText('Auf v2 umhängen')).not.toBeInTheDocument();
+    expect(screen.getByText(/Frage entfernen oder durch eine andere ersetzen/)).toBeInTheDocument();
+  });
+});

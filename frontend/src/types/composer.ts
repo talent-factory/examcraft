@@ -14,6 +14,12 @@ export enum ExamStatus {
 export interface ExamQuestion {
   id: number;
   question_id: number;
+  // EXAMCRAFT-198: pinned version (content below comes from it); null for
+  // legacy positions without a pin.
+  question_version_id?: number | null;
+  version_number?: number | null;
+  // Draft exams only: the current approved version differs from the pinned one.
+  newer_version?: { id: number; version_number: number } | null;
   position: number;
   points: number;
   section: string | null;
@@ -22,6 +28,7 @@ export interface ExamQuestion {
   difficulty: string;
   topic: string;
   bloom_level: number | null;
+  // Status of the pinned version; legacy positions without a pin carry the question's status.
   review_status: string;
   options: string[] | null;
   correct_answer: string | null;
@@ -56,6 +63,13 @@ export interface Exam {
 
 export interface ExamDetail extends Exam {
   questions: ExamQuestion[];
+}
+
+// EXAMCRAFT-190: result of re-pinning a position to the current approved version.
+export interface AdoptVersionResponse {
+  exam: ExamDetail;
+  // The Moodle question reference was cleared (Moodle still holds the old content).
+  moodle_reference_reset: boolean;
 }
 
 export interface ExamListResponse { total: number; exams: Exam[]; }

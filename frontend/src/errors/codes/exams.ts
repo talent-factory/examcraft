@@ -31,7 +31,7 @@
  * for, texts copied from the component's existing `composer.*` /
  * `auswertungen.*` key:
  *
- *   exams_approved_question_load_failed, exams_approved_questions_load_failed,
+ *   exams_adopt_failed, exams_approved_question_load_failed, exams_approved_questions_load_failed,
  *   exams_auto_fill_failed, exams_compose_failed, exams_create_failed,
  *   exams_documents_load_failed, exams_export_failed, exams_finalize_failed,
  *   exams_list_failed, exams_load_failed, exams_question_add_failed,
@@ -50,6 +50,8 @@ export const EXAMS_ERROR_CODES = [
   'exam_archive_failed',
   'exam_archive_not_archived',
   'exam_restore_failed',
+  'exams_adopt_failed',
+  'exams_adopt_has_submissions',
   'exams_already_draft',
   'exams_approved_question_load_failed',
   'exams_approved_questions_load_failed',
@@ -77,6 +79,7 @@ export const EXAMS_ERROR_CODES = [
   'exams_no_matching_questions',
   'exams_no_questions_fit_constraints',
   'exams_not_found',
+  'exams_pinned_version_withdrawn',
   'exams_question_add_failed',
   'exams_question_not_approved',
   'exams_question_not_found',
@@ -88,4 +91,5 @@ export const EXAMS_ERROR_CODES = [
   'exams_unfinalize_failed',
   'exams_unsupported_format',
   'exams_update_failed',
+  'exams_version_already_current',
 ] as const;

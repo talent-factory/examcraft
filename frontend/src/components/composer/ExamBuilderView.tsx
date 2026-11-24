@@ -20,6 +20,7 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
   const queryClient = useQueryClient();
   const [exportOpen, setExportOpen] = useState(false);
   const [builderError, setBuilderError] = useState<string | null>(null);
+  const [builderNotice, setBuilderNotice] = useState<string | null>(null);
   // TF-405: read-only preview modal, shared by both panels (left pool + right exam).
   const [previewQuestionId, setPreviewQuestionId] = useState<number | null>(null);
 
@@ -55,6 +56,21 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
     onSuccess: invalidateExam,
     onError: (err) => {
       setBuilderError(translateError(appErrorFromAxios(err, 'exams_question_points_update_failed'), t, 'composer.examBuilder.errorUpdatePoints'));
+    },
+  });
+
+  const adoptMutation = useMutation({
+    mutationFn: (eqId: number) => ComposerService.adoptVersion(examId, eqId),
+    onSuccess: (result) => {
+      setBuilderError(null);
+      setBuilderNotice(
+        result.moodle_reference_reset ? t('composer.examBuilder.adoptMoodleReset') : null
+      );
+      invalidateExam();
+    },
+    onError: (err) => {
+      setBuilderNotice(null);
+      setBuilderError(translateError(appErrorFromAxios(err, 'exams_adopt_failed'), t, 'composer.examBuilder.errorAdoptVersion'));
     },
   });
 
@@ -112,6 +128,19 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
         </div>
       )}
 
+      {builderNotice && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg flex justify-between items-center">
+          <span>{builderNotice}</span>
+          <button
+            onClick={() => setBuilderNotice(null)}
+            className="ml-4 text-amber-600 hover:text-amber-800 font-bold text-lg leading-none"
+            aria-label={t('composer.examBuilder.closeError')}
+          >
+            &times;
+          </button>
+        </div>
+      )}
+
       {/* Top metadata bar */}
       <ExamMetadataBar
         exam={exam}
@@ -145,6 +174,9 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
             }
             onReorder={(order) => reorderMutation.mutate(order)}
             onPreview={setPreviewQuestionId}
+            onAdoptVersion={(eqId) => adoptMutation.mutate(eqId)}
+            canAdopt={!exam.has_submissions}
+            adoptPending={adoptMutation.isPending}
           />
         </div>
       </div>

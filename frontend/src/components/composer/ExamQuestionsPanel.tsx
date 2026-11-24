@@ -26,6 +26,11 @@ interface ExamQuestionsPanelProps {
   onReorder: (order: { id: number; position: number }[]) => void;
   /** TF-405: open the read-only preview modal for a question. */
   onPreview: (questionId: number) => void;
+  /** EXAMCRAFT-190: re-pin a position to the current approved version (draft exams). */
+  onAdoptVersion?: (eqId: number) => void;
+  /** False while the exam has submissions: the backend refuses re-pinning then (409). */
+  canAdopt?: boolean;
+  adoptPending?: boolean;
 }
 
 const DIFFICULTY_COLORS: Record<string, string> = {
@@ -41,6 +46,9 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
   onUpdatePoints,
   onReorder,
   onPreview,
+  onAdoptVersion,
+  canAdopt = true,
+  adoptPending = false,
 }) => {
   const { t } = useTranslation();
   const sensors = useSensors(
@@ -100,6 +108,9 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
                   onRemove={onRemove}
                   onUpdatePoints={onUpdatePoints}
                   onPreview={onPreview}
+                  onAdoptVersion={onAdoptVersion}
+                  canAdopt={canAdopt}
+                  adoptPending={adoptPending}
                 />
               ))}
             </div>
@@ -126,6 +137,9 @@ interface SortableExamQuestionItemProps {
   onRemove: (eqId: number) => void;
   onUpdatePoints: (eqId: number, points: number) => void;
   onPreview: (questionId: number) => void;
+  onAdoptVersion?: (eqId: number) => void;
+  canAdopt: boolean;
+  adoptPending: boolean;
 }
 
 const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
@@ -135,8 +149,12 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
   onRemove,
   onUpdatePoints,
   onPreview,
+  onAdoptVersion,
+  canAdopt,
+  adoptPending,
 }) => {
   const { t } = useTranslation();
+  const adoptable = !disabled && canAdopt && !!question.newer_version && !!onAdoptVersion;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: question.id,
     disabled,
@@ -191,10 +209,25 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
           onDoubleClick={() => onPreview(question.question_id)}
           title={t('composer.questionPool.previewHint')}
         >
-          {question.review_status !== 'approved' && (
-            <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded mb-1">
-              &#9888; {t('composer.examQuestions.notApproved')}
-            </span>
+          {question.review_status === 'withdrawn' ? (
+            <div className="mb-1" data-testid="pinned-withdrawn">
+              <span className="inline-flex items-center gap-1 text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded">
+                &#9888; {t('composer.examQuestions.versionWithdrawn')}
+              </span>
+              {!disabled && (
+                <p className="text-xs text-red-600 mt-1">
+                  {adoptable
+                    ? t('composer.examQuestions.withdrawnHintAdopt')
+                    : t('composer.examQuestions.withdrawnHintRemove')}
+                </p>
+              )}
+            </div>
+          ) : (
+            question.review_status !== 'approved' && (
+              <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded mb-1">
+                &#9888; {t('composer.examQuestions.notApproved')}
+              </span>
+            )
           )}
           <p className="text-sm text-gray-800 line-clamp-2">{question.question_text}</p>
           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
@@ -206,6 +239,21 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
               {question.difficulty}
             </span>
             <span className="text-xs text-gray-400">{question.question_type}</span>
+            {question.version_number != null && (
+              <span className="text-xs text-gray-400">
+                {t('composer.examQuestions.versionLabel', { version: question.version_number })}
+              </span>
+            )}
+            {adoptable && question.newer_version && (
+              <button
+                type="button"
+                disabled={adoptPending}
+                onClick={() => onAdoptVersion?.(question.id)}
+                className="text-xs text-indigo-600 hover:text-indigo-800 underline"
+              >
+                {t('composer.examQuestions.adoptVersion', { version: question.newer_version.version_number })}
+              </button>
+            )}
           </div>
         </div>
 

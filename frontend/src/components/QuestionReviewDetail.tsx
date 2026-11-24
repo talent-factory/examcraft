@@ -18,6 +18,7 @@ import { translateError } from '../errors';
 import { useAuth } from '../contexts/AuthContext';
 import MarkdownRenderer from './MarkdownRenderer';
 import AiNotice from './common/AiNotice';
+import QuestionVersionPanel from './QuestionVersionPanel';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import { QuestionReview, ReviewStatus } from '../types/review';
 import { useActivityHeartbeat } from '../hooks/useActivityHeartbeat';
@@ -167,6 +168,7 @@ const QuestionReviewDetail: React.FC = () => {
       case ReviewStatus.REJECTED: return 'error';
       case ReviewStatus.EDITED: return 'warning';
       case ReviewStatus.IN_REVIEW: return 'info';
+      case ReviewStatus.WITHDRAWN: return 'warning';
       default: return 'default';
     }
   };
@@ -459,6 +461,26 @@ const QuestionReviewDetail: React.FC = () => {
           </Button>
         </Box>
       )}
+
+      {/* EXAMCRAFT-190: versions with review workflow actions */}
+      <QuestionVersionPanel
+        question={question}
+        onQuestionChanged={(updated) => {
+          setQuestion(updated);
+          // The inline edit form must not keep the content from page load,
+          // otherwise its Save would overwrite what the panel just changed.
+          setEditData({
+            question_text: updated.question_text || '',
+            correct_answer: updated.correct_answer || '',
+            explanation: updated.explanation || '',
+            difficulty: updated.difficulty || 'medium',
+            bloom_level: updated.bloom_level,
+            estimated_time_minutes: updated.estimated_time_minutes,
+          });
+        }}
+        onSuccess={(message) => { setError(null); setSuccess(message); }}
+        onError={(message) => { setSuccess(null); setError(message); }}
+      />
 
       {/* Comments */}
       <Paper sx={{ p: 3 }}>

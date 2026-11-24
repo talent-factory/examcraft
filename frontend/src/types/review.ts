@@ -291,3 +291,65 @@ export interface ReviewErrorResponse {
   detail: string;
   status_code: number;
 }
+
+/**
+ * EXAMCRAFT-190: person on a version (author or reviewer).
+ */
+export interface VersionPersonInfo {
+  id: number;
+  first_name?: string | null;
+  last_name?: string | null;
+}
+
+/**
+ * EXAMCRAFT-190: one version of a question
+ * (`GET /questions/{id}/versions`, EXAMCRAFT-201).
+ */
+export type QuestionVersionStatus =
+  | 'pending'
+  | 'in_review'
+  | 'approved'
+  | 'rejected'
+  | 'withdrawn';
+
+export interface QuestionVersion {
+  id: number;
+  question_id: number;
+  version_number: number;
+  // "#<question id> v<version number>"
+  reference: string;
+  review_status: QuestionVersionStatus;
+  is_current_approved: boolean;
+  // Derived: approved but replaced by a newer approved version.
+  is_superseded: boolean;
+  is_open: boolean;
+  restored_from_version?: number | null;
+  // Reason of a rejection or withdrawal.
+  status_reason?: string | null;
+  question_text: string;
+  question_type: string;
+  options?: string[] | null;
+  correct_answer?: string | null;
+  explanation?: string | null;
+  difficulty: string;
+  bloom_level?: number | null;
+  estimated_time_minutes?: number | null;
+  created_by?: number | null;
+  created_by_info?: VersionPersonInfo | null;
+  reviewed_by?: number | null;
+  reviewer_info?: VersionPersonInfo | null;
+  reviewed_at?: string | null;
+  created_at: string;
+}
+
+/**
+ * Content changes of a new or open version (all optional).
+ */
+export interface QuestionVersionContent {
+  question_text?: string;
+  correct_answer?: string;
+  explanation?: string;
+  difficulty?: string;
+  bloom_level?: number;
+  estimated_time_minutes?: number;
+}

@@ -1,6 +1,7 @@
 import type {
   Exam,
   ExamDetail,
+  AdoptVersionResponse,
   ExamListResponse,
   CreateExamRequest,
   UpdateExamRequest,
@@ -143,6 +144,14 @@ export class ComposerService {
     order: { id: number; position: number }[]
   ): Promise<ExamDetail> {
     const response = await apiClient.post(`/api/v1/exams/${examId}/reorder`, { order });
+    return response.data;
+  }
+
+  /** EXAMCRAFT-190: re-pin one position to the current approved version (draft only). */
+  static async adoptVersion(examId: number, eqId: number): Promise<AdoptVersionResponse> {
+    const response = await apiClient.post(
+      `/api/v1/exams/${examId}/questions/${eqId}/adopt-version`
+    );
     return response.data;
   }
 

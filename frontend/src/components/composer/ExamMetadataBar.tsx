@@ -186,6 +186,8 @@ const ExamMetadataBar: React.FC<ExamMetadataBarProps> = ({ exam, onExport, onInv
 
   const isDraft = exam.status === ExamStatus.DRAFT;
   const isFinalized = exam.status === ExamStatus.FINALIZED;
+  // EXAMCRAFT-190: a withdrawn pinned version blocks finalizing (backend: 400).
+  const hasWithdrawnPin = (exam.questions ?? []).some((q) => q.review_status === 'withdrawn');
 
   return (
     <div className="card p-4 bg-white rounded-lg border border-gray-200">
@@ -243,7 +245,8 @@ const ExamMetadataBar: React.FC<ExamMetadataBarProps> = ({ exam, onExport, onInv
             {isDraft && (
               <button
                 onClick={() => { setFinalizeError(null); finalizeMutation.mutate(); }}
-                disabled={finalizeMutation.isPending}
+                disabled={finalizeMutation.isPending || hasWithdrawnPin}
+                title={hasWithdrawnPin ? t('composer.examMetadata.finalizeBlockedWithdrawn') : undefined}
                 className="px-3 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
               >
                 {finalizeMutation.isPending ? t('composer.examMetadata.finalizing') : t('composer.examMetadata.finalize')}

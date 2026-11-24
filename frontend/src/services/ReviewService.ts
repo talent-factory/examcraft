@@ -15,6 +15,8 @@ import {
   CommentCreateRequest,
   ReviewComment,
   ReviewHistory,
+  QuestionVersion,
+  QuestionVersionContent,
 } from '../types/review';
 import { appErrorFromResponse } from '../errors';
 
@@ -354,6 +356,93 @@ export class ReviewService {
 
     if (!response.ok) {
       throw await appErrorFromResponse(response, 'review_fetch_history_failed');
+    }
+
+    return response.json();
+  }
+
+  /**
+   * EXAMCRAFT-190: versions of a question, newest first. Rejected and
+   * withdrawn ones only with `includeRejectedWithdrawn`.
+   */
+  static async getVersions(
+    questionId: number,
+    includeRejectedWithdrawn = false
+  ): Promise<QuestionVersion[]> {
+    const params = includeRejectedWithdrawn ? '?include_rejected_withdrawn=true' : '';
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/questions/${questionId}/versions${params}`,
+      { method: 'GET', headers: this.getAuthHeaders() }
+    );
+
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, 'review_fetch_versions_failed');
+    }
+
+    return response.json();
+  }
+
+  /**
+   * EXAMCRAFT-190: new `pending` version from the head content (409 if one is open).
+   */
+  static async createVersion(
+    questionId: number,
+    updates: QuestionVersionContent = {}
+  ): Promise<QuestionReview> {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/questions/${questionId}/versions`,
+      {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify(updates),
+      }
+    );
+
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, 'review_edit_failed');
+    }
+
+    return response.json();
+  }
+
+  /**
+   * EXAMCRAFT-190: withdraw an approved version (reason mandatory).
+   */
+  static async withdrawVersion(
+    questionId: number,
+    versionId: number,
+    reason: string
+  ): Promise<QuestionReview> {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/questions/${questionId}/versions/${versionId}/withdraw`,
+      {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({ reason }),
+      }
+    );
+
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, 'review_withdraw_failed');
+    }
+
+    return response.json();
+  }
+
+  /**
+   * EXAMCRAFT-190: restore any version as a new `pending` version.
+   */
+  static async restoreVersion(
+    questionId: number,
+    versionId: number
+  ): Promise<QuestionReview> {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/questions/${questionId}/versions/${versionId}/restore`,
+      { method: 'POST', headers: this.getAuthHeaders() }
+    );
+
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, 'review_restore_version_failed');
     }
 
     return response.json();
