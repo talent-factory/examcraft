@@ -78,6 +78,7 @@
     "exams_questions_not_approved": "Not all questions are approved",
     "exams_pinned_version_withdrawn": "The pinned version of these positions was withdrawn: %{positions}. Adopt the new version or remove the question.",
     "exams_adopt_has_submissions": "The version cannot be adopted because submissions already exist",
+    "exams_unfinalize_has_submissions": "The exam cannot be reverted to draft because submissions already exist",
     "exams_version_already_current": "The position already uses the current approved version",
     "exams_already_draft": "Exam is already in draft status",
     "exams_must_finalize_before_export": "Exam must be finalized before export",

@@ -256,3 +256,30 @@ def test_adopt_without_approved_version_and_ref_variants(wf_db, wf_client, world
     resp = wf_client.post(url)
     assert resp.status_code == 400
     assert "exams_question_not_approved" in resp.text
+
+
+def test_unfinalize_blocked_with_submissions_ec197(wf_db, wf_client, world):
+    """EXAMCRAFT-197: finalized exam with submissions cannot go back to draft."""
+    _, exam_id, _, _ = _setup(wf_db, wf_client, world, two_versions=False)
+    resp = wf_client.post(f"{EXAMS}/{exam_id}/finalize")
+    assert resp.status_code == 200, resp.text
+
+    student = Student(institution_id=world[0].id, external_id=f"u-{exam_id}@a.org")
+    wf_db.add(student)
+    wf_db.flush()
+    wf_db.add(Submission(exam_id=exam_id, student_id=student.id))
+    wf_db.commit()
+    try:
+        resp = wf_client.post(f"{EXAMS}/{exam_id}/unfinalize")
+        assert resp.status_code == 409
+        assert "exams_unfinalize_has_submissions" in resp.text
+        wf_db.expire_all()
+        assert wf_db.query(Exam).filter_by(id=exam_id).one().status == "finalized"
+    finally:
+        wf_db.query(Submission).filter_by(exam_id=exam_id).delete()
+        wf_db.query(Student).filter_by(id=student.id).delete()
+        wf_db.commit()
+
+    resp = wf_client.post(f"{EXAMS}/{exam_id}/unfinalize")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "draft"

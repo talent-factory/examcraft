@@ -89,6 +89,7 @@ export const EXAMS_ERROR_CODES = [
   'exams_questions_reorder_failed',
   'exams_tag_ids_invalid',
   'exams_unfinalize_failed',
+  'exams_unfinalize_has_submissions',
   'exams_unsupported_format',
   'exams_update_failed',
   'exams_version_already_current',

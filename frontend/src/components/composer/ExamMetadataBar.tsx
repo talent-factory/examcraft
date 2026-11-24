@@ -256,7 +256,8 @@ const ExamMetadataBar: React.FC<ExamMetadataBarProps> = ({ exam, onExport, onInv
             {isFinalized && (
               <button
                 onClick={() => { setFinalizeError(null); unfinalizeMutation.mutate(); }}
-                disabled={unfinalizeMutation.isPending}
+                disabled={unfinalizeMutation.isPending || !!exam.has_submissions}
+                title={exam.has_submissions ? t('composer.examMetadata.unfinalizeBlockedSubmissions') : undefined}
                 className="px-3 py-1.5 text-sm border border-yellow-500 text-yellow-700 rounded-lg hover:bg-yellow-50 transition-colors disabled:opacity-50"
               >
                 {unfinalizeMutation.isPending ? t('composer.examMetadata.unfinalizingPending') : t('composer.examMetadata.markAsDraft')}

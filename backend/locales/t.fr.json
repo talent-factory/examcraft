@@ -78,6 +78,7 @@
     "exams_questions_not_approved": "Toutes les questions ne sont pas approuvées",
     "exams_pinned_version_withdrawn": "La version épinglée de ces positions a été retirée : %{positions}. Adoptez la nouvelle version ou supprimez la question.",
     "exams_adopt_has_submissions": "La version ne peut pas être adoptée car des remises existent déjà",
+    "exams_unfinalize_has_submissions": "L'examen ne peut pas être remis en brouillon car des remises existent déjà",
     "exams_version_already_current": "La position utilise déjà la version approuvée actuelle",
     "exams_already_draft": "L'examen est déjà en état de brouillon",
     "exams_must_finalize_before_export": "L'examen doit être finalisé avant l'export",

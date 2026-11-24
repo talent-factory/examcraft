@@ -2192,13 +2192,19 @@ async def unfinalize_exam(
     current_user: User = Depends(require_permission("create_exams")),
     db: Session = Depends(get_db),
 ):
-    """Revert exam from finalized/exported to draft."""
+    """Revert exam from finalized/exported to draft.
+
+    Blocked (409) once submissions exist.
+    """
     locale = get_request_locale(request, current_user)
     exam = _get_exam_or_404(
         exam_id, db, current_user, locale, allow_read_all_bypass=False
     )
     if exam.status not in (ExamStatus.FINALIZED.value, ExamStatus.EXPORTED.value):
         raise api_error(400, "exams_already_draft", locale)
+    # With submissions the graded content must stay frozen (EXAMCRAFT-197).
+    if _exam_has_submissions(db, exam.id):
+        raise api_error(409, "exams_unfinalize_has_submissions", locale)
 
     exam.status = ExamStatus.DRAFT.value
     try:

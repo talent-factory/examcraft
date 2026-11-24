@@ -78,6 +78,7 @@
     "exams_questions_not_approved": "Non tutte le domande sono approvate",
     "exams_pinned_version_withdrawn": "La versione fissata di queste posizioni è stata ritirata: %{positions}. Adottare la nuova versione o rimuovere la domanda.",
     "exams_adopt_has_submissions": "La versione non può essere adottata perché esistono già consegne",
+    "exams_unfinalize_has_submissions": "L'esame non può essere riportato in bozza perché esistono già consegne",
     "exams_version_already_current": "La posizione usa già la versione approvata corrente",
     "exams_already_draft": "L'esame è già in stato bozza",
     "exams_must_finalize_before_export": "L'esame deve essere finalizzato prima dell'esportazione",
