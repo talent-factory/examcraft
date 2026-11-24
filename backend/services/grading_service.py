@@ -29,6 +29,8 @@ from sqlalchemy.orm import Session, joinedload
 from enums import GradeStatus, ScoringStrategy, SubmissionGradeStatus
 from models.exam import ExamQuestion
 from models.question_review import QuestionReview
+from models.question_version import QuestionVersion
+from services.pinned_version import pinned_column
 from models.submission import (
     Attempt,
     AttemptAnswer,
@@ -910,19 +912,27 @@ class GradingService:
         if not ids:
             return {}
 
+        # EXAMCRAFT-199: grade against the pinned version; positions without a
+        # pin (legacy rows) fall back to the question row.
+        def _col(name: str):
+            return pinned_column(name).label(name)
+
         rows = (
             self.db.query(
                 ExamQuestion.id,
                 ExamQuestion.points,
-                QuestionReview.question_type,
-                QuestionReview.correct_answer,
-                QuestionReview.question_text,
-                QuestionReview.explanation,
-                QuestionReview.difficulty,
-                QuestionReview.bloom_level,
-                QuestionReview.options,
+                _col("question_type"),
+                _col("correct_answer"),
+                _col("question_text"),
+                _col("explanation"),
+                _col("difficulty"),
+                _col("bloom_level"),
+                _col("options"),
             )
             .join(QuestionReview, ExamQuestion.question_id == QuestionReview.id)
+            .outerjoin(
+                QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id
+            )
             .filter(ExamQuestion.id.in_(ids))
             .all()
         )

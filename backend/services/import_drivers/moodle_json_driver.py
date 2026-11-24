@@ -518,7 +518,11 @@ class MoodleJsonDriver(BaseImportDriver):
     def _build_index(exam: ExamLike) -> list[_QuestionEntry]:
         index: list[_QuestionEntry] = []
         for q in getattr(exam, "questions", []) or []:
-            question = getattr(q, "question", None)
+            # EXAMCRAFT-199: match against the pinned version's wording (what
+            # was exported); legacy positions without a pin use the question.
+            question = getattr(q, "question_version", None) or getattr(
+                q, "question", None
+            )
             text = getattr(question, "question_text", None)
             if not text:
                 continue
