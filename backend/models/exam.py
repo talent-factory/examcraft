@@ -240,14 +240,14 @@ class ExamQuestion(Base):
         ForeignKey("question_reviews.id", ondelete="CASCADE"),
         nullable=False,
     )
-    # EXAMCRAFT-192: the pinned version. Nullable until the write paths set it
-    # (EXAMCRAFT-175), which also enforce that it belongs to question_id.
+    # EXAMCRAFT-192/206: the pinned version; every position has one (NOT NULL).
+    # The write paths enforce that it belongs to question_id.
     question_version_id = Column(
         Integer,
         ForeignKey(
             "question_versions.id", name="fk_exam_questions_question_version_id"
         ),
-        nullable=True,
+        nullable=False,
         index=True,
     )
     position = Column(Integer, nullable=False)

@@ -41,12 +41,13 @@ os.environ["CLAUDE_SKIP_MODEL_VALIDATION"] = "true"
 if sys.getrecursionlimit() < 15000:
     sys.setrecursionlimit(15000)
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 from fastapi.testclient import TestClient
 
 from database import Base, _normalize_db_url, get_db
 from main import app
+from models.exam import ExamQuestion
 
 # Ensure all models are registered with Base before create_all() is called.
 # Models that use lazy imports in services/api must be explicitly imported here.
@@ -146,6 +147,41 @@ def test_engine():
         )
         conn.execute(text(f"DROP DATABASE IF EXISTS {test_db_name}"))
     admin_engine.dispose()
+
+
+# EXAMCRAFT-206: ``exam_questions.question_version_id`` is NOT NULL. Fixtures
+# that build positions by hand (``ExamQuestion(exam_id=..., question_id=...)``)
+# get the question's current approved (else latest) version pinned on insert,
+# like the API write paths do. Tests that assert the constraint itself opt out
+# with the ``no_autopin_version`` fixture.
+_AUTOPIN_DISABLED = {"value": False}
+
+
+@event.listens_for(ExamQuestion, "before_insert")
+def _autopin_question_version(mapper, connection, target):
+    if _AUTOPIN_DISABLED["value"] or target.question_version_id is not None:
+        return
+    from models.question_review import QuestionReview
+    from services import question_version_service as qvs
+
+    with Session(bind=connection) as helper:
+        question = helper.get(QuestionReview, target.question_id)
+        if question is None:
+            return
+        qvs.ensure_first_version(helper, question)
+        version = qvs.get_current_approved_version(question) or max(
+            question.versions, key=lambda v: v.version_number
+        )
+        target.question_version_id = version.id
+        helper.commit()
+
+
+@pytest.fixture
+def no_autopin_version():
+    """Disable the automatic version pin so the NOT NULL constraint is visible."""
+    _AUTOPIN_DISABLED["value"] = True
+    yield
+    _AUTOPIN_DISABLED["value"] = False
 
 
 @pytest.fixture(scope="function")

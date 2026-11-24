@@ -399,7 +399,7 @@ def _resolve_grading_scheme_id(
 
 def _newer_version(exam: Exam, eq: ExamQuestion) -> Optional[dict]:
     """Hint «new version available»: draft exams only, never for frozen ones."""
-    if exam.status != ExamStatus.DRAFT.value or eq.question_version_id is None:
+    if exam.status != ExamStatus.DRAFT.value:
         return None
     current_id = eq.question.current_approved_version_id
     if current_id is None or current_id == eq.question_version_id:
@@ -414,17 +414,14 @@ def _exam_detail_to_out(exam: Exam) -> dict:
     data = _exam_to_out(exam)
     rows = []
     for eq in exam.questions:
-        # EXAMCRAFT-198: content comes from the pinned version; positions
-        # without a pin (legacy rows) fall back to the question row.
-        src = eq.question_version or eq.question
+        # EXAMCRAFT-198: content comes from the pinned version.
+        src = eq.question_version
         rows.append(
             {
                 "id": eq.id,
                 "question_id": eq.question_id,
                 "question_version_id": eq.question_version_id,
-                "version_number": (
-                    eq.question_version.version_number if eq.question_version else None
-                ),
+                "version_number": eq.question_version.version_number,
                 "newer_version": _newer_version(exam, eq),
                 "position": eq.position,
                 "points": eq.points,
@@ -2151,12 +2148,11 @@ async def finalize_exam(
 
     # EXAMCRAFT-198: a position is valid if its *pinned* version is approved.
     # A withdrawn pinned version blocks finalization (error names the
-    # positions); legacy positions without a pin fall back to the question.
+    # positions).
     withdrawn = [
         eq.position
         for eq in exam.questions
-        if eq.question_version is not None
-        and eq.question_version.review_status == QuestionVersionStatus.WITHDRAWN.value
+        if eq.question_version.review_status == QuestionVersionStatus.WITHDRAWN.value
     ]
     if withdrawn:
         raise api_error(
@@ -2168,12 +2164,7 @@ async def finalize_exam(
     non_approved = [
         eq
         for eq in exam.questions
-        if (
-            eq.question_version.review_status
-            if eq.question_version is not None
-            else eq.question.review_status
-        )
-        != ReviewStatus.APPROVED.value
+        if eq.question_version.review_status != ReviewStatus.APPROVED.value
     ]
     if non_approved:
         raise api_error(400, "exams_questions_not_approved", locale)

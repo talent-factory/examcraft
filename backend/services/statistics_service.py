@@ -270,7 +270,7 @@ class StatisticsService:
         exam_questions = (
             self.db.query(ExamQuestion, QuestionReview, QuestionVersion)
             .join(QuestionReview, QuestionReview.id == ExamQuestion.question_id)
-            .outerjoin(
+            .join(
                 QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id
             )
             .filter(ExamQuestion.exam_id == exam_id)
@@ -338,9 +338,8 @@ class StatisticsService:
 
         out: list[PerQuestionStat] = []
         for eq, qr, qv in exam_questions:
-            # EXAMCRAFT-199: content of the pinned version; legacy positions
-            # without a pin fall back to the question row.
-            src = qv or qr
+            # EXAMCRAFT-199: content of the pinned version.
+            src = qv
             ans = by_question.get(eq.id, [])
             success, difficulty = _success_and_difficulty(ans, eq.points)
             discrimination = _discrimination(ans)
@@ -395,7 +394,7 @@ class StatisticsService:
                 .join(Grade, Grade.attempt_answer_id == AttemptAnswer.id)
                 .join(ExamQuestion, ExamQuestion.id == AttemptAnswer.exam_question_id)
                 .join(QuestionReview, QuestionReview.id == ExamQuestion.question_id)
-                .outerjoin(
+                .join(
                     QuestionVersion,
                     QuestionVersion.id == ExamQuestion.question_version_id,
                 )
@@ -644,14 +643,13 @@ class StatisticsService:
         )
 
         # Bloom-Mix aggregated across all answered questions in graded
-        # attempts. Bloom level of the pinned version (EXAMCRAFT-199); legacy
-        # positions without a pin use the QuestionReview row.
+        # attempts. Bloom level of the pinned version (EXAMCRAFT-199).
         bloom_expr = pinned_column("bloom_level")
         bloom_rows = (
             self.db.query(bloom_expr)
             .select_from(ExamQuestion)
             .join(QuestionReview, ExamQuestion.question_id == QuestionReview.id)
-            .outerjoin(
+            .join(
                 QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id
             )
             .join(AttemptAnswer, AttemptAnswer.exam_question_id == ExamQuestion.id)
@@ -712,7 +710,7 @@ class StatisticsService:
             )
             .select_from(ExamQuestion)
             .join(QuestionReview, ExamQuestion.question_id == QuestionReview.id)
-            .outerjoin(
+            .join(
                 QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id
             )
             .join(AttemptAnswer, AttemptAnswer.exam_question_id == ExamQuestion.id)

@@ -264,9 +264,7 @@ async def get_review_queue(
         .join(Student, Student.id == Submission.student_id)
         .join(ExamQuestion, ExamQuestion.id == AttemptAnswer.exam_question_id)
         .join(QuestionReview, QuestionReview.id == ExamQuestion.question_id)
-        .outerjoin(
-            QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id
-        )
+        .join(QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id)
         .filter(
             Submission.exam_id == exam_id,
             Attempt.institution_id == current_user.institution_id,
@@ -301,10 +299,10 @@ async def get_review_queue(
             student_display_name=student.display_name,
             exam_question_id=eq.id,
             question_id=qr.id,
-            # EXAMCRAFT-199: pinned version; legacy rows fall back to the question.
-            question_text=(qv or qr).question_text,
-            correct_answer=(qv or qr).correct_answer,
-            explanation=(qv or qr).explanation,
+            # EXAMCRAFT-199: content of the pinned version.
+            question_text=qv.question_text,
+            correct_answer=qv.correct_answer,
+            explanation=qv.explanation,
             given_answer=ans.given_answer,
             points_awarded=g.points_awarded,
             points_max=g.points_max,

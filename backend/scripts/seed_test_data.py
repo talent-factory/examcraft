@@ -27,6 +27,7 @@ from models.question_review import QuestionReview
 from models.exam import Exam, ExamQuestion, ExamStatus
 from models.student import Student, StudentClass, StudentClassMembership
 from models.submission import Submission, Attempt, AttemptAnswer, Grade
+from services import question_version_service as qvs
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
@@ -342,9 +343,13 @@ def seed_exam(db, institution, admin_user, questions):
     open_pts = 3.0
     for pos, q in enumerate(questions, 1):
         pts = mc_pts if q.question_type == "single_choice" else open_pts
+        # EXAMCRAFT-206: every position pins the question's current approved version.
+        qvs.ensure_first_version(db, q)
+        pinned = qvs.get_current_approved_version(q)
         eq = ExamQuestion(
             exam_id=exam.id,
             question_id=q.id,
+            question_version_id=pinned.id,
             position=pos,
             points=pts,
         )

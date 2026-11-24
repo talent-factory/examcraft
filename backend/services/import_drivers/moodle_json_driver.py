@@ -519,7 +519,8 @@ class MoodleJsonDriver(BaseImportDriver):
         index: list[_QuestionEntry] = []
         for q in getattr(exam, "questions", []) or []:
             # EXAMCRAFT-199: match against the pinned version's wording (what
-            # was exported); legacy positions without a pin use the question.
+            # was exported). The question fallback only serves duck-typed exams
+            # without a ``question_version`` attribute.
             question = getattr(q, "question_version", None) or getattr(
                 q, "question", None
             )

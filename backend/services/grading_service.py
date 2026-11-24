@@ -912,8 +912,8 @@ class GradingService:
         if not ids:
             return {}
 
-        # EXAMCRAFT-199: grade against the pinned version; positions without a
-        # pin (legacy rows) fall back to the question row.
+        # EXAMCRAFT-199: grade against the pinned version (every position
+        # pins one, NOT NULL since EXAMCRAFT-206).
         def _col(name: str):
             return pinned_column(name).label(name)
 
@@ -930,7 +930,7 @@ class GradingService:
                 _col("options"),
             )
             .join(QuestionReview, ExamQuestion.question_id == QuestionReview.id)
-            .outerjoin(
+            .join(
                 QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id
             )
             .filter(ExamQuestion.id.in_(ids))

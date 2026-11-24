@@ -18,6 +18,11 @@ from tests.review_workflow_support import (
 from tests.test_ec189_review_workflow import _approve_flow, _versions
 
 
+# EXAMCRAFT-206: these tests exercise the API write paths, so the autopin hook of
+# conftest.py must not mask a path that forgets to pin.
+pytestmark = pytest.mark.usefixtures("no_autopin_version")
+
+
 # wf_db and wf_client come from conftest.py (real DB, real permissions).
 @pytest.fixture()
 def world(wf_world):
@@ -162,18 +167,9 @@ def test_new_endpoints_require_create_exams_and_tenant(wf_db, wf_client, world):
         assert wf_client.get(f"{base}/version-diff").status_code == expected
 
 
-def test_legacy_null_pin_and_frozen_exam(wf_db, wf_client, world):
+def test_frozen_exam_has_no_newer_version_hint(wf_db, wf_client, world):
     q, exam_id, _, _ = _setup(wf_db, wf_client, world)
     eq = wf_db.query(ExamQuestion).filter_by(exam_id=exam_id).one()
-    eq.question_version_id = None
-    wf_db.commit()
-    row = wf_client.get(f"{EXAMS}/{exam_id}").json()["questions"][0]
-    assert row["version_number"] is None and row["newer_version"] is None
-    diff = wf_client.get(f"{EXAMS}/{exam_id}/questions/{eq.id}/version-diff")
-    assert diff.status_code == 200 and diff.json()["pinned_version_id"] is None
-    # Adopting repins a legacy position to the current approved version.
-    resp = wf_client.post(f"{EXAMS}/{exam_id}/questions/{eq.id}/adopt-version")
-    assert resp.status_code == 200
     # Frozen exams never show the "newer version" hint.
     wf_db.query(Exam).filter_by(id=exam_id).update({"status": "finalized"})
     wf_db.query(ExamQuestion).filter_by(id=eq.id).update(

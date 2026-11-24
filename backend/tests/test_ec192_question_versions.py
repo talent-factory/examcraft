@@ -247,16 +247,6 @@ def test_exam_question_pins_own_version(test_db):
     assert eq.question_version_id == v.id
 
 
-def test_exam_question_without_pin_still_valid(test_db):
-    """Bis EXAMCRAFT-175 schreiben die Pfade den Zeiger noch nicht."""
-    exam = _exam(test_db)
-    q = _question(test_db)
-    eq = ExamQuestion(exam_id=exam.id, question_id=q.id, position=1, points=1.0)
-    test_db.add(eq)
-    test_db.flush()
-    assert eq.question_version_id is None
-
-
 @pytest.fixture(scope="module")
 def migration_189():
     """Folgemigration (EXAMCRAFT-189): hängt per FK an question_versions und muss

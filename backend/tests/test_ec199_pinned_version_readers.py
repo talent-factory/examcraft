@@ -8,7 +8,6 @@ from models.exam import ExamQuestion
 from models.question_version import QuestionVersion
 from services.grading_service import GradingService
 from services.statistics_service import StatisticsService
-from tests.review_workflow_support import make_question
 from tests.test_ec189_review_workflow import _versions
 from tests.test_ec198_exam_version_pinning import EXAMS, _setup
 
@@ -48,18 +47,6 @@ def test_grading_lookup_uses_pinned_version(wf_db, wf_client, world):
     assert meta.correct_answer == "Antwort v1"
 
 
-def test_grading_lookup_falls_back_for_legacy_position(wf_db, wf_client, world):
-    q, _, eq, _, _ = _pinned_exam(wf_db, wf_client, world)
-    eq.question_version_id = None
-    wf_db.commit()
-    wf_db.refresh(q)
-
-    meta = GradingService(wf_db)._load_question_lookup(
-        [SimpleNamespace(exam_question_id=eq.id)]
-    )[eq.id]
-    assert meta.question_text == q.question_text
-
-
 def test_statistics_per_question_uses_pinned_version(wf_db, wf_client, world):
     q, exam_id, eq, v1, _ = _pinned_exam(wf_db, wf_client, world)
     stat = StatisticsService(wf_db).per_question(exam_id=exam_id)[0]
@@ -97,31 +84,6 @@ def test_grading_lookup_null_in_pinned_version_is_not_filled_from_question(
     )[eq.id]
     assert meta.explanation is None
     assert meta.bloom_level is None
-
-
-def test_grading_lookup_mixed_exam_pinned_and_legacy(wf_db, wf_client, world):
-    q, _, eq, v1, _ = _pinned_exam(wf_db, wf_client, world)
-    q2 = make_question(
-        wf_db, world[0].id, world[1].id, question_text="Zweite Frage ohne Pin"
-    )
-    legacy = ExamQuestion(
-        exam_id=eq.exam_id,
-        question_id=q2.id,
-        question_version_id=None,
-        position=2,
-        points=1.0,
-    )
-    wf_db.add(legacy)
-    wf_db.commit()
-
-    lookup = GradingService(wf_db)._load_question_lookup(
-        [
-            SimpleNamespace(exam_question_id=eq.id),
-            SimpleNamespace(exam_question_id=legacy.id),
-        ]
-    )
-    assert lookup[eq.id].question_text == v1.question_text
-    assert lookup[legacy.id].question_text == "Zweite Frage ohne Pin"
 
 
 def test_moodle_json_index_matches_pinned_wording(wf_db, wf_client, world):
