@@ -24,13 +24,13 @@ adapted together. The usage counter is keyed by ``ExamQuestion.question_id``.
 from dataclasses import dataclass, field
 from typing import Optional
 
-from sqlalchemy import case, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Query, Session
 
 from errors import api_error
 from models.exam import ExamQuestion
 from models.question_review import QuestionReview, ReviewStatus
-from models.question_version import QuestionVersion
+from models.question_version import OPEN_VERSION_STATUSES, QuestionVersion
 from services import question_version_service as versions_svc
 from models.tag import QuestionTag
 from models.question_review import QuestionSourceDocument
@@ -119,6 +119,12 @@ class QuestionListParams:
     # else current approved, else latest). The pool reads the legacy columns,
     # which mirror the current approved version.
     head_view: bool = False
+    # Catalog only (EXAMCRAFT-202): has / has no current approved version,
+    # independent of the head version. ``None`` = no filter.
+    has_approved_version: Optional[bool] = None
+    # Catalog only (EXAMCRAFT-202): has / has no open version (pending or
+    # in_review). With ``has_approved_version=True`` this is "new version".
+    has_open_version: Optional[bool] = None
 
 
 def validate_paging_and_sort(limit: int, sort: str, locale: str) -> None:
@@ -173,6 +179,32 @@ def validate_status(status: Optional[str], locale: str) -> None:
         )
 
 
+def _parse_bool(raw: Optional[str]) -> Optional[bool]:
+    """``true`` / ``false`` (any case) -> bool; absent -> ``None``; else ValueError."""
+    if raw is None:
+        return None
+    value = raw.strip().lower()
+    if value in ("true", "false"):
+        return value == "true"
+    raise ValueError(raw)
+
+
+def parse_has_approved_version(raw: Optional[str], locale: str) -> Optional[bool]:
+    """``true`` / ``false`` (any case); a given but invalid value is a coded 422."""
+    try:
+        return _parse_bool(raw)
+    except ValueError:
+        raise api_error(422, "questions_has_approved_version_invalid", locale) from None
+
+
+def parse_has_open_version(raw: Optional[str], locale: str) -> Optional[bool]:
+    """``true`` / ``false`` (any case); a given but invalid value is a coded 422."""
+    try:
+        return _parse_bool(raw)
+    except ValueError:
+        raise api_error(422, "questions_has_open_version_invalid", locale) from None
+
+
 def _content(name: str, head_view: bool):
     """Content column ``name``: of the head version (catalog) or the legacy row."""
     if head_view:
@@ -190,6 +222,34 @@ def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Quer
             query = query.filter(Content.review_status == params.status)
     if params.exam_id:
         query = query.filter(Content.exam_id == params.exam_id)
+    if params.has_approved_version is not None:
+        approved = Content.current_approved_version_id
+        query = query.filter(
+            approved.isnot(None) if params.has_approved_version else approved.is_(None)
+        )
+    if params.has_open_version is not None:
+        open_row = (
+            db.query(QuestionVersion.id)
+            .filter(
+                QuestionVersion.question_id == Content.id,
+                QuestionVersion.review_status.in_(OPEN_VERSION_STATUSES),
+            )
+            .exists()
+        )
+        any_row = (
+            db.query(QuestionVersion.id)
+            .filter(QuestionVersion.question_id == Content.id)
+            .exists()
+        )
+        # Questions without a version row yet (created lazily) are open by their
+        # legacy status, like the head fallback of ``head_status_column``.
+        has_open = or_(
+            open_row,
+            and_(
+                ~any_row, Content.review_status.in_(("pending", "in_review", "edited"))
+            ),
+        )
+        query = query.filter(has_open if params.has_open_version else ~has_open)
     if params.archived_only:
         query = query.filter(Content.archived_at.isnot(None))
     elif not params.include_archived:

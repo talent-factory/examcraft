@@ -512,6 +512,7 @@ def approve(
     require_second_reviewer: bool,
     comment: Optional[str] = None,
     locale: str = DEFAULT_LOCALE,
+    bulk: bool = False,
 ) -> QuestionVersion:
     ensure_first_version(db, question)
     version = _require_open(get_open_version(question), locale)
@@ -533,6 +534,7 @@ def approve(
         version,
         old_status=old_status,
         new_status=_APPROVED,
+        changed_fields={"bulk": True} if bulk else None,
         reason="Version approved",
     )
     if comment:
@@ -547,6 +549,7 @@ def reject(
     user: User,
     reason: Optional[str],
     locale: str = DEFAULT_LOCALE,
+    bulk: bool = False,
 ) -> QuestionVersion:
     ensure_first_version(db, question)
     version = _require_open(get_open_version(question), locale)
@@ -564,6 +567,7 @@ def reject(
         version,
         old_status=old_status,
         new_status=_REJECTED,
+        changed_fields={"bulk": True} if bulk else None,
         reason="Version rejected",
     )
     _add_comment(db, question, version, user, reason, "issue")

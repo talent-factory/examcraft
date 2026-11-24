@@ -49,6 +49,9 @@ class AuditService:
     ACTION_WITHDRAW_QUESTION = "withdraw_question"
     ACTION_CREATE_QUESTION_VERSION = "create_question_version"
     ACTION_RESTORE_QUESTION_VERSION = "restore_question_version"
+    # EXAMCRAFT-202: bulk actions on the catalog (one entry per question)
+    ACTION_ARCHIVE_QUESTION = "archive_question"
+    ACTION_UPDATE_QUESTION_TAGS = "update_question_tags"
 
     ACTION_CREATE_USER = "create_user"
     ACTION_UPDATE_USER = "update_user"
@@ -668,6 +671,8 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             AuditService.ACTION_WITHDRAW_QUESTION,
             AuditService.ACTION_CREATE_QUESTION_VERSION,
             AuditService.ACTION_RESTORE_QUESTION_VERSION,
+            AuditService.ACTION_ARCHIVE_QUESTION,
+            AuditService.ACTION_UPDATE_QUESTION_TAGS,
             # Exam lifecycle (api/exams.py); TF-504 adds metadata + question edits
             "create_exam",
             "update_exam",

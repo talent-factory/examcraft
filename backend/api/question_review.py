@@ -15,6 +15,8 @@ from utils.question_options import normalize_options
 from utils.question_query import (
     QuestionListParams,
     parse_document_ids,
+    parse_has_approved_version,
+    parse_has_open_version,
     parse_tag_ids,
     run_list_query,
     validate_paging_and_sort,
@@ -30,7 +32,11 @@ from models.question_review import (
     ReviewStatus,
 )
 from models.auth import Institution, User
-from models.question_version import QuestionVersion, QuestionVersionStatus
+from models.question_version import (
+    OPEN_VERSION_STATUSES,
+    QuestionVersion,
+    QuestionVersionStatus,
+)
 from models.tag import Tag, QuestionTag
 from services import question_version_service as versions_svc
 from api.tags import TagOut
@@ -407,6 +413,10 @@ class ReviewQueueResponse(BaseModel):
     rejected: int
     in_review: int
     withdrawn: int = 0
+    # EXAMCRAFT-202: subset of pending/in_review (head = open version) whose
+    # question already has an approved version. Overlaps with those counters;
+    # do not add them up.
+    new_version: int = 0
     questions: List[QuestionReviewResponse]
 
 
@@ -441,6 +451,21 @@ async def get_review_queue(
         None, description="Comma-separated document IDs"
     ),
     unused: bool = Query(False, description="Only questions with no exam usage"),
+    has_approved_version: Optional[str] = Query(
+        None,
+        description=(
+            "true: only questions with a current approved version (whatever the "
+            "head version is); false: only those without"
+        ),
+    ),
+    has_open_version: Optional[str] = Query(
+        None,
+        description=(
+            "true: only questions with an open version (pending/in_review); "
+            "false: only those without. With has_approved_version=true this is "
+            "exactly the 'new version' set counted in new_version"
+        ),
+    ),
     sort: str = Query(
         "newest",
         description=(
@@ -469,6 +494,8 @@ async def get_review_queue(
     # which maps everything else to a 500.
     validate_paging_and_sort(limit, sort, locale)
     validate_status(status, locale)
+    approved_filter = parse_has_approved_version(has_approved_version, locale)
+    open_filter = parse_has_open_version(has_open_version, locale)
     params = QuestionListParams(
         search=search,
         topic=topic,
@@ -489,6 +516,8 @@ async def get_review_queue(
         include_archived=include_archived,
         archived_only=archived_only,
         head_view=True,
+        has_approved_version=approved_filter,
+        has_open_version=open_filter,
     )
     try:
         # Base Query — institution-scoped
@@ -517,6 +546,18 @@ async def get_review_queue(
             head_status == ReviewStatus.IN_REVIEW.value
         ).count()
         withdrawn = base_stats.filter(head_status == "withdrawn").count()
+        # EXAMCRAFT-202: "new version" = open version on an approved question.
+        has_open_version = (
+            db.query(QuestionVersion.id)
+            .filter(
+                QuestionVersion.question_id == QuestionReview.id,
+                QuestionVersion.review_status.in_(OPEN_VERSION_STATUSES),
+            )
+            .exists()
+        )
+        new_version = base_stats.filter(
+            QuestionReview.current_approved_version_id.isnot(None), has_open_version
+        ).count()
 
         # Get Questions with Pagination
         total, question_list = run_list_query(
@@ -562,6 +603,7 @@ async def get_review_queue(
             rejected=rejected,
             in_review=in_review,
             withdrawn=withdrawn,
+            new_version=new_version,
             questions=questions,
         )
 
@@ -794,19 +836,26 @@ def _audit_question(
     question_id: int,
     http_request: Request,
     fields: list[str] | None = None,
-) -> None:
-    """Audit-log entry for a workflow action.
+    bulk: bool = False,
+) -> bool:
+    """Audit-log entry for a workflow action; ``False`` if it was not persisted.
 
     EXAMCRAFT-189: only field *names* go into ``audit_logs`` — no values and no
     free-text reasons (those live in ``review_comments`` / ``review_history``).
+    EXAMCRAFT-202: ``bulk`` marks entries written by the bulk routes.
     """
+    additional_data: dict[str, Any] = {}
+    if fields:
+        additional_data["changed_fields"] = sorted(fields)
+    if bulk:
+        additional_data["bulk"] = True
     entry = AuditService.log_question_action(
         db,
         action,
         user.id,
         question_id,
         request=http_request,
-        additional_data={"changed_fields": sorted(fields)} if fields else None,
+        additional_data=additional_data or None,
     )
     if entry is None:
         # log_action swallows DB errors; the workflow change is already
@@ -814,6 +863,7 @@ def _audit_question(
         logger.error(
             "Audit entry %s for question %s was not persisted", action, question_id
         )
+    return entry is not None
 
 
 def _require_second_reviewer(db: Session, question: QuestionReview) -> bool:
@@ -823,6 +873,347 @@ def _require_second_reviewer(db: Session, question: QuestionReview) -> bool:
         db.query(Institution).filter(Institution.id == question.institution_id).first()
     )
     return bool(institution and institution.require_second_reviewer)
+
+
+# ---------------------------------------------------------------------------
+# EXAMCRAFT-202: bulk actions on the catalog
+#
+# Registered *before* the ``/{question_id}/...`` routes: ``POST
+# /{question_id}/approve`` would otherwise swallow ``/bulk/approve``.
+# ---------------------------------------------------------------------------
+
+BULK_MAX_IDS = 100
+
+
+class BulkIdsRequest(BaseModel):
+    """Question IDs of a bulk action (at most one page of the catalog)."""
+
+    ids: list[int] = Field(..., min_length=1, max_length=BULK_MAX_IDS)
+
+
+class BulkTagsRequest(BulkIdsRequest):
+    add_tag_ids: list[int] = Field(default_factory=list)
+    remove_tag_ids: list[int] = Field(default_factory=list)
+
+
+class BulkArchiveRequest(BulkIdsRequest):
+    reason: Optional[str] = Field(None, max_length=500)
+
+
+class BulkApproveRequest(BulkIdsRequest):
+    comment: Optional[str] = Field(None, max_length=2000)
+
+
+class BulkRejectRequest(BulkIdsRequest):
+    reason: str = Field(..., max_length=500)
+
+
+class BulkBlocked(BaseModel):
+    """A question the action did not apply to, with a localized reason."""
+
+    id: int
+    reason: str
+    # Stable code of the reason (same as ``error_code`` of the single routes);
+    # lets a client tell e.g. four-eyes from "no open version".
+    error_code: Optional[str] = None
+
+
+class BulkActionResult(BaseModel):
+    done: list[int]
+    blocked: list[BulkBlocked]
+    # Done, but the audit entry could not be written (see server log).
+    audit_failed: list[int] = Field(default_factory=list)
+
+
+def _bulk_failed(qid: int, locale: str) -> BulkBlocked:
+    return BulkBlocked(
+        id=qid,
+        reason=t("review_bulk_item_failed", locale),
+        error_code="review_bulk_item_failed",
+    )
+
+
+def _run_bulk(
+    ids: list[int],
+    action: str,
+    apply,
+    current_user: User,
+    db: Session,
+    http_request: Request,
+    locale: str,
+    audit_fields: list[str] | None = None,
+) -> BulkActionResult:
+    """Run ``apply(question)`` per question, each checked and committed on its own.
+
+    ``apply`` does the per-question check and change (it raises a coded
+    ``HTTPException`` to block the question). A question that fails is rolled
+    back and reported in ``blocked``; the others stay committed (partial
+    success, like ``bulk-delete``). One audit entry (field names only) per
+    question that is done.
+    """
+    done: list[int] = []
+    blocked: list[BulkBlocked] = []
+    audit_failed: list[int] = []
+    actor_id = current_user.id  # read once: attributes expire on every commit
+    for qid in dict.fromkeys(ids):  # de-duplicated, order kept
+        try:
+            question = _get_scoped_question(db, qid, current_user)
+            if question is None:
+                raise api_error(404, "review_question_not_found", locale)
+            versions_svc.lock_question(db, question)
+            apply(question)
+            db.commit()
+        except HTTPException as exc:
+            db.rollback()
+            if isinstance(exc, AppHTTPException):
+                blocked.append(
+                    BulkBlocked(
+                        id=qid, reason=str(exc.detail), error_code=exc.error_code
+                    )
+                )
+            else:  # foreign detail: never pass untranslated text through
+                logger.warning(
+                    "Bulk %s: HTTP %s on question %s: %s",
+                    action,
+                    exc.status_code,
+                    qid,
+                    exc.detail,
+                )
+                blocked.append(_bulk_failed(qid, locale))
+            continue
+        except IntegrityError as exc:
+            db.rollback()
+            key = (
+                "review_version_conflict"
+                if versions_svc.is_version_conflict(exc)
+                else "review_bulk_item_failed"
+            )
+            log = (
+                logger.warning
+                if key == "review_version_conflict"
+                else logger.error  # unexpected constraint: a bug or a race
+            )
+            log(
+                "Bulk %s: integrity error on question %s: %s",
+                action,
+                qid,
+                getattr(exc, "orig", exc),
+            )
+            blocked.append(BulkBlocked(id=qid, reason=t(key, locale), error_code=key))
+            continue
+        except Exception:
+            db.rollback()
+            logger.error("Bulk %s failed on question %s", action, qid, exc_info=True)
+            blocked.append(_bulk_failed(qid, locale))
+            continue
+        # The change is committed: whatever happens to the audit write, the
+        # question is done; a failed audit is reported, never turned into a 500
+        # that would hide the already committed questions.
+        try:
+            audited = _audit_question(
+                db,
+                action,
+                current_user,
+                qid,
+                http_request,
+                fields=audit_fields,
+                bulk=True,
+            )
+        except Exception:
+            db.rollback()
+            logger.error(
+                "Bulk %s: audit write failed for question %s",
+                action,
+                qid,
+                exc_info=True,
+            )
+            audited = False
+        if not audited:
+            audit_failed.append(qid)
+        done.append(qid)
+    log = logger.warning if audit_failed else logger.info
+    log(
+        "Bulk %s by user_id=%s: %d done, %d blocked, %d audit entries missing",
+        action,
+        actor_id,
+        len(done),
+        len(blocked),
+        len(audit_failed),
+    )
+    return BulkActionResult(done=done, blocked=blocked, audit_failed=audit_failed)
+
+
+@router.post("/bulk/tags", response_model=BulkActionResult)
+async def bulk_set_tags(
+    request: BulkTagsRequest,
+    http_request: Request,
+    current_user: User = Depends(require_permission("edit_questions")),
+    db: Session = Depends(get_db),
+):
+    """Add and/or remove tags on several questions.
+
+    Acts on the question, not on a version. A question where nothing would
+    change is reported as blocked. Tags to add must be visible and not archived
+    (422 for the whole request).
+
+    **Required Permission:** `edit_questions`
+    """
+    locale = get_request_locale(http_request, current_user)
+    add_ids = list(dict.fromkeys(request.add_tag_ids))
+    remove_ids = list(dict.fromkeys(request.remove_tag_ids))
+    if not add_ids and not remove_ids:
+        raise api_error(422, "bulk_tags_empty", locale)
+    if set(add_ids) & set(remove_ids):
+        raise api_error(422, "bulk_tags_overlap", locale)
+    if add_ids:
+        _validate_assignable_tags(db, add_ids, current_user, locale)
+
+    def apply(question: QuestionReview) -> None:
+        current = {tag.id for tag in question.tags}
+        to_add = [i for i in add_ids if i not in current]
+        to_remove = [i for i in remove_ids if i in current]
+        if not to_add and not to_remove:
+            raise api_error(409, "bulk_tags_no_change", locale)
+        if to_remove:
+            db.query(QuestionTag).filter(
+                QuestionTag.question_id == question.id,
+                QuestionTag.tag_id.in_(to_remove),
+            ).delete(synchronize_session=False)
+        for tag_id in to_add:
+            db.add(QuestionTag(question_id=question.id, tag_id=tag_id))
+        db.flush()
+        versions_svc.record_metadata_change(
+            db,
+            question,
+            current_user,
+            {"tags": {"added": to_add, "removed": to_remove}, "bulk": True},
+        )
+
+    return _run_bulk(
+        request.ids,
+        AuditService.ACTION_UPDATE_QUESTION_TAGS,
+        apply,
+        current_user,
+        db,
+        http_request,
+        locale,
+        audit_fields=["tags"],
+    )
+
+
+@router.post("/bulk/archive", response_model=BulkActionResult)
+async def bulk_archive_questions(
+    request: BulkArchiveRequest,
+    http_request: Request,
+    current_user: User = Depends(require_permission("review_questions")),
+    db: Session = Depends(get_db),
+):
+    """Archive several questions (same effect as the single route).
+
+    **Required Permission:** `review_questions`
+    """
+    locale = get_request_locale(http_request, current_user)
+
+    def apply(question: QuestionReview) -> None:
+        if question.archived_at is not None:
+            raise api_error(409, "archive_already_archived", locale)
+        question.archived_at = datetime.utcnow()
+        question.archived_by = current_user.id
+        question.archive_reason = request.reason
+        versions_svc.record_metadata_change(
+            db,
+            question,
+            current_user,
+            {"archived_at": {"old": None, "new": "set"}, "bulk": True},
+            action="archived",
+            reason=request.reason or "Question archived",
+        )
+
+    return _run_bulk(
+        request.ids,
+        AuditService.ACTION_ARCHIVE_QUESTION,
+        apply,
+        current_user,
+        db,
+        http_request,
+        locale,
+        audit_fields=["archived_at"],
+    )
+
+
+@router.post("/bulk/approve", response_model=BulkActionResult)
+async def bulk_approve_questions(
+    request: BulkApproveRequest,
+    http_request: Request,
+    current_user: User = Depends(require_permission("review_questions")),
+    db: Session = Depends(get_db),
+):
+    """Approve the open version of several questions.
+
+    Per question the same logic as ``POST /{id}/approve``, including four-eyes
+    (if the institution requires a second reviewer): versions the user authored
+    or edited are blocked with ``review_four_eyes_principle``, the rest runs.
+    A question without an open version is blocked.
+
+    **Required Permission:** `review_questions`
+    """
+    locale = get_request_locale(http_request, current_user)
+
+    def apply(question: QuestionReview) -> None:
+        versions_svc.approve(
+            db,
+            question,
+            current_user,
+            require_second_reviewer=_require_second_reviewer(db, question),
+            comment=request.comment,
+            locale=locale,
+            bulk=True,
+        )
+
+    return _run_bulk(
+        request.ids,
+        AuditService.ACTION_APPROVE_QUESTION,
+        apply,
+        current_user,
+        db,
+        http_request,
+        locale,
+    )
+
+
+@router.post("/bulk/reject", response_model=BulkActionResult)
+async def bulk_reject_questions(
+    request: BulkRejectRequest,
+    http_request: Request,
+    current_user: User = Depends(require_permission("review_questions")),
+    db: Session = Depends(get_db),
+):
+    """Reject the open version of several questions with one shared reason.
+
+    The reason is mandatory and becomes a comment on every rejected version.
+    Four-eyes does not apply to rejecting (as on the single route).
+
+    **Required Permission:** `review_questions`
+    """
+    locale = get_request_locale(http_request, current_user)
+    reason = request.reason.strip()
+    if not reason:
+        raise api_error(400, "review_reason_required", locale)
+
+    def apply(question: QuestionReview) -> None:
+        versions_svc.reject(
+            db, question, current_user, reason, locale=locale, bulk=True
+        )
+
+    return _run_bulk(
+        request.ids,
+        AuditService.ACTION_REJECT_QUESTION,
+        apply,
+        current_user,
+        db,
+        http_request,
+        locale,
+    )
 
 
 @router.put("/{question_id}/edit", response_model=QuestionReviewResponse)
@@ -1909,19 +2300,10 @@ class _QuestionTagsOut(BaseModel):
     tags: list[TagOut]
 
 
-def _assign_tags_to_question(
-    db: Session,
-    question_id: int,
-    tag_ids: list[int],
-    current_user: User,
-    locale: str = DEFAULT_LOCALE,
+def _validate_assignable_tags(
+    db: Session, tag_ids: list[int], current_user: User, locale: str
 ) -> None:
-    """Assigns tags to a question (fully replaces existing ones).
-
-    Validates institution membership and archived status. Cross-tenant
-    enumeration is prevented: unknown and foreign tag IDs produce the same
-    422 response, without echoing the IDs back.
-    """
+    """422 unless every tag is visible to the user and not archived."""
     # Visible to this user: own institution + global
     visible = (
         db.query(Tag)
@@ -1937,6 +2319,22 @@ def _assign_tags_to_question(
     for tag in visible:
         if tag.is_archived:
             raise api_error(422, "question_review_tag_archived", locale, name=tag.name)
+
+
+def _assign_tags_to_question(
+    db: Session,
+    question_id: int,
+    tag_ids: list[int],
+    current_user: User,
+    locale: str = DEFAULT_LOCALE,
+) -> None:
+    """Assigns tags to a question (fully replaces existing ones).
+
+    Validates institution membership and archived status. Cross-tenant
+    enumeration is prevented: unknown and foreign tag IDs produce the same
+    422 response, without echoing the IDs back.
+    """
+    _validate_assignable_tags(db, tag_ids, current_user, locale)
 
     db.query(QuestionTag).filter(QuestionTag.question_id == question_id).delete()
     for tag_id in tag_ids:
