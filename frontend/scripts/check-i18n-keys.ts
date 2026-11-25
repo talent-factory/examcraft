@@ -296,8 +296,8 @@ export const FALLBACK_KEY_PROPERTY = /\bfallbackKey:\s*(['"])([^'"]+)\1/g;
 export const DOCUMENTED_DYNAMIC_CALLS: Array<{ file: string; calls: string[]; why: string }> = [
   {
     file: 'core/frontend/src/components/ReviewQueue.tsx',
-    calls: ['failure.fallbackKey', 'deleteFailure.fallbackKey'],
-    why: 'Failure = { error, fallbackKey } for the queue and for the delete dialog: the key is chosen in the catch and spent at render, so the literals sit in `fallbackKey:` properties.',
+    calls: ['failure.fallbackKey', 'bulkFailure.fallbackKey', 'deleteFailure.fallbackKey'],
+    why: 'Failure = { error, fallbackKey } for the queue, the bulk bar and for the delete dialog: the key is chosen in the catch and spent at render, so the literals sit in `fallbackKey:` properties.',
   },
   {
     file: 'core/frontend/src/errors/translateError.ts',

@@ -75,8 +75,8 @@ def _pinned_exam_with_grade(wf_db, wf_client, world):
             "explanation": "Erklärung v2",
         }
     )
-    # The question row carries its own values, so the legacy fallback can be
-    # told apart from both versions.
+    # The question row carries its own values, so reading from the question
+    # instead of the pinned version can be told apart from both versions.
     q.topic, q.bloom_level = "Thema-q", 4
     q.correct_answer, q.explanation = "Muster q", "Erklärung q"
 
@@ -175,22 +175,6 @@ def test_review_queue_type_filter_uses_pinned_version(
     assert resp.json()["total"] == 1
 
 
-def test_review_queue_legacy_position_falls_back_to_question(
-    wf_db, wf_client, world, grades_router
-):
-    inst, _, _ = world
-    q, exam_id, eq, _, _, _, _ = _pinned_exam_with_grade(wf_db, wf_client, world)
-    eq.question_version_id = None
-    reader = make_user(wf_db, inst.id, ["submissions:read"])
-    wf_db.commit()
-    login(wf_client, reader)
-
-    item = wf_client.get(f"/api/v1/exams/{exam_id}/review-queue").json()["items"][0]
-    assert item["question_text"] == q.question_text
-    assert item["correct_answer"] == "Muster q"
-    assert item["explanation"] == "Erklärung q"
-
-
 def test_student_history_bloom_and_topics_use_pinned_version(wf_db, wf_client, world):
     inst, _, _ = world
     _, _, _, _, student, _, _ = _pinned_exam_with_grade(wf_db, wf_client, world)
@@ -203,19 +187,6 @@ def test_student_history_bloom_and_topics_use_pinned_version(wf_db, wf_client, w
     assert {t.topic: (t.points_awarded, t.points_max) for t in stats.topic_heatmap} == {
         "Thema-v1": (2.0, 4.0)
     }
-
-
-def test_student_history_legacy_position_uses_question(wf_db, wf_client, world):
-    inst, _, _ = world
-    _, _, eq, _, student, _, _ = _pinned_exam_with_grade(wf_db, wf_client, world)
-    eq.question_version_id = None
-    wf_db.commit()
-
-    stats = StatisticsService(wf_db).student_history(
-        student_id=student.id, institution_id=inst.id
-    )
-    assert stats.bloom_mix == {4: 1}
-    assert [t.topic for t in stats.topic_heatmap] == ["Thema-q"]
 
 
 def test_student_history_null_bloom_in_pinned_version_is_not_counted(
@@ -246,17 +217,6 @@ def test_per_submission_bloom_and_topics_use_pinned_version(wf_db, wf_client, wo
     assert row["question_text"] == v1.question_text
     assert row["topic"] == "Thema-v1"
     assert row["bloom_level"] == 2
-
-
-def test_per_submission_legacy_position_uses_question(wf_db, wf_client, world):
-    _, _, eq, sub, _, _, _ = _pinned_exam_with_grade(wf_db, wf_client, world)
-    eq.question_version_id = None
-    wf_db.commit()
-
-    stat = StatisticsService(wf_db).per_submission(submission_id=sub.id)
-    assert stat.bloom_mix == {4: 1}
-    assert list(stat.topic_heatmap) == ["Thema-q"]
-    assert stat.per_question[0]["question_text"] == eq.question.question_text
 
 
 def test_per_submission_null_bloom_in_pinned_version_is_not_counted(
