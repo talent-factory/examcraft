@@ -19,6 +19,16 @@
  * `bulk_tags_*`, `review_bulk_item_failed` and the two `questions_has_*_version_invalid`
  * codes belong to the EXAMCRAFT-202 bulk routes and catalog filters.
  *
+ * `questions_limit_invalid`, `questions_sort_invalid`, `questions_status_invalid`
+ * and `questions_document_ids_invalid` (EXAMCRAFT-194/196) come from the shared
+ * list-query validation in `utils/question_query.py`, which both the catalog
+ * (`GET /questions/review`) and the pool (`GET /exams/approved-questions`,
+ * `ComposerService`) call. They are registered once, here, because the registry
+ * forbids duplicates across files; `exams_tag_ids_invalid` stays in `exams.ts`.
+ * `limit`, `sort` and `status` carry the backend's `allowed` parameter.
+ * `questions_status_invalid` is catalog-only: the pool does not call
+ * `validate_status`, so `ComposerService` cannot receive it.
+ *
  * No frontend-only fallback codes: every ReviewService method maps to a
  * question_review.py endpoint that has a localized generic failure code.
  * `getReviewStatistics` shares `GET /api/v1/questions/review` with
@@ -35,8 +45,12 @@ export const REVIEW_ERROR_CODES = [
   'delete_in_exam',
   'delete_requires_archive',
   'restore_failed',
+  'questions_document_ids_invalid',
   'questions_has_approved_version_invalid',
   'questions_has_open_version_invalid',
+  'questions_limit_invalid',
+  'questions_sort_invalid',
+  'questions_status_invalid',
   'review_add_comment_failed',
   'review_approve_failed',
   'review_bulk_item_failed',
