@@ -880,7 +880,13 @@ async def list_approved_questions(
     result = []
     for q in questions:
         # EXAMCRAFT-204: content of the current approved version.
-        content = qvs.approved_content(q)
+        content = qvs.get_current_approved_version(q)
+        if content is None:
+            logger.error(
+                "approved question %s has no current approved version; skipped",
+                q.id,
+            )
+            continue
         result.append(
             {
                 "id": q.id,

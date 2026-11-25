@@ -2646,7 +2646,6 @@
       "withdrawnHintAdopt": "Finalisation bloquée : reprendre la nouvelle version ou supprimer la question.",
       "withdrawnHintRemove": "Finalisation bloquée : supprimer la question ou la remplacer par une autre.",
       "versionLabel": "v{{version}}",
-      "adoptVersion": "Passer à v{{version}}",
       "repinAndRegrade": "Réaffecter à v{{version}} et réévaluer",
       "newerVersion": "Nouvelle version disponible (v{{from}} → v{{to}})",
       "compareAndAdopt": "Comparer et reprendre",

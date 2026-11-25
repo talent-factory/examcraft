@@ -2646,7 +2646,6 @@
       "withdrawnHintAdopt": "Finalisieren blockiert: Neue Version übernehmen oder Frage entfernen.",
       "withdrawnHintRemove": "Finalisieren blockiert: Frage entfernen oder durch eine andere ersetzen.",
       "versionLabel": "v{{version}}",
-      "adoptVersion": "Auf v{{version}} umhängen",
       "repinAndRegrade": "Auf v{{version}} umhängen und neu bewerten",
       "newerVersion": "Neue Version verfügbar (v{{from}} → v{{to}})",
       "compareAndAdopt": "Vergleichen und übernehmen",

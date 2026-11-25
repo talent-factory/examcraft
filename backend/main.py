@@ -1243,6 +1243,7 @@ async def generate_questions_endpoint(
     """Generate questions and optionally assign tags (TF-320 Iter2)."""
     from models.question_review import QuestionReview, ReviewStatus
     from models.tag import Tag, QuestionTag as _QuestionTag
+    from services.question_version_service import ensure_first_version
 
     claude_service = get_claude_service()
     try:
@@ -1273,6 +1274,8 @@ async def generate_questions_endpoint(
         )
         db.add(review)
         db.flush()
+        # EXAMCRAFT-211: version 1 is written together with the question.
+        ensure_first_version(db, review)
         review_ids.append(review.id)
 
     if request.tag_ids and review_ids:

@@ -44,7 +44,7 @@ import logging
 from datetime import datetime
 from typing import Any, Optional
 
-from sqlalchemy import case, func, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -115,11 +115,13 @@ def lock_question(db: Session, question: QuestionReview) -> None:
 
 
 def ensure_first_version(db: Session, question: QuestionReview) -> None:
-    """Create version 1 for a question that has none yet.
+    """Create version 1 for a question that has none yet (idempotent).
 
-    The EXAMCRAFT-192 backfill covers existing rows; questions created since
-    (generation tasks, API) get their first version lazily on the first
-    workflow action, from the legacy columns.
+    Every write path that creates a ``QuestionReview`` calls this right after
+    the flush (EXAMCRAFT-211), so a question never exists without a version.
+    The workflow actions call it as well as a safety net. Version 1 is built
+    from the legacy columns; an already approved question also gets
+    ``current_approved_version_id``.
     """
     if question.versions:
         return
@@ -173,21 +175,6 @@ def head_version(question: QuestionReview) -> Optional[QuestionVersion]:
     )
 
 
-def _version_value(version_column, version_id, legacy):
-    """Column of the version ``version_id``; legacy column if there is none.
-
-    Decided on the version *id*, not on the value: a nullable column that is
-    NULL on the version must stay NULL and not fall back to another version.
-    """
-    value = (
-        select(version_column)
-        .where(QuestionVersion.id == version_id)
-        .correlate(QuestionReview)
-        .scalar_subquery()
-    )
-    return case((version_id.isnot(None), value), else_=legacy)
-
-
 def head_version_id(open_id=None):
     """SQL expression for the id of ``head_version`` (NULL without versions).
 
@@ -218,46 +205,22 @@ def head_version_id(open_id=None):
     return func.coalesce(open_id, QuestionReview.current_approved_version_id, latest_id)
 
 
-def head_column(version_column, legacy_column=None):
+def head_column(version_column):
     """SQL expression for a column of ``head_version`` (queue status counters).
 
-    Open version, else the current approved one, else the latest; questions
-    without any version fall back to the legacy column of ``question_reviews``.
+    Open version, else the current approved one, else the latest.
     """
-    legacy = (
-        legacy_column
-        if legacy_column is not None
-        else getattr(QuestionReview, version_column.key)
+    return (
+        select(version_column)
+        .where(QuestionVersion.id == head_version_id())
+        .correlate(QuestionReview)
+        .scalar_subquery()
     )
-    return _version_value(version_column, head_version_id(), legacy)
-
-
-def approved_content(question: QuestionReview):
-    """Object carrying the pool content of ``question``: its current approved
-    version, or the question itself while it has none (legacy mirror)."""
-    version = get_current_approved_version(question)
-    if version is None and question.current_approved_version_id is not None:
-        # Dangling pointer (or versions not loaded): do not hide it silently.
-        logger.warning(
-            "question_id=%s: current_approved_version_id=%s not found, "
-            "falling back to legacy columns",
-            question.id,
-            question.current_approved_version_id,
-        )
-    return version or question
 
 
 def head_status_column():
-    """SQL expression for the status of ``head_version`` (queue filter/counters).
-
-    Questions without any version yet fall back to their legacy status.
-    """
-    qv = QuestionVersion
-    legacy = case(
-        (QuestionReview.review_status == "edited", _PENDING),
-        else_=QuestionReview.review_status,
-    )
-    return head_column(qv.review_status, legacy)
+    """SQL expression for the status of ``head_version`` (queue filter/counters)."""
+    return head_column(QuestionVersion.review_status)
 
 
 def is_version_conflict(error: IntegrityError) -> bool:

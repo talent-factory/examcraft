@@ -8,6 +8,7 @@ import json
 import uuid
 
 import pytest
+from services import question_version_service as qvs
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -155,6 +156,7 @@ def _question(db, institution_id, created_by, text="Frage", **kw):
     )
     db.add(q)
     db.flush()
+    qvs.ensure_first_version(db, q)
     return q
 
 

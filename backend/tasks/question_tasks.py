@@ -23,6 +23,7 @@ from models.question_generation_job import QuestionGenerationJob
 from schemas.task import ProgressCode
 from services.claude_service import ModelUnavailableError
 from services.generation_job_state import record_terminal
+from services.question_version_service import ensure_first_version
 from services.structured_text import structured_to_markdown
 from tasks.document_tasks import ProgressTask, run_async
 
@@ -498,6 +499,9 @@ def _persist_questions(
             question_pairs.append((question, question_review))
 
         db.flush()
+        # EXAMCRAFT-211: version 1 is written together with the question.
+        for review in reviews:
+            ensure_first_version(db, review)
 
         if tag_ids:
             from models.tag import QuestionTag, Tag

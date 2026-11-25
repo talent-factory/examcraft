@@ -550,6 +550,13 @@ def _make_fake_question(options):
     )
 
 
+@pytest.fixture(autouse=True)
+def _stub_first_version(monkeypatch):
+    """The stub sessions here have no ORM: version creation is covered by
+    ``test_ec211_versions_on_create.py`` against a real database."""
+    monkeypatch.setattr("tasks.question_tasks.ensure_first_version", lambda *a: None)
+
+
 def _capture_persisted_options(fake_question):
     """Run ``_persist_questions`` against a stubbed SessionLocal and return
     the ``options`` value that ended up on the QuestionReview row."""

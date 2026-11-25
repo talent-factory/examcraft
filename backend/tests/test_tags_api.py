@@ -1,6 +1,7 @@
 """Tests for the Tags API."""
 
 import pytest
+from services import question_version_service as qvs
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -316,6 +317,7 @@ def make_question(
     )
     test_db.add(q)
     test_db.flush()
+    qvs.ensure_first_version(test_db, q)
     return q
 
 

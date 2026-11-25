@@ -135,21 +135,6 @@ def test_sort_by_version_column_runs(wf_client, split_question, sort):
         assert wf_client.get(url, params={"sort": sort}).status_code == 200
 
 
-def test_question_without_version_falls_back_to_legacy(wf_db, wf_client, world):
-    """Lazily created questions (no version row yet) stay findable."""
-    inst, author, reviewer = world
-    q = make_question(
-        wf_db, inst.id, author.id, status="approved", question_text="LEGACYTEXT"
-    )
-    wf_db.commit()
-    pool_user = make_user(wf_db, inst.id, [EDIT, REVIEW, "create_exams"])
-    wf_db.commit()
-    login(wf_client, pool_user)
-    assert q.id in _ids(wf_client, POOL, search="LEGACYTEXT")
-    login(wf_client, reviewer)
-    assert q.id in _ids(wf_client, f"{BASE}/review", search="LEGACYTEXT")
-
-
 def _add_version(db, q, number, status, **kw):
     """Insert a version row directly (content defaults to the question's)."""
     fields = {
@@ -182,15 +167,6 @@ def test_catalog_status_filter_uses_head_version(wf_client, split_question):
     assert q.id in _catalog_ids(wf_client, status="pending")
     assert q.id in _catalog_ids(wf_client, status="edited")
     assert q.id not in _catalog_ids(wf_client, status="approved")
-
-
-def test_catalog_status_filter_legacy_without_version(wf_db, wf_client, world):
-    inst, author, reviewer = world
-    q = make_question(wf_db, inst.id, author.id, status="edited")
-    wf_db.commit()
-    login(wf_client, reviewer)
-    assert q.id in _catalog_ids(wf_client, status="pending")
-    assert q.id in _catalog_ids(wf_client, status="edited")
 
 
 def test_head_is_latest_when_no_open_and_no_approved(wf_db, wf_client, world):

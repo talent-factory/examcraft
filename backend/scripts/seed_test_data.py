@@ -308,6 +308,8 @@ def seed_questions(db, institution, admin_user):
         logger.info(f"   ✅ Offene Frage {i}: {text[:60]}…")
 
     db.flush()
+    for q in questions:
+        qvs.ensure_first_version(db, q)  # EXAMCRAFT-211
     return questions
 
 

@@ -11,6 +11,7 @@ ones too), statistics counters that deliberately count the total stock.
 """
 
 import json
+from services import question_version_service as qvs
 from datetime import datetime
 
 import pytest
@@ -145,6 +146,7 @@ def make_question(
     )
     db.add(q)
     db.flush()
+    qvs.ensure_first_version(db, q)
     return q
 
 

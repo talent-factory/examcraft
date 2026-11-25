@@ -2646,7 +2646,6 @@
       "withdrawnHintAdopt": "Finalizing blocked: adopt the new version or remove the question.",
       "withdrawnHintRemove": "Finalizing blocked: remove the question or replace it with another one.",
       "versionLabel": "v{{version}}",
-      "adoptVersion": "Re-pin to v{{version}}",
       "repinAndRegrade": "Re-pin to v{{version}} and re-grade",
       "newerVersion": "New version available (v{{from}} → v{{to}})",
       "compareAndAdopt": "Compare and adopt",

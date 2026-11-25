@@ -6,6 +6,7 @@ TDD: These tests are written before the model implementation.
 import re
 
 import pytest
+from services import question_version_service as qvs
 from unittest.mock import Mock
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -81,6 +82,7 @@ def make_question(
     )
     test_db.add(question)
     test_db.flush()
+    qvs.ensure_first_version(test_db, question)
     return question
 
 
@@ -798,6 +800,8 @@ class TestExamQuestionApi:
             created_by=user_id,
         )
         db.add(q)
+        db.flush()
+        qvs.ensure_first_version(db, q)
         db.commit()
         db.refresh(q)
         return q
@@ -853,6 +857,8 @@ class TestExamQuestionApi:
             created_by=exam_user.id,
         )
         exam_db.add(q)
+        exam_db.flush()
+        qvs.ensure_first_version(exam_db, q)
         exam_db.commit()
 
         response = exam_client.post(
@@ -1038,6 +1044,8 @@ class TestExamWorkflowApi:
             created_by=user_id,
         )
         db.add(q)
+        db.flush()
+        qvs.ensure_first_version(db, q)
         db.commit()
         db.refresh(q)
         return q
@@ -1224,6 +1232,8 @@ def _make_exam_test_class_fixtures(slug: str, email: str):
                 created_by=user_id,
             )
             db.add(q)
+            db.flush()
+            qvs.ensure_first_version(db, q)
             db.commit()
             db.refresh(q)
             return q
@@ -2740,6 +2750,8 @@ class TestAutoComposeQuestions(
             exam_db.add(q)
             questions.append(q)
         exam_db.flush()
+        for q in questions:
+            qvs.ensure_first_version(exam_db, q)
         return questions
 
     def test_preview_returns_proposal_without_modifying(
@@ -2836,6 +2848,8 @@ class TestAutoComposeQuestions(
                 created_by=exam_user.id,
             )
             exam_db.add(q)
+            exam_db.flush()
+            qvs.ensure_first_version(exam_db, q)
         exam_db.flush()
 
         create_resp = exam_client.post("/api/v1/exams/", json={"title": "Null Bloom"})
@@ -2977,6 +2991,8 @@ class TestDocumentsWithQuestionsEndpoint:
         )
         dwq_db.add(q)
         dwq_db.flush()
+        qvs.ensure_first_version(dwq_db, q)
+        dwq_db.flush()
         dwq_db.add(QuestionSourceDocument(question_id=q.id, document_id=doc.id))
         dwq_db.commit()
 
@@ -3023,6 +3039,8 @@ class TestDocumentsWithQuestionsEndpoint:
             created_by=dwq_user.id,
         )
         dwq_db.add(q)
+        dwq_db.flush()
+        qvs.ensure_first_version(dwq_db, q)
         dwq_db.flush()
         dwq_db.add(QuestionSourceDocument(question_id=q.id, document_id=doc.id))
         dwq_db.commit()
@@ -3169,6 +3187,8 @@ class TestApprovedQuestionsDocumentFilter:
         )
         aqdf_db.add_all([q_linked, q_other])
         aqdf_db.flush()
+        for _q in (q_linked, q_other):
+            qvs.ensure_first_version(aqdf_db, _q)
         aqdf_db.add(QuestionSourceDocument(question_id=q_linked.id, document_id=doc.id))
         aqdf_db.commit()
 
@@ -3195,6 +3215,8 @@ class TestApprovedQuestionsDocumentFilter:
             created_by=aqdf_user.id,
         )
         aqdf_db.add(q)
+        aqdf_db.flush()
+        qvs.ensure_first_version(aqdf_db, q)
         aqdf_db.commit()
 
         response = aqdf_client.get("/api/v1/exams/approved-questions")
@@ -3267,6 +3289,8 @@ class TestApprovedQuestionsDocumentFilter:
         )
         aqdf_db.add_all([q_a, q_b, q_neither])
         aqdf_db.flush()
+        for _q in (q_a, q_b, q_neither):
+            qvs.ensure_first_version(aqdf_db, _q)
         aqdf_db.add_all(
             [
                 QuestionSourceDocument(question_id=q_a.id, document_id=doc_a.id),
@@ -3373,6 +3397,8 @@ class TestApprovedQuestionsFacetsAndSort:
             **overrides,
         )
         db.add(q)
+        db.flush()
+        qvs.ensure_first_version(db, q)
         db.flush()
         return q
 
@@ -3835,6 +3861,8 @@ class TestApprovedQuestionDetail(
         fields.update(overrides)
         q = QuestionReview(**fields)
         db.add(q)
+        db.flush()
+        qvs.ensure_first_version(db, q)
         db.commit()
         db.refresh(q)
         return q

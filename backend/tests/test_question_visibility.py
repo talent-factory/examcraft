@@ -15,6 +15,7 @@ versehentlich "korrigiert" wird.
 import json
 
 import pytest
+from services import question_version_service as qvs
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -175,6 +176,7 @@ def make_question(
     )
     db.add(q)
     db.flush()
+    qvs.ensure_first_version(db, q)
     return q
 
 

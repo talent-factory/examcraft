@@ -2646,7 +2646,6 @@
       "withdrawnHintAdopt": "Finalizzazione bloccata: adotta la nuova versione o rimuovi la domanda.",
       "withdrawnHintRemove": "Finalizzazione bloccata: rimuovi la domanda o sostituiscila con un’altra.",
       "versionLabel": "v{{version}}",
-      "adoptVersion": "Passa a v{{version}}",
       "repinAndRegrade": "Riassegna a v{{version}} e rivaluta",
       "newerVersion": "Nuova versione disponibile (v{{from}} → v{{to}})",
       "compareAndAdopt": "Confronta e adotta",

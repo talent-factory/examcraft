@@ -20,9 +20,9 @@ question versions, selected by ``QuestionListParams.view``:
   latest);
 * ``VIEW_APPROVED`` (pool): the current approved version.
 
-A question without any version row (created lazily, see
-``question_version_service.ensure_first_version``) falls back to its legacy
-``question_reviews`` columns. Identity columns (id, institution, archive,
+Every question has a version row (EXAMCRAFT-211: all write paths create version 1
+on creation, the migration backfilled the rest), so there is no fallback to the
+legacy ``question_reviews`` columns. Identity columns (id, institution, archive,
 created_at) stay on ``Content`` (``QuestionReview``); tags, source documents and
 the usage counter are keyed by question id.
 """
@@ -237,20 +237,8 @@ def with_content_version(query: Query, view: str) -> Query:
 
 
 def _content(name: str):
-    """Content column ``name`` of the joined version; legacy column without one."""
-    return case(
-        (ContentVersion.id.isnot(None), getattr(ContentVersion, name)),
-        else_=getattr(Content, name),
-    )
-
-
-def _head_status():
-    legacy = case(
-        (Content.review_status == "edited", "pending"), else_=Content.review_status
-    )
-    return case(
-        (ContentVersion.id.isnot(None), ContentVersion.review_status), else_=legacy
-    )
+    """Content column ``name`` of the joined version."""
+    return getattr(ContentVersion, name)
 
 
 def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Query:
@@ -263,7 +251,7 @@ def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Quer
     if params.status:
         if params.view == VIEW_HEAD:
             status = "pending" if params.status == "edited" else params.status
-            query = query.filter(_head_status() == status)
+            query = query.filter(ContentVersion.review_status == status)
         else:
             query = query.filter(Content.review_status == params.status)
     if params.exam_id:
@@ -274,26 +262,13 @@ def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Quer
             approved.isnot(None) if params.has_approved_version else approved.is_(None)
         )
     if params.has_open_version is not None:
-        open_row = (
+        has_open = (
             db.query(QuestionVersion.id)
             .filter(
                 QuestionVersion.question_id == Content.id,
                 QuestionVersion.review_status.in_(OPEN_VERSION_STATUSES),
             )
             .exists()
-        )
-        any_row = (
-            db.query(QuestionVersion.id)
-            .filter(QuestionVersion.question_id == Content.id)
-            .exists()
-        )
-        # Questions without a version row yet (created lazily) are open by their
-        # legacy status, like the head fallback of ``head_status_column``.
-        has_open = or_(
-            open_row,
-            and_(
-                ~any_row, Content.review_status.in_(("pending", "in_review", "edited"))
-            ),
         )
         query = query.filter(has_open if params.has_open_version else ~has_open)
     if params.archived_only:
