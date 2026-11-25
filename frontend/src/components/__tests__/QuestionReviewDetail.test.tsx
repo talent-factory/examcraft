@@ -45,7 +45,7 @@ jest.mock('react-router-dom', () => ({
 
 const mockCurrentUser = { id: 1 };
 jest.mock('../../contexts/AuthContext', () => ({
-  useAuth: () => ({ user: mockCurrentUser }),
+  useAuth: () => ({ user: mockCurrentUser, hasPermission: () => false }),
 }));
 
 jest.mock('react-i18next', () => {

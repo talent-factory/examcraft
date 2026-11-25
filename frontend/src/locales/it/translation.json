@@ -2253,6 +2253,23 @@
       "restoreBtn": "Ripristina",
       "deleteBtn": "Elimina definitivamente"
     },
+    "questionMetadata": {
+      "title": "Metadati",
+      "hint": "Tag, visibilità e archivio possono essere modificati indipendentemente dallo stato della versione, senza nuova versione né approvazione.",
+      "tags": "Tag",
+      "visibility": "Visibilità",
+      "private": "Privato – solo io",
+      "team": "Team",
+      "institution": "Istituzione",
+      "orgUnit": "Unità org.",
+      "noOrgUnit": "Nessuna unità org. disponibile",
+      "orgUnitsLoadFailed": "Impossibile caricare le unità org.",
+      "archive": "Archivia",
+      "restore": "Ripristina",
+      "archived": "Archiviata",
+      "saved": "Metadati salvati",
+      "saveFailed": "Salvataggio non riuscito"
+    },
     "questionDetail": {
       "competency": "Competenza operativa",
       "competencyModule": "Modulo {{module}}",

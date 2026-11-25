@@ -19,6 +19,7 @@ import { useAuth } from '../contexts/AuthContext';
 import MarkdownRenderer from './MarkdownRenderer';
 import AiNotice from './common/AiNotice';
 import QuestionVersionPanel from './QuestionVersionPanel';
+import QuestionMetadataBar from './QuestionMetadataBar';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import { QuestionReview, ReviewStatus } from '../types/review';
 import { useActivityHeartbeat } from '../hooks/useActivityHeartbeat';
@@ -461,6 +462,9 @@ const QuestionReviewDetail: React.FC = () => {
           </Button>
         </Box>
       )}
+
+      {/* EXAMCRAFT-191: head metadata, independent of the version status */}
+      <QuestionMetadataBar question={question} onQuestionChanged={setQuestion} />
 
       {/* EXAMCRAFT-190: versions with review workflow actions */}
       <QuestionVersionPanel

@@ -2253,6 +2253,23 @@
       "restoreBtn": "Restore",
       "deleteBtn": "Delete permanently"
     },
+    "questionMetadata": {
+      "title": "Metadata",
+      "hint": "Tags, visibility and archive can be changed regardless of the version status, without a new version and without approval.",
+      "tags": "Tags",
+      "visibility": "Visibility",
+      "private": "Private – only me",
+      "team": "Team",
+      "institution": "Institution",
+      "orgUnit": "Org unit",
+      "noOrgUnit": "No org unit available",
+      "orgUnitsLoadFailed": "Org units could not be loaded",
+      "archive": "Archive",
+      "restore": "Restore",
+      "archived": "Archived",
+      "saved": "Metadata saved",
+      "saveFailed": "Saving failed"
+    },
     "questionDetail": {
       "competency": "Competency",
       "competencyModule": "Module {{module}}",

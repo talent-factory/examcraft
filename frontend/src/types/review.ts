@@ -116,6 +116,9 @@ export interface QuestionReview {
   archived_by?: number | null;
   archive_reason?: string | null;
   tags?: Tag[];
+  // EXAMCRAFT-191: head metadata (pool visibility, team scope).
+  visibility?: 'private' | 'team' | 'institution' | null;
+  org_unit_id?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -263,6 +266,8 @@ export interface QuestionReviewUpdateRequest {
   difficulty?: string;
   bloom_level?: number;
   estimated_time_minutes?: number;
+  visibility?: 'private' | 'team' | 'institution';
+  org_unit_id?: number | null;
 }
 
 /**
