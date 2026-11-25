@@ -2,6 +2,7 @@ import type {
   Exam,
   ExamDetail,
   AdoptVersionResponse,
+  VersionDiff,
   ExamListResponse,
   CreateExamRequest,
   UpdateExamRequest,
@@ -151,6 +152,14 @@ export class ComposerService {
   static async adoptVersion(examId: number, eqId: number): Promise<AdoptVersionResponse> {
     const response = await apiClient.post(
       `/api/v1/exams/${examId}/questions/${eqId}/adopt-version`
+    );
+    return response.data;
+  }
+
+  /** EXAMCRAFT-200: field diff between the pinned and the current approved version. */
+  static async getVersionDiff(examId: number, eqId: number): Promise<VersionDiff> {
+    const response = await apiClient.get(
+      `/api/v1/exams/${examId}/questions/${eqId}/version-diff`
     );
     return response.data;
   }

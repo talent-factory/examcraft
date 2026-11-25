@@ -7,6 +7,8 @@ import { ExamStatus } from '../../types/composer';
 import ExamMetadataBar from './ExamMetadataBar';
 import QuestionPoolPanel from './QuestionPoolPanel';
 import ExamQuestionsPanel from './ExamQuestionsPanel';
+import AdoptVersionDialog from './AdoptVersionDialog';
+import { useAdoptVersions } from './useAdoptVersions';
 import ExportDialog from './ExportDialog';
 import QuestionPreviewModal from './QuestionPreviewModal';
 
@@ -59,18 +61,14 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
     },
   });
 
-  const adoptMutation = useMutation({
-    mutationFn: (eqId: number) => ComposerService.adoptVersion(examId, eqId),
-    onSuccess: (result) => {
+  const adopt = useAdoptVersions({
+    examId,
+    onDone: invalidateExam,
+    onError: setBuilderError,
+    positionOf: (eqId) => exam?.questions.find((q) => q.id === eqId)?.position,
+    onNotice: (message) => {
       setBuilderError(null);
-      setBuilderNotice(
-        result.moodle_reference_reset ? t('composer.examBuilder.adoptMoodleReset') : null
-      );
-      invalidateExam();
-    },
-    onError: (err) => {
-      setBuilderNotice(null);
-      setBuilderError(translateError(appErrorFromAxios(err, 'exams_adopt_failed'), t, 'composer.examBuilder.errorAdoptVersion'));
+      setBuilderNotice(message);
     },
   });
 
@@ -101,6 +99,7 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
     );
   }
 
+  const adoptPositions = exam.questions.filter((q) => adopt.targets?.includes(q.id));
   const addedQuestionIds = new Set(exam.questions.map((q) => q.question_id));
   const isDraft = exam.status === ExamStatus.DRAFT;
 
@@ -174,12 +173,22 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
             }
             onReorder={(order) => reorderMutation.mutate(order)}
             onPreview={setPreviewQuestionId}
-            onAdoptVersion={(eqId) => adoptMutation.mutate(eqId)}
+            onAdoptVersion={(eqId) => adopt.open([eqId])}
+            onAdoptAll={adopt.open}
             canAdopt={!exam.has_submissions}
-            adoptPending={adoptMutation.isPending}
+            adoptPending={adopt.pending}
           />
         </div>
       </div>
+
+      <AdoptVersionDialog
+        open={adopt.targets !== null}
+        examId={examId}
+        positions={adoptPositions}
+        pending={adopt.pending}
+        onClose={adopt.close}
+        onConfirm={() => adopt.confirm(adoptPositions.map((q) => q.id))}
+      />
 
       {/* Export Dialog */}
       <ExportDialog

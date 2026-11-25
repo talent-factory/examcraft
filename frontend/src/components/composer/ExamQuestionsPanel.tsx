@@ -31,6 +31,8 @@ interface ExamQuestionsPanelProps {
   /** False while the exam has submissions: the backend refuses re-pinning then (409). */
   canAdopt?: boolean;
   adoptPending?: boolean;
+  /** EXAMCRAFT-200: open the comparison for all positions with a newer version. */
+  onAdoptAll?: (eqIds: number[]) => void;
 }
 
 const DIFFICULTY_COLORS: Record<string, string> = {
@@ -49,8 +51,12 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
   onAdoptVersion,
   canAdopt = true,
   adoptPending = false,
+  onAdoptAll,
 }) => {
   const { t } = useTranslation();
+  const adoptableIds = disabled
+    ? []
+    : questions.filter((q) => !!q.newer_version).map((q) => q.id);
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor)
@@ -76,6 +82,24 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
         <h3 className="font-semibold text-gray-900">{t('composer.examQuestions.panelTitle')}</h3>
         <span className="text-sm text-gray-500">{t('composer.examQuestions.questionCount', { count: questions.length })}</span>
       </div>
+
+      {adoptableIds.length > 1 && onAdoptAll && (
+        <div className="mb-3 flex items-center gap-2 flex-wrap" data-testid="adopt-all-bar">
+          <button
+            type="button"
+            disabled={!canAdopt || adoptPending}
+            onClick={() => onAdoptAll(adoptableIds)}
+            className="text-sm px-3 py-1 rounded border border-indigo-300 text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {t('composer.examQuestions.adoptAll', { count: adoptableIds.length })}
+          </button>
+          {!canAdopt && (
+            <span className="text-xs text-gray-500">
+              {t('composer.examQuestions.adoptBlockedSubmissions')}
+            </span>
+          )}
+        </div>
+      )}
 
       {questions.length === 0 ? (
         <div className="flex-1 flex items-center justify-center border-2 border-dashed border-gray-200 rounded-lg">
@@ -155,6 +179,9 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
 }) => {
   const { t } = useTranslation();
   const adoptable = !disabled && canAdopt && !!question.newer_version && !!onAdoptVersion;
+  // EXAMCRAFT-200: the hint shows in drafts only; with submissions the action
+  // stays visible but disabled, with the reason next to it.
+  const showNewerHint = !disabled && !!question.newer_version && !!onAdoptVersion;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: question.id,
     disabled,
@@ -244,15 +271,31 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
                 {t('composer.examQuestions.versionLabel', { version: question.version_number })}
               </span>
             )}
-            {adoptable && question.newer_version && (
-              <button
-                type="button"
-                disabled={adoptPending}
-                onClick={() => onAdoptVersion?.(question.id)}
-                className="text-xs text-indigo-600 hover:text-indigo-800 underline"
-              >
-                {t('composer.examQuestions.adoptVersion', { version: question.newer_version.version_number })}
-              </button>
+            {showNewerHint && question.newer_version && (
+              <>
+                <span
+                  className="text-xs bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded"
+                  data-testid="newer-version-hint"
+                >
+                  {t('composer.examQuestions.newerVersion', {
+                    from: question.version_number,
+                    to: question.newer_version.version_number,
+                  })}
+                </span>
+                <button
+                  type="button"
+                  disabled={!canAdopt || adoptPending}
+                  onClick={() => onAdoptVersion?.(question.id)}
+                  className="text-xs text-indigo-600 hover:text-indigo-800 underline disabled:text-gray-400 disabled:no-underline disabled:cursor-not-allowed"
+                >
+                  {t('composer.examQuestions.compareAndAdopt')}
+                </button>
+                {!canAdopt && (
+                  <span className="text-xs text-gray-500" data-testid="adopt-blocked-reason">
+                    {t('composer.examQuestions.adoptBlockedSubmissions')}
+                  </span>
+                )}
+              </>
             )}
           </div>
         </div>

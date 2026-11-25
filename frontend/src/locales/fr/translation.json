@@ -2530,7 +2530,10 @@
       "errorUpdatePoints": "Impossible de mettre à jour les points.",
       "errorReorder": "Impossible d'enregistrer l'ordre.",
       "adoptMoodleReset": "La version a été reprise. La référence de question Moodle a été réinitialisée, car Moodle contient encore l’ancien contenu.",
-      "errorAdoptVersion": "Impossible de reprendre la version"
+      "errorAdoptVersion": "Impossible de reprendre la version",
+      "adoptPartial_one": "{{count}} position sur {{total}} a été reprise.",
+      "adoptPartial_other": "{{count}} positions sur {{total}} ont été reprises.",
+      "adoptFailedAt": "Échec à la position {{position}}."
     },
     "examList": {
       "subtitle": "Compose des examens à partir de questions approuvées",
@@ -2640,7 +2643,39 @@
       "withdrawnHintAdopt": "Finalisation bloquée : reprendre la nouvelle version ou supprimer la question.",
       "withdrawnHintRemove": "Finalisation bloquée : supprimer la question ou la remplacer par une autre.",
       "versionLabel": "v{{version}}",
-      "adoptVersion": "Passer à v{{version}}"
+      "newerVersion": "Nouvelle version disponible (v{{from}} → v{{to}})",
+      "compareAndAdopt": "Comparer et reprendre",
+      "adoptAll": "Tout reprendre ({{count}})",
+      "adoptBlockedSubmissions": "Reprise bloquée : des rendus existent déjà."
+    },
+    "adoptDialog": {
+      "title": "Reprendre la nouvelle version",
+      "titleBulk": "Reprendre les nouvelles versions ({{count}} positions)",
+      "moodleWarning": "Si cet examen a déjà été exporté vers Moodle, la référence Moodle de la position est réinitialisée. Il faut alors exporter à nouveau l’examen et répéter la synchronisation.",
+      "keepsPoints": "Seule la version change. Les points, la position et la section restent inchangés.",
+      "loadError": "La comparaison n’a pas pu être chargée.",
+      "retry": "Recharger",
+      "position": "Position {{position}}",
+      "versionChange": "v{{from}} → v{{to}}",
+      "noChanges": "Aucune différence de contenu.",
+      "field": "Champ",
+      "pinned": "Épinglée (v{{version}})",
+      "current": "Actuelle (v{{version}})",
+      "cancel": "Annuler",
+      "confirm": "Reprendre",
+      "confirmBulk": "Tout reprendre ({{count}})",
+      "fields": {
+        "question_text": "Énoncé",
+        "question_type": "Type de question",
+        "options": "Options de réponse",
+        "correct_answer": "Réponse correcte",
+        "explanation": "Explication",
+        "difficulty": "Difficulté",
+        "topic": "Thème",
+        "bloom_level": "Niveau de Bloom",
+        "ln_level": "Niveau LN",
+        "estimated_time_minutes": "Temps estimé (min)"
+      }
     },
     "exportDialog": {
       "title": "Exporter l'examen",

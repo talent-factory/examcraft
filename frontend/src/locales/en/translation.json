@@ -2530,7 +2530,10 @@
       "errorUpdatePoints": "Could not update points.",
       "errorReorder": "Could not save order.",
       "adoptMoodleReset": "The version was adopted. The Moodle question reference was reset because Moodle still holds the old content.",
-      "errorAdoptVersion": "Could not adopt the version"
+      "errorAdoptVersion": "Could not adopt the version",
+      "adoptPartial_one": "{{count}} of {{total}} positions was adopted.",
+      "adoptPartial_other": "{{count}} of {{total}} positions were adopted.",
+      "adoptFailedAt": "Failed at position {{position}}."
     },
     "examList": {
       "subtitle": "Compose exams from approved questions",
@@ -2640,7 +2643,39 @@
       "withdrawnHintAdopt": "Finalizing blocked: adopt the new version or remove the question.",
       "withdrawnHintRemove": "Finalizing blocked: remove the question or replace it with another one.",
       "versionLabel": "v{{version}}",
-      "adoptVersion": "Re-pin to v{{version}}"
+      "newerVersion": "New version available (v{{from}} → v{{to}})",
+      "compareAndAdopt": "Compare and adopt",
+      "adoptAll": "Adopt all ({{count}})",
+      "adoptBlockedSubmissions": "Adopting is blocked: submissions already exist."
+    },
+    "adoptDialog": {
+      "title": "Adopt new version",
+      "titleBulk": "Adopt new versions ({{count}} positions)",
+      "moodleWarning": "If this exam was already exported to Moodle, the position's Moodle reference is reset. You then have to export the exam again and repeat the sync.",
+      "keepsPoints": "Only the version changes. Points, position and section stay as they are.",
+      "loadError": "The comparison could not be loaded.",
+      "retry": "Reload",
+      "position": "Position {{position}}",
+      "versionChange": "v{{from}} → v{{to}}",
+      "noChanges": "No differences in content.",
+      "field": "Field",
+      "pinned": "Pinned (v{{version}})",
+      "current": "Current (v{{version}})",
+      "cancel": "Cancel",
+      "confirm": "Adopt",
+      "confirmBulk": "Adopt all ({{count}})",
+      "fields": {
+        "question_text": "Question text",
+        "question_type": "Question type",
+        "options": "Answer options",
+        "correct_answer": "Correct answer",
+        "explanation": "Explanation",
+        "difficulty": "Difficulty",
+        "topic": "Topic",
+        "bloom_level": "Bloom level",
+        "ln_level": "LN level",
+        "estimated_time_minutes": "Estimated time (min)"
+      }
     },
     "exportDialog": {
       "title": "Export Exam",

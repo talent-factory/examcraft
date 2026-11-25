@@ -2530,7 +2530,10 @@
       "errorUpdatePoints": "Punktzahl konnte nicht aktualisiert werden.",
       "errorReorder": "Reihenfolge konnte nicht gespeichert werden.",
       "adoptMoodleReset": "Die Version wurde übernommen. Die Moodle-Fragenreferenz wurde zurückgesetzt, weil Moodle noch den alten Inhalt hält.",
-      "errorAdoptVersion": "Die Version konnte nicht übernommen werden"
+      "errorAdoptVersion": "Die Version konnte nicht übernommen werden",
+      "adoptPartial_one": "{{count}} von {{total}} Positionen wurde übernommen.",
+      "adoptPartial_other": "{{count}} von {{total}} Positionen wurden übernommen.",
+      "adoptFailedAt": "Fehler bei Position {{position}}."
     },
     "examList": {
       "subtitle": "Stelle Prüfungen aus genehmigten Fragen zusammen",
@@ -2640,7 +2643,39 @@
       "withdrawnHintAdopt": "Finalisieren blockiert: Neue Version übernehmen oder Frage entfernen.",
       "withdrawnHintRemove": "Finalisieren blockiert: Frage entfernen oder durch eine andere ersetzen.",
       "versionLabel": "v{{version}}",
-      "adoptVersion": "Auf v{{version}} umhängen"
+      "newerVersion": "Neue Version verfügbar (v{{from}} → v{{to}})",
+      "compareAndAdopt": "Vergleichen und übernehmen",
+      "adoptAll": "Alle übernehmen ({{count}})",
+      "adoptBlockedSubmissions": "Übernahme gesperrt: Es liegen bereits Abgaben vor."
+    },
+    "adoptDialog": {
+      "title": "Neue Version übernehmen",
+      "titleBulk": "Neue Versionen übernehmen ({{count}} Positionen)",
+      "moodleWarning": "Falls diese Prüfung bereits nach Moodle exportiert wurde, wird der Moodle-Bezug der Position zurückgesetzt. Danach muss die Prüfung neu exportiert und der Sync wiederholt werden.",
+      "keepsPoints": "Übernommen wird nur die Version. Punkte, Position und Abschnitt bleiben unverändert.",
+      "loadError": "Der Vergleich konnte nicht geladen werden.",
+      "retry": "Erneut laden",
+      "position": "Position {{position}}",
+      "versionChange": "v{{from}} → v{{to}}",
+      "noChanges": "Keine inhaltlichen Unterschiede.",
+      "field": "Feld",
+      "pinned": "Gepinnt (v{{version}})",
+      "current": "Aktuell (v{{version}})",
+      "cancel": "Abbrechen",
+      "confirm": "Übernehmen",
+      "confirmBulk": "Alle übernehmen ({{count}})",
+      "fields": {
+        "question_text": "Fragetext",
+        "question_type": "Fragetyp",
+        "options": "Antwortoptionen",
+        "correct_answer": "Richtige Antwort",
+        "explanation": "Erklärung",
+        "difficulty": "Schwierigkeit",
+        "topic": "Thema",
+        "bloom_level": "Bloom-Stufe",
+        "ln_level": "LN-Stufe",
+        "estimated_time_minutes": "Geschätzte Zeit (Min.)"
+      }
     },
     "exportDialog": {
       "title": "Prüfung exportieren",

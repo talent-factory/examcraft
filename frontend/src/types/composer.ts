@@ -72,6 +72,21 @@ export interface AdoptVersionResponse {
   moodle_reference_reset: boolean;
 }
 
+// EXAMCRAFT-200: field-wise comparison of the pinned and the current approved version.
+export interface VersionDiffField {
+  field: string;
+  pinned: unknown;
+  current: unknown;
+  changed: boolean;
+}
+export interface VersionDiff {
+  pinned_version_id: number | null;
+  pinned_version_number: number | null;
+  current_version_id: number | null;
+  current_version_number: number | null;
+  fields: VersionDiffField[];
+}
+
 export interface ExamListResponse { total: number; exams: Exam[]; }
 export interface CreateExamRequest { title: string; course?: string; exam_date?: string; time_limit_minutes?: number; allowed_aids?: string; instructions?: string; passing_percentage?: number; language?: string; default_document_ids?: number[]; grading_scheme_id?: number | null; }
 export interface UpdateExamRequest extends Partial<CreateExamRequest> { updated_at: string; }

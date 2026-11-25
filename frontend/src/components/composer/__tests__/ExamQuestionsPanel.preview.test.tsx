@@ -80,7 +80,8 @@ describe('ExamQuestionsPanel — EXAMCRAFT-190 pinned version hints', () => {
     );
 
     expect(screen.getByText('v1')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Auf v2 umhängen'));
+    expect(screen.getByText('Neue Version verfügbar (v1 → v2)')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Vergleichen und übernehmen'));
     expect(onAdoptVersion).toHaveBeenCalledWith(999);
   });
 
@@ -110,7 +111,8 @@ describe('ExamQuestionsPanel — EXAMCRAFT-190 pinned version hints', () => {
       { wrapper: Wrapper },
     );
 
-    expect(screen.queryByText('Auf v2 umhängen')).not.toBeInTheDocument();
+    expect(screen.queryByText('Vergleichen und übernehmen')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('newer-version-hint')).not.toBeInTheDocument();
   });
 
   it('offers no adopt action and points to removal when the exam has submissions', () => {
@@ -124,7 +126,7 @@ describe('ExamQuestionsPanel — EXAMCRAFT-190 pinned version hints', () => {
       { wrapper: Wrapper },
     );
 
-    expect(screen.queryByText('Auf v2 umhängen')).not.toBeInTheDocument();
+    expect(screen.getByText('Vergleichen und übernehmen')).toBeDisabled();
     expect(screen.getByText(/Frage entfernen oder durch eine andere ersetzen/)).toBeInTheDocument();
   });
 });

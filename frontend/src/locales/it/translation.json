@@ -2530,7 +2530,10 @@
       "errorUpdatePoints": "Impossibile aggiornare i punti.",
       "errorReorder": "Impossibile salvare l'ordine.",
       "adoptMoodleReset": "La versione è stata adottata. Il riferimento della domanda Moodle è stato reimpostato, perché Moodle contiene ancora il vecchio contenuto.",
-      "errorAdoptVersion": "Impossibile adottare la versione"
+      "errorAdoptVersion": "Impossibile adottare la versione",
+      "adoptPartial_one": "{{count}} posizione su {{total}} è stata adottata.",
+      "adoptPartial_other": "{{count}} posizioni su {{total}} sono state adottate.",
+      "adoptFailedAt": "Errore alla posizione {{position}}."
     },
     "examList": {
       "subtitle": "Componi esami da domande approvate",
@@ -2640,7 +2643,39 @@
       "withdrawnHintAdopt": "Finalizzazione bloccata: adotta la nuova versione o rimuovi la domanda.",
       "withdrawnHintRemove": "Finalizzazione bloccata: rimuovi la domanda o sostituiscila con un’altra.",
       "versionLabel": "v{{version}}",
-      "adoptVersion": "Passa a v{{version}}"
+      "newerVersion": "Nuova versione disponibile (v{{from}} → v{{to}})",
+      "compareAndAdopt": "Confronta e adotta",
+      "adoptAll": "Adotta tutto ({{count}})",
+      "adoptBlockedSubmissions": "Adozione bloccata: esistono già consegne."
+    },
+    "adoptDialog": {
+      "title": "Adotta la nuova versione",
+      "titleBulk": "Adotta le nuove versioni ({{count}} posizioni)",
+      "moodleWarning": "Se questo esame è già stato esportato in Moodle, il riferimento Moodle della posizione viene reimpostato. Poi occorre esportare di nuovo l’esame e ripetere la sincronizzazione.",
+      "keepsPoints": "Cambia solo la versione. Punti, posizione e sezione restano invariati.",
+      "loadError": "Impossibile caricare il confronto.",
+      "retry": "Ricarica",
+      "position": "Posizione {{position}}",
+      "versionChange": "v{{from}} → v{{to}}",
+      "noChanges": "Nessuna differenza di contenuto.",
+      "field": "Campo",
+      "pinned": "Fissata (v{{version}})",
+      "current": "Attuale (v{{version}})",
+      "cancel": "Annulla",
+      "confirm": "Adotta",
+      "confirmBulk": "Adotta tutto ({{count}})",
+      "fields": {
+        "question_text": "Testo della domanda",
+        "question_type": "Tipo di domanda",
+        "options": "Opzioni di risposta",
+        "correct_answer": "Risposta corretta",
+        "explanation": "Spiegazione",
+        "difficulty": "Difficoltà",
+        "topic": "Tema",
+        "bloom_level": "Livello di Bloom",
+        "ln_level": "Livello LN",
+        "estimated_time_minutes": "Tempo stimato (min)"
+      }
     },
     "exportDialog": {
       "title": "Esporta esame",
