@@ -10,6 +10,9 @@ import type { ExamDetail } from '../../../types/composer';
 jest.mock('../../../services/ComposerService', () => ({
   ComposerService: { getExam: jest.fn(), adoptVersion: jest.fn(), getVersionDiff: jest.fn() },
 }));
+jest.mock('../../../contexts/AuthContext', () => ({
+  useAuth: () => ({ hasPermission: () => true }),
+}));
 jest.mock('../ExamMetadataBar', () => ({ __esModule: true, default: () => <div /> }));
 jest.mock('../QuestionPoolPanel', () => ({ __esModule: true, default: () => <div /> }));
 jest.mock('../ExportDialog', () => ({ __esModule: true, default: () => null }));

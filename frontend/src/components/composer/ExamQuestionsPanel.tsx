@@ -28,9 +28,12 @@ interface ExamQuestionsPanelProps {
   onPreview: (questionId: number) => void;
   /** EXAMCRAFT-190: re-pin a position to the current approved version (draft exams). */
   onAdoptVersion?: (eqId: number) => void;
-  /** False while the exam has submissions: the backend refuses re-pinning then (409). */
+  /** False while the exam has submissions: `adopt-version` is refused then (409); see `onRepinAndRegrade`. */
   canAdopt?: boolean;
   adoptPending?: boolean;
+  /** EXAMCRAFT-212: open «re-pin and re-grade» for a position (exams with submissions). */
+  onRepinAndRegrade?: (eqId: number) => void;
+  repinPending?: boolean;
   /** EXAMCRAFT-200: open the comparison for all positions with a newer version. */
   onAdoptAll?: (eqIds: number[]) => void;
 }
@@ -51,6 +54,8 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
   onAdoptVersion,
   canAdopt = true,
   adoptPending = false,
+  onRepinAndRegrade,
+  repinPending = false,
   onAdoptAll,
 }) => {
   const { t } = useTranslation();
@@ -135,6 +140,8 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
                   onAdoptVersion={onAdoptVersion}
                   canAdopt={canAdopt}
                   adoptPending={adoptPending}
+                  onRepinAndRegrade={onRepinAndRegrade}
+                  repinPending={repinPending}
                 />
               ))}
             </div>
@@ -164,6 +171,8 @@ interface SortableExamQuestionItemProps {
   onAdoptVersion?: (eqId: number) => void;
   canAdopt: boolean;
   adoptPending: boolean;
+  onRepinAndRegrade?: (eqId: number) => void;
+  repinPending: boolean;
 }
 
 const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
@@ -176,8 +185,11 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
   onAdoptVersion,
   canAdopt,
   adoptPending,
+  onRepinAndRegrade,
+  repinPending,
 }) => {
   const { t } = useTranslation();
+  const repinnable = !!onRepinAndRegrade && !!question.newer_version;
   const adoptable = !disabled && canAdopt && !!question.newer_version && !!onAdoptVersion;
   // EXAMCRAFT-200: the hint shows in drafts only; with submissions the action
   // stays visible but disabled, with the reason next to it.
@@ -296,6 +308,16 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
                   </span>
                 )}
               </>
+            )}
+            {repinnable && question.newer_version && (
+              <button
+                type="button"
+                disabled={repinPending}
+                onClick={() => onRepinAndRegrade?.(question.id)}
+                className="text-xs text-indigo-600 hover:text-indigo-800 underline"
+              >
+                {t('composer.examQuestions.repinAndRegrade', { version: question.newer_version.version_number })}
+              </button>
             )}
           </div>
         </div>

@@ -692,6 +692,8 @@ class GradingService:
         *,
         exam_question_id: int,
         triggered_by: int | None = None,
+        strict: bool = False,
+        lock: bool = False,
     ) -> int:
         """Re-grade after a question's ``correct_answer`` change.
 
@@ -700,9 +702,28 @@ class GradingService:
         stays untouched — the teacher has already explicitly decided
         there (Spec 6.6).
 
+        Args:
+            strict: Raise instead of returning 0 when the question metadata
+                is missing, so a caller that changed the pin in the same
+                transaction can roll back.
+            lock: Lock the existing grades (``SELECT ... FOR UPDATE``) first, so
+                a ``manual_override`` saved concurrently is not reset.
+
         Returns:
             Number of re-graded grades.
         """
+        if lock:
+            # Fresh, locked rows: ``populate_existing`` refreshes grades the
+            # session already holds, so the override check below sees the
+            # committed state.
+            (
+                self.db.query(Grade)
+                .join(AttemptAnswer, Grade.attempt_answer_id == AttemptAnswer.id)
+                .filter(AttemptAnswer.exam_question_id == exam_question_id)
+                .with_for_update(of=Grade)
+                .populate_existing()
+                .all()
+            )
         affected_answers = (
             self.db.query(AttemptAnswer)
             .options(joinedload(AttemptAnswer.grade))
@@ -719,6 +740,10 @@ class GradingService:
                 "regrade: ExamQuestion %s ohne Metadaten — Re-Grading übersprungen.",
                 exam_question_id,
             )
+            if strict:
+                raise RuntimeError(
+                    f"ExamQuestion {exam_question_id} has no question metadata"
+                )
             return 0
 
         regraded = 0

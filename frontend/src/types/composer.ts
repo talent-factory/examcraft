@@ -18,7 +18,7 @@ export interface ExamQuestion {
   // legacy positions without a pin.
   question_version_id?: number | null;
   version_number?: number | null;
-  // Draft exams only: the current approved version differs from the pinned one.
+  // Draft exams and exams with submissions: the current approved version differs from the pinned one.
   newer_version?: { id: number; version_number: number } | null;
   position: number;
   points: number;
@@ -72,13 +72,22 @@ export interface AdoptVersionResponse {
   moodle_reference_reset: boolean;
 }
 
-// EXAMCRAFT-200: field-wise comparison of the pinned and the current approved version.
+// EXAMCRAFT-212: re-pin and re-grade for exams with submissions.
+export interface RepinAndRegradeResponse {
+  exam: ExamDetail;
+  regraded_count: number;
+  // Moodle holds feedback from an earlier push that no longer matches the grades.
+  moodle_feedback_stale: boolean;
+}
+
+// Mirrors the backend VersionDiffField.
 export interface VersionDiffField {
   field: string;
   pinned: unknown;
   current: unknown;
   changed: boolean;
 }
+
 export interface VersionDiff {
   pinned_version_id: number | null;
   pinned_version_number: number | null;

@@ -36,8 +36,8 @@
  *   exams_documents_load_failed, exams_export_failed, exams_finalize_failed,
  *   exams_list_failed, exams_load_failed, exams_question_add_failed,
  *   exams_question_points_update_failed, exams_question_remove_failed,
- *   exams_questions_reorder_failed, exams_unfinalize_failed,
- *   exams_update_failed
+ *   exams_questions_reorder_failed, exams_repin_failed,
+ *   exams_unfinalize_failed, exams_update_failed
  *
  * `exams_list_failed` and `exams_load_failed` belong to the Auswertungen pages;
  * `exams_load_failed` is new text, because `AuswertungenExam` had one sentence
@@ -87,6 +87,13 @@ export const EXAMS_ERROR_CODES = [
   'exams_question_remove_failed',
   'exams_questions_not_approved',
   'exams_questions_reorder_failed',
+  'exams_repin_failed',
+  'exams_repin_no_submissions',
+  'exams_repin_reason_required',
+  'exams_repin_response_failed',
+  'exams_repin_same_version',
+  'exams_repin_target_not_approved',
+  'exams_repin_target_not_found',
   'exams_tag_ids_invalid',
   'exams_unfinalize_failed',
   'exams_unfinalize_has_submissions',

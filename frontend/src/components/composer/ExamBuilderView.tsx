@@ -4,13 +4,24 @@ import { useTranslation } from 'react-i18next';
 import { appErrorFromAxios, translateError } from '../../errors';
 import { ComposerService } from '../../services/ComposerService';
 import { ExamStatus } from '../../types/composer';
+import { useAuth } from '../../contexts/AuthContext';
 import ExamMetadataBar from './ExamMetadataBar';
 import QuestionPoolPanel from './QuestionPoolPanel';
 import ExamQuestionsPanel from './ExamQuestionsPanel';
 import AdoptVersionDialog from './AdoptVersionDialog';
 import { useAdoptVersions } from './useAdoptVersions';
 import ExportDialog from './ExportDialog';
+import RepinRegradeDialog from './RepinRegradeDialog';
 import QuestionPreviewModal from './QuestionPreviewModal';
+
+// Backend codes meaning that the dialog is obsolete: the position or target version
+// changed since it opened, or the re-pin is already committed.
+const STALE_REPIN_CODES = new Set([
+  'exams_repin_response_failed',
+  'exams_repin_same_version',
+  'exams_repin_target_not_approved',
+  'exams_repin_target_not_found',
+]);
 
 interface ExamBuilderViewProps {
   examId: number;
@@ -20,6 +31,11 @@ interface ExamBuilderViewProps {
 const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { hasPermission } = useAuth();
+  // EXAMCRAFT-212: the backend requires both rights for «re-pin and re-grade».
+  const canRepin = hasPermission('create_exams') && hasPermission('submissions:grade');
+  const [repinEqId, setRepinEqId] = useState<number | null>(null);
+  const [repinError, setRepinError] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [builderNotice, setBuilderNotice] = useState<string | null>(null);
@@ -69,6 +85,43 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
     onNotice: (message) => {
       setBuilderError(null);
       setBuilderNotice(message);
+    },
+  });
+
+  const repinMutation = useMutation({
+    mutationFn: ({ eqId, targetVersionId, reason }: { eqId: number; targetVersionId: number; reason: string }) =>
+      ComposerService.repinAndRegrade(examId, eqId, targetVersionId, reason),
+    onSuccess: (result) => {
+      setRepinEqId(null);
+      setRepinError(null);
+      setBuilderError(null);
+      const done = t('composer.examBuilder.repinDone', { count: result.regraded_count });
+      setBuilderNotice(
+        result.moodle_feedback_stale
+          ? `${done} ${t('composer.examBuilder.repinMoodleStale')}`
+          : done
+      );
+      invalidateExam();
+      queryClient.invalidateQueries({ queryKey: ['exam-version-diff', examId] });
+    },
+    onError: (err) => {
+      setBuilderNotice(null);
+      const appError = appErrorFromAxios(err, 'exams_repin_failed');
+      const message = translateError(appError, t, 'errors.exams_repin_failed');
+      if (STALE_REPIN_CODES.has(appError.code)) {
+        // The position changed under us: the «newer version» hint disappears on
+        // reload and takes the dialog with it, so show the error in the banner.
+        setRepinEqId(null);
+        setRepinError(null);
+        setBuilderError(message);
+        invalidateExam();
+      } else {
+        // Keep the dialog open so the reason is not lost.
+        setRepinError(message);
+        // A 5xx can also come after the commit (response could not be built):
+        // reload so the page shows the real pin instead of the stale one.
+        invalidateExam();
+      }
     },
   });
 
@@ -177,9 +230,32 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
             onAdoptAll={adopt.open}
             canAdopt={!exam.has_submissions}
             adoptPending={adopt.pending}
+            onRepinAndRegrade={
+              exam.has_submissions && canRepin
+                ? (eqId) => {
+                    setRepinError(null);
+                    setRepinEqId(eqId);
+                  }
+                : undefined
+            }
+            repinPending={repinMutation.isPending}
           />
         </div>
       </div>
+
+      <RepinRegradeDialog
+        examId={examId}
+        question={exam.questions.find((q) => q.id === repinEqId) ?? null}
+        pending={repinMutation.isPending}
+        error={repinError}
+        onCancel={() => {
+          setRepinEqId(null);
+          setRepinError(null);
+        }}
+        onConfirm={(eqId, targetVersionId, reason) =>
+          repinMutation.mutate({ eqId, targetVersionId, reason })
+        }
+      />
 
       <AdoptVersionDialog
         open={adopt.targets !== null}
