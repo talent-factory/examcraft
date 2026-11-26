@@ -564,6 +564,17 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             print(f"❌ Error loading Premium AI Assist API: {e}")
 
+        # Premium: LLM-Fragencheck (EXAMCRAFT-230)
+        try:
+            from premium.api.v1 import question_check_ai as question_check_ai_api
+
+            app.include_router(question_check_ai_api.router)
+            print("✅ Premium Question-Check-AI API loaded")
+        except ImportError as e:
+            print(f"⚠️  Premium Question-Check-AI API not available: {e}")
+        except Exception as e:
+            print(f"❌ Error loading Premium Question-Check-AI API: {e}")
+
         # Premium: Wizard API
         try:
             from premium.api.v1 import wizard as wizard_api

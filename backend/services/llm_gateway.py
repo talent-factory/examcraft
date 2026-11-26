@@ -49,6 +49,10 @@ ALIAS_PORTFOLIO_CLASSIFICATION = "examcraft/portfolio-classification"
 # independently on the gateway.
 ALIAS_PORTFOLIO_GRADING = "examcraft/portfolio-grading"
 
+# EXAMCRAFT-230: LLM question check (review of exam questions, two passes).
+# Own alias so cost, model and logging settings are routable independently.
+ALIAS_REVIEW_CHECK = "examcraft/review-check"
+
 # Every alias above must be in the Virtual Key's model scope; otherwise the
 # gateway answers 403 key_model_access_denied (TF-999). Checked at startup by
 # ``log_key_alias_scope``.
@@ -61,6 +65,7 @@ REQUIRED_ALIASES = (
     ALIAS_REVIEW_ASSIST,
     ALIAS_PORTFOLIO_CLASSIFICATION,
     ALIAS_PORTFOLIO_GRADING,
+    ALIAS_REVIEW_CHECK,
 )
 
 # LiteLLM: an empty model list or this wildcard means "all models allowed".
