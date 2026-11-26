@@ -31,6 +31,8 @@ ALIAS_GRADING = "examcraft/grading"
 ALIAS_EMBEDDING = "tf/embedding-small"
 ALIAS_CHAT = "examcraft/chat"
 ALIAS_WIZARD = "examcraft/wizard"
+# EXAMCRAFT-229: KI-Vorschlag pro Block in der Fragen-Review (Premium).
+ALIAS_REVIEW_ASSIST = "examcraft/review-assist"
 
 # TF-941 (Epic 3, portfolio assessment): dedicated alias instead of reusing
 # ALIAS_GRADING -- classification (many small file->phase calls per
@@ -56,6 +58,7 @@ REQUIRED_ALIASES = (
     ALIAS_EMBEDDING,
     ALIAS_CHAT,
     ALIAS_WIZARD,
+    ALIAS_REVIEW_ASSIST,
     ALIAS_PORTFOLIO_CLASSIFICATION,
     ALIAS_PORTFOLIO_GRADING,
 )

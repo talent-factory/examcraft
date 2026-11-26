@@ -54,6 +54,7 @@ class AuditService:
     ACTION_UPDATE_QUESTION_TAGS = "update_question_tags"
     # EXAMCRAFT-227: Fragencheck (metadata only, never question content)
     ACTION_AI_CHECK_RUN = "ai_check_run"
+    ACTION_AI_ASSIST_APPLY = "ai_assist_apply"
 
     ACTION_CREATE_USER = "create_user"
     ACTION_UPDATE_USER = "update_user"
@@ -676,6 +677,7 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             AuditService.ACTION_ARCHIVE_QUESTION,
             AuditService.ACTION_UPDATE_QUESTION_TAGS,
             AuditService.ACTION_AI_CHECK_RUN,
+            AuditService.ACTION_AI_ASSIST_APPLY,
             # Exam lifecycle (api/exams.py); TF-504 adds metadata + question edits
             "create_exam",
             "update_exam",

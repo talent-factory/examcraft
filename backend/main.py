@@ -553,6 +553,17 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             print(f"❌ Error loading Premium Chat API: {e}")
 
+        # Premium: KI-Vorschlag pro Block (EXAMCRAFT-229)
+        try:
+            from premium.api.v1 import ai_assist as ai_assist_api
+
+            app.include_router(ai_assist_api.router)
+            print("✅ Premium AI Assist API loaded")
+        except ImportError as e:
+            print(f"⚠️  Premium AI Assist API not available: {e}")
+        except Exception as e:
+            print(f"❌ Error loading Premium AI Assist API: {e}")
+
         # Premium: Wizard API
         try:
             from premium.api.v1 import wizard as wizard_api
