@@ -33,6 +33,7 @@ describe('Footer Component', () => {
     renderWithRouter(<Footer />);
     const notice = screen.getByTestId('footer-ai-notice');
     expect(notice).toHaveTextContent(/KI-Modelle/i);
+    expect(notice).toHaveTextContent(/Fragencheck/);
     const aiNoticeLink = screen.getByRole('link', { name: /Mehr erfahren/i });
     expect(aiNoticeLink).toHaveAttribute('href', '/privacy#ai-data-flows');
     // The accessible name (from aria-label) must still start with the visible

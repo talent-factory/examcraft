@@ -447,7 +447,7 @@
   "footer": {
     "tagline": "Assistant d'examens assisté par IA",
     "legalLinks": "Informations légales",
-    "aiNoticeText": "Remarque IA : des contenus sont transmis à des modèles d'IA pour la génération de questions, le chat d'aide, la notation automatique (y compris l'évaluation de portfolios/travaux de projet en plusieurs phases) et l'indexation des documents téléversés ou liés via un dépôt GitHub. Les données personnelles structurées telles que noms, adresses e-mail ou notes ne sont pas transmises de manière ciblée.",
+    "aiNoticeText": "Remarque IA : des contenus sont transmis à des modèles d'IA pour la génération de questions, l'édition assistée par IA et le contrôle de questions dans la révision, le chat d'aide, la notation automatique (y compris l'évaluation de portfolios/travaux de projet en plusieurs phases) et l'indexation des documents téléversés ou liés via un dépôt GitHub. Les données personnelles structurées telles que noms, adresses e-mail ou notes ne sont pas transmises de manière ciblée.",
     "aiNoticeLinkLabel": "En savoir plus",
     "aiNoticeLinkAriaLabel": "En savoir plus : transmission de contenus à des modèles d'IA"
   },
@@ -487,7 +487,7 @@
           },
           {
             "name": "Anthropic",
-            "description": "Modèle IA pour la génération de questions et les suggestions de notation; Fournisseur : Anthropic PBC, USA (SCC/DPF)"
+            "description": "Modèle IA pour la génération de questions, l'édition assistée par IA (y c. contrôle de questions) et les suggestions de notation; Fournisseur : Anthropic PBC, USA (SCC/DPF)"
           },
           {
             "name": "OpenAI",
@@ -549,6 +549,10 @@
           {
             "label": "Notation automatique",
             "description": "Texte de la question, corrigé type, critères de notation et le texte de réponse saisi par l'élève."
+          },
+          {
+            "label": "Édition assistée par IA et contrôle de questions",
+            "description": "Dans la révision des questions : énoncé, options de réponse, corrigé type, explication et thème de la question, ainsi que les messages du chat de la session. Les extraits de sources, les métadonnées de génération et les informations sur l'auteur ou le réviseur ne sont pas transmis. L'historique du chat et les remarques du contrôle ne sont pas stockés sur le serveur par ExamCraft, mais uniquement dans le navigateur ; les règles de conservation d'Anthropic s'appliquent chez le fournisseur. Les résultats sont des suggestions et des remarques ; ils avertissent seulement, ne bloquent jamais et ne remplacent pas l'approbation par un enseignant. Veuillez ne saisir aucune donnée personnelle."
           },
           {
             "label": "Indexation des documents",

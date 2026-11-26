@@ -447,7 +447,7 @@
   "footer": {
     "tagline": "AI-assisted exam assistant",
     "legalLinks": "Legal information",
-    "aiNoticeText": "AI notice: content is sent to AI models for question generation, help chat, automatic grading (including multi-phase portfolio/project assessments), and indexing of uploaded or GitHub-repository-linked documents. Structured personal data such as names, email addresses, or grades is not deliberately transmitted.",
+    "aiNoticeText": "AI notice: content is sent to AI models for question generation, AI editing and question check in review, help chat, automatic grading (including multi-phase portfolio/project assessments), and indexing of uploaded or GitHub-repository-linked documents. Structured personal data such as names, email addresses, or grades is not deliberately transmitted.",
     "aiNoticeLinkLabel": "Learn more",
     "aiNoticeLinkAriaLabel": "Learn more: transmission of content to AI models"
   },
@@ -487,7 +487,7 @@
           },
           {
             "name": "Anthropic",
-            "description": "AI model for question generation and grading suggestions; Provider: Anthropic PBC, USA (SCC/DPF)"
+            "description": "AI model for question generation, AI editing (incl. question check) and grading suggestions; Provider: Anthropic PBC, USA (SCC/DPF)"
           },
           {
             "name": "OpenAI",
@@ -549,6 +549,10 @@
           {
             "label": "Automatic grading",
             "description": "Question text, model answer, grading criteria, and the answer text entered by the student."
+          },
+          {
+            "label": "AI editing and question check",
+            "description": "In question review: question text, answer options, model answer, explanation and topic of the question, plus the chat messages of the session. Source excerpts, generation metadata and details about author or reviewer are not transmitted. The chat history and the question-check notes are not stored on the server by ExamCraft and are kept in the browser only; Anthropic's retention rules apply at the provider. The results are suggestions and notes; they only warn, never block, and do not replace approval by a teacher. Please do not enter personal data."
           },
           {
             "label": "Document indexing",

@@ -92,6 +92,11 @@ def _build_avv() -> ComplianceDocument:
                 "Die Verarbeitung umfasst: Erfassung und Speicherung von "
                 "hochgeladenen Unterrichtsmaterialien, KI-gestützte "
                 "Generierung von Prüfungsfragen auf Basis dieser Materialien, "
+                "KI-gestützte Bearbeitung von Fragen in der Review (Chat, "
+                "Schnellaktionen und automatischer Fragencheck mit Hinweisen "
+                "zu Konsistenz und Plausibilität; die Ergebnisse sind "
+                "Vorschläge bzw. Hinweise, sperren nie und ersetzen die "
+                "fachliche Genehmigung durch eine Lehrperson nicht), "
                 "Erfassung und automatisierte Vorbewertung von Prüfungs"
                 "antworten (als Vorschlag, nicht als finale Note), Erfassung "
                 "und mehrphasige KI-gestützte Vorbewertung von hochgeladenen "
@@ -116,7 +121,11 @@ def _build_avv() -> ComplianceDocument:
                 "bzw. optional vom Nutzer selbst verknüpfter GitHub-"
                 "Repository-Inhalt) und daraus abgeleitete Bewertungen, "
                 "technische Zugriffsdaten (IP-Adresse, User-Agent, "
-                "Zeitstempel) im Audit-Log.",
+                "Zeitstempel) im Audit-Log sowie Fragetexte, Musterlösungen "
+                "und Chat-Nachrichten der KI-Bearbeitung in der Review "
+                "(können unbeabsichtigt Personenangaben enthalten; die "
+                "Nutzenden werden gebeten, keine Personendaten "
+                "einzugeben).",
                 "Das optionale Profilbild stammt entweder vom "
                 "Anmeldedienst des Nutzers (derzeit Google; Übernahme "
                 "beim Login) oder wird vom Nutzer selbst hochgeladen. Es "
@@ -315,6 +324,16 @@ def _build_tom() -> ComplianceDocument:
                 "administrative Änderungen, Notenänderungen) werden "
                 "durchgängig mit Zeitstempel, IP-Adresse und User-Agent "
                 "protokolliert und sind über ein Audit-Log nachvollziehbar.",
+                "Menschliche Letztentscheidung bei KI-Funktionen: Ergebnisse "
+                "der KI (u. a. KI-Bearbeitung und Fragencheck in der "
+                "Review) sind Hinweise bzw. Vorschläge. Sie werden nie "
+                "automatisch angewendet und sperren keine Frage; Änderungen "
+                "und die Genehmigung einer Frage erfolgen ausschliesslich "
+                "durch eine Lehrperson. Die Nutzung wird als Audit-Ereignis "
+                "(KI-Bearbeitung übernommen, Fragencheck ausgeführt) "
+                "protokolliert, mit Ereignistyp, Zeitpunkt, Nutzerkennung, "
+                "Frage-ID und den technischen Zugriffsdaten des übrigen "
+                "Audit-Logs, aber ohne Fragetext, Chat- und Hinweistexte.",
             ),
         ),
         ComplianceSection(
@@ -349,6 +368,13 @@ def _build_tom() -> ComplianceDocument:
             "5. Speicherbegrenzung und Löschfristen (Art. 32 i.V.m. "
             "Art. 5 Abs. 1 lit. e DSGVO)",
             (
+                "Chatverlauf und Fragencheck-Hinweise der KI-Bearbeitung "
+                "werden von ExamCraft serverseitig nicht gespeichert; sie "
+                "werden nur im Browser der Lehrperson gehalten. Es gibt "
+                "dafür keine eigene Aufbewahrungsfrist und keine Änderung "
+                "an der Löschautomatik. Für die Verarbeitung beim "
+                "Subprozessor Anthropic gelten dessen in der "
+                "Subprozessoren-Liste genannten Aufbewahrungsregeln.",
                 "Nutzerinnen und Nutzer können die Löschung ihres Kontos "
                 "über die Plattform selbst beantragen (Art. 17 DSGVO); nach "
                 "einer 30-tägigen Widerrufsfrist wird das Konto samt "
@@ -420,8 +446,13 @@ def _build_subprocessors() -> tuple[Subprocessor, ...]:
         Subprocessor(
             name="Anthropic PBC",
             purpose="KI-gestützte Fragengenerierung, Korrektur- und "
-            "Bewertungsvorschläge (inkl. Portfolio-Vorbewertung), Hilfe- "
-            "und Dokumenten-Chat sowie Prompt-Assistent (Claude-Modelle)",
+            "Bewertungsvorschläge (inkl. Portfolio-Vorbewertung), "
+            "KI-gestützte Bearbeitung von Fragen in der Review (Chat, "
+            "Schnellaktionen und Fragencheck mit Hinweisen zu Konsistenz "
+            "und Plausibilität; übermittelt werden Fragetext, "
+            "Antwortoptionen, Musterlösung, Erklärung, Thema und die "
+            "Chat-Nachrichten der Sitzung), Hilfe- und Dokumenten-Chat sowie Prompt-Assistent "
+            "(Claude-Modelle)",
             location="USA; die Anthropic-API verarbeitet Anfragen "
             "standardmässig in Rechenzentren weltweit und bietet keine "
             "EU-Inferenzoption. Anfragen laufen über das selbst betriebene "

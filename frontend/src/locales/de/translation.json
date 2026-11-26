@@ -447,7 +447,7 @@
   "footer": {
     "tagline": "KI-gestützte Prüfungsassistenz",
     "legalLinks": "Rechtliche Informationen",
-    "aiNoticeText": "KI-Hinweis: Für Fragengenerierung, Hilfe-Chat, automatische Bewertung (auch mehrphasige Portfolio-/Projektarbeiten) und die Indexierung hochgeladener oder per GitHub-Repository verknüpfter Dokumente werden Inhalte an KI-Modelle übermittelt. Strukturierte Personendaten wie Namen, E-Mail-Adressen oder Noten werden dabei nicht gezielt übermittelt.",
+    "aiNoticeText": "KI-Hinweis: Für Fragengenerierung, KI-Bearbeitung und Fragencheck in der Review, Hilfe-Chat, automatische Bewertung (auch mehrphasige Portfolio-/Projektarbeiten) und die Indexierung hochgeladener oder per GitHub-Repository verknüpfter Dokumente werden Inhalte an KI-Modelle übermittelt. Strukturierte Personendaten wie Namen, E-Mail-Adressen oder Noten werden dabei nicht gezielt übermittelt.",
     "aiNoticeLinkLabel": "Mehr erfahren",
     "aiNoticeLinkAriaLabel": "Mehr erfahren: Übermittlung von Inhalten an KI-Modelle"
   },
@@ -487,7 +487,7 @@
           },
           {
             "name": "Anthropic",
-            "description": "KI-Modell für Fragengenerierung und Bewertungsvorschläge; Anbieter: Anthropic PBC, USA (SCC/DPF)"
+            "description": "KI-Modell für Fragengenerierung, KI-Bearbeitung (inkl. Fragencheck) und Bewertungsvorschläge; Anbieter: Anthropic PBC, USA (SCC/DPF)"
           },
           {
             "name": "OpenAI",
@@ -549,6 +549,10 @@
           {
             "label": "Automatische Bewertung",
             "description": "Fragetext, Musterlösung, Bewertungskriterien und der von der Studierenden eingegebene Antworttext."
+          },
+          {
+            "label": "KI-Bearbeitung und Fragencheck",
+            "description": "In der Fragen-Review: Fragetext, Antwortoptionen, Musterlösung, Erklärung und Thema der Frage sowie die Chat-Nachrichten der Sitzung. Nicht übermittelt werden Quellenauszüge, Generierungs-Metadaten und Angaben zu Autorin oder Prüfer. Der Chatverlauf und die Hinweise des Fragenchecks werden von ExamCraft nicht auf dem Server gespeichert, sondern nur im Browser gehalten; bei Anthropic gelten dessen Aufbewahrungsregeln. Die Ergebnisse sind Vorschläge und Hinweise; sie warnen nur, sperren nie und ersetzen die Genehmigung durch eine Lehrkraft nicht. Bitte geben Sie keine Personendaten ein."
           },
           {
             "label": "Dokumentenindexierung",

@@ -447,7 +447,7 @@
   "footer": {
     "tagline": "Assistente d'esame assistito dall'IA",
     "legalLinks": "Informazioni legali",
-    "aiNoticeText": "Nota IA: per la generazione delle domande, la chat di aiuto, la valutazione automatica (inclusa la valutazione di portfolio/lavori di progetto in più fasi) e l'indicizzazione dei documenti caricati o collegati tramite repository GitHub vengono trasmessi contenuti a modelli di IA. I dati personali strutturati come nomi, indirizzi e-mail o voti non vengono trasmessi in modo mirato.",
+    "aiNoticeText": "Nota IA: per la generazione delle domande, la modifica assistita da IA e il controllo delle domande nella revisione, la chat di aiuto, la valutazione automatica (inclusa la valutazione di portfolio/lavori di progetto in più fasi) e l'indicizzazione dei documenti caricati o collegati tramite repository GitHub vengono trasmessi contenuti a modelli di IA. I dati personali strutturati come nomi, indirizzi e-mail o voti non vengono trasmessi in modo mirato.",
     "aiNoticeLinkLabel": "Scopri di più",
     "aiNoticeLinkAriaLabel": "Scopri di più: trasmissione di contenuti a modelli di IA"
   },
@@ -487,7 +487,7 @@
           },
           {
             "name": "Anthropic",
-            "description": "Modello IA per la generazione di domande e i suggerimenti di valutazione; Fornitore: Anthropic PBC, USA (SCC/DPF)"
+            "description": "Modello IA per la generazione di domande, la modifica assistita da IA (incl. controllo delle domande) e i suggerimenti di valutazione; Fornitore: Anthropic PBC, USA (SCC/DPF)"
           },
           {
             "name": "OpenAI",
@@ -549,6 +549,10 @@
           {
             "label": "Valutazione automatica",
             "description": "Testo della domanda, soluzione modello, criteri di valutazione e il testo di risposta inserito dallo studente."
+          },
+          {
+            "label": "Modifica assistita da IA e controllo delle domande",
+            "description": "Nella revisione delle domande: testo della domanda, opzioni di risposta, soluzione modello, spiegazione e argomento della domanda, nonché i messaggi della chat della sessione. Estratti di fonti, metadati di generazione e dati su autore o revisore non vengono trasmessi. La cronologia della chat e gli avvisi del controllo non vengono salvati sul server da ExamCraft, ma solo nel browser; presso il fornitore valgono le regole di conservazione di Anthropic. I risultati sono suggerimenti e avvisi; avvertono soltanto, non bloccano mai e non sostituiscono l'approvazione da parte di un docente. Si prega di non inserire dati personali."
           },
           {
             "label": "Indicizzazione dei documenti",
