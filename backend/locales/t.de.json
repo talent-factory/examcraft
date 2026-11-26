@@ -121,6 +121,7 @@
     "review_edit_failed": "Frage konnte nicht bearbeitet werden",
     "review_invalid_status_for_review": "Ungültiger Status für Überprüfung",
     "review_start_failed": "Überprüfung konnte nicht gestartet werden",
+    "review_check_failed": "Fragencheck konnte nicht ausgeführt werden",
     "review_four_eyes_principle": "Vier-Augen-Prinzip: Ersteller kann eigene Frage nicht genehmigen",
     "review_approve_failed": "Frage konnte nicht genehmigt werden",
     "review_reject_failed": "Frage konnte nicht abgelehnt werden",

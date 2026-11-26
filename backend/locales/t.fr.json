@@ -121,6 +121,7 @@
     "review_edit_failed": "Échec de la modification de la question",
     "review_invalid_status_for_review": "Statut invalide pour la révision",
     "review_start_failed": "Échec du démarrage de la révision",
+    "review_check_failed": "Le contrôle de la question n'a pas pu être exécuté",
     "review_four_eyes_principle": "Principe des quatre yeux : le créateur ne peut pas approuver sa propre question",
     "review_approve_failed": "Échec de l'approbation de la question",
     "review_reject_failed": "Échec du rejet de la question",

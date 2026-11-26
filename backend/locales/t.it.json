@@ -121,6 +121,7 @@
     "review_edit_failed": "Impossibile modificare la domanda",
     "review_invalid_status_for_review": "Stato non valido per la revisione",
     "review_start_failed": "Impossibile avviare la revisione",
+    "review_check_failed": "Impossibile eseguire il controllo della domanda",
     "review_four_eyes_principle": "Principio dei quattro occhi: il creatore non può approvare la propria domanda",
     "review_approve_failed": "Impossibile approvare la domanda",
     "review_reject_failed": "Impossibile rifiutare la domanda",

@@ -43,6 +43,7 @@ from services import question_version_service as versions_svc
 from api.tags import TagOut
 from schemas.generation_metadata import GenerationMetadata
 from services.audit_service import AuditService
+from services.question_check_service import check_question
 from services.org_unit_service import get_user_accessible_org_unit_ids
 from services.translation_service import DEFAULT_LOCALE, get_request_locale, t
 from utils.auth_utils import get_current_active_user, require_permission
@@ -2403,3 +2404,80 @@ async def remove_question_tag(
     db.commit()
     db.refresh(question)
     return _QuestionTagsOut(tags=question.tags)
+
+
+class QuestionCheckHint(BaseModel):
+    """Ein Hinweis des Fragenchecks: Feld, Schweregrad, Begründung."""
+
+    field: str
+    severity: str
+    rule: str
+    reason: str
+
+
+class QuestionCheckResponse(BaseModel):
+    """Ergebnis des regelbasierten Fragenchecks (Hinweise, keine Freigabe)."""
+
+    hints: list[QuestionCheckHint]
+
+
+@router.post("/{question_id}/check", response_model=QuestionCheckResponse)
+async def check_question_rules(
+    question_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("review_questions")),
+    db: Session = Depends(get_db),
+):
+    """
+    Regelbasierter Fragencheck der aktuellen Version (EXAMCRAFT-227).
+
+    Automatische Hinweise, keine Freigabe: warnt, sperrt nie, ändert nichts an
+    der Frage. Ohne LLM, für alle Tarife, zählt nie gegen das Kontingent.
+    Ein leeres Ergebnis heisst «Keine Auffälligkeiten gefunden».
+
+    **Required Permission:** `review_questions`
+    """
+    locale = get_request_locale(http_request, current_user)
+    try:
+        question = _get_scoped_question(db, question_id, current_user)
+        if not question:
+            raise api_error(404, "review_question_not_found", locale)
+
+        head = versions_svc.head_version(question)
+        source = head if head is not None else question
+        hints = check_question(
+            question_type=source.question_type,
+            question_text=source.question_text,
+            options=source.options,
+            correct_answer=source.correct_answer,
+            explanation=source.explanation,
+            difficulty=source.difficulty,
+        )
+        # Nur Metadaten: weder Fragetext noch Hinweistexte, kein Versionsfeld.
+        # Der Check ändert nichts: fehlt der Audit-Eintrag, bleibt die Antwort
+        # gültig, der Fehler ist aber sichtbar (log_action loggt mit error_id).
+        audit_entry = AuditService.log_question_action(
+            db,
+            AuditService.ACTION_AI_CHECK_RUN,
+            current_user.id,
+            question_id,
+            request=http_request,
+            additional_data={
+                "stage": "rules",
+                "hint_count": len(hints),
+                "warning_count": sum(1 for h in hints if h.severity == "warning"),
+            },
+        )
+        if audit_entry is None:
+            logger.error(
+                "Audit entry ai_check_run for question %s was not persisted",
+                question_id,
+            )
+        return QuestionCheckResponse(hints=[h.to_dict() for h in hints])
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error checking question {question_id}: {e}", exc_info=True)
+        raise api_error(500, "review_check_failed", locale)

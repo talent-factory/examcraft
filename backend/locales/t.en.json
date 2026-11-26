@@ -121,6 +121,7 @@
     "review_edit_failed": "Failed to edit question",
     "review_invalid_status_for_review": "Invalid status for review",
     "review_start_failed": "Failed to start review",
+    "review_check_failed": "Question check could not be run",
     "review_four_eyes_principle": "Four-eyes principle: creator cannot approve their own question",
     "review_approve_failed": "Failed to approve question",
     "review_reject_failed": "Failed to reject question",
