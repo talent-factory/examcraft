@@ -345,6 +345,12 @@ def seed_tier_quotas(db):
         ("tier_enterprise", "questions_per_month", -1),
         ("tier_enterprise", "users", -1),
         ("tier_enterprise", "storage_mb", -1),
+        # KI-Anfragen pro Monat und Institution (EXAMCRAFT-228, Entscheid 226).
+        # Free/Starter ohne Zeile: der Tarif-Gate lehnt sie vorher ab. Der
+        # Professional-Wert ist provisorisch, die Zahlen pro Tarif sind offen
+        # (EXAMCRAFT-235).
+        ("tier_professional", "ai_edit_requests", 500),
+        ("tier_enterprise", "ai_edit_requests", -1),
     ]
 
     for tier_id, resource_type, quota_limit in quotas:
