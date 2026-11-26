@@ -16,6 +16,7 @@ import {
   ReviewComment,
   ReviewHistory,
   QuestionVersion,
+  QuestionCheckResult,
   QuestionVersionContent,
   BulkActionResult,
 } from '../types/review';
@@ -455,6 +456,26 @@ export class ReviewService {
 
     if (!response.ok) {
       throw await appErrorFromResponse(response, 'review_edit_failed');
+    }
+
+    return response.json();
+  }
+
+  /**
+   * EXAMCRAFT-227: rule-based question check of the current version. Returns
+   * hints only; never changes the question and never blocks.
+   */
+  static async checkQuestion(questionId: number): Promise<QuestionCheckResult> {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/questions/${questionId}/check`,
+      {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+      }
+    );
+
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, 'review_fetch_question_failed');
     }
 
     return response.json();

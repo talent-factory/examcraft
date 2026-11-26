@@ -2375,6 +2375,30 @@
     "cards": {
       "open": "Apri →"
     },
+    "questionDraft": {
+      "unsavedBeforeApprove": "Modifiche non salvate: l'approvazione riguarda la versione salvata. Salva prima la bozza o scartala.",
+      "checkFailed": "Impossibile verificare se la domanda è aggiornata. Non è stato salvato nulla.",
+      "saveAsNewVersion": "Salva come nuova versione",
+      "versionSaved": "Nuova versione salvata",
+      "staleVersion": "Questa domanda è stata nel frattempo modificata. La bozza è ancora presente, ma non è stata salvata.",
+      "loadNewVersion": "Carica la nuova versione (scarta la bozza)",
+      "aiTierLocked": "La modifica con IA è disponibile a partire dal piano Professional. La modalità esperta Markdown resta utilizzabile."
+    },
+    "questionCheck": {
+      "title": "Avvisi automatici, nessuna approvazione",
+      "noFindings": "Nessuna anomalia rilevata",
+      "errorLoad": "Impossibile caricare gli avvisi automatici",
+      "approveTitle": "Approva la domanda",
+      "notEquivalent": "Il controllo automatico non sostituisce l'approvazione di merito.",
+      "confirmReviewed": "Ho verificato la domanda nel merito",
+      "cancel": "Annulla",
+      "fields": {
+        "question_text": "Testo della domanda",
+        "correct_answer": "Risposta modello",
+        "explanation": "Criteri di valutazione",
+        "options": "Opzioni"
+      }
+    },
     "questionReviewDetail": {
       "errorLoad": "Errore nel caricamento della domanda",
       "errorSave": "Errore nel salvataggio",

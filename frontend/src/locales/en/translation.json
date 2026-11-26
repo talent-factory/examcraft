@@ -2375,6 +2375,30 @@
     "cards": {
       "open": "Open →"
     },
+    "questionDraft": {
+      "unsavedBeforeApprove": "Unsaved changes: approving applies to the stored version. Save the draft first or discard it.",
+      "checkFailed": "Could not check whether the question is up to date. Nothing was saved.",
+      "saveAsNewVersion": "Save as new version",
+      "versionSaved": "New version saved",
+      "staleVersion": "This question has been changed in the meantime. Your draft is still here but was not saved.",
+      "loadNewVersion": "Load new version (discard draft)",
+      "aiTierLocked": "AI editing is available from the Professional plan. Markdown expert mode remains available."
+    },
+    "questionCheck": {
+      "title": "Automatic hints, not an approval",
+      "noFindings": "No findings",
+      "errorLoad": "The automatic hints could not be loaded",
+      "approveTitle": "Approve question",
+      "notEquivalent": "The automatic check does not replace the subject-matter approval.",
+      "confirmReviewed": "I have reviewed the question for its content",
+      "cancel": "Cancel",
+      "fields": {
+        "question_text": "Question text",
+        "correct_answer": "Model answer",
+        "explanation": "Grading criteria",
+        "options": "Options"
+      }
+    },
     "questionReviewDetail": {
       "errorLoad": "Error loading question",
       "errorSave": "Error saving",

@@ -378,3 +378,19 @@ export interface QuestionVersionContent {
   bloom_level?: number;
   estimated_time_minutes?: number;
 }
+
+/**
+ * EXAMCRAFT-227: one hint of the rule-based question check
+ * (`POST /questions/{id}/check`). Hints warn, they never block and are not an
+ * approval.
+ */
+export interface QuestionCheckHint {
+  field: string;
+  severity: 'hint' | 'warning';
+  rule: string;
+  reason: string;
+}
+
+export interface QuestionCheckResult {
+  hints: QuestionCheckHint[];
+}

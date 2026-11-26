@@ -2375,6 +2375,30 @@
     "cards": {
       "open": "Öffnen →"
     },
+    "questionDraft": {
+      "unsavedBeforeApprove": "Ungespeicherte Änderungen: Das Genehmigen betrifft die gespeicherte Version. Speichere den Entwurf zuerst oder verwirf ihn.",
+      "checkFailed": "Die Aktualität der Frage konnte nicht geprüft werden. Es wurde nichts gespeichert.",
+      "saveAsNewVersion": "Als neue Version speichern",
+      "versionSaved": "Neue Version gespeichert",
+      "staleVersion": "Diese Frage wurde inzwischen geändert. Dein Entwurf ist noch da, wurde aber nicht gespeichert.",
+      "loadNewVersion": "Neue Version laden (Entwurf verwerfen)",
+      "aiTierLocked": "Die KI-Bearbeitung ist ab dem Tarif Professional verfügbar. Der Markdown-Expertenmodus bleibt nutzbar."
+    },
+    "questionCheck": {
+      "title": "Automatische Hinweise, keine Freigabe",
+      "noFindings": "Keine Auffälligkeiten gefunden",
+      "errorLoad": "Die automatischen Hinweise konnten nicht geladen werden",
+      "approveTitle": "Frage genehmigen",
+      "notEquivalent": "Die automatische Prüfung ersetzt die fachliche Freigabe nicht.",
+      "confirmReviewed": "Ich habe die Frage fachlich geprüft",
+      "cancel": "Abbrechen",
+      "fields": {
+        "question_text": "Fragetext",
+        "correct_answer": "Musterlösung",
+        "explanation": "Bewertungskriterien",
+        "options": "Optionen"
+      }
+    },
     "questionReviewDetail": {
       "errorLoad": "Fehler beim Laden der Frage",
       "errorSave": "Fehler beim Speichern",

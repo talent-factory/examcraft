@@ -26,6 +26,8 @@ jest.mock('../../services/ReviewService', () => ({
     getQuestionDetail: jest.fn(),
     getComments: jest.fn(),
     getVersions: jest.fn(),
+    createVersion: jest.fn(),
+    checkQuestion: jest.fn(),
     editQuestion: jest.fn(),
     approveQuestion: jest.fn(),
     rejectQuestion: jest.fn(),
@@ -44,8 +46,12 @@ jest.mock('react-router-dom', () => ({
 }));
 
 const mockCurrentUser = { id: 1 };
+let mockPermissions: string[] = [];
 jest.mock('../../contexts/AuthContext', () => ({
-  useAuth: () => ({ user: mockCurrentUser, hasPermission: () => false }),
+  useAuth: () => ({
+    user: mockCurrentUser,
+    hasPermission: (p: string) => mockPermissions.includes(p),
+  }),
 }));
 
 jest.mock('react-i18next', () => {
@@ -82,6 +88,7 @@ describe('QuestionReviewDetail', () => {
     (ReviewService.getVersions as jest.Mock).mockResolvedValue([]);
     mockLocation = { key: 'default' };
     mockNavigate.mockClear();
+    mockPermissions = [];
   });
 
   it('shows the translated message when getQuestionDetail rejects with a specific code', async () => {
@@ -166,6 +173,11 @@ describe('QuestionReviewDetail', () => {
 
     render(<QuestionReviewDetail />);
     fireEvent.click(await screen.findByText('components.questionCard.approveBtn'));
+    // EXAMCRAFT-231: approving needs the explicit confirmation first.
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fireEvent.click(
+      screen.getAllByText('components.questionCard.approveBtn').slice(-1)[0],
+    );
 
     expect(
       await screen.findByText('Frage konnte nicht genehmigt werden'),
@@ -213,5 +225,108 @@ describe('QuestionReviewDetail — KI-Kennzeichnung (EU AI Act Art. 50, TF-747)'
     render(<QuestionReviewDetail />);
 
     expect(await screen.findByTestId('ai-notice-taskDraft')).toBeInTheDocument();
+  });
+
+  describe('EXAMCRAFT-231 draft, check hints and confirmation', () => {
+    const approved = { ...mockQuestion, review_status: ReviewStatus.APPROVED, version_id: 5 };
+
+    beforeEach(() => {
+      (ReviewService.approveQuestion as jest.Mock).mockReset();
+      (ReviewService.createVersion as jest.Mock).mockReset();
+      (ReviewService.getQuestionDetail as jest.Mock).mockReset();
+      (ReviewService.checkQuestion as jest.Mock).mockResolvedValue({ hints: [] });
+    });
+
+    it('does not approve before the reviewer confirms', async () => {
+      (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
+      render(<QuestionReviewDetail />);
+      fireEvent.click(await screen.findByText('components.questionCard.approveBtn'));
+      await screen.findByRole('checkbox');
+      const confirm = screen.getAllByText('components.questionCard.approveBtn').slice(-1)[0];
+      expect(confirm.closest('button')).toBeDisabled();
+      expect(ReviewService.approveQuestion).not.toHaveBeenCalled();
+    });
+
+    it('shows hints with the "no approval" header and the empty result without a seal', async () => {
+      mockPermissions = ['review_questions'];
+      (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
+      (ReviewService.checkQuestion as jest.Mock).mockResolvedValue({ hints: [] });
+      render(<QuestionReviewDetail />);
+      expect(await screen.findByText('components.questionCheck.title')).toBeInTheDocument();
+      expect(await screen.findByText('components.questionCheck.noFindings')).toBeInTheDocument();
+    });
+
+    it('renders a returned hint', async () => {
+      mockPermissions = ['review_questions'];
+      (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
+      (ReviewService.checkQuestion as jest.Mock).mockResolvedValue({
+        hints: [{ field: 'explanation', severity: 'warning', rule: 'x', reason: 'Punkte nicht lesbar' }],
+      });
+      render(<QuestionReviewDetail />);
+      expect(await screen.findByText(/Punkte nicht lesbar/)).toBeInTheDocument();
+    });
+
+    it('saves a new version when the base version is still current', async () => {
+      (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(approved);
+      (ReviewService.createVersion as jest.Mock).mockResolvedValue({ ...approved, version_id: 6 });
+      render(<QuestionReviewDetail />);
+      fireEvent.change(await screen.findByDisplayValue('Was ist 1+1?'), {
+        target: { value: 'Was ist 2+2?' },
+      });
+      fireEvent.click(screen.getByText('components.questionDraft.saveAsNewVersion'));
+      await waitFor(() =>
+        expect(ReviewService.createVersion).toHaveBeenCalledWith(
+          42,
+          expect.objectContaining({ question_text: 'Was ist 2+2?' }),
+        ),
+      );
+    });
+
+    it('refuses to save and keeps the draft when the question changed meanwhile', async () => {
+      (ReviewService.getQuestionDetail as jest.Mock)
+        .mockResolvedValueOnce(approved)
+        .mockResolvedValueOnce({ ...approved, version_id: 6, question_text: 'Von anderen geändert' });
+      render(<QuestionReviewDetail />);
+      fireEvent.change(await screen.findByDisplayValue('Was ist 1+1?'), {
+        target: { value: 'Mein Entwurf' },
+      });
+      fireEvent.click(screen.getByText('components.questionDraft.saveAsNewVersion'));
+      expect(await screen.findByText('components.questionDraft.staleVersion')).toBeInTheDocument();
+      expect(ReviewService.createVersion).not.toHaveBeenCalled();
+      expect(screen.getByDisplayValue('Mein Entwurf')).toBeInTheDocument();
+    });
+
+    it('stale hit with the same version id but different stored content', async () => {
+      const open = { ...mockQuestion, version_id: 5 };
+      (ReviewService.getQuestionDetail as jest.Mock)
+        .mockResolvedValueOnce(open)
+        .mockResolvedValueOnce({ ...open, question_text: 'Von anderen geändert' });
+      (ReviewService.editQuestion as jest.Mock).mockReset();
+      render(<QuestionReviewDetail />);
+      fireEvent.change(await screen.findByDisplayValue('Was ist 1+1?'), { target: { value: 'Mein Text' } });
+      fireEvent.click(screen.getByText('components.questionDetail.save'));
+      expect(await screen.findByText('components.questionDraft.staleVersion')).toBeInTheDocument();
+      expect(ReviewService.editQuestion).not.toHaveBeenCalled();
+    });
+
+    it('locks approving and shows the notice while the draft is unsaved', async () => {
+      (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
+      render(<QuestionReviewDetail />);
+      fireEvent.change(await screen.findByDisplayValue('Was ist 1+1?'), { target: { value: 'Geändert' } });
+      expect(screen.getByText('components.questionDraft.unsavedBeforeApprove')).toBeInTheDocument();
+      expect(screen.getByText('components.questionCard.approveBtn').closest('button')).toBeDisabled();
+    });
+
+    it('runs the check again after a successful save', async () => {
+      mockPermissions = ['review_questions'];
+      const open = { ...mockQuestion, version_id: 5 };
+      (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(open);
+      (ReviewService.editQuestion as jest.Mock).mockResolvedValue(open);
+      (ReviewService.checkQuestion as jest.Mock).mockClear();
+      render(<QuestionReviewDetail />);
+      await waitFor(() => expect(ReviewService.checkQuestion).toHaveBeenCalledTimes(1));
+      fireEvent.click(await screen.findByText('components.questionDetail.save'));
+      await waitFor(() => expect(ReviewService.checkQuestion).toHaveBeenCalledTimes(2));
+    });
   });
 });

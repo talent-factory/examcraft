@@ -3,7 +3,7 @@
  * Detail page for reviewing a single question with role-based editing
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Box, Typography, Paper, Button, Tabs, Tab, TextField,
@@ -21,8 +21,15 @@ import AiNotice from './common/AiNotice';
 import QuestionVersionPanel from './QuestionVersionPanel';
 import QuestionMetadataBar from './QuestionMetadataBar';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
-import { QuestionReview, ReviewStatus } from '../types/review';
+import { CommentType, QuestionReview, QuestionCheckHint, ReviewStatus } from '../types/review';
 import { useActivityHeartbeat } from '../hooks/useActivityHeartbeat';
+import { useQuestionDraft, draftFromQuestion, sameDraftContent } from '../hooks/useQuestionDraft';
+import QuestionCheckHints from './review/QuestionCheckHints';
+import ApproveConfirmDialog from './review/ApproveConfirmDialog';
+import AiEditPanelGate from './review/AiEditPanelGate';
+
+/** The freshness check itself failed; nothing was saved. */
+class BaseVersionCheckError extends Error {}
 
 const QuestionReviewDetail: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -36,7 +43,7 @@ const QuestionReviewDetail: React.FC = () => {
     (location.state as { fromList?: boolean } | null)?.fromList
       ? navigate(-1)
       : navigate('/questions/review');
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, hasPermission } = useAuth();
   // TF-838: same "questions_review" bucket as the queue (ReviewQueue.tsx) —
   // this detail view is the other trigger for that bucket (TF-824 spec).
   useActivityHeartbeat('questions_review');
@@ -50,15 +57,18 @@ const QuestionReviewDetail: React.FC = () => {
   const [commentText, setCommentText] = useState('');
   const [comments, setComments] = useState<any[]>([]);
 
-  const [editData, setEditData] = useState({
-    question_text: '',
-    correct_answer: '',
-    explanation: '',
-    difficulty: 'medium',
-    bloom_level: undefined as number | undefined,
-    estimated_time_minutes: undefined as number | undefined,
-  });
-
+  // EXAMCRAFT-231: one browser-only draft shared by the form (expert mode) and
+  // the AI panel; the server stores nothing until "save as new version".
+  const {
+    draft: editData, savedDraft, baseVersionId, isDirty, setField, keepSuggestion, resetTo,
+  } = useQuestionDraft(question);
+  // Newer server state found at save time; the draft is kept until the user decides.
+  const [staleQuestion, setStaleQuestion] = useState<QuestionReview | null>(null);
+  const [hints, setHints] = useState<QuestionCheckHint[] | null>(null);
+  const [hintsLoading, setHintsLoading] = useState(false);
+  const [hintsError, setHintsError] = useState<string | null>(null);
+  const [approveOpen, setApproveOpen] = useState(false);
+  const canCheck = hasPermission('review_questions');
 
   const isReviewer = currentUser && question && currentUser.id === question.reviewed_by;
   // EXAMCRAFT-171: approved questions are locked until versioning (EXAMCRAFT-172)
@@ -71,14 +81,6 @@ const QuestionReviewDetail: React.FC = () => {
     try {
       const data = await ReviewService.getQuestionDetail(parseInt(id));
       setQuestion(data);
-      setEditData({
-        question_text: data.question_text || '',
-        correct_answer: data.correct_answer || '',
-        explanation: data.explanation || '',
-        difficulty: data.difficulty || 'medium',
-        bloom_level: data.bloom_level,
-        estimated_time_minutes: data.estimated_time_minutes,
-      });
       // Load comments
       try {
         const fetchedComments = await ReviewService.getComments(parseInt(id));
@@ -97,24 +99,127 @@ const QuestionReviewDetail: React.FC = () => {
     loadQuestion();
   }, [loadQuestion]);
 
+  // Rule-based question check of the stored version: automatic hints, no approval.
+  const checkSeq = useRef(0);
+  const runCheck = useCallback(async () => {
+    if (!question || !canCheck) return;
+    // Only the newest request may write: a slow older answer must not replace it.
+    const seq = ++checkSeq.current;
+    setHintsLoading(true);
+    setHintsError(null);
+    try {
+      const result = await ReviewService.checkQuestion(question.id);
+      if (seq === checkSeq.current) setHints(result.hints);
+    } catch (err) {
+      if (seq === checkSeq.current) {
+        setHints(null);
+        setHintsError(translateError(err, t, 'components.questionCheck.errorLoad'));
+      }
+    } finally {
+      if (seq === checkSeq.current) setHintsLoading(false);
+    }
+  }, [question?.id, question?.version_id, canCheck, t]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    runCheck();
+  }, [runCheck]);
+
+  // Unsaved draft: warn before the tab is closed or reloaded.
+  useEffect(() => {
+    if (!isDirty) return undefined;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [isDirty]);
+
+  /**
+   * Base-version check before saving: the question must still be at the version
+   * the draft started from. No automatic merge; the user sees the new version.
+   */
+  const baseVersionIsCurrent = async (): Promise<boolean> => {
+    if (!question) return false;
+    let current: QuestionReview;
+    try {
+      current = await ReviewService.getQuestionDetail(question.id);
+    } catch (err) {
+      // Fail closed, but say what happened: nothing was saved.
+      console.error('[QuestionReviewDetail] Base version check failed:', question.id, err);
+      throw new BaseVersionCheckError(t('components.questionDraft.checkFailed'));
+    }
+    // An open version is edited in place under the same id, so the id alone is
+    // not enough: the stored content must also be what the draft started from.
+    if (
+      (current.version_id ?? null) !== baseVersionId ||
+      !sameDraftContent(draftFromQuestion(current), savedDraft)
+    ) {
+      setStaleQuestion(current);
+      return false;
+    }
+    return true;
+  };
+
+  const saveErrorMessage = (err: unknown): string =>
+    err instanceof BaseVersionCheckError
+      ? err.message
+      : translateError(err, t, 'components.questionReviewDetail.errorSave');
+
+  const handleLoadNewVersion = () => {
+    if (!staleQuestion) return;
+    setQuestion(staleQuestion);
+    resetTo(staleQuestion);
+    setStaleQuestion(null);
+  };
+
   const handleSave = async () => {
     if (!question) return;
     setSaving(true);
     setError(null);
     setSuccess(null);
     try {
+      if (!(await baseVersionIsCurrent())) return;
       const updated = await ReviewService.editQuestion(question.id, editData);
       setQuestion(updated);
+      resetTo(updated);
+      runCheck();
       setSuccess(t('components.questionDetail.changesSaved'));
     } catch (err) {
-      setError(translateError(err, t, 'components.questionReviewDetail.errorSave'));
+      setError(saveErrorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
+  // "Als neue Version speichern": writes the whole draft in one step, the only
+  // step that changes anything on the server.
+  const handleSaveAsNewVersion = async () => {
+    if (!question) return;
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      if (!(await baseVersionIsCurrent())) return;
+      const updated = await ReviewService.createVersion(question.id, editData);
+      setQuestion(updated);
+      resetTo(updated);
+      setSuccess(t('components.questionDraft.versionSaved'));
+    } catch (err) {
+      setError(saveErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleApproveClick = () => {
+    setApproveOpen(true);
+    runCheck();
+  };
+
   const handleApprove = async () => {
     if (!question) return;
+    setApproveOpen(false);
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -152,7 +257,7 @@ const QuestionReviewDetail: React.FC = () => {
     try {
       const newComment = await ReviewService.addComment(question.id, {
         comment_text: commentText,
-        comment_type: 'general' as any,
+        comment_type: CommentType.GENERAL,
       });
       setComments(prev => [...prev, newComment]);
       setCommentText('');
@@ -248,6 +353,20 @@ const QuestionReviewDetail: React.FC = () => {
         </Alert>
       )}
 
+      {staleQuestion && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={handleLoadNewVersion}>
+              {t('components.questionDraft.loadNewVersion')}
+            </Button>
+          }
+        >
+          {t('components.questionDraft.staleVersion')}
+        </Alert>
+      )}
+
       {/* Content */}
       <Paper sx={{ p: 3, mb: 3 }}>
         {isReviewer ? (
@@ -270,7 +389,7 @@ const QuestionReviewDetail: React.FC = () => {
                   minRows={12}
                   fullWidth
                   value={editData.question_text}
-                  onChange={(e) => setEditData(prev => ({ ...prev, question_text: e.target.value }))}
+                  onChange={(e) => setField('question_text', e.target.value)}
                   InputProps={{ sx: { fontFamily: 'monospace', fontSize: '0.9rem' } }}
                   sx={{ '& textarea': { resize: 'vertical' } }}
                 />
@@ -280,7 +399,7 @@ const QuestionReviewDetail: React.FC = () => {
                   minRows={8}
                   fullWidth
                   value={editData.correct_answer}
-                  onChange={(e) => setEditData(prev => ({ ...prev, correct_answer: e.target.value }))}
+                  onChange={(e) => setField('correct_answer', e.target.value)}
                   InputProps={{ sx: { fontFamily: 'monospace', fontSize: '0.9rem' } }}
                   sx={{ '& textarea': { resize: 'vertical' } }}
                 />
@@ -290,7 +409,7 @@ const QuestionReviewDetail: React.FC = () => {
                   minRows={6}
                   fullWidth
                   value={editData.explanation}
-                  onChange={(e) => setEditData(prev => ({ ...prev, explanation: e.target.value }))}
+                  onChange={(e) => setField('explanation', e.target.value)}
                   InputProps={{ sx: { fontFamily: 'monospace', fontSize: '0.9rem' } }}
                   sx={{ '& textarea': { resize: 'vertical' } }}
                 />
@@ -300,7 +419,7 @@ const QuestionReviewDetail: React.FC = () => {
                       <InputLabel>{t('components.questionDetail.difficulty')}</InputLabel>
                       <Select
                         value={editData.difficulty}
-                        onChange={(e) => setEditData(prev => ({ ...prev, difficulty: e.target.value }))}
+                        onChange={(e) => setField('difficulty', e.target.value)}
                         label={t('components.questionDetail.difficulty')}
                       >
                         <MenuItem value="easy">{t('components.questionReviewDetail.difficultyEasy')}</MenuItem>
@@ -316,10 +435,7 @@ const QuestionReviewDetail: React.FC = () => {
                       fullWidth
                       size="small"
                       value={editData.bloom_level ?? ''}
-                      onChange={(e) => setEditData(prev => ({
-                        ...prev,
-                        bloom_level: e.target.value ? parseInt(e.target.value) : undefined,
-                      }))}
+                      onChange={(e) => setField('bloom_level', e.target.value ? parseInt(e.target.value) : undefined)}
                       inputProps={{ min: 1, max: 6 }}
                     />
                   </Grid>
@@ -330,10 +446,7 @@ const QuestionReviewDetail: React.FC = () => {
                       fullWidth
                       size="small"
                       value={editData.estimated_time_minutes ?? ''}
-                      onChange={(e) => setEditData(prev => ({
-                        ...prev,
-                        estimated_time_minutes: e.target.value ? parseInt(e.target.value) : undefined,
-                      }))}
+                      onChange={(e) => setField('estimated_time_minutes', e.target.value ? parseInt(e.target.value) : undefined)}
                       inputProps={{ min: 1 }}
                     />
                   </Grid>
@@ -442,12 +555,22 @@ const QuestionReviewDetail: React.FC = () => {
           >
             {t('components.questionDetail.save')}
           </Button>
+          {isEditLocked && (
+            <Button
+              variant="outlined"
+              startIcon={<Save />}
+              onClick={handleSaveAsNewVersion}
+              disabled={saving || !isDirty}
+            >
+              {t('components.questionDraft.saveAsNewVersion')}
+            </Button>
+          )}
           <Button
             variant="contained"
             color="success"
             startIcon={<CheckCircle />}
-            onClick={handleApprove}
-            disabled={saving || question.review_status === ReviewStatus.APPROVED}
+            onClick={handleApproveClick}
+            disabled={saving || isDirty || question.review_status === ReviewStatus.APPROVED}
           >
             {t('components.questionCard.approveBtn')}
           </Button>
@@ -463,6 +586,40 @@ const QuestionReviewDetail: React.FC = () => {
         </Box>
       )}
 
+      {isReviewer && isDirty && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {t('components.questionDraft.unsavedBeforeApprove')}
+        </Alert>
+      )}
+
+      {/* EXAMCRAFT-231: rule-based hints, no approval */}
+      {canCheck && (
+        <Paper sx={{ p: 2, mb: 3 }}>
+          <QuestionCheckHints hints={hints} loading={hintsLoading} error={hintsError} />
+        </Paper>
+      )}
+
+      {/* EXAMCRAFT-231: AI panel from premium/, absent without it */}
+      {/* Only where the draft can be saved: the form and save buttons are reviewer-only. */}
+      {isReviewer && (
+        <AiEditPanelGate
+          questionId={question.id}
+          baseVersionId={baseVersionId}
+          draft={editData}
+          onKeepSuggestion={keepSuggestion}
+        />
+      )}
+
+      <ApproveConfirmDialog
+        open={approveOpen}
+        hints={hints}
+        hintsLoading={hintsLoading}
+        hintsError={hintsError}
+        busy={saving}
+        onConfirm={handleApprove}
+        onCancel={() => setApproveOpen(false)}
+      />
+
       {/* EXAMCRAFT-191: head metadata, independent of the version status */}
       <QuestionMetadataBar question={question} onQuestionChanged={setQuestion} />
 
@@ -473,14 +630,8 @@ const QuestionReviewDetail: React.FC = () => {
           setQuestion(updated);
           // The inline edit form must not keep the content from page load,
           // otherwise its Save would overwrite what the panel just changed.
-          setEditData({
-            question_text: updated.question_text || '',
-            correct_answer: updated.correct_answer || '',
-            explanation: updated.explanation || '',
-            difficulty: updated.difficulty || 'medium',
-            bloom_level: updated.bloom_level,
-            estimated_time_minutes: updated.estimated_time_minutes,
-          });
+          resetTo(updated);
+          setStaleQuestion(null);
         }}
         onSuccess={(message) => { setError(null); setSuccess(message); }}
         onError={(message) => { setSuccess(null); setError(message); }}

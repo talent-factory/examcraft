@@ -2375,6 +2375,30 @@
     "cards": {
       "open": "Ouvrir →"
     },
+    "questionDraft": {
+      "unsavedBeforeApprove": "Modifications non enregistrées : l'approbation concerne la version enregistrée. Enregistrez d'abord le brouillon ou abandonnez-le.",
+      "checkFailed": "Impossible de vérifier si la question est à jour. Rien n'a été enregistré.",
+      "saveAsNewVersion": "Enregistrer comme nouvelle version",
+      "versionSaved": "Nouvelle version enregistrée",
+      "staleVersion": "Cette question a été modifiée entre-temps. Votre brouillon est toujours là, mais n'a pas été enregistré.",
+      "loadNewVersion": "Charger la nouvelle version (abandonner le brouillon)",
+      "aiTierLocked": "La modification par IA est disponible à partir de l'offre Professional. Le mode expert Markdown reste utilisable."
+    },
+    "questionCheck": {
+      "title": "Remarques automatiques, pas une validation",
+      "noFindings": "Aucune anomalie constatée",
+      "errorLoad": "Les remarques automatiques n'ont pas pu être chargées",
+      "approveTitle": "Approuver la question",
+      "notEquivalent": "La vérification automatique ne remplace pas la validation sur le fond.",
+      "confirmReviewed": "J'ai vérifié la question sur le fond",
+      "cancel": "Annuler",
+      "fields": {
+        "question_text": "Énoncé",
+        "correct_answer": "Réponse modèle",
+        "explanation": "Critères d'évaluation",
+        "options": "Options"
+      }
+    },
     "questionReviewDetail": {
       "errorLoad": "Erreur lors du chargement de la question",
       "errorSave": "Erreur lors de l'enregistrement",
