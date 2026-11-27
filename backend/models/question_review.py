@@ -79,9 +79,11 @@ class QuestionReview(Base):
     id = Column(Integer, primary_key=True, index=True)
 
     # Question Content
-    question_text = Column(Text, nullable=False)
+    # EXAMCRAFT-217: nullable — content lives in question_versions; the
+    # columns stay until EXAMCRAFT-207 drops them.
+    question_text = Column(Text, nullable=True)
     question_type = Column(
-        String(50), nullable=False
+        String(50), nullable=True
     )  # single_choice, open_ended, true_false
     options = Column(
         JSON, nullable=True
@@ -90,8 +92,8 @@ class QuestionReview(Base):
     explanation = Column(Text, nullable=True)
 
     # Metadata
-    difficulty = Column(String(20), nullable=False)  # easy, medium, hard
-    topic = Column(String(200), nullable=False)
+    difficulty = Column(String(20), nullable=True)  # easy, medium, hard
+    topic = Column(String(200), nullable=True)
     language = Column(String(10), default="de")
 
     # RAG-specific
