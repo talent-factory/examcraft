@@ -40,6 +40,7 @@ from models.question_version import (
 )
 from models.tag import Tag, QuestionTag
 from services import question_version_service as versions_svc
+from services.question_content import content_of
 from api.tags import TagOut
 from schemas.generation_metadata import GenerationMetadata
 from services.audit_service import AuditService
@@ -80,7 +81,7 @@ def _serialize_tag(tag: Tag, usage_count: int) -> dict:
     }
 
 
-def _serialize_competency(question: QuestionReview) -> dict | None:
+def _serialize_competency(question: Any) -> dict | None:
     """TF-400: brief of the assessed competency (HK) for display.
 
     None if the question has no competency assigned (legacy data or a code
@@ -106,17 +107,16 @@ def _question_to_dict(
 
     EXAMCRAFT-189: content and review status come from the *head* version (the
     open one, else the current approved one, else the latest); questions that
-    do not have a version yet fall back to their legacy columns.
+    do not have a version yet fall back to their own columns (EXAMCRAFT-217:
+    transitional, see ``services.question_content``).
     """
     counts = counts or {}
-    data = _question_columns(question, counts)
     head = versions_svc.head_version(question)
+    data = _question_columns(question, head or question, counts)
     data["version_id"] = head.id if head else None
     data["version_number"] = head.version_number if head else None
     data["current_approved_version_id"] = question.current_approved_version_id
     if head is not None:
-        for field in versions_svc.CONTENT_FIELDS:
-            data[field] = getattr(head, field)
         data["review_status"] = head.review_status
         data["reviewed_by"] = head.reviewed_by
         data["reviewed_at"] = head.reviewed_at
@@ -125,28 +125,31 @@ def _question_to_dict(
     return data
 
 
-def _question_columns(question: QuestionReview, counts: dict[int, int]) -> dict:
+def _question_columns(
+    question: QuestionReview, content: Any, counts: dict[int, int]
+) -> dict:
+    """Question row as dict; ``content`` supplies the content fields."""
     return {
         "id": question.id,
-        "question_text": question.question_text,
-        "question_type": question.question_type,
-        "options": question.options,
-        "correct_answer": question.correct_answer,
-        "explanation": question.explanation,
-        "difficulty": question.difficulty,
-        "topic": question.topic,
-        "language": question.language,
-        "source_chunks": question.source_chunks,
-        "source_documents": question.source_documents,
-        "confidence_score": question.confidence_score,
-        "bloom_level": question.bloom_level,
-        "estimated_time_minutes": question.estimated_time_minutes,
-        "quality_tier": question.quality_tier,
-        "generation_metadata": question.generation_metadata,
+        "question_text": content.question_text,
+        "question_type": content.question_type,
+        "options": content.options,
+        "correct_answer": content.correct_answer,
+        "explanation": content.explanation,
+        "difficulty": content.difficulty,
+        "topic": content.topic,
+        "language": content.language,
+        "source_chunks": content.source_chunks,
+        "source_documents": content.source_documents,
+        "confidence_score": content.confidence_score,
+        "bloom_level": content.bloom_level,
+        "estimated_time_minutes": content.estimated_time_minutes,
+        "quality_tier": content.quality_tier,
+        "generation_metadata": content.generation_metadata,
         "review_status": question.review_status,
         "reviewed_by": question.reviewed_by,
         "reviewed_at": question.reviewed_at,
-        "exam_id": question.exam_id,
+        "exam_id": content.exam_id,
         "archived_at": question.archived_at,
         "archived_by": question.archived_by,
         "archive_reason": question.archive_reason,
@@ -155,9 +158,9 @@ def _question_columns(question: QuestionReview, counts: dict[int, int]) -> dict:
         "tags": [_serialize_tag(t, counts.get(t.id, 0)) for t in question.tags],
         # TF-400: assessed competency + LN level (shown in the
         # review queue/detail). None for questions without a competency link.
-        "competency_id": question.competency_id,
-        "ln_level": question.ln_level,
-        "competency": _serialize_competency(question),
+        "competency_id": content.competency_id,
+        "ln_level": content.ln_level,
+        "competency": _serialize_competency(content),
         # TF-642: question pool visibility — informational here (the review
         # queue does not filter by it, see utils/question_visibility.py).
         "visibility": (
@@ -722,13 +725,13 @@ async def create_question_review(
             question.id,
             request=http_request,
             additional_data={
-                "topic": question.topic,
-                "difficulty": question.difficulty,
+                "topic": content_of(question).topic,
+                "difficulty": content_of(question).difficulty,
             },
         )
 
         logger.info(f"Created question review {question.id}")
-        return question
+        return _question_to_dict(question)
 
     except HTTPException:
         # Don't rewrap an audit-failure 500 from check_question_limit/
@@ -2081,9 +2084,9 @@ async def delete_question(
         # This way there's never a delete without an audit, nor an orphan
         # audit for a question that still exists.
         snapshot = {
-            "question_text": question.question_text,
+            "question_text": content_of(question).question_text,
             "review_status": question.review_status,
-            "topic": question.topic,
+            "topic": content_of(question).topic,
             "created_by": question.created_by,
         }
         db.delete(question)
@@ -2142,7 +2145,7 @@ async def bulk_delete_questions(
                 blocked.append({"id": qid, "reason": reason})
                 continue
             snapshot = {
-                "question_text": question.question_text,
+                "question_text": content_of(question).question_text,
                 "review_status": question.review_status,
                 "bulk": True,
             }

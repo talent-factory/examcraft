@@ -139,6 +139,10 @@ class QuestionVersion(Base):
         DateTime, server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
+    # EXAMCRAFT-217: read-only display relationship, same as
+    # ``QuestionReview.competency`` (the FK is SET NULL, the version outlives
+    # the competency).
+    competency = relationship("Competency", lazy="selectin", viewonly=True)
     question = relationship(
         "QuestionReview",
         back_populates="versions",

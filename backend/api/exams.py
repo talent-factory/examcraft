@@ -29,6 +29,11 @@ from utils.question_query import (
     validate_paging_and_sort,
 )
 from services import question_version_service as qvs
+from services.question_content import (
+    content_of,
+    effective_column,
+    join_effective_version,
+)
 from models.question_version import QuestionVersion, QuestionVersionStatus
 from services.translation_service import DEFAULT_LOCALE, get_request_locale, t
 from utils.auth_utils import require_permission
@@ -966,10 +971,11 @@ async def get_approved_question(
         or 0
     )
 
-    correct = question.correct_answer
+    content = content_of(question)
+    correct = content.correct_answer
     options = [
         {"text": opt, "is_correct": opt == correct}
-        for opt in (normalize_options(question.options) or [])
+        for opt in (normalize_options(content.options) or [])
     ]
 
     source_documents: list[dict] = []
@@ -1000,19 +1006,19 @@ async def get_approved_question(
 
     return ApprovedQuestionDetailOut(
         id=question.id,
-        question_text=question.question_text,
-        question_type=question.question_type,
-        difficulty=question.difficulty,
-        topic=question.topic,
-        language=question.language,
-        bloom_level=question.bloom_level,
-        ln_level=question.ln_level,
-        estimated_time_minutes=question.estimated_time_minutes,
+        question_text=content.question_text,
+        question_type=content.question_type,
+        difficulty=content.difficulty,
+        topic=content.topic,
+        language=content.language,
+        bloom_level=content.bloom_level,
+        ln_level=content.ln_level,
+        estimated_time_minutes=content.estimated_time_minutes,
         options=options,
-        correct_answer=question.correct_answer,
-        explanation=question.explanation,
+        correct_answer=content.correct_answer,
+        explanation=content.explanation,
         usage_count=usage_count,
-        competency=_serialize_competency(question),
+        competency=_serialize_competency(content),
         source_documents=source_documents,
     )
 
@@ -1812,22 +1818,31 @@ def _validate_distribution(
 def _build_candidate_query(
     exam: Exam, request: AutoFillRequest, current_user: User, db: Session
 ):
-    """Build filtered query for approved question candidates."""
-    query = db.query(QuestionReview).filter(
-        QuestionReview.review_status == ReviewStatus.APPROVED.value,
-        # TF-396: don't offer archived questions for reuse
-        QuestionReview.archived_at.is_(None),
-        # EXAMCRAFT-198: only questions that can be pinned. Inconsistent rows
-        # (approved but no current version) must not abort the whole bulk run.
-        # Questions without any version yet are backfilled lazily on pinning.
-        or_(
-            QuestionReview.current_approved_version_id.isnot(None),
-            ~QuestionReview.versions.any(),
-        ),
+    """Build filtered query for approved question candidates.
+
+    Returns the query and the alias of the effective question version; content
+    filters read the version, not the content columns (EXAMCRAFT-217).
+    """
+    query = (
+        db.query(QuestionReview)
+        .options(selectinload(QuestionReview.versions))
+        .filter(
+            QuestionReview.review_status == ReviewStatus.APPROVED.value,
+            # TF-396: don't offer archived questions for reuse
+            QuestionReview.archived_at.is_(None),
+            # EXAMCRAFT-198: only questions that can be pinned. Inconsistent rows
+            # (approved but no current version) must not abort the whole bulk run.
+            # Questions without any version yet are backfilled lazily on pinning.
+            or_(
+                QuestionReview.current_approved_version_id.isnot(None),
+                ~QuestionReview.versions.any(),
+            ),
+        )
     )
     # TF-642: same question pool as list_approved_questions — auto-compose
     # must not propose questions that manual search hides.
     query = filter_questions_for_user(query, current_user, db)
+    query, effective = join_effective_version(query)
 
     # Exclude already-added and user-excluded questions
     existing_qids = {eq.question_id for eq in exam.questions}
@@ -1837,13 +1852,21 @@ def _build_candidate_query(
 
     # Apply filters
     if request.topic:
-        query = query.filter(QuestionReview.topic.ilike(f"%{request.topic}%"))
+        query = query.filter(
+            effective_column(effective, "topic").ilike(f"%{request.topic}%")
+        )
     if request.difficulty:
-        query = query.filter(QuestionReview.difficulty.in_(request.difficulty))
+        query = query.filter(
+            effective_column(effective, "difficulty").in_(request.difficulty)
+        )
     if request.bloom_level_min:
-        query = query.filter(QuestionReview.bloom_level >= request.bloom_level_min)
+        query = query.filter(
+            effective_column(effective, "bloom_level") >= request.bloom_level_min
+        )
     if request.question_types:
-        query = query.filter(QuestionReview.question_type.in_(request.question_types))
+        query = query.filter(
+            effective_column(effective, "question_type").in_(request.question_types)
+        )
     if request.document_ids:
         linked_ids = (
             db.query(QuestionSourceDocument.question_id)
@@ -1852,7 +1875,7 @@ def _build_candidate_query(
         )
         query = query.filter(QuestionReview.id.in_(linked_ids))
 
-    return query
+    return query, effective
 
 
 def _commit_exam_changes(
@@ -1909,13 +1932,15 @@ def _auto_compose(
             locale=locale,
         )
 
-    query = _build_candidate_query(exam, request, current_user, db)
+    query, effective = _build_candidate_query(exam, request, current_user, db)
 
     # Exclude NULL metadata when corresponding constraints are active
     if request.bloom_distribution:
-        query = query.filter(QuestionReview.bloom_level.isnot(None))
+        query = query.filter(effective_column(effective, "bloom_level").isnot(None))
     if request.target_duration_minutes:
-        query = query.filter(QuestionReview.estimated_time_minutes.isnot(None))
+        query = query.filter(
+            effective_column(effective, "estimated_time_minutes").isnot(None)
+        )
 
     all_candidates = query.all()
     if not all_candidates:
@@ -1924,14 +1949,14 @@ def _auto_compose(
     candidates = [
         QuestionCandidate(
             id=q.id,
-            question_text=q.question_text,
-            question_type=q.question_type,
-            difficulty=q.difficulty,
-            topic=q.topic,
-            bloom_level=q.bloom_level,
-            estimated_time_minutes=q.estimated_time_minutes,
+            question_text=content.question_text,
+            question_type=content.question_type,
+            difficulty=content.difficulty,
+            topic=content.topic,
+            bloom_level=content.bloom_level,
+            estimated_time_minutes=content.estimated_time_minutes,
         )
-        for q in all_candidates
+        for q, content in ((q, content_of(q)) for q in all_candidates)
     ]
 
     constraints = CompositionConstraints(
@@ -2007,7 +2032,7 @@ def _auto_fill_simple(
     """Simple mode: random selection by count."""
     count = request.count or 5
 
-    query = _build_candidate_query(exam, request, current_user, db)
+    query, _ = _build_candidate_query(exam, request, current_user, db)
     candidates = query.order_by(sa_func.random()).limit(count).all()
     if not candidates:
         raise api_error(404, "exams_no_matching_questions", locale)

@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from datetime import datetime
 import logging
 
+from services.question_content import effective_column, join_effective_version
+
 from models.question_review import (
     QuestionReview,
     ReviewComment,
@@ -49,12 +51,18 @@ class ReviewService:
             QuestionReview.review_status == ReviewStatus.PENDING.value
         )
 
+        if difficulty or question_type or exam_id:
+            query, effective = join_effective_version(query)
         if difficulty:
-            query = query.filter(QuestionReview.difficulty == difficulty)
+            query = query.filter(
+                effective_column(effective, "difficulty") == difficulty
+            )
         if question_type:
-            query = query.filter(QuestionReview.question_type == question_type)
+            query = query.filter(
+                effective_column(effective, "question_type") == question_type
+            )
         if exam_id:
-            query = query.filter(QuestionReview.exam_id == exam_id)
+            query = query.filter(effective_column(effective, "exam_id") == exam_id)
 
         return (
             query.order_by(QuestionReview.created_at.desc())

@@ -13,7 +13,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from api.activity import ActivityType
 from database import get_db
@@ -21,6 +21,7 @@ from models.auth import AuditLog, User
 from models.document import Document
 from models.exam import Exam
 from models.question_review import QuestionReview, ReviewStatus
+from services.question_content import content_of
 from utils.audit_title import extract_audit_title
 from utils.auth_utils import get_current_active_user
 
@@ -54,6 +55,7 @@ def _resolve_review_topic(db: Session, log: AuditLog, default_title: str) -> str
     try:
         q = (
             db.query(QuestionReview)
+            .options(selectinload(QuestionReview.versions))
             .filter(QuestionReview.id == int(log.resource_id))
             .first()
         )
@@ -73,13 +75,14 @@ def _resolve_review_topic(db: Session, log: AuditLog, default_title: str) -> str
             log.id,
         )
         return default_title
-    if not q.topic:
+    topic = content_of(q).topic
+    if not topic:
         logger.info(
             "QuestionReview id=%s has empty topic — rendering fallback",
             q.id,
         )
         return default_title
-    return q.topic
+    return topic
 
 
 class DashboardStatsResponse(BaseModel):
@@ -200,6 +203,7 @@ def get_dashboard_activity(
 
     questions = (
         db.query(QuestionReview)
+        .options(selectinload(QuestionReview.versions))
         .filter(QuestionReview.created_by == user_id)
         .order_by(QuestionReview.created_at.desc())
         .limit(25)
@@ -211,7 +215,7 @@ def get_dashboard_activity(
                 DashboardActivityItem(
                     id=f"qgen_{q.id}",
                     type="questions_generated",
-                    title=q.topic or str(q.id),
+                    title=content_of(q).topic or str(q.id),
                     timestamp=_to_utc(q.created_at),
                 )
             )

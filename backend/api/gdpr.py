@@ -4,7 +4,7 @@ Provides data export and account deletion functionality
 """
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from typing import Dict, Any
 import json
 from datetime import datetime, timezone
@@ -102,22 +102,24 @@ async def export_user_data(
         # Export questions (if question model exists)
         try:
             from models.question_review import QuestionReview
+            from services.question_content import content_of
 
             questions = (
                 db.query(QuestionReview)
+                .options(selectinload(QuestionReview.versions))
                 .filter(QuestionReview.created_by == current_user.id)
                 .all()
             )
             user_data["questions"] = [
                 {
                     "id": q.id,
-                    "question_text": q.question_text,
-                    "question_type": q.question_type,
-                    "difficulty": q.difficulty,
+                    "question_text": content.question_text,
+                    "question_type": content.question_type,
+                    "difficulty": content.difficulty,
                     "created_at": q.created_at.isoformat() if q.created_at else None,
                     "status": q.status,
                 }
-                for q in questions
+                for q, content in ((q, content_of(q)) for q in questions)
             ]
         except Exception as e:
             # Sentry's LoggingIntegration only forwards ERROR+, and a broken
