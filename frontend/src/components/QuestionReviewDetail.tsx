@@ -68,6 +68,8 @@ const QuestionReviewDetail: React.FC = () => {
   const [hintsLoading, setHintsLoading] = useState(false);
   const [hintsError, setHintsError] = useState<string | null>(null);
   const [approveOpen, setApproveOpen] = useState(false);
+  // Counts successful saves; the AI panel logs its kept suggestions on a rise.
+  const [savedSignal, setSavedSignal] = useState(0);
   const canCheck = hasPermission('review_questions');
 
   const isReviewer = currentUser && question && currentUser.id === question.reviewed_by;
@@ -184,6 +186,7 @@ const QuestionReviewDetail: React.FC = () => {
       setQuestion(updated);
       resetTo(updated);
       runCheck();
+      setSavedSignal((n) => n + 1);
       setSuccess(t('components.questionDetail.changesSaved'));
     } catch (err) {
       setError(saveErrorMessage(err));
@@ -204,6 +207,7 @@ const QuestionReviewDetail: React.FC = () => {
       const updated = await ReviewService.createVersion(question.id, editData);
       setQuestion(updated);
       resetTo(updated);
+      setSavedSignal((n) => n + 1);
       setSuccess(t('components.questionDraft.versionSaved'));
     } catch (err) {
       setError(saveErrorMessage(err));
@@ -607,6 +611,7 @@ const QuestionReviewDetail: React.FC = () => {
           baseVersionId={baseVersionId}
           draft={editData}
           onKeepSuggestion={keepSuggestion}
+          savedSignal={savedSignal}
         />
       )}
 

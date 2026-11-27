@@ -365,7 +365,8 @@
       "auswertung_review_bulk_pro_only": "Le azioni di revisione in blocco sono disponibili a partire da Professional.",
       "auswertung_custom_grading_schemes_enterprise_only": "Gli schemi di valutazione personalizzati fanno parte del piano Enterprise.",
       "auswertung_exam_monthly_quota_exceeded": "Limite mensile raggiunto: {{used}} valutazioni su {{limit}} utilizzate. Passa a Starter o superiore.",
-      "auswertung_submission_quota_exceeded": "Limite di consegne per esame raggiunto ({{limit}}). Passa a Professional."
+      "auswertung_submission_quota_exceeded": "Limite di consegne per esame raggiunto ({{limit}}). Passa a Professional.",
+      "ai_edit_quota_exceeded": "Quota mensile di richieste IA raggiunta: {{used}} su {{limit}} utilizzato. Viene reimpostata all'inizio del mese prossimo."
     },
     "tierLock": {
       "reviewBulk": "L'approvazione in blocco è disponibile a partire dal piano {{tier}}. Puoi comunque approvare e modificare le singole valutazioni.",
@@ -2977,6 +2978,40 @@
     }
   },
   "premium": {
+    "aiEditPanel": {
+      "title": "Assistente IA",
+      "intro": "Scegliere un blocco e usare un'azione rapida o descrivere cosa cambiare. Un suggerimento agisce sulla bozza solo dopo «Mantieni suggerimento»; nulla viene salvato prima del salvataggio.",
+      "block": "Blocco",
+      "blocks": {
+        "question_text": "Testo della domanda",
+        "correct_answer": "Risposta modello",
+        "explanation": "Spiegazione / criteri di valutazione"
+      },
+      "quickActions": "Azioni rapide",
+      "actions": {
+        "improve_wording": "Formulare meglio",
+        "shorten": "Accorciare",
+        "simplify": "Semplificare",
+        "more_precise": "Più preciso",
+        "harder": "Più difficile",
+        "easier": "Più facile"
+      },
+      "placeholder": "Cosa deve cambiare nel blocco scelto?",
+      "send": "Invia",
+      "working": "L'IA sta lavorando …",
+      "roleUser": "Tu",
+      "roleAi": "IA",
+      "before": "Prima",
+      "after": "Suggerimento",
+      "empty": "(vuoto)",
+      "keep": "Mantieni suggerimento",
+      "discard": "Scarta",
+      "kept": "Suggerimento inserito nella bozza. Nulla è ancora salvato.",
+      "followups": "Note di seguito: questi blocchi potrebbero non essere più adatti",
+      "hints": "Note automatiche sulla bozza con suggerimento, non un'approvazione",
+      "appliedFailed": "L'uso dei suggerimenti IA non ha potuto essere registrato. Verrà ritentato al prossimo salvataggio.",
+      "outdated": "Il blocco è stato modificato nel frattempo. Il suggerimento non è più adatto ed è stato scartato. Riprova la richiesta."
+    },
     "ragExamCreator": {
       "title": "Crea domande d'esame basate su RAG",
       "back": "Indietro",
@@ -3281,6 +3316,14 @@
     "admin_user_status_update_failed": "Impossibile modificare lo stato dell'utente",
     "admin_user_update_failed": "Impossibile aggiornare l'utente",
     "admin_users_load_failed": "Impossibile caricare l'elenco degli utenti",
+    "ai_assist_audit_failed": "L'assistenza IA non ha potuto essere registrata. Riprovare.",
+    "ai_assist_base_outdated": "Questa domanda è stata nel frattempo modificata. Caricare la nuova versione.",
+    "ai_assist_failed": "Il suggerimento IA non ha potuto essere creato.",
+    "ai_assist_response_invalid": "Il suggerimento IA era inutilizzabile. Riprovare.",
+    "ai_assist_target_invalid": "Questo blocco non esiste per questo tipo di domanda.",
+    "ai_assist_unavailable": "Il suggerimento IA al momento non è disponibile. Riprovare più tardi.",
+    "ai_edit_quota_exceeded": "La quota mensile di richieste IA ({{used}} su {{limit}}) è esaurita. Viene reimpostata all'inizio del mese prossimo.",
+    "ai_edit_tier_insufficient": "La modifica con IA è disponibile solo a partire dall'abbonamento Professional.",
     "approved_question_not_found": "Domanda non trovata",
     "archive_already_archived": "La domanda è già archiviata",
     "archive_failed": "Archiviazione non riuscita",

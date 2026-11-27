@@ -35,6 +35,16 @@ jest.mock('../../services/ReviewService', () => ({
   },
 }));
 
+// EXAMCRAFT-232: records the props the review page hands to the AI panel gate.
+const mockGate = jest.fn();
+jest.mock('../review/AiEditPanelGate', () => ({
+  __esModule: true,
+  default: (props: unknown) => {
+    mockGate(props);
+    return null;
+  },
+}));
+
 const mockNavigate = jest.fn();
 let mockLocation: { key: string; state?: { fromList: boolean } } = { key: 'default' };
 
@@ -328,5 +338,76 @@ describe('QuestionReviewDetail — KI-Kennzeichnung (EU AI Act Art. 50, TF-747)'
       fireEvent.click(await screen.findByText('components.questionDetail.save'));
       await waitFor(() => expect(ReviewService.checkQuestion).toHaveBeenCalledTimes(2));
     });
+  });
+});
+
+describe('QuestionReviewDetail: savedSignal for the AI panel (EXAMCRAFT-232)', () => {
+  const open = { ...mockQuestion, version_id: 5 };
+  const approved = { ...mockQuestion, review_status: ReviewStatus.APPROVED, version_id: 5 };
+  const signal = () => {
+    const calls = mockGate.mock.calls;
+    return (calls[calls.length - 1][0] as { savedSignal: number }).savedSignal;
+  };
+
+  beforeEach(() => {
+    mockGate.mockClear();
+    mockPermissions = [];
+    (ReviewService.getComments as jest.Mock).mockResolvedValue([]);
+    (ReviewService.getVersions as jest.Mock).mockResolvedValue([]);
+    (ReviewService.checkQuestion as jest.Mock).mockResolvedValue({ hints: [] });
+    (ReviewService.editQuestion as jest.Mock).mockReset();
+    (ReviewService.createVersion as jest.Mock).mockReset();
+    (ReviewService.getQuestionDetail as jest.Mock).mockReset();
+  });
+
+  it('starts at 0', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(open);
+    render(<QuestionReviewDetail />);
+    await screen.findByDisplayValue('Was ist 1+1?');
+    expect(signal()).toBe(0);
+  });
+
+  it('rises after a successful save', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(open);
+    (ReviewService.editQuestion as jest.Mock).mockResolvedValue(open);
+    render(<QuestionReviewDetail />);
+    fireEvent.click(await screen.findByText('components.questionDetail.save'));
+    await waitFor(() => expect(signal()).toBe(1));
+  });
+
+  it('rises after a successful save as new version', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(approved);
+    (ReviewService.createVersion as jest.Mock).mockResolvedValue({ ...approved, version_id: 6 });
+    render(<QuestionReviewDetail />);
+    fireEvent.change(await screen.findByDisplayValue('Was ist 1+1?'), {
+      target: { value: 'Was ist 2+2?' },
+    });
+    fireEvent.click(screen.getByText('components.questionDraft.saveAsNewVersion'));
+    await waitFor(() => expect(signal()).toBe(1));
+  });
+
+  it('does not rise when the save fails', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(open);
+    (ReviewService.editQuestion as jest.Mock).mockRejectedValue(
+      new AppError('review_edit_failed', 'Question could not be edited', 500),
+    );
+    render(<QuestionReviewDetail />);
+    fireEvent.click(await screen.findByText('components.questionDetail.save'));
+    await screen.findByText('Frage konnte nicht bearbeitet werden');
+    expect(signal()).toBe(0);
+  });
+
+  it('does not rise when the base version is stale and nothing was saved', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock)
+      .mockResolvedValueOnce(approved)
+      .mockResolvedValueOnce({ ...approved, version_id: 6, question_text: 'Von anderen geändert' });
+    render(<QuestionReviewDetail />);
+    fireEvent.change(await screen.findByDisplayValue('Was ist 1+1?'), {
+      target: { value: 'Mein Entwurf' },
+    });
+    fireEvent.click(screen.getByText('components.questionDraft.saveAsNewVersion'));
+    await screen.findByText('components.questionDraft.staleVersion');
+    expect(ReviewService.createVersion).not.toHaveBeenCalled();
+    expect(signal()).toBe(0);
   });
 });

@@ -365,7 +365,8 @@
       "auswertung_review_bulk_pro_only": "Bulk-Review-Aktionen sind erst ab Professional verfügbar.",
       "auswertung_custom_grading_schemes_enterprise_only": "Eigene Notenmodelle sind Teil des Enterprise-Tiers.",
       "auswertung_exam_monthly_quota_exceeded": "Monatslimit erreicht: {{used}} von {{limit}} Auswertungen genutzt. Upgrade auf Starter oder höher.",
-      "auswertung_submission_quota_exceeded": "Submission-Limit pro Prüfung erreicht ({{limit}}). Upgrade auf Professional."
+      "auswertung_submission_quota_exceeded": "Submission-Limit pro Prüfung erreicht ({{limit}}). Upgrade auf Professional.",
+      "ai_edit_quota_exceeded": "Monatskontingent für KI-Anfragen erreicht: {{used}} von {{limit}} genutzt. Es wird zu Beginn des nächsten Monats zurückgesetzt."
     },
     "tierLock": {
       "reviewBulk": "Bulk-Übernehmen ist ab dem Tarif {{tier}} verfügbar. Einzelne Bewertungen kannst du weiterhin freigeben und überschreiben.",
@@ -2977,6 +2978,40 @@
     }
   },
   "premium": {
+    "aiEditPanel": {
+      "title": "KI-Assistent",
+      "intro": "Wähle einen Block und nutze eine Schnellaktion oder beschreibe, was sich ändern soll. Ein Vorschlag wirkt erst nach «Vorschlag behalten» auf den Entwurf, gespeichert wird erst beim Speichern.",
+      "block": "Block",
+      "blocks": {
+        "question_text": "Fragetext",
+        "correct_answer": "Musterlösung",
+        "explanation": "Erklärung / Bewertungskriterien"
+      },
+      "quickActions": "Schnellaktionen",
+      "actions": {
+        "improve_wording": "Besser formulieren",
+        "shorten": "Kürzen",
+        "simplify": "Vereinfachen",
+        "more_precise": "Präziser",
+        "harder": "Schwieriger",
+        "easier": "Leichter"
+      },
+      "placeholder": "Was soll am gewählten Block geändert werden?",
+      "send": "Senden",
+      "working": "KI arbeitet …",
+      "roleUser": "Du",
+      "roleAi": "KI",
+      "before": "Vorher",
+      "after": "Vorschlag",
+      "empty": "(leer)",
+      "keep": "Vorschlag behalten",
+      "discard": "Verwerfen",
+      "kept": "Vorschlag im Entwurf übernommen. Gespeichert ist noch nichts.",
+      "followups": "Folgehinweise: diese Blöcke passen evtl. nicht mehr",
+      "hints": "Automatische Hinweise zum Entwurf mit Vorschlag, keine Freigabe",
+      "appliedFailed": "Die Übernahme der KI-Vorschläge konnte nicht protokolliert werden. Beim nächsten Speichern wird es erneut versucht.",
+      "outdated": "Der Block wurde inzwischen geändert. Der Vorschlag passt nicht mehr dazu und wurde verworfen. Bitte die Anfrage erneut stellen."
+    },
     "ragExamCreator": {
       "title": "RAG-basierte Prüfungsfragen erstellen",
       "back": "Zurück",
@@ -3281,6 +3316,14 @@
     "admin_user_status_update_failed": "Benutzerstatus konnte nicht geändert werden",
     "admin_user_update_failed": "Benutzer konnte nicht aktualisiert werden",
     "admin_users_load_failed": "Benutzerliste konnte nicht geladen werden",
+    "ai_assist_audit_failed": "Die KI-Unterstützung konnte nicht protokolliert werden. Bitte erneut versuchen.",
+    "ai_assist_base_outdated": "Diese Frage wurde inzwischen geändert. Bitte die neue Version laden.",
+    "ai_assist_failed": "Der KI-Vorschlag konnte nicht erstellt werden.",
+    "ai_assist_response_invalid": "Der KI-Vorschlag war unbrauchbar. Bitte erneut versuchen.",
+    "ai_assist_target_invalid": "Dieser Block existiert bei diesem Fragetyp nicht.",
+    "ai_assist_unavailable": "Der KI-Vorschlag ist im Moment nicht verfügbar. Bitte später erneut versuchen.",
+    "ai_edit_quota_exceeded": "Das Monatskontingent für KI-Anfragen ({{used}} von {{limit}}) ist ausgeschöpft. Es wird zu Beginn des nächsten Monats zurückgesetzt.",
+    "ai_edit_tier_insufficient": "Die KI-Bearbeitung ist erst ab dem Professional-Abonnement verfügbar.",
     "approved_question_not_found": "Frage nicht gefunden",
     "archive_already_archived": "Frage ist bereits archiviert",
     "archive_failed": "Archivieren fehlgeschlagen",

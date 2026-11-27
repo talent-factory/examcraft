@@ -44,6 +44,8 @@ export { default as ReviewQueue } from './components/ReviewQueue';
 export { default as PackageTierBadge } from './components/layout/PackageTierBadge';
 export { default as MarkdownRenderer } from './components/MarkdownRenderer';
 export { AiNotice } from './components/common/AiNotice';
+export { default as QuotaBanner } from './components/auswertungen/QuotaBanner';
+export { ApiError } from './services/submissionsService';
 export { default as ExamDisplay } from './components/ExamDisplay';
 export { default as QuestionReviewCard } from './components/QuestionReviewCard';
 

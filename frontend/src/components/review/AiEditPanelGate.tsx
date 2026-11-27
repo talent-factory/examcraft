@@ -8,26 +8,32 @@
  * - Core deployment, or `premium/` missing or without the panel: renders
  *   nothing, no notice, no error, no request.
  * - No `edit_questions` permission: hidden.
- * - Tier below Professional: visible but locked with a "from Professional" hint.
+ * - Tier below Professional: visible but locked with `TierLockedHint`.
  * - Otherwise the panel gets the shared draft through `panelProps`.
  */
 import React, { Suspense, lazy, useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Alert, CircularProgress } from '@mui/material';
+import { Box, CircularProgress } from '@mui/material';
+import TierLockedHint from '../auswertungen/TierLockedHint';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFeatures } from '../../hooks/useFeatures';
 import { isFullDeployment } from '../../utils/deploymentMode';
 import { QuestionDraft, DraftBlock } from '../../hooks/useQuestionDraft';
 
 const TIER_RANK: Record<string, number> = { free: 0, starter: 1, professional: 2, enterprise: 3 };
-const REQUIRED_TIER = 'professional';
+const REQUIRED_TIER = 'professional' as const;
 
 export interface AiEditPanelProps {
   questionId: number;
+  /** Head version the draft is based on. `null` (no version yet) skips the 409 staleness check of the backend. */
   baseVersionId: number | null;
   draft: QuestionDraft;
   /** "Vorschlag behalten": applies the text of exactly one block to the draft. */
   onKeepSuggestion: (block: DraftBlock, text: string) => void;
+  /**
+   * Counts successful saves of the draft (EXAMCRAFT-232). The panel logs the
+   * kept suggestions in the audit trail when it rises.
+   */
+  savedSignal?: number;
 }
 
 /** Renders nothing when the premium package has no panel (Core mirror, older build). */
@@ -51,7 +57,6 @@ class PanelBoundary extends React.Component<{ children: React.ReactNode }, { fai
 }
 
 const AiEditPanelGate: React.FC<AiEditPanelProps> = (props) => {
-  const { t } = useTranslation();
   const { hasPermission } = useAuth();
   const { tier, isLoading } = useFeatures();
   const full = isFullDeployment();
@@ -82,14 +87,19 @@ const AiEditPanelGate: React.FC<AiEditPanelProps> = (props) => {
     : null;
   if (rank !== null && rank < TIER_RANK[REQUIRED_TIER]) {
     return (
-      <Alert severity="info" data-testid="ai-edit-tier-locked" sx={{ mb: 3 }}>
-        {t('components.questionDraft.aiTierLocked')}
-      </Alert>
+      <Box sx={{ mb: 3 }}>
+        <TierLockedHint
+          messageKey="components.questionDraft.aiTierLocked"
+          requiredTier={REQUIRED_TIER}
+          testId="ai-edit-tier-locked"
+        />
+      </Box>
     );
   }
 
   return (
-    <PanelBoundary>
+    // Keyed by question: a crash hides the panel for that question only.
+    <PanelBoundary key={props.questionId}>
       <Suspense fallback={<CircularProgress size={20} />}>
         <Panel {...props} />
       </Suspense>

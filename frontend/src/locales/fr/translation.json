@@ -365,7 +365,8 @@
       "auswertung_review_bulk_pro_only": "Les actions de révision groupée sont disponibles à partir de Professional.",
       "auswertung_custom_grading_schemes_enterprise_only": "Les barèmes de notation personnalisés font partie de l'offre Enterprise.",
       "auswertung_exam_monthly_quota_exceeded": "Limite mensuelle atteinte : {{used}} évaluations sur {{limit}} utilisées. Passe à Starter ou supérieur.",
-      "auswertung_submission_quota_exceeded": "Limite de soumissions par examen atteinte ({{limit}}). Passe à Professional."
+      "auswertung_submission_quota_exceeded": "Limite de soumissions par examen atteinte ({{limit}}). Passe à Professional.",
+      "ai_edit_quota_exceeded": "Quota mensuel de requêtes IA atteint: {{used}} sur {{limit}} utilisé. Il est réinitialisé au début du mois prochain."
     },
     "tierLock": {
       "reviewBulk": "La validation groupée est disponible à partir de l'offre {{tier}}. Tu peux toujours valider et modifier les notes une par une.",
@@ -2977,6 +2978,40 @@
     }
   },
   "premium": {
+    "aiEditPanel": {
+      "title": "Assistant IA",
+      "intro": "Choisissez un bloc et utilisez une action rapide ou décrivez ce qui doit changer. Une suggestion n'agit sur le brouillon qu'après «Conserver la suggestion»; rien n'est enregistré avant l'enregistrement.",
+      "block": "Bloc",
+      "blocks": {
+        "question_text": "Énoncé",
+        "correct_answer": "Réponse modèle",
+        "explanation": "Explication / critères d'évaluation"
+      },
+      "quickActions": "Actions rapides",
+      "actions": {
+        "improve_wording": "Mieux formuler",
+        "shorten": "Raccourcir",
+        "simplify": "Simplifier",
+        "more_precise": "Plus précis",
+        "harder": "Plus difficile",
+        "easier": "Plus facile"
+      },
+      "placeholder": "Que faut-il changer dans le bloc choisi?",
+      "send": "Envoyer",
+      "working": "L'IA travaille …",
+      "roleUser": "Vous",
+      "roleAi": "IA",
+      "before": "Avant",
+      "after": "Suggestion",
+      "empty": "(vide)",
+      "keep": "Conserver la suggestion",
+      "discard": "Rejeter",
+      "kept": "Suggestion reprise dans le brouillon. Rien n'est encore enregistré.",
+      "followups": "Remarques de suivi: ces blocs ne correspondent peut-être plus",
+      "hints": "Remarques automatiques sur le brouillon avec suggestion, pas une validation",
+      "appliedFailed": "L'utilisation des suggestions IA n'a pas pu être journalisée. Une nouvelle tentative aura lieu au prochain enregistrement.",
+      "outdated": "Le bloc a été modifié entre-temps. La suggestion ne correspond plus et a été abandonnée. Veuillez refaire la demande."
+    },
     "ragExamCreator": {
       "title": "Créer des questions d'examen basées sur RAG",
       "back": "Retour",
@@ -3281,6 +3316,14 @@
     "admin_user_status_update_failed": "Impossible de modifier le statut de l'utilisateur",
     "admin_user_update_failed": "Impossible de mettre à jour l'utilisateur",
     "admin_users_load_failed": "Impossible de charger la liste des utilisateurs",
+    "ai_assist_audit_failed": "L'assistance IA n'a pas pu être journalisée. Veuillez réessayer.",
+    "ai_assist_base_outdated": "Cette question a été modifiée entre-temps. Veuillez charger la nouvelle version.",
+    "ai_assist_failed": "La suggestion IA n'a pas pu être créée.",
+    "ai_assist_response_invalid": "La suggestion IA était inutilisable. Veuillez réessayer.",
+    "ai_assist_target_invalid": "Ce bloc n'existe pas pour ce type de question.",
+    "ai_assist_unavailable": "La suggestion IA n'est pas disponible pour le moment. Veuillez réessayer plus tard.",
+    "ai_edit_quota_exceeded": "Le quota mensuel de requêtes IA ({{used}} sur {{limit}}) est épuisé. Il est réinitialisé au début du mois prochain.",
+    "ai_edit_tier_insufficient": "L'édition par IA n'est disponible qu'à partir de l'abonnement Professional.",
     "approved_question_not_found": "Question introuvable",
     "archive_already_archived": "La question est déjà archivée",
     "archive_failed": "Échec de l'archivage",

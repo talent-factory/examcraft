@@ -365,7 +365,8 @@
       "auswertung_review_bulk_pro_only": "Bulk review actions are available from Professional.",
       "auswertung_custom_grading_schemes_enterprise_only": "Custom grading schemes are an Enterprise feature.",
       "auswertung_exam_monthly_quota_exceeded": "Monthly limit reached: {{used}} of {{limit}} evaluations used. Upgrade to Starter or higher.",
-      "auswertung_submission_quota_exceeded": "Per-exam submission limit reached ({{limit}}). Upgrade to Professional."
+      "auswertung_submission_quota_exceeded": "Per-exam submission limit reached ({{limit}}). Upgrade to Professional.",
+      "ai_edit_quota_exceeded": "Monthly quota for AI requests reached: {{used}} of {{limit}} used. It resets at the start of next month."
     },
     "tierLock": {
       "reviewBulk": "Bulk approve is available from the {{tier}} plan. You can still approve and override individual grades.",
@@ -2977,6 +2978,40 @@
     }
   },
   "premium": {
+    "aiEditPanel": {
+      "title": "AI assistant",
+      "intro": "Pick a block and use a quick action or describe what should change. A suggestion only affects the draft after «Keep suggestion»; nothing is saved until you save.",
+      "block": "Block",
+      "blocks": {
+        "question_text": "Question text",
+        "correct_answer": "Model answer",
+        "explanation": "Explanation / grading criteria"
+      },
+      "quickActions": "Quick actions",
+      "actions": {
+        "improve_wording": "Improve wording",
+        "shorten": "Shorten",
+        "simplify": "Simplify",
+        "more_precise": "More precise",
+        "harder": "Harder",
+        "easier": "Easier"
+      },
+      "placeholder": "What should change in the selected block?",
+      "send": "Send",
+      "working": "AI is working …",
+      "roleUser": "You",
+      "roleAi": "AI",
+      "before": "Before",
+      "after": "Suggestion",
+      "empty": "(empty)",
+      "keep": "Keep suggestion",
+      "discard": "Discard",
+      "kept": "Suggestion applied to the draft. Nothing is saved yet.",
+      "followups": "Follow-up notes: these blocks may no longer fit",
+      "hints": "Automatic notes on the draft with suggestion, not an approval",
+      "appliedFailed": "The use of AI suggestions could not be logged. It will be retried on the next save.",
+      "outdated": "The block has changed in the meantime. The suggestion no longer fits and was discarded. Please ask again."
+    },
     "ragExamCreator": {
       "title": "Create RAG-based Exam Questions",
       "back": "Back",
@@ -3281,6 +3316,14 @@
     "admin_user_status_update_failed": "Failed to change the user status",
     "admin_user_update_failed": "Failed to update the user",
     "admin_users_load_failed": "Failed to load the user list",
+    "ai_assist_audit_failed": "The AI assistance could not be logged. Please try again.",
+    "ai_assist_base_outdated": "This question has been changed in the meantime. Please load the new version.",
+    "ai_assist_failed": "The AI suggestion could not be created.",
+    "ai_assist_response_invalid": "The AI suggestion was unusable. Please try again.",
+    "ai_assist_target_invalid": "This block does not exist for this question type.",
+    "ai_assist_unavailable": "The AI suggestion is not available at the moment. Please try again later.",
+    "ai_edit_quota_exceeded": "The monthly quota for AI requests ({{used}} of {{limit}}) is used up. It resets at the start of next month.",
+    "ai_edit_tier_insufficient": "AI editing is only available from the Professional plan.",
     "approved_question_not_found": "Question not found",
     "archive_already_archived": "Question is already archived",
     "archive_failed": "Archiving failed",
