@@ -94,6 +94,16 @@ La feuille est générée dans la **langue de l'examen**, et non dans votre lang
 
 Une question reste groupée avec sa zone de réponse tant que celle-ci tient sur une page : si le bloc entier ne tient plus sur la page en cours, il commence sur la suivante. Seule une zone de réponse exceptionnellement grande — par exemple une question ouverte à très haute pondération — peut elle-même dépasser une page. Avec **Inclure les solutions**, chaque question est suivie d'un encadré contenant la solution type et l'explication — utile comme corrigé.
 
+## Cycle de vie d'un examen
+
+Un examen passe par les statuts **Brouillon → Finalisé → Exporté**. En brouillon, vous modifiez les métadonnées et les questions. **Finaliser** verrouille l'examen ; **Exporter** passe le statut à *Exporté*.
+
+Si un examen finalisé ou déjà exporté doit être modifié (par exemple pour retirer des questions), choisissez **Marquer comme brouillon**. Vous pouvez ensuite le modifier, le finaliser de nouveau et l'exporter à nouveau.
+
+!!! note
+    L'export n'est possible qu'après la finalisation. L'annulation n'est plus possible dès que des remises existent ; le bouton est alors désactivé.
+    Après un nouvel export, le fichier constitue une nouvelle version. Les examens déjà importés dans le LMS ne sont pas mis à jour automatiquement.
+
 ## Gérer les examens existants
 
 ![Exam Composer — Vue d'ensemble des examens](../screenshots/exam-composer/exam-composer-builder.png)

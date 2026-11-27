@@ -97,6 +97,16 @@ The sheet is rendered in the **exam's language**, not in your display language �
 
 A question is kept together with its answer area as long as that area fits on one page: if the whole block no longer fits on the current page, it starts on the next one. Only an unusually large answer area — e.g. a high-point open-ended question — can itself run past a single page. With **Include solutions** enabled, each question is followed by a set-off box containing the sample solution and explanation — suitable as a marking guide.
 
+## Exam Lifecycle
+
+An exam moves through the statuses **Draft → Finalized → Exported**. In draft you edit metadata and questions. **Finalize** locks the exam against changes; **Export** sets the status to *Exported*.
+
+If a finalized or already exported exam needs changes (for example to remove questions), choose **Mark as Draft**. You can then edit it, finalize it again and export it again.
+
+!!! note
+    Exporting is only possible after finalizing. Reverting is not possible once submissions exist; the button is then disabled.
+    After a new export the file is a new version. Exams already imported into the LMS are not updated automatically.
+
 ## Manage Existing Exams
 
 ![Exam Composer — Exam Overview](../screenshots/exam-composer/exam-composer-builder.png)

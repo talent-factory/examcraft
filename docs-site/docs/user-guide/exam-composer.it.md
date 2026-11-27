@@ -97,6 +97,16 @@ Il foglio viene generato nella **lingua dell'esame**, non nella vostra lingua di
 
 Una domanda resta unita alla sua area di risposta finché quest'area entra in una pagina: se l'intero blocco non entra più nella pagina corrente, inizia su quella successiva. Solo un'area di risposta eccezionalmente ampia — ad esempio una domanda aperta con moltissimi punti — può a sua volta superare una pagina. Con **Includi soluzioni** attivo, ogni domanda è seguita da un riquadro con la soluzione tipo e la spiegazione — utile come griglia di correzione.
 
+## Ciclo di vita di un esame
+
+Un esame passa attraverso gli stati **Bozza → Finalizzato → Esportato**. In bozza si modificano metadati e domande. **Finalizza** blocca l'esame alle modifiche; **Esporta** imposta lo stato su *Esportato*.
+
+Se un esame finalizzato o già esportato deve essere modificato (ad esempio per rimuovere domande), scegliere **Segna come bozza**. Poi lo si può modificare, finalizzare di nuovo ed esportare di nuovo.
+
+!!! note
+    L'esportazione è possibile solo dopo la finalizzazione. Il ripristino non è più possibile quando esistono consegne; il pulsante è quindi disattivato.
+    Dopo una nuova esportazione il file è una nuova versione. Gli esami già importati nel LMS non vengono aggiornati automaticamente.
+
 ## Gestione esami esistenti
 
 ![Exam Composer — Panoramica esami](../screenshots/exam-composer/exam-composer-builder.png)

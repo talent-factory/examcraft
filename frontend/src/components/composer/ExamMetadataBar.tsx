@@ -185,7 +185,9 @@ const ExamMetadataBar: React.FC<ExamMetadataBarProps> = ({ exam, onExport, onInv
   };
 
   const isDraft = exam.status === ExamStatus.DRAFT;
-  const isFinalized = exam.status === ExamStatus.FINALIZED;
+  // EXAMCRAFT-4: the backend allows unfinalize for finalized AND exported exams.
+  const canRevertToDraft =
+    exam.status === ExamStatus.FINALIZED || exam.status === ExamStatus.EXPORTED;
   // EXAMCRAFT-190: a withdrawn pinned version blocks finalizing (backend: 400).
   const hasWithdrawnPin = (exam.questions ?? []).some((q) => q.review_status === 'withdrawn');
 
@@ -253,7 +255,7 @@ const ExamMetadataBar: React.FC<ExamMetadataBarProps> = ({ exam, onExport, onInv
               </button>
             )}
 
-            {isFinalized && (
+            {canRevertToDraft && (
               <button
                 onClick={() => { setFinalizeError(null); unfinalizeMutation.mutate(); }}
                 disabled={unfinalizeMutation.isPending || !!exam.has_submissions}

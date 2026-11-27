@@ -1,10 +1,11 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ExamMetadataBar from '../ExamMetadataBar';
 import { ExamStatus } from '../../../types/composer';
 import type { ExamDetail, ExamQuestion } from '../../../types/composer';
+import { ComposerService } from '../../../services/ComposerService';
 
 const question = (over: Partial<ExamQuestion>): ExamQuestion => ({
   id: 1,
@@ -44,10 +45,10 @@ const exam = (questions: ExamQuestion[]): ExamDetail =>
     questions,
   }) as ExamDetail;
 
-const renderBar = (e: ExamDetail) =>
+const renderBar = (e: ExamDetail, onInvalidate: () => void = jest.fn()) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ExamMetadataBar exam={e} onExport={jest.fn()} onInvalidate={jest.fn()} />
+      <ExamMetadataBar exam={e} onExport={jest.fn()} onInvalidate={onInvalidate} />
     </QueryClientProvider>,
   );
 
@@ -60,5 +61,39 @@ describe('ExamMetadataBar — EXAMCRAFT-190 finalize with withdrawn pinned versi
   it('allows finalizing when all pinned versions are approved', () => {
     renderBar(exam([question({})]));
     expect(screen.getByRole('button', { name: /finalisieren/i })).toBeEnabled();
+  });
+});
+
+describe('ExamMetadataBar — EXAMCRAFT-4 revert to draft', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const withStatus = (status: ExamStatus, extra: Partial<ExamDetail> = {}) =>
+    ({ ...exam([question({})]), status, ...extra }) as ExamDetail;
+
+  it.each([ExamStatus.FINALIZED, ExamStatus.EXPORTED])(
+    'offers "Als Entwurf markieren" for status %s',
+    (status) => {
+      renderBar(withStatus(status));
+      expect(screen.getByRole('button', { name: /als entwurf markieren/i })).toBeEnabled();
+    },
+  );
+
+  it('does not offer the button for drafts', () => {
+    renderBar(withStatus(ExamStatus.DRAFT));
+    expect(screen.queryByRole('button', { name: /als entwurf markieren/i })).toBeNull();
+  });
+
+  it('disables the button for an exported exam with submissions', () => {
+    renderBar(withStatus(ExamStatus.EXPORTED, { has_submissions: true }));
+    expect(screen.getByRole('button', { name: /als entwurf markieren/i })).toBeDisabled();
+  });
+
+  it('unfinalizes an exported exam on click and invalidates', async () => {
+    const spy = jest.spyOn(ComposerService, 'unfinalizeExam').mockResolvedValue(undefined as never);
+    const onInvalidate = jest.fn();
+    renderBar(withStatus(ExamStatus.EXPORTED), onInvalidate);
+    fireEvent.click(screen.getByRole('button', { name: /als entwurf markieren/i }));
+    await waitFor(() => expect(onInvalidate).toHaveBeenCalled());
+    expect(spy).toHaveBeenCalledWith(5);
   });
 });

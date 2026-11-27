@@ -96,6 +96,16 @@ Der Bogen erscheint in der **Sprache der Prüfung**, nicht in Ihrer Anzeigesprac
 
 Eine Frage bleibt mit ihrem Antwortbereich zusammen, solange dieser auf eine Seite passt: Passt der ganze Block nicht mehr auf die aktuelle Seite, beginnt er auf der nächsten. Nur ein aussergewöhnlich umfangreicher Antwortbereich — etwa bei einer offenen Frage mit sehr vielen Punkten — kann selbst über eine Seite hinausgehen. Wählen Sie **Lösungen einschliessen**, erscheint zu jeder Frage ein abgesetzter Kasten mit Musterlösung und Erklärung — geeignet als Korrekturvorlage.
 
+## Lebenszyklus einer Prüfung
+
+Eine Prüfung durchläuft die Status **Entwurf → Finalisiert → Exportiert**. Im Entwurf bearbeiten Sie Metadaten und Fragen. **Finalisieren** sperrt die Prüfung für Änderungen; der **Export** setzt den Status auf *Exportiert*.
+
+Soll eine finalisierte oder bereits exportierte Prüfung nochmals angepasst werden (z. B. um Fragen zu entfernen), wählen Sie **Als Entwurf markieren**. Danach können Sie sie bearbeiten, erneut finalisieren und exportieren.
+
+!!! note
+    Exportieren ist erst nach dem Finalisieren möglich. Das Zurücksetzen ist nicht möglich, sobald Abgaben vorliegen; die Schaltfläche ist dann deaktiviert.
+    Nach einem erneuten Export ist die Datei ein neuer Stand. Bereits ins LMS importierte Prüfungen werden nicht automatisch aktualisiert.
+
 ## Bestehende Prüfungen verwalten
 
 ![Prüfungskomponist — Prüfungsübersicht](../screenshots/exam-composer/exam-composer-builder.png)
