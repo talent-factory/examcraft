@@ -96,4 +96,31 @@ describe('ExamMetadataBar — EXAMCRAFT-4 revert to draft', () => {
     await waitFor(() => expect(onInvalidate).toHaveBeenCalled());
     expect(spy).toHaveBeenCalledWith(5);
   });
+
+});
+
+describe('ExamMetadataBar — EXAMCRAFT-9 export gate', () => {
+  const withStatus = (status: ExamStatus, extra: Partial<ExamDetail> = {}) =>
+    ({ ...exam([question({})]), status, ...extra }) as ExamDetail;
+
+  it('disables export for drafts (backend requires finalizing first)', () => {
+    renderBar(withStatus(ExamStatus.DRAFT));
+    expect(screen.getByRole('button', { name: /exportieren/i })).toBeDisabled();
+  });
+
+  it.each([ExamStatus.FINALIZED, ExamStatus.EXPORTED])(
+    'keeps export enabled for status %s',
+    (status) => {
+      renderBar(withStatus(status));
+      expect(screen.getByRole('button', { name: /exportieren/i })).toBeEnabled();
+    },
+  );
+
+  it('explains the finalize requirement only when the draft has questions', () => {
+    const { unmount } = renderBar(withStatus(ExamStatus.DRAFT));
+    expect(screen.getByRole('button', { name: /exportieren/i })).toHaveAttribute('title', expect.stringMatching(/finalisieren/i));
+    unmount();
+    renderBar(withStatus(ExamStatus.DRAFT, { question_count: 0 }));
+    expect(screen.getByRole('button', { name: /exportieren/i })).not.toHaveAttribute('title');
+  });
 });

@@ -268,7 +268,8 @@ const ExamMetadataBar: React.FC<ExamMetadataBarProps> = ({ exam, onExport, onInv
 
             <button
               onClick={onExport}
-              disabled={exam.question_count === 0}
+              disabled={exam.question_count === 0 || isDraft}
+              title={isDraft && exam.question_count > 0 ? t('composer.examMetadata.exportBlockedDraft') : undefined}
               className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {t('composer.examMetadata.export')}

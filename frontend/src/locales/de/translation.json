@@ -2626,6 +2626,7 @@
       "unfinalizingPending": "Zurücksetzen...",
       "markAsDraft": "Als Entwurf markieren",
       "unfinalizeBlockedSubmissions": "Zurücksetzen nicht möglich: Es liegen bereits Abgaben vor.",
+      "exportBlockedDraft": "Exportieren nicht möglich: Prüfung zuerst finalisieren.",
       "export": "Exportieren",
       "editDialogTitle": "Prüfung bearbeiten",
       "fieldTitle": "Titel",

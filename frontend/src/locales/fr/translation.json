@@ -2626,6 +2626,7 @@
       "unfinalizingPending": "Annulation...",
       "markAsDraft": "Marquer comme brouillon",
       "unfinalizeBlockedSubmissions": "Annulation impossible : des remises existent déjà.",
+      "exportBlockedDraft": "Export impossible : finalisez d'abord l'examen.",
       "export": "Exporter",
       "editDialogTitle": "Modifier l'examen",
       "fieldTitle": "Titre",

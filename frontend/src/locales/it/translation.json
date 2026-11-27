@@ -2626,6 +2626,7 @@
       "unfinalizingPending": "Ripristino...",
       "markAsDraft": "Segna come bozza",
       "unfinalizeBlockedSubmissions": "Ripristino non possibile: esistono già consegne.",
+      "exportBlockedDraft": "Esportazione non possibile: finalizzare prima l'esame.",
       "export": "Esporta",
       "editDialogTitle": "Modifica esame",
       "fieldTitle": "Titolo",

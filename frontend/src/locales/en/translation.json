@@ -2626,6 +2626,7 @@
       "unfinalizingPending": "Reverting...",
       "markAsDraft": "Mark as Draft",
       "unfinalizeBlockedSubmissions": "Reverting is not possible: submissions already exist.",
+      "exportBlockedDraft": "Export not possible: finalize the exam first.",
       "export": "Export",
       "editDialogTitle": "Edit Exam",
       "fieldTitle": "Title",
