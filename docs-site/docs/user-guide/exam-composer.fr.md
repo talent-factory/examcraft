@@ -103,6 +103,7 @@ Si un examen finalisé ou déjà exporté doit être modifié (par exemple pour 
 !!! note
     L'export n'est possible qu'après la finalisation. L'annulation n'est plus possible dès que des remises existent ; le bouton est alors désactivé.
     Après un nouvel export, le fichier constitue une nouvelle version. Les examens déjà importés dans le LMS ne sont pas mis à jour automatiquement.
+    Un examen exporté une fois ne peut plus être supprimé, même après avoir été remis à l'état *Brouillon*. L'archivage reste possible.
 
 ## Gérer les examens existants
 

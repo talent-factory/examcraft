@@ -1972,6 +1972,57 @@ class TestExamWorkflowApiExtra(
         assert response.status_code == 200
         assert response.json()["status"] == "draft"
 
+    def test_export_marker_survives_draft_and_blocks_delete(
+        self, exam_client, exam_db, exam_institution, exam_user
+    ):
+        """EXAMCRAFT-8: exported -> draft -> archive -> delete stays blocked (409)."""
+        create_resp = exam_client.post(
+            "/api/v1/exams/", json={"title": "Export Marker"}
+        )
+        exam_id = create_resp.json()["id"]
+        q = self._create_approved_question(exam_db, exam_institution.id, exam_user.id)
+        exam_client.post(
+            f"/api/v1/exams/{exam_id}/questions", json={"question_ids": [q.id]}
+        )
+        assert exam_client.get(f"/api/v1/exams/{exam_id}").json()["exported_at"] is None
+
+        exam_client.post(f"/api/v1/exams/{exam_id}/finalize")
+        assert exam_client.get(f"/api/v1/exams/{exam_id}/export/md").status_code == 200
+        marker = exam_client.get(f"/api/v1/exams/{exam_id}").json()["exported_at"]
+        assert marker is not None
+
+        # A second export keeps the first timestamp.
+        assert exam_client.get(f"/api/v1/exams/{exam_id}/export/md").status_code == 200
+        assert (
+            exam_client.get(f"/api/v1/exams/{exam_id}").json()["exported_at"] == marker
+        )
+
+        # Back to draft: status no longer "exported", marker stays.
+        resp = exam_client.post(f"/api/v1/exams/{exam_id}/unfinalize")
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "draft"
+        assert resp.json()["exported_at"] == marker
+
+        resp = exam_client.post(
+            f"/api/v1/exams/{exam_id}/archive", json={"reason": "Aufräumen"}
+        )
+        assert resp.status_code == 200
+
+        # Restore leaves the marker alone; archive again before deleting.
+        resp = exam_client.post(f"/api/v1/exams/{exam_id}/restore")
+        assert resp.status_code == 200
+        assert resp.json()["exported_at"] == marker
+        resp = exam_client.post(
+            f"/api/v1/exams/{exam_id}/archive", json={"reason": "Aufräumen"}
+        )
+        assert resp.status_code == 200
+
+        resp = exam_client.delete(f"/api/v1/exams/{exam_id}")
+        assert resp.status_code == 409
+        # The export guard fired, not the "archive first" guard.
+        assert "xport" in str(resp.json()["detail"])
+        assert exam_client.get(f"/api/v1/exams/{exam_id}").status_code == 200
+
 
 # ---------------------------------------------------------------------------
 # 5f: Export endpoint coverage

@@ -106,6 +106,7 @@ If a finalized or already exported exam needs changes (for example to remove que
 !!! note
     Exporting is only possible after finalizing. Reverting is not possible once submissions exist; the button is then disabled.
     After a new export the file is a new version. Exams already imported into the LMS are not updated automatically.
+    An exam that has been exported once can no longer be deleted, even after it has been set back to *Draft*. Archiving remains possible.
 
 ## Manage Existing Exams
 

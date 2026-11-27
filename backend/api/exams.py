@@ -183,6 +183,8 @@ class ExamOut(BaseModel):
     archived_at: Optional[datetime] = None
     archived_by: Optional[int] = None
     archive_reason: Optional[str] = None
+    # EXAMCRAFT-8: persistent export marker (first successful export, never reset).
+    exported_at: Optional[datetime] = None
     # Whether the exam has submissions — needed by the frontend for the
     # ``canDelete`` logic (disabled state of the delete button).
     has_submissions: bool = False
@@ -339,6 +341,7 @@ def _exam_to_out(exam: Exam, has_submissions: Optional[bool] = None) -> dict:
         "archived_at": exam.archived_at,
         "archived_by": exam.archived_by,
         "archive_reason": exam.archive_reason,
+        "exported_at": exam.exported_at,
         "has_submissions": has_submissions,
     }
 
@@ -362,7 +365,9 @@ def _exam_delete_block_reason(db: Session, exam: Exam, locale: str) -> Optional[
     """
     if exam.archived_at is None:
         return t("delete_exam_requires_archive", locale=locale)
-    if exam.status == ExamStatus.EXPORTED.value:
+    # EXAMCRAFT-8: the persistent marker decides, not the current status —
+    # otherwise exported -> draft -> archive would circumvent the guard.
+    if exam.exported_at is not None or exam.status == ExamStatus.EXPORTED.value:
         return t("delete_exam_exported", locale=locale)
     if _exam_has_submissions(db, exam.id):
         return t("delete_exam_has_submissions", locale=locale)
@@ -1287,6 +1292,7 @@ async def delete_exam(
         "archived_at": exam.archived_at.isoformat() if exam.archived_at else None,
         "archived_by": exam.archived_by,
         "archive_reason": exam.archive_reason,
+        "exported_at": exam.exported_at.isoformat() if exam.exported_at else None,
     }
 
     from services.audit_service import AuditService
@@ -2522,10 +2528,13 @@ async def export_exam(
         # handing the Dozent a file with nothing in it.
         raise api_error(400, "exams_export_all_questions_unscoreable", locale)
 
-    # Update status to exported if currently finalized
+    # Update status to exported if currently finalized; set the persistent
+    # marker on the first successful export (EXAMCRAFT-8, never reset).
     if exam.status == ExamStatus.FINALIZED.value:
         exam.status = ExamStatus.EXPORTED.value
-        db.commit()
+    if exam.exported_at is None:
+        exam.exported_at = datetime.utcnow()
+    db.commit()
 
     return Response(
         content=content,

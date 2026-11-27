@@ -57,6 +57,8 @@ export interface Exam {
   archived_at?: string | null;
   archived_by?: number | null;
   archive_reason?: string | null;
+  // EXAMCRAFT-8: persistent export marker (first export, never reset). Blocks deletion.
+  exported_at?: string | null;
   // Whether the exam has submissions (guard for the delete button).
   has_submissions?: boolean;
 }

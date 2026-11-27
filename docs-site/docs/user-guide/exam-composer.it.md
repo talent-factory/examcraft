@@ -106,6 +106,7 @@ Se un esame finalizzato o già esportato deve essere modificato (ad esempio per 
 !!! note
     L'esportazione è possibile solo dopo la finalizzazione. Il ripristino non è più possibile quando esistono consegne; il pulsante è quindi disattivato.
     Dopo una nuova esportazione il file è una nuova versione. Gli esami già importati nel LMS non vengono aggiornati automaticamente.
+    Un esame esportato almeno una volta non può più essere eliminato, nemmeno dopo essere stato riportato a *Bozza*. L'archiviazione resta possibile.
 
 ## Gestione esami esistenti
 

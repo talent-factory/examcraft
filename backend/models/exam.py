@@ -163,6 +163,11 @@ class Exam(Base):
     )
     archive_reason = Column(Text, nullable=True)
 
+    # EXAMCRAFT-8: persistent export marker. Set on the first successful
+    # export and never reset (unfinalize/archive/restore leave it alone), so
+    # the delete guard cannot be bypassed via exported -> draft -> archive.
+    exported_at = Column(DateTime(), nullable=True)
+
     institution = relationship(
         "Institution",
         foreign_keys=[institution_id],

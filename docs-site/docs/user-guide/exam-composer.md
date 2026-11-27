@@ -105,6 +105,7 @@ Soll eine finalisierte oder bereits exportierte Prüfung nochmals angepasst werd
 !!! note
     Exportieren ist erst nach dem Finalisieren möglich. Das Zurücksetzen ist nicht möglich, sobald Abgaben vorliegen; die Schaltfläche ist dann deaktiviert.
     Nach einem erneuten Export ist die Datei ein neuer Stand. Bereits ins LMS importierte Prüfungen werden nicht automatisch aktualisiert.
+    Eine einmal exportierte Prüfung lässt sich nicht mehr löschen, auch nicht, nachdem sie wieder auf *Entwurf* gesetzt wurde. Archivieren bleibt möglich.
 
 ## Bestehende Prüfungen verwalten
 
