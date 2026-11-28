@@ -24,7 +24,7 @@ from database import get_db
 from main import app
 from models.auth import Institution, User, UserStatus
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.student import Student, StudentClass
 from models.submission import ImportJob
 from services.auswertung_quotas import (
@@ -72,21 +72,27 @@ def _make_user(db: Session, institution_id: int) -> User:
 
 
 def _make_exam(db: Session, institution_id: int) -> Exam:
-    q1 = QuestionReview(
-        question_text="Q?",
-        question_type="single_choice",
-        options=["A", "B"],
-        correct_answer="A",
-        difficulty="easy",
-        topic="X",
+    q1 = create_question(
+        db,
+        content={
+            "question_text": "Q?",
+            "question_type": "single_choice",
+            "options": ["A", "B"],
+            "correct_answer": "A",
+            "difficulty": "easy",
+            "topic": "X",
+        },
         institution_id=institution_id,
     )
-    q2 = QuestionReview(
-        question_text="W?",
-        question_type="true_false",
-        correct_answer="wahr",
-        difficulty="easy",
-        topic="X",
+    q2 = create_question(
+        db,
+        content={
+            "question_text": "W?",
+            "question_type": "true_false",
+            "correct_answer": "wahr",
+            "difficulty": "easy",
+            "topic": "X",
+        },
         institution_id=institution_id,
     )
     db.add_all([q1, q2])

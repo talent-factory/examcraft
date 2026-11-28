@@ -13,7 +13,7 @@ from datetime import date
 
 from models.auth import Institution
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from services import question_version_service as qvs
 
 
@@ -31,11 +31,14 @@ def _exam_and_question(db):
         language="de",
         institution_id=inst.id,
     )
-    q = QuestionReview(
-        question_text="Q?",
-        question_type="open_ended",
-        difficulty="easy",
-        topic="T",
+    q = create_question(
+        db,
+        content={
+            "question_text": "Q?",
+            "question_type": "open_ended",
+            "difficulty": "easy",
+            "topic": "T",
+        },
         institution_id=inst.id,
         review_status="approved",
     )
@@ -54,7 +57,6 @@ def test_position_without_version_violates_constraint(test_db, no_autopin_versio
 
 def test_position_with_pinned_version_is_accepted(test_db, no_autopin_version):
     exam, q = _exam_and_question(test_db)
-    qvs.ensure_first_version(test_db, q)
     version = qvs.get_current_approved_version(q)
     eq = ExamQuestion(
         exam_id=exam.id,
@@ -123,7 +125,6 @@ def test_migration_aborts_with_position_without_version_then_succeeds(
         assert f"({eq.id}, {q.id})" in str(exc.value)
         assert _is_nullable(conn)
 
-        qvs.ensure_first_version(test_db, q)
         eq.question_version_id = qvs.get_current_approved_version(q).id
         test_db.flush()
         migration.upgrade()

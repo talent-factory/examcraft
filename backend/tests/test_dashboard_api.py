@@ -10,6 +10,7 @@ from main import app
 from models.auth import AuditLog, Institution, User, UserStatus
 from models.document import Document
 from models.question_review import QuestionReview, ReviewStatus
+from services.question_version_service import create_question
 from models.exam import Exam
 from utils.auth_utils import get_current_active_user
 from database import get_db
@@ -88,12 +89,15 @@ def make_question(
     status: str = ReviewStatus.PENDING.value,
     topic: str = "Mathe",
 ) -> QuestionReview:
-    q = QuestionReview(
-        question_text="Was ist 2+2?",
-        question_type="open_ended",
-        difficulty="easy",
-        topic=topic,
-        language="de",
+    q = create_question(
+        test_db,
+        content={
+            "question_text": "Was ist 2+2?",
+            "question_type": "open_ended",
+            "difficulty": "easy",
+            "topic": topic,
+            "language": "de",
+        },
         review_status=status,
         institution_id=institution_id,
         created_by=user_id,
@@ -392,12 +396,15 @@ class TestDashboardActivity:
         # Create the QuestionReview row whose topic the helper should
         # surface, but plant an AuditLog WITHOUT the topic in
         # additional_data — the path the helper has to fall back through.
-        q = QuestionReview(
-            question_text="Frage?",
-            question_type="open_ended",
-            difficulty="easy",
-            topic="ResolvedTopic",
-            language="de",
+        q = create_question(
+            test_db,
+            content={
+                "question_text": "Frage?",
+                "question_type": "open_ended",
+                "difficulty": "easy",
+                "topic": "ResolvedTopic",
+                "language": "de",
+            },
             review_status=ReviewStatus.APPROVED.value,
             institution_id=inst.id,
             created_by=user.id,

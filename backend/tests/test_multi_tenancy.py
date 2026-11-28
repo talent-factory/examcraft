@@ -12,6 +12,8 @@ import pytest
 from models.auth import User, Role, Institution, UserStatus, UserRole
 from models.document import Document, DocumentStatus
 from models.question_review import QuestionReview, ReviewStatus
+from services.question_content import content_of
+from services.question_version_service import create_question
 from services.auth_service import AuthService
 from utils.tenant_utils import TenantFilter, get_tenant_context
 
@@ -173,22 +175,28 @@ def test_question_tenant_isolation(db):
     user2 = create_user(db, "user2@university-b.edu", institution2.id)
 
     # Create questions for each institution
-    q1 = QuestionReview(
-        question_text="Question from Institution 1?",
-        question_type="single_choice",
-        difficulty="medium",
-        topic="Math",
-        language="en",
+    q1 = create_question(
+        db,
+        content={
+            "question_text": "Question from Institution 1?",
+            "question_type": "single_choice",
+            "difficulty": "medium",
+            "topic": "Math",
+            "language": "en",
+        },
         review_status=ReviewStatus.PENDING.value,
         institution_id=institution1.id,
         created_by=user1.id,
     )
-    q2 = QuestionReview(
-        question_text="Question from Institution 2?",
-        question_type="single_choice",
-        difficulty="medium",
-        topic="Science",
-        language="en",
+    q2 = create_question(
+        db,
+        content={
+            "question_text": "Question from Institution 2?",
+            "question_type": "single_choice",
+            "difficulty": "medium",
+            "topic": "Science",
+            "language": "en",
+        },
         review_status=ReviewStatus.PENDING.value,
         institution_id=institution2.id,
         created_by=user2.id,
@@ -206,7 +214,7 @@ def test_question_tenant_isolation(db):
     questions1 = filtered_query1.all()
 
     assert len(questions1) == 1
-    assert questions1[0].topic == "Math"
+    assert content_of(questions1[0]).topic == "Math"
 
     # User 2 should only see questions from institution 2
     tenant_context2 = get_tenant_context(user2)
@@ -217,7 +225,7 @@ def test_question_tenant_isolation(db):
     questions2 = filtered_query2.all()
 
     assert len(questions2) == 1
-    assert questions2[0].topic == "Science"
+    assert content_of(questions2[0]).topic == "Science"
 
 
 def test_superuser_can_see_all_data(db):

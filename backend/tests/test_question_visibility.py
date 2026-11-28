@@ -15,7 +15,7 @@ versehentlich "korrigiert" wird.
 import json
 
 import pytest
-from services import question_version_service as qvs
+from services.question_content import content_of
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -30,6 +30,7 @@ from models.question_review import (
     ReviewHistory,
     ReviewStatus,
 )
+from services.question_version_service import create_question
 from services.org_unit_service import delete_org_unit
 from utils.auth_utils import get_current_user, get_current_active_user
 from utils.question_visibility import (
@@ -163,11 +164,14 @@ def make_question(
     status=ReviewStatus.APPROVED.value,
     suffix="q",
 ):
-    q = QuestionReview(
-        question_text=f"Was ist {suffix}?",
-        question_type="open_ended",
-        difficulty="easy",
-        topic=suffix,
+    q = create_question(
+        db,
+        content={
+            "question_text": f"Was ist {suffix}?",
+            "question_type": "open_ended",
+            "difficulty": "easy",
+            "topic": suffix,
+        },
         review_status=status,
         institution_id=institution_id,
         created_by=created_by,
@@ -176,7 +180,6 @@ def make_question(
     )
     db.add(q)
     db.flush()
-    qvs.ensure_first_version(db, q)
     return q
 
 
@@ -621,11 +624,14 @@ def test_edit_question_clears_org_unit_id_when_leaving_team(qv_db, qv_client):
 def test_new_question_defaults_to_institution_visibility(qv_db):
     inst = make_institution(qv_db, "def1")
     creator = make_user(qv_db, inst.id, "def1a")
-    q = QuestionReview(
-        question_text="Default?",
-        question_type="open_ended",
-        difficulty="easy",
-        topic="default",
+    q = create_question(
+        qv_db,
+        content={
+            "question_text": "Default?",
+            "question_type": "open_ended",
+            "difficulty": "easy",
+            "topic": "default",
+        },
         review_status=ReviewStatus.PENDING.value,
         institution_id=inst.id,
         created_by=creator.id,
@@ -639,6 +645,8 @@ def test_new_question_defaults_to_institution_visibility(qv_db):
 
 
 def test_team_visibility_without_org_unit_violates_check_constraint(qv_db):
+    # Direct construction on purpose: the CHECK fires on the question row,
+    # create_question flushes, so the error would surface outside pytest.raises.
     inst = make_institution(qv_db, "cc1")
     q = QuestionReview(
         question_text="Invalid?",
@@ -660,6 +668,7 @@ def test_org_unit_id_set_without_team_visibility_violates_check_constraint(qv_db
     """Reverse direction of the biconditional — the constraint is
     ``(visibility = 'team') = (org_unit_id IS NOT NULL)``, not just a
     one-way ``team requires org_unit_id``."""
+    # Direct construction on purpose, see the test above.
     inst = make_institution(qv_db, "cc2")
     ou = make_org_unit(qv_db, inst.id, "cc2")
     q = QuestionReview(
@@ -865,11 +874,14 @@ def test_edit_question_institution_visibility_on_orphan_question_returns_400(
     except-Exception handler instead of a clear 400."""
     su_inst = make_institution(qv_db, "orph1")
     su = make_user(qv_db, su_inst.id, "orph1su", is_superuser=True)
-    q = QuestionReview(
-        question_text="Orphan?",
-        question_type="open_ended",
-        difficulty="easy",
-        topic="orphan",
+    q = create_question(
+        qv_db,
+        content={
+            "question_text": "Orphan?",
+            "question_type": "open_ended",
+            "difficulty": "easy",
+            "topic": "orphan",
+        },
         review_status=ReviewStatus.PENDING.value,
         institution_id=None,
         created_by=None,
@@ -948,6 +960,8 @@ def test_visibility_change_keeps_approved_status_and_content_edit_makes_new_vers
     )
     qv_db.commit()
     login(qv_client, editor)
+    original_text = content_of(q).question_text
+    assert original_text
 
     resp = qv_client.put(
         f"/api/v1/questions/{q.id}/edit", json={"visibility": "private"}
@@ -965,7 +979,7 @@ def test_visibility_change_keeps_approved_status_and_content_edit_makes_new_vers
     qv_db.expire_all()
     qv_db.refresh(q)
     assert q.review_status == ReviewStatus.APPROVED.value
-    assert q.question_text != "Silently changed wording"
+    assert content_of(q).question_text == original_text
 
 
 def test_noop_edit_of_approved_question_is_allowed(qv_db, qv_client):
@@ -978,7 +992,8 @@ def test_noop_edit_of_approved_question_is_allowed(qv_db, qv_client):
     login(qv_client, editor)
 
     resp = qv_client.put(
-        f"/api/v1/questions/{q.id}/edit", json={"question_text": q.question_text}
+        f"/api/v1/questions/{q.id}/edit",
+        json={"question_text": content_of(q).question_text},
     )
     assert resp.status_code == 200
     assert resp.json()["review_status"] == ReviewStatus.APPROVED.value

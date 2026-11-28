@@ -23,6 +23,7 @@ from main import app
 from models.auth import AuditLog, Institution, User, UserStatus
 from services.auth_service import AuthService
 from tests.conftest import login_headers as _login_headers
+from services.question_version_service import create_question
 
 client = TestClient(app)
 
@@ -337,13 +338,15 @@ def test_export_data_includes_questions_and_documents(test_client, gdpr_test_use
     Dokument-Abschnitt `upload_date`/`metadata` statt `created_at`/
     `doc_metadata`. Alle bisherigen Tests liefen ohne Fragen und Dokumente."""
     from models.document import Document, DocumentStatus
-    from models.question_review import QuestionReview
 
-    question = QuestionReview(
-        question_text="Was ist ein Export?",
-        question_type="single_choice",
-        difficulty="medium",
-        topic="DSGVO",
+    question = create_question(
+        db,
+        content={
+            "question_text": "Was ist ein Export?",
+            "question_type": "single_choice",
+            "difficulty": "medium",
+            "topic": "DSGVO",
+        },
         institution_id=gdpr_test_user.institution_id,
         created_by=gdpr_test_user.id,
         review_status="approved",
@@ -378,7 +381,6 @@ def test_export_data_includes_questions_and_documents(test_client, gdpr_test_use
 def test_export_data_excludes_other_users_data(test_client, gdpr_test_user, db):
     """Der Export darf keine Fragen oder Dokumente anderer Nutzer enthalten."""
     from models.document import Document, DocumentStatus
-    from models.question_review import QuestionReview
 
     other = User(
         email="other@gdpr-api-test-institution.ch",
@@ -392,11 +394,14 @@ def test_export_data_excludes_other_users_data(test_client, gdpr_test_user, db):
     db.commit()
     db.add_all(
         [
-            QuestionReview(
-                question_text="Fremde Frage",
-                question_type="single_choice",
-                difficulty="medium",
-                topic="DSGVO",
+            create_question(
+                db,
+                content={
+                    "question_text": "Fremde Frage",
+                    "question_type": "single_choice",
+                    "difficulty": "medium",
+                    "topic": "DSGVO",
+                },
                 institution_id=other.institution_id,
                 created_by=other.id,
             ),

@@ -15,6 +15,8 @@ from models.document import Document
 from models.exam import Exam
 from models.question_generation_job import QuestionGenerationJob
 from models.question_review import QuestionReview
+from models.question_version import QuestionVersion
+from services.question_version_service import create_question
 from services import zitadel_user_service
 from services.gdpr_deletion_service import delete_user_and_gdpr_data
 
@@ -243,11 +245,15 @@ def test_delete_user_and_gdpr_data_anonymizes_question_review(test_db):
     institution = _make_institution(test_db, "gdpr-del-svc-qr")
     user = _make_user(test_db, institution, "qr@gdpr-del-svc-qr.ch")
 
-    question = QuestionReview(
-        question_text="Was ist 1+1?",
-        question_type="single_choice",
-        difficulty="easy",
-        topic="Mathe",
+    question = create_question(
+        test_db,
+        content={
+            "question_text": "Was ist 1+1?",
+            "question_type": "single_choice",
+            "difficulty": "easy",
+            "topic": "Mathe",
+        },
+        review_status="approved",
         institution_id=institution.id,
         created_by=user.id,
         reviewed_by=user.id,
@@ -255,13 +261,21 @@ def test_delete_user_and_gdpr_data_anonymizes_question_review(test_db):
     test_db.add(question)
     test_db.commit()
     question_id = question.id
+    version_id = question.versions[0].id
+    assert question.versions[0].created_by == user.id
+    assert question.versions[0].reviewed_by == user.id
 
     delete_user_and_gdpr_data(test_db, user, action="account_deleted_immediately")
 
+    test_db.expire_all()
     persisted = test_db.get(QuestionReview, question_id)
     assert persisted is not None
     assert persisted.created_by is None
     assert persisted.reviewed_by is None
+    version = test_db.get(QuestionVersion, version_id)
+    assert version is not None
+    assert version.created_by is None
+    assert version.reviewed_by is None
 
 
 def test_delete_user_keeps_generated_question_and_clears_job_link(test_db):
@@ -277,11 +291,14 @@ def test_delete_user_keeps_generated_question_and_clears_job_link(test_db):
     )
     test_db.add(job)
     test_db.flush()
-    question = QuestionReview(
-        question_text="Was ist 1+1?",
-        question_type="single_choice",
-        difficulty="easy",
-        topic="Mathe",
+    question = create_question(
+        test_db,
+        content={
+            "question_text": "Was ist 1+1?",
+            "question_type": "single_choice",
+            "difficulty": "easy",
+            "topic": "Mathe",
+        },
         institution_id=institution.id,
         created_by=user.id,
         generation_job_id=job.id,

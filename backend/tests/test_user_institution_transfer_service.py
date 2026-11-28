@@ -1,6 +1,7 @@
 """Unit tests for user_institution_transfer_service."""
 
 from models.document import Document, DocumentStatus
+from services.question_version_service import create_question
 
 
 def test_document_model_has_pending_reindex_column(test_db, test_institution):
@@ -112,7 +113,6 @@ def test_preview_returns_correct_counts(test_db, test_institution):
     from models.auth import User, Institution
     from models.document import Document, DocumentStatus
     from models.exam import Exam
-    from models.question_review import QuestionReview
     from models.tag import Tag
     from services.user_institution_transfer_service import preview_transfer
 
@@ -171,11 +171,14 @@ def test_preview_returns_correct_counts(test_db, test_institution):
     # 2 question reviews
     for i in range(2):
         test_db.add(
-            QuestionReview(
-                question_text=f"q{i}",
-                question_type="single_choice",
-                difficulty="medium",
-                topic=f"topic{i}",
+            create_question(
+                test_db,
+                content={
+                    "question_text": f"q{i}",
+                    "question_type": "single_choice",
+                    "difficulty": "medium",
+                    "topic": f"topic{i}",
+                },
                 created_by=user.id,
                 institution_id=test_institution.id,
             )
@@ -342,7 +345,6 @@ def test_transfer_user_moves_all_artifact_types(test_db, test_institution):
     from models.auth import User, Institution
     from models.document import Document, DocumentStatus
     from models.exam import Exam
-    from models.question_review import QuestionReview
     from models.tag import Tag
     from services.user_institution_transfer_service import (
         transfer_user,
@@ -405,12 +407,15 @@ def test_transfer_user_moves_all_artifact_types(test_db, test_institution):
     exam = Exam(
         title="e", created_by=target_user.id, institution_id=test_institution.id
     )
-    review = QuestionReview(
-        question_text="q",
+    review = create_question(
+        test_db,
+        content={
+            "question_text": "q",
+            "question_type": "single_choice",
+            "difficulty": "easy",
+            "topic": "t",
+        },
         created_by=target_user.id,
-        question_type="single_choice",
-        difficulty="easy",
-        topic="t",
         institution_id=test_institution.id,
     )
     tag = Tag(name="t", created_by=target_user.id, institution_id=test_institution.id)
@@ -1112,7 +1117,6 @@ def test_transfer_dedups_duplicate_institution_tag(test_db, test_institution):
     from sqlalchemy import func, text
     from models.auth import User
     from models.document import Document, DocumentStatus
-    from models.question_review import QuestionReview
     from models.tag import Tag, QuestionTag, DocumentTag
     from services.user_institution_transfer_service import (
         transfer_user,
@@ -1158,11 +1162,14 @@ def test_transfer_dedups_duplicate_institution_tag(test_db, test_institution):
     test_db.commit()
 
     # Link the source tag to a question and a document.
-    review = QuestionReview(
-        question_text="q",
-        question_type="single_choice",
-        difficulty="easy",
-        topic="t",
+    review = create_question(
+        test_db,
+        content={
+            "question_text": "q",
+            "question_type": "single_choice",
+            "difficulty": "easy",
+            "topic": "t",
+        },
         created_by=user.id,
         institution_id=test_institution.id,
     )
@@ -1220,7 +1227,6 @@ def test_transfer_dedup_avoids_duplicate_link(test_db, test_institution):
     (question_id, tag_id) link — the redundant source link is dropped."""
     from sqlalchemy import text
     from models.auth import User
-    from models.question_review import QuestionReview
     from models.tag import Tag, QuestionTag
     from services.user_institution_transfer_service import (
         transfer_user,
@@ -1263,11 +1269,14 @@ def test_transfer_dedup_avoids_duplicate_link(test_db, test_institution):
     test_db.add_all([source_tag, target_tag])
     test_db.commit()
 
-    review = QuestionReview(
-        question_text="q",
-        question_type="single_choice",
-        difficulty="easy",
-        topic="t",
+    review = create_question(
+        test_db,
+        content={
+            "question_text": "q",
+            "question_type": "single_choice",
+            "difficulty": "easy",
+            "topic": "t",
+        },
         created_by=user.id,
         institution_id=test_institution.id,
     )

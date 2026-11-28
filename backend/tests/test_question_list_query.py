@@ -8,7 +8,6 @@ import json
 import uuid
 
 import pytest
-from services import question_version_service as qvs
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -21,6 +20,9 @@ from models.question_review import (
     QuestionReviewVisibility,
     ReviewStatus,
 )
+from services import question_version_service as qvs
+from services.question_version_service import create_question
+from tests.review_workflow_support import split_content
 from utils.auth_utils import get_current_active_user, get_current_user
 from models.document import Document
 from models.question_review import QuestionSourceDocument
@@ -148,16 +150,14 @@ def _question(db, institution_id, created_by, text="Frage", **kw):
         visibility=QuestionReviewVisibility.INSTITUTION,
     )
     defaults.update(kw)
-    q = QuestionReview(
-        question_text=text,
+    content, rest = split_content({"question_text": text, **defaults})
+    return create_question(
+        db,
+        content=content,
         institution_id=institution_id,
         created_by=created_by,
-        **defaults,
+        **rest,
     )
-    db.add(q)
-    db.flush()
-    qvs.ensure_first_version(db, q)
-    return q
 
 
 def _login(client, user):
@@ -383,7 +383,21 @@ def test_catalog_invalid_status_error_code(db, client, world):
 
 def test_catalog_accepts_legacy_edited_status(db, client, world):
     inst, owner, viewer = world
-    edited = _question(db, inst.id, owner.id, review_status=ReviewStatus.EDITED.value)
+    # A legacy row: status "edited" on the question (create_question would
+    # store it as pending), version 1 built from the row.
+    edited = QuestionReview(
+        question_text="Legacy bearbeitet",
+        question_type="open_ended",
+        difficulty="easy",
+        topic="Thema",
+        review_status=ReviewStatus.EDITED.value,
+        visibility=QuestionReviewVisibility.INSTITUTION,
+        institution_id=inst.id,
+        created_by=owner.id,
+    )
+    db.add(edited)
+    db.flush()
+    qvs.ensure_first_version(db, edited)
     _question(db, inst.id, owner.id)
     db.commit()
     _login(client, viewer)

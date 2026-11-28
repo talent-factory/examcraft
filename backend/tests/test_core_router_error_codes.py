@@ -46,7 +46,7 @@ from database import get_db
 from main import app
 from models.auth import Institution, User, UserStatus
 from models.exam import Exam, ExamQuestion, ExamVisibility
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.student import Student
 from models.submission import MoodleConnection, Submission
 from tests.test_error_codes_contract import IMPORT_JOB_LOG_WRITERS
@@ -470,12 +470,15 @@ def _exam(
     db.add(exam)
     db.flush()
     for i in range(questions):
-        q = QuestionReview(
-            question_text=f"Frage {i}?",
-            question_type="true_false",
-            correct_answer="wahr",
-            difficulty="easy",
-            topic="T",
+        q = create_question(
+            db,
+            content={
+                "question_text": f"Frage {i}?",
+                "question_type": "true_false",
+                "correct_answer": "wahr",
+                "difficulty": "easy",
+                "topic": "T",
+            },
             institution_id=inst_id,
         )
         db.add(q)
@@ -1049,12 +1052,15 @@ def test_rag_retry_already_succeeded(test_db: Session) -> None:
     test_db.add(job)
     test_db.flush()
     test_db.add(
-        QuestionReview(
-            question_text="Frage?",
-            question_type="true_false",
-            correct_answer="wahr",
-            difficulty="easy",
-            topic="T",
+        create_question(
+            test_db,
+            content={
+                "question_text": "Frage?",
+                "question_type": "true_false",
+                "correct_answer": "wahr",
+                "difficulty": "easy",
+                "topic": "T",
+            },
             institution_id=inst.id,
             generation_job_id=job.id,
         )

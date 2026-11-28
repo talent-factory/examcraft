@@ -25,7 +25,7 @@ from database import get_db
 from main import app
 from models.auth import Institution, Role, User, UserStatus
 from models.exam import Exam, ExamQuestion, ExamVisibility
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.submission import MoodleConnection
 from services.exam_export_service import MoodleXmlExporter
 from services.import_drivers import MoodleApiDriver
@@ -72,21 +72,27 @@ def _make_user(db: Session, institution_id: int) -> User:
 
 
 def _setup_exam(db: Session, institution_id: int) -> Exam:
-    q1 = QuestionReview(
-        question_text="Hauptstadt der Schweiz?",
-        question_type="single_choice",
-        options=["A", "B"],
-        correct_answer="Bern",
-        difficulty="easy",
-        topic="Geo",
+    q1 = create_question(
+        db,
+        content={
+            "question_text": "Hauptstadt der Schweiz?",
+            "question_type": "single_choice",
+            "options": ["A", "B"],
+            "correct_answer": "Bern",
+            "difficulty": "easy",
+            "topic": "Geo",
+        },
         institution_id=institution_id,
     )
-    q2 = QuestionReview(
-        question_text="Bern ist Hauptstadt.",
-        question_type="true_false",
-        correct_answer="wahr",
-        difficulty="easy",
-        topic="Geo",
+    q2 = create_question(
+        db,
+        content={
+            "question_text": "Bern ist Hauptstadt.",
+            "question_type": "true_false",
+            "correct_answer": "wahr",
+            "difficulty": "easy",
+            "topic": "Geo",
+        },
         institution_id=institution_id,
     )
     db.add_all([q1, q2])

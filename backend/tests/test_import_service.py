@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from models.auth import Institution
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.submission import (
     Attempt,
     AttemptAnswer,
@@ -53,29 +53,38 @@ def institution(test_db: Session) -> Institution:
 @pytest.fixture
 def exam_with_questions(test_db: Session, institution: Institution) -> Exam:
     """Exam with 1 MC, 1 T/F, 1 open-ended question. Points: 4 + 1 + 5 = 10."""
-    mc_q = QuestionReview(
-        question_text="Hauptstadt der Schweiz?",
-        question_type="single_choice",
-        options=["A) Zürich", "B) Bern", "C) Genf", "D) Basel"],
-        correct_answer="Bern",
-        difficulty="easy",
-        topic="Geografie",
+    mc_q = create_question(
+        test_db,
+        content={
+            "question_text": "Hauptstadt der Schweiz?",
+            "question_type": "single_choice",
+            "options": ["A) Zürich", "B) Bern", "C) Genf", "D) Basel"],
+            "correct_answer": "Bern",
+            "difficulty": "easy",
+            "topic": "Geografie",
+        },
         institution_id=institution.id,
     )
-    tf_q = QuestionReview(
-        question_text="Bern ist die Hauptstadt der Schweiz.",
-        question_type="true_false",
-        correct_answer="wahr",
-        difficulty="easy",
-        topic="Geografie",
+    tf_q = create_question(
+        test_db,
+        content={
+            "question_text": "Bern ist die Hauptstadt der Schweiz.",
+            "question_type": "true_false",
+            "correct_answer": "wahr",
+            "difficulty": "easy",
+            "topic": "Geografie",
+        },
         institution_id=institution.id,
     )
-    open_q = QuestionReview(
-        question_text="Erkläre Föderalismus in der Schweiz in 3 Sätzen.",
-        question_type="open_ended",
-        correct_answer="Drei-Ebenen-System aus Bund, Kantonen, Gemeinden …",
-        difficulty="medium",
-        topic="Politik",
+    open_q = create_question(
+        test_db,
+        content={
+            "question_text": "Erkläre Föderalismus in der Schweiz in 3 Sätzen.",
+            "question_type": "open_ended",
+            "correct_answer": "Drei-Ebenen-System aus Bund, Kantonen, Gemeinden …",
+            "difficulty": "medium",
+            "topic": "Politik",
+        },
         institution_id=institution.id,
     )
     test_db.add_all([mc_q, tf_q, open_q])
@@ -542,29 +551,38 @@ def _make_exam_with_same_questions(
     Mirrors the prod reality (two separate exams with identical questions
     in the same institution).
     """
-    mc_q = QuestionReview(
-        question_text=_Q1,
-        question_type="single_choice",
-        options=["A) Zürich", "B) Bern", "C) Genf", "D) Basel"],
-        correct_answer="Bern",
-        difficulty="easy",
-        topic="Geografie",
+    mc_q = create_question(
+        test_db,
+        content={
+            "question_text": _Q1,
+            "question_type": "single_choice",
+            "options": ["A) Zürich", "B) Bern", "C) Genf", "D) Basel"],
+            "correct_answer": "Bern",
+            "difficulty": "easy",
+            "topic": "Geografie",
+        },
         institution_id=institution.id,
     )
-    tf_q = QuestionReview(
-        question_text=_Q2,
-        question_type="true_false",
-        correct_answer="wahr",
-        difficulty="easy",
-        topic="Geografie",
+    tf_q = create_question(
+        test_db,
+        content={
+            "question_text": _Q2,
+            "question_type": "true_false",
+            "correct_answer": "wahr",
+            "difficulty": "easy",
+            "topic": "Geografie",
+        },
         institution_id=institution.id,
     )
-    open_q = QuestionReview(
-        question_text=_Q3,
-        question_type="open_ended",
-        correct_answer="Drei-Ebenen-System aus Bund, Kantonen, Gemeinden …",
-        difficulty="medium",
-        topic="Politik",
+    open_q = create_question(
+        test_db,
+        content={
+            "question_text": _Q3,
+            "question_type": "open_ended",
+            "correct_answer": "Drei-Ebenen-System aus Bund, Kantonen, Gemeinden …",
+            "difficulty": "medium",
+            "topic": "Politik",
+        },
         institution_id=institution.id,
     )
     test_db.add_all([mc_q, tf_q, open_q])
@@ -1197,12 +1215,15 @@ def test_two_institutions_can_have_overlapping_source_attempt_ids(
     test_db.add(inst_b)
     test_db.flush()
 
-    mc_q_b = QuestionReview(
-        question_text="Hauptstadt der Schweiz?",
-        question_type="single_choice",
-        correct_answer="Bern",
-        difficulty="easy",
-        topic="Geo",
+    mc_q_b = create_question(
+        test_db,
+        content={
+            "question_text": "Hauptstadt der Schweiz?",
+            "question_type": "single_choice",
+            "correct_answer": "Bern",
+            "difficulty": "easy",
+            "topic": "Geo",
+        },
         institution_id=inst_b.id,
     )
     test_db.add(mc_q_b)
@@ -1226,12 +1247,15 @@ def test_two_institutions_can_have_overlapping_source_attempt_ids(
 
     # Build matching exam in institution A so the source_attempt_id
     # collision case is reachable from CSV.
-    mc_q_a = QuestionReview(
-        question_text="Hauptstadt der Schweiz?",
-        question_type="single_choice",
-        correct_answer="Bern",
-        difficulty="easy",
-        topic="Geo",
+    mc_q_a = create_question(
+        test_db,
+        content={
+            "question_text": "Hauptstadt der Schweiz?",
+            "question_type": "single_choice",
+            "correct_answer": "Bern",
+            "difficulty": "easy",
+            "topic": "Geo",
+        },
         institution_id=institution.id,
     )
     test_db.add(mc_q_a)

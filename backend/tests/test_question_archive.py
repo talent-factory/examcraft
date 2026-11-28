@@ -11,7 +11,6 @@ ones too), statistics counters that deliberately count the total stock.
 """
 
 import json
-from services import question_version_service as qvs
 from datetime import datetime
 
 import pytest
@@ -26,6 +25,7 @@ from models.question_review import (
     ReviewStatus,
     QuestionSourceDocument,
 )
+from services.question_version_service import create_question
 from models.exam import Exam, ExamQuestion
 from models.document import Document
 from models.auth import AuditLog
@@ -135,18 +135,20 @@ def make_document(db, institution_id, user_id, suffix="d"):
 def make_question(
     db, institution_id, status=ReviewStatus.APPROVED.value, archived_at=None
 ):
-    q = QuestionReview(
-        question_text="Was ist Information?",
-        question_type="open_ended",
-        difficulty="easy",
-        topic="Information",
+    q = create_question(
+        db,
+        content={
+            "question_text": "Was ist Information?",
+            "question_type": "open_ended",
+            "difficulty": "easy",
+            "topic": "Information",
+        },
         review_status=status,
         institution_id=institution_id,
         archived_at=archived_at,
     )
     db.add(q)
     db.flush()
-    qvs.ensure_first_version(db, q)
     return q
 
 

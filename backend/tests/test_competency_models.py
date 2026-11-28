@@ -5,6 +5,8 @@ from models.competency import (
     CompetencyFrameworkVisibility,
     Competency,
 )
+from services.question_content import content_of
+from services.question_version_service import create_question
 
 
 def _institution(test_db):
@@ -126,14 +128,17 @@ def test_deleting_competency_sets_question_review_competency_id_null(test_db):
     comp = Competency(framework_id=fw.id, code="B3", title="t", position=1)
     test_db.add(comp)
     test_db.flush()
-    q = QuestionReview(
-        question_text="Frage?",
-        question_type="single_choice",
-        difficulty="medium",
-        topic="Kommunikation",
+    q = create_question(
+        test_db,
+        content={
+            "question_text": "Frage?",
+            "question_type": "single_choice",
+            "difficulty": "medium",
+            "topic": "Kommunikation",
+            "competency_id": comp.id,
+            "ln_level": 3,
+        },
         institution_id=inst.id,  # TF-642: default visibility='institution' requires this
-        competency_id=comp.id,
-        ln_level=3,
     )
     test_db.add(q)
     test_db.commit()
@@ -144,8 +149,8 @@ def test_deleting_competency_sets_question_review_competency_id_null(test_db):
     test_db.expire_all()
 
     survived = test_db.query(QuestionReview).filter_by(id=qid).one()
-    assert survived.competency_id is None  # SET NULL, question survives
-    assert survived.ln_level == 3  # unchanged
+    assert content_of(survived).competency_id is None  # SET NULL, question survives
+    assert content_of(survived).ln_level == 3  # unchanged
 
 
 def test_db_level_cascade_deletes_competencies_on_framework_delete(test_db):
@@ -182,19 +187,22 @@ def test_question_review_links_competency(test_db):
     test_db.add(comp)
     test_db.flush()
 
-    q = QuestionReview(
-        question_text="Frage?",
-        question_type="single_choice",
-        difficulty="medium",
-        topic="Kommunikation",
+    q = create_question(
+        test_db,
+        content={
+            "question_text": "Frage?",
+            "question_type": "single_choice",
+            "difficulty": "medium",
+            "topic": "Kommunikation",
+            "competency_id": comp.id,
+            "ln_level": 3,
+        },
         institution_id=inst.id,  # TF-642: default visibility='institution' requires this
-        competency_id=comp.id,
-        ln_level=3,
     )
     test_db.add(q)
     test_db.commit()
 
     loaded = test_db.query(QuestionReview).filter_by(id=q.id).one()
-    assert loaded.competency_id == comp.id
-    assert loaded.ln_level == 3
-    assert loaded.bloom_level is None  # distinct
+    assert content_of(loaded).competency_id == comp.id
+    assert content_of(loaded).ln_level == 3
+    assert content_of(loaded).bloom_level is None  # distinct

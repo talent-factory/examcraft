@@ -11,6 +11,7 @@ from models.auth import Institution, User, UserStatus
 from models.tag import Tag, QuestionTag
 from models.tag_merge_log import TagMergeLog
 from models.question_review import QuestionReview, ReviewStatus
+from services.question_version_service import create_question
 from utils.auth_utils import get_current_user
 from database import get_db
 
@@ -98,12 +99,15 @@ def make_tag(
 
 
 def make_question(db: Session, institution_id: int, created_by: int) -> QuestionReview:
-    q = QuestionReview(
-        question_text="Testfrage für Iteration 2?",
-        question_type="open_ended",
-        difficulty="medium",
-        topic="Test",
-        language="de",
+    q = create_question(
+        db,
+        content={
+            "question_text": "Testfrage für Iteration 2?",
+            "question_type": "open_ended",
+            "difficulty": "medium",
+            "topic": "Test",
+            "language": "de",
+        },
         review_status=ReviewStatus.APPROVED.value,
         institution_id=institution_id,
         created_by=created_by,

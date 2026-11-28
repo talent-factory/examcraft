@@ -18,7 +18,7 @@ from enums import GradeStatus
 from main import app
 from models.auth import Institution, User, UserStatus
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.student import Student
 from models.submission import (
     Attempt,
@@ -77,12 +77,15 @@ def _seed_exam_with_proposed_grades(
     """``count`` open_ended answers from ``count`` different
     students. Confidence descending by index, so sorting is
     observable."""
-    qr = QuestionReview(
-        question_text="Erkläre Polymorphie.",
-        question_type="open_ended",
-        correct_answer="Methoden mit gleichem Namen, unterschiedlicher Implementierung.",
-        difficulty="medium",
-        topic="OOP",
+    qr = create_question(
+        db,
+        content={
+            "question_text": "Erkläre Polymorphie.",
+            "question_type": "open_ended",
+            "correct_answer": "Methoden mit gleichem Namen, unterschiedlicher Implementierung.",
+            "difficulty": "medium",
+            "topic": "OOP",
+        },
         institution_id=inst.id,
     )
     db.add(qr)

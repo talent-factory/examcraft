@@ -10,7 +10,8 @@ from datetime import datetime, timezone
 
 from models.auth import Institution, User, UserStatus
 from models.document import Document, DocumentStatus
-from models.question_review import QuestionReview, ReviewStatus
+from models.question_review import ReviewStatus
+from services.question_version_service import create_question
 from utils.tenant_utils import SubscriptionLimits
 
 
@@ -244,12 +245,15 @@ class TestSubscriptionLimits:
 
         # Create 1000 questions this month (way over any normal limit)
         for i in range(1000):
-            question = QuestionReview(
-                question_text=f"Question {i}?",
-                question_type="single_choice",
-                difficulty="medium",
-                topic="Test Topic",
-                bloom_level=2,
+            question = create_question(
+                test_db,
+                content={
+                    "question_text": f"Question {i}?",
+                    "question_type": "single_choice",
+                    "difficulty": "medium",
+                    "topic": "Test Topic",
+                    "bloom_level": 2,
+                },
                 review_status=ReviewStatus.PENDING.value,
                 institution_id=test_institution.id,
                 created_by=None,
@@ -274,12 +278,15 @@ class TestSubscriptionLimits:
 
         # Create 20 questions this month (at limit)
         for i in range(20):
-            question = QuestionReview(
-                question_text=f"Question {i}?",
-                question_type="single_choice",
-                difficulty="medium",
-                topic="Test Topic",
-                bloom_level=2,
+            question = create_question(
+                test_db,
+                content={
+                    "question_text": f"Question {i}?",
+                    "question_type": "single_choice",
+                    "difficulty": "medium",
+                    "topic": "Test Topic",
+                    "bloom_level": 2,
+                },
                 review_status=ReviewStatus.PENDING.value,
                 institution_id=test_institution.id,
                 created_by=None,
@@ -308,12 +315,15 @@ class TestSubscriptionLimits:
 
         # Create 30 questions this month (under limit)
         for i in range(30):
-            question = QuestionReview(
-                question_text=f"Question {i}?",
-                question_type="single_choice",
-                difficulty="medium",
-                topic="Test Topic",
-                bloom_level=2,
+            question = create_question(
+                test_db,
+                content={
+                    "question_text": f"Question {i}?",
+                    "question_type": "single_choice",
+                    "difficulty": "medium",
+                    "topic": "Test Topic",
+                    "bloom_level": 2,
+                },
                 review_status=ReviewStatus.PENDING.value,
                 institution_id=test_institution.id,
                 created_by=None,

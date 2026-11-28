@@ -10,6 +10,7 @@ import uuid
 
 from models.auth import Institution, Role, User, UserStatus
 from models.question_review import QuestionReview
+from services.question_version_service import CONTENT_FIELDS
 from utils.auth_utils import get_current_active_user, get_current_user
 
 EDIT = "edit_questions"
@@ -62,7 +63,16 @@ def make_user(db, institution_id, perms):
     return user
 
 
+def split_content(fields):
+    """Split question fields into (version content, question row fields)."""
+    content = {k: v for k, v in fields.items() if k in CONTENT_FIELDS}
+    rest = {k: v for k, v in fields.items() if k not in CONTENT_FIELDS}
+    return content, rest
+
+
 def make_question(db, institution_id, author_id, status="pending", **kw):
+    # Deliberately a legacy row (content on the question, no version): the
+    # backfill-migration and "question without version" tests depend on it.
     q = QuestionReview(
         question_text=kw.pop("question_text", "Was ist ein Heap-Speicher?"),
         question_type="open_ended",
