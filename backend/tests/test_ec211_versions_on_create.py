@@ -38,6 +38,16 @@ def _versions(db, question_id):
     )
 
 
+def _assert_columns_empty(db, question_id):
+    """EXAMCRAFT-217: the content lives in the version only."""
+    row = db.get(QuestionReview, question_id)
+    assert row.question_text is None
+    assert row.topic is None
+    assert row.options is None
+    assert row.correct_answer is None
+    assert row.exam_id is None
+
+
 def test_create_api_writes_version_one(wf_db, wf_client, wf_world):
     inst, _, _ = wf_world
     author = make_user(wf_db, inst.id, [EDIT, "create_questions"])
@@ -56,6 +66,9 @@ def test_create_api_writes_version_one(wf_db, wf_client, wf_world):
     versions = _versions(wf_db, resp.json()["id"])
     assert [v.version_number for v in versions] == [1]
     assert versions[0].review_status == "pending"
+    assert versions[0].question_text == "Was ist ein Stack-Speicher?"
+    assert versions[0].topic == "Speicher"
+    _assert_columns_empty(wf_db, resp.json()["id"])
 
 
 def test_generation_task_writes_version_one(wf_db, wf_world):
@@ -88,6 +101,10 @@ def test_generation_task_writes_version_one(wf_db, wf_world):
         assert [v.version_number for v in versions] == [1]
         assert versions[0].question_text == "Welche Aussage zu Heaps stimmt?"
         assert versions[0].created_by == author.id
+        assert versions[0].options == ["a", "b", "c", "d"]
+        assert versions[0].exam_id == "ec211"
+        assert versions[0].estimated_time_minutes is not None
+        _assert_columns_empty(wf_db, question_id)
 
 
 def test_generate_endpoint_writes_version_one(wf_db, wf_client, wf_world):
@@ -111,7 +128,11 @@ def test_generate_endpoint_writes_version_one(wf_db, wf_client, wf_world):
     ids = resp.json()["question_ids"]
     assert len(ids) == 2
     for question_id in ids:
-        assert [v.version_number for v in _versions(wf_db, question_id)] == [1]
+        versions = _versions(wf_db, question_id)
+        assert [v.version_number for v in versions] == [1]
+        assert versions[0].topic == "Heaps"
+        assert versions[0].language == "de"
+        _assert_columns_empty(wf_db, question_id)
 
 
 def test_approved_question_created_with_version_points_at_it(wf_db, wf_world):

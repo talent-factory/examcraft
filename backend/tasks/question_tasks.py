@@ -23,7 +23,7 @@ from models.question_generation_job import QuestionGenerationJob
 from schemas.task import ProgressCode
 from services.claude_service import ModelUnavailableError
 from services.generation_job_state import record_terminal
-from services.question_version_service import ensure_first_version
+from services.question_version_service import create_question
 from services.structured_text import structured_to_markdown
 from tasks.document_tasks import ProgressTask, run_async
 
@@ -347,7 +347,6 @@ def _persist_questions(
     from models.competency import Competency
     from models.document import Document
     from models.question_review import (
-        QuestionReview,
         QuestionSourceDocument,
         ReviewHistory,
         ReviewStatus,
@@ -461,47 +460,48 @@ def _persist_questions(
                 )
             ln_level = _coerce_ln_level(getattr(question, "ln_level", None))
 
-            question_review = QuestionReview(
-                question_text=question.question_text,
-                question_type=question.question_type,
-                options=normalized_options,
-                correct_answer=correct_answer_text,
-                explanation=explanation_text,
-                difficulty=question.difficulty,
-                topic=topic,
-                language=language,
-                source_chunks=question.source_chunks,
-                source_documents=question.source_documents,
-                confidence_score=question.confidence_score,
+            # EXAMCRAFT-217: content goes into version 1 only; the question row
+            # carries ownership and workflow state.
+            question_review = create_question(
+                db,
+                content=dict(
+                    question_text=question.question_text,
+                    question_type=question.question_type,
+                    options=normalized_options,
+                    correct_answer=correct_answer_text,
+                    explanation=explanation_text,
+                    difficulty=question.difficulty,
+                    topic=topic,
+                    language=language,
+                    source_chunks=question.source_chunks,
+                    source_documents=question.source_documents,
+                    confidence_score=question.confidence_score,
+                    exam_id=exam_id,
+                    bloom_level=getattr(question, "bloom_level", None),
+                    # TF-400: competency assignment. competency_code is resolved
+                    # against the preloaded framework map;
+                    # competency_id/ln_level resolved above (warning on code
+                    # miss, ln_level clamped to 1-4).
+                    competency_id=competency_id,
+                    ln_level=ln_level,
+                    estimated_time_minutes=TIME_ESTIMATES.get(
+                        (question.question_type, question.difficulty), 3
+                    ),
+                    # TF-383: provenance snapshot of the template used. getattr
+                    # so Core persistence doesn't depend on a Premium data class
+                    # (keeps the tier boundary clean); None for question sources
+                    # without provenance.
+                    generation_metadata=getattr(question, "generation_metadata", None),
+                ),
                 review_status=ReviewStatus.PENDING.value,
-                exam_id=exam_id,
                 created_by=user_id,
                 institution_id=institution_id,
-                bloom_level=getattr(question, "bloom_level", None),
-                # TF-400: competency assignment. competency_code is resolved
-                # against the preloaded framework map;
-                # competency_id/ln_level resolved above (warning on code miss,
-                # ln_level clamped to 1-4).
-                competency_id=competency_id,
-                ln_level=ln_level,
-                estimated_time_minutes=TIME_ESTIMATES.get(
-                    (question.question_type, question.difficulty), 3
-                ),
-                # TF-383: provenance snapshot of the template used. getattr so
-                # Core persistence doesn't depend on a Premium data class
-                # (keeps the tier boundary clean); None for question sources
-                # without provenance.
-                generation_metadata=getattr(question, "generation_metadata", None),
                 generation_job_id=generation_job_id,
             )
-            db.add(question_review)
             reviews.append(question_review)
             question_pairs.append((question, question_review))
 
         db.flush()
-        # EXAMCRAFT-211: version 1 is written together with the question.
-        for review in reviews:
-            ensure_first_version(db, review)
 
         if tag_ids:
             from models.tag import QuestionTag, Tag
@@ -602,7 +602,7 @@ def _persist_questions(
                 # Document.original_filename. Kept for callers that predate
                 # source_document_ids; expect most of these to miss now
                 # that source_documents holds titles (see comment above).
-                for name in dict.fromkeys(question_review.source_documents or []):
+                for name in dict.fromkeys(question.source_documents or []):
                     doc_id = filename_to_doc_id.get(name)
                     if doc_id:
                         db.merge(

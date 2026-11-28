@@ -41,6 +41,11 @@ def _run(test_db, fn_name: str) -> None:
 
 def _set_not_null(test_db) -> None:
     for name in _COLUMNS:
+        # Rows committed by other suites carry no content any more
+        # (EXAMCRAFT-217); fill them inside this test's transaction.
+        test_db.execute(
+            text(f"UPDATE question_reviews SET {name} = '' WHERE {name} IS NULL")
+        )
         test_db.execute(
             text(f"ALTER TABLE question_reviews ALTER COLUMN {name} SET NOT NULL")
         )

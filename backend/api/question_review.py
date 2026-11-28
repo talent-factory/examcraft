@@ -676,30 +676,30 @@ async def create_question_review(
         )
 
         # Create Question Review
-        question = QuestionReview(
-            question_text=request.question_text,
-            question_type=request.question_type,
-            options=request.options,
-            correct_answer=request.correct_answer,
-            explanation=request.explanation,
-            difficulty=request.difficulty,
-            topic=request.topic,
-            language=request.language,
-            source_chunks=request.source_chunks,
-            source_documents=request.source_documents,
-            confidence_score=request.confidence_score,
-            bloom_level=request.bloom_level,
-            estimated_time_minutes=request.estimated_time_minutes,
-            quality_tier=request.quality_tier,
-            exam_id=request.exam_id,
+        # EXAMCRAFT-217: content goes into version 1 only.
+        question = versions_svc.create_question(
+            db,
+            content=dict(
+                question_text=request.question_text,
+                question_type=request.question_type,
+                options=request.options,
+                correct_answer=request.correct_answer,
+                explanation=request.explanation,
+                difficulty=request.difficulty,
+                topic=request.topic,
+                language=request.language,
+                source_chunks=request.source_chunks,
+                source_documents=request.source_documents,
+                confidence_score=request.confidence_score,
+                bloom_level=request.bloom_level,
+                estimated_time_minutes=request.estimated_time_minutes,
+                quality_tier=request.quality_tier,
+                exam_id=request.exam_id,
+            ),
             review_status=ReviewStatus.PENDING.value,
             institution_id=current_user.institution_id,  # Multi-tenancy
             created_by=current_user.id,  # Track creator
         )
-
-        db.add(question)
-        db.flush()
-        versions_svc.ensure_first_version(db, question)
 
         if request.tag_ids:
             _assign_tags_to_question(

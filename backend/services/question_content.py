@@ -1,10 +1,10 @@
 """Read access to question content (EXAMCRAFT-217).
 
-The content of a question lives in ``question_versions``. The *effective*
-version is the one the legacy columns of ``question_reviews`` mirror
-(``question_version_service.sync_legacy_columns``): the current approved
-version, otherwise the latest one. Readers use this module instead of the
-content columns of ``question_reviews``, so those can stop being written.
+The content of a question lives in ``question_versions``; the content columns
+of ``question_reviews`` are no longer written (``question_version_service.
+create_question`` and the workflow only fill the versions). The *effective*
+version is the current approved version, otherwise the latest one. Readers use
+this module instead of the content columns, so those can be dropped.
 
 Transitional fallback (removed together with the columns in EXAMCRAFT-207):
 a question without any version still answers from its own columns. Every

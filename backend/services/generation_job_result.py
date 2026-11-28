@@ -123,9 +123,10 @@ def build_job_result(
     if job.context_limited:
         quality_metrics["context_limited"] = True
 
-    topic = job.topic or reviews[0].topic
+    first = content_of(reviews[0])
+    topic = job.topic or first.topic
     return {
-        "exam_id": reviews[0].exam_id,
+        "exam_id": first.exam_id,
         "topic": topic,
         "questions": questions,
         "context_summary": {

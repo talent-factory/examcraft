@@ -30,14 +30,16 @@ question into a new ``pending`` version. The approved wording therefore stays va
 until a newer version is approved; rejecting and then editing an approved question
 cannot replace it (there is no ``approved`` -> ``rejected``).
 
-Transition note: ``question_reviews`` still carries the legacy content/status
-columns that grading, statistics and exports read until EXAMCRAFT-175 switches
-them over. ``sync_legacy_columns`` mirrors the *effective* version into them: the
-current approved version if there is one (so existing exams and the pool keep the
-approved wording while a newer version is under review; an open version is mirrored
-only while no version is current), otherwise the latest version (``withdrawn`` is
-stored as ``rejected``, the legacy CHECK has no ``withdrawn``). ``question.versions``
-is ordered by ``version_number``; "latest" is its last element.
+Transition note: the content columns of ``question_reviews`` are no longer written
+(EXAMCRAFT-217); content lives only in ``question_versions`` and is read through
+``services.question_content``. ``sync_head_status`` still mirrors the *effective*
+version's review status into ``review_status``/``reviewed_by``/``reviewed_at`` of
+the question, because the exam pool, dashboard and queue counters filter on them:
+the current approved version if there is one (so existing exams and the pool keep
+the approved wording while a newer version is under review; an open version is
+mirrored only while no version is current), otherwise the latest version
+(``withdrawn`` is stored as ``rejected``, the legacy CHECK has no ``withdrawn``).
+``question.versions`` is ordered by ``version_number``; "latest" is its last element.
 """
 
 import logging
@@ -62,7 +64,7 @@ from models.question_version import (
 )
 from services.translation_service import DEFAULT_LOCALE
 
-# Columns copied from one version to the next (and mirrored to the legacy row).
+# Content fields copied from one version to the next.
 CONTENT_FIELDS = (
     "question_text",
     "question_type",
@@ -114,13 +116,67 @@ def lock_question(db: Session, question: QuestionReview) -> None:
     db.refresh(question, with_for_update=True)
 
 
-def ensure_first_version(db: Session, question: QuestionReview) -> None:
-    """Create version 1 for a question that has none yet (idempotent).
+def create_question(
+    db: Session,
+    *,
+    content: dict[str, Any],
+    review_status: str = _PENDING,
+    reviewed_by: Optional[int] = None,
+    reviewed_at: Optional[datetime] = None,
+    **question_fields: Any,
+) -> QuestionReview:
+    """Create a question together with its version 1 (EXAMCRAFT-217).
 
-    Every write path that creates a ``QuestionReview`` calls this right after
-    the flush (EXAMCRAFT-211), so a question never exists without a version.
-    The workflow actions call it as well as a safety net. Version 1 is built
-    from the legacy columns; an already approved question also gets
+    ``content`` holds the ``CONTENT_FIELDS`` of version 1; the content columns
+    of ``question_reviews`` are not written. ``question_fields`` are the
+    remaining question attributes (institution, creator, visibility ...). An
+    ``approved`` question also gets ``current_approved_version_id``.
+    """
+    unknown = set(content) - set(CONTENT_FIELDS)
+    if unknown:
+        raise ValueError(f"Unknown content fields: {sorted(unknown)}")
+    misplaced = set(question_fields) & set(CONTENT_FIELDS)
+    if misplaced:
+        raise ValueError(
+            f"Content fields belong into content=, not the question row: "
+            f"{sorted(misplaced)}"
+        )
+    # The legacy status "edited" is a pending version (no CHECK on the version).
+    version_status = _PENDING if review_status == "edited" else review_status
+    question = QuestionReview(
+        review_status=version_status,
+        reviewed_by=reviewed_by,
+        reviewed_at=reviewed_at,
+        **question_fields,
+    )
+    db.add(question)
+    db.flush()
+    is_open = version_status == _PENDING
+    version = QuestionVersion(
+        question_id=question.id,
+        version_number=1,
+        created_by=question.created_by,
+        review_status=version_status,
+        reviewed_by=None if is_open else reviewed_by,
+        reviewed_at=None if is_open else reviewed_at,
+        **content,
+    )
+    db.add(version)
+    db.flush()
+    if version_status == _APPROVED:
+        question.current_approved_version_id = version.id
+    db.refresh(question, ["versions"])
+    return question
+
+
+def ensure_first_version(db: Session, question: QuestionReview) -> None:
+    """Create version 1 for a legacy question that has none yet (idempotent).
+
+    New questions are created through ``create_question`` and always have a
+    version. This remains for rows that predate it (backfilled by EXAMCRAFT-211)
+    and for rows created directly, e.g. in tests; version 1 is then built from
+    the legacy content columns. Removed together with the columns in
+    EXAMCRAFT-207. An already approved question also gets
     ``current_approved_version_id``.
     """
     if question.versions:
@@ -238,15 +294,17 @@ def is_version_conflict(error: IntegrityError) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def sync_legacy_columns(question: QuestionReview) -> None:
-    """Mirror the effective version into the legacy columns (see module doc)."""
+def sync_head_status(question: QuestionReview) -> None:
+    """Mirror the effective version's review status into the question row.
+
+    Content is not mirrored any more (EXAMCRAFT-217), only the status fields
+    that pool, dashboard and queue counters filter on (see module doc).
+    """
     target = get_current_approved_version(question) or (
         question.versions[-1] if question.versions else None
     )
     if target is None:
         return
-    for field in CONTENT_FIELDS:
-        setattr(question, field, getattr(target, field))
     question.review_status = (
         _REJECTED if target.review_status == _WITHDRAWN else target.review_status
     )
@@ -376,7 +434,7 @@ def create_version(
             new_status=_PENDING,
             changed_fields={"source_version": source.version_number, **changed},
         )
-    sync_legacy_columns(question)
+    sync_head_status(question)
     return version
 
 
@@ -430,7 +488,7 @@ def edit_open_version(
             new_status=_PENDING,
             reason="Edited during review",
         )
-    sync_legacy_columns(question)
+    sync_head_status(question)
     return changed
 
 
@@ -454,7 +512,7 @@ def start_review(
         new_status=_IN_REVIEW,
         reason="Review started",
     )
-    sync_legacy_columns(question)
+    sync_head_status(question)
     return version
 
 
@@ -541,7 +599,7 @@ def approve(
     )
     if comment:
         _add_comment(db, question, version, user, comment, "approval_note")
-    sync_legacy_columns(question)
+    sync_head_status(question)
     return version
 
 
@@ -573,7 +631,7 @@ def reject(
         reason="Version rejected",
     )
     _add_comment(db, question, version, user, reason, "issue")
-    sync_legacy_columns(question)
+    sync_head_status(question)
     return version
 
 
@@ -608,7 +666,7 @@ def withdraw(
         reason="Version withdrawn",
     )
     _add_comment(db, question, version, user, reason, "issue")
-    sync_legacy_columns(question)
+    sync_head_status(question)
     return version
 
 

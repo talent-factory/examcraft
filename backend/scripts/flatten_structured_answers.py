@@ -51,20 +51,49 @@ def flatten(ids: list[int], apply: bool) -> int:
         missing = sorted(set(ids) - found)
         if missing:
             logger.error("IDs not found: %s", missing)
-        skipped = [q.id for q in questions if q.question_type != "open_ended"]
+        # EXAMCRAFT-217: content lives in the versions; the question row has
+        # none. Every version of a question is rendered (an old approved one
+        # may still be pinned by an exam).
+        versions_by_question: dict[int, list[QuestionVersion]] = {}
+        for version in (
+            db.query(QuestionVersion)
+            .filter(QuestionVersion.question_id.in_(found))
+            .order_by(QuestionVersion.question_id, QuestionVersion.version_number)
+            .all()
+        ):
+            versions_by_question.setdefault(version.question_id, []).append(version)
+        # A question without versions has nothing to rewrite here (legacy rows
+        # get their version 1 from the EXAMCRAFT-211 backfill): report it
+        # instead of printing "nothing to change".
+        skipped = [
+            q.id
+            for q in questions
+            if not versions_by_question.get(q.id)
+            or any(
+                v.question_type != "open_ended"
+                for v in versions_by_question.get(q.id, [])
+            )
+        ]
         if skipped:
-            logger.error("IDs that are not open_ended (not touched): %s", skipped)
+            logger.error(
+                "IDs without versions or not open_ended (not touched): %s", skipped
+            )
 
         changed = 0
         for question in questions:
-            if question.question_type != "open_ended":
+            if question.id in skipped:
                 continue
             updates = {}
-            for field in FIELDS:
-                value = getattr(question, field)
-                rendered = structured_to_markdown(value)
-                if rendered != value:
-                    updates[field] = {"old": value, "new": rendered}
+            for version in versions_by_question.get(question.id, []):
+                for field in FIELDS:
+                    value = getattr(version, field)
+                    rendered = structured_to_markdown(value)
+                    if rendered != value:
+                        updates[f"v{version.version_number}.{field}"] = {
+                            "old": value,
+                            "new": rendered,
+                        }
+                        setattr(version, field, rendered)
             if not updates:
                 logger.info("id=%s: nothing to change", question.id)
                 continue
@@ -77,20 +106,6 @@ def flatten(ids: list[int], apply: bool) -> int:
                     change["old"],
                     change["new"],
                 )
-                setattr(question, field, change["new"])
-            # EXAMCRAFT-189: the review UI reads the versions, and the legacy
-            # columns are re-mirrored from them on the next workflow action.
-            # Render the stored versions too, otherwise this fix is lost.
-            for version in (
-                db.query(QuestionVersion)
-                .filter(QuestionVersion.question_id == question.id)
-                .all()
-            ):
-                for field in FIELDS:
-                    value = getattr(version, field)
-                    rendered = structured_to_markdown(value)
-                    if rendered != value:
-                        setattr(version, field, rendered)
             db.add(
                 ReviewHistory(
                     question_id=question.id,

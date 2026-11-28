@@ -77,6 +77,7 @@ def _pinned_exam_with_grade(wf_db, wf_client, world):
     )
     # The question row carries its own values, so reading from the question
     # instead of the pinned version can be told apart from both versions.
+    q.question_text = "Text-q"
     q.topic, q.bloom_level = "Thema-q", 4
     q.correct_answer, q.explanation = "Muster q", "Erklärung q"
 

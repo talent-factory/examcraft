@@ -552,9 +552,18 @@ def _make_fake_question(options):
 
 @pytest.fixture(autouse=True)
 def _stub_first_version(monkeypatch):
-    """The stub sessions here have no ORM: version creation is covered by
-    ``test_ec211_versions_on_create.py`` against a real database."""
-    monkeypatch.setattr("tasks.question_tasks.ensure_first_version", lambda *a: None)
+    """The stub sessions here have no ORM: the real ``create_question`` (question
+    plus version 1) is covered by ``test_ec211_versions_on_create.py`` and
+    ``test_ex217_write_paths.py`` against a real database. The stand-in builds
+    the question row with the content on it, so the tests can inspect it."""
+    from models.question_review import QuestionReview
+
+    def _fake_create_question(db, *, content, **fields):
+        question = QuestionReview(**content, **fields)
+        db.add(question)
+        return question
+
+    monkeypatch.setattr("tasks.question_tasks.create_question", _fake_create_question)
 
 
 def _capture_persisted_options(fake_question):
