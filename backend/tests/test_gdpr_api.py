@@ -165,6 +165,7 @@ def test_export_data_marks_zitadel_profile_unavailable_on_error(
         "status": "unavailable",
         "reason": "temporarily_unavailable",
     }
+    _assert_export_audit_marker(test_db, gdpr_test_user.id, ["zitadel_profile"])
 
 
 def test_request_deletion_returns_200_and_sets_schedule(test_client, gdpr_test_user):
@@ -285,6 +286,21 @@ def test_delete_account_now_returns_500_when_fail_closed_audit_log_fails(
 # ============================================================================
 
 
+def _assert_export_audit_marker(db, user_id, missing):
+    """EXAMCRAFT-253: the data_export entry marks a partial export and names
+    the missing sections (names only, no content)."""
+    import json
+
+    entry = (
+        db.query(AuditLog)
+        .filter(AuditLog.user_id == user_id, AuditLog.action == "data_export")
+        .one()
+    )
+    audit_data = json.loads(entry.additional_data)
+    assert audit_data["complete"] is False
+    assert audit_data["missing_sections"] == missing
+
+
 def test_export_data_continues_when_question_export_fails(
     test_client, gdpr_test_user, db, monkeypatch
 ):
@@ -324,12 +340,7 @@ def test_export_data_continues_when_question_export_fails(
     assert mock_error.call_args.kwargs.get("exc_info") is True
     # The export continues after the failure and is still audited.
     monkeypatch.undo()
-    assert (
-        db.query(AuditLog)
-        .filter(AuditLog.user_id == gdpr_test_user.id, AuditLog.action == "data_export")
-        .count()
-        == 1
-    )
+    _assert_export_audit_marker(db, gdpr_test_user.id, ["questions"])
 
 
 def test_export_data_includes_questions_and_documents(test_client, gdpr_test_user, db):
@@ -534,7 +545,7 @@ def test_delete_account_now_zitadel_failure_keeps_user(
     assert test_db.get(User, user_id) is not None
 
 
-def test_export_data_without_sub_states_reason(test_client, gdpr_test_user):
+def test_export_data_without_sub_states_reason(test_client, gdpr_test_user, db):
     from unittest.mock import patch
 
     headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
@@ -547,6 +558,17 @@ def test_export_data_without_sub_states_reason(test_client, gdpr_test_user):
         "status": "not_available",
         "reason": "no_profile",
     }
+    # EXAMCRAFT-253: "not_available" is no failure, so the export stays complete.
+    import json
+
+    entry = (
+        db.query(AuditLog)
+        .filter(AuditLog.user_id == gdpr_test_user.id, AuditLog.action == "data_export")
+        .one()
+    )
+    audit_data = json.loads(entry.additional_data)
+    assert audit_data["complete"] is True
+    assert audit_data["missing_sections"] == []
 
 
 def test_export_data_zitadel_config_error_states_reason(
@@ -673,12 +695,7 @@ def test_export_data_continues_when_exam_export_fails(
     mock_error.assert_called_once()
     assert mock_error.call_args.kwargs.get("exc_info") is True
     monkeypatch.undo()
-    assert (
-        db.query(AuditLog)
-        .filter(AuditLog.user_id == gdpr_test_user.id, AuditLog.action == "data_export")
-        .count()
-        == 1
-    )
+    _assert_export_audit_marker(db, gdpr_test_user.id, ["exams"])
 
 
 def test_export_data_documents_section_guarded(
@@ -704,6 +721,8 @@ def test_export_data_documents_section_guarded(
     data = response.json()["data"]
     assert data["documents"] == {"status": "unavailable", "reason": "export_failed"}
     assert isinstance(data["activity_logs"], list)
+    monkeypatch.undo()
+    _assert_export_audit_marker(db, gdpr_test_user.id, ["documents"])
 
 
 def test_export_data_activity_logs_section_guarded(
@@ -729,12 +748,53 @@ def test_export_data_activity_logs_section_guarded(
         "reason": "export_failed",
     }
     monkeypatch.undo()
-    assert (
-        db.query(AuditLog)
-        .filter(AuditLog.user_id == gdpr_test_user.id, AuditLog.action == "data_export")
-        .count()
-        == 1
+    _assert_export_audit_marker(db, gdpr_test_user.id, ["activity_logs"])
+
+
+def test_export_data_audit_entry_lists_all_missing_sections_sorted(
+    test_client, gdpr_test_user, db, monkeypatch
+):
+    """EXAMCRAFT-253: several failing sections are all named, sorted."""
+    from models.document import Document
+    from models.exam import Exam
+
+    real_query = db.query
+
+    def failing_query(model, *args, **kwargs):
+        if model in (Document, Exam):
+            db.execute(text("SELECT 1/0"))
+        return real_query(model, *args, **kwargs)
+
+    gdpr_test_user.zitadel_sub = "sub-export-multi"
+    db.commit()
+    monkeypatch.setattr(db, "query", failing_query)
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    with patch("api.gdpr.fetch_zitadel_profile", side_effect=ConnectionError("down")):
+        response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    monkeypatch.undo()
+    _assert_export_audit_marker(
+        db, gdpr_test_user.id, ["documents", "exams", "zitadel_profile"]
     )
+
+
+def test_missing_sections_only_counts_unavailable_markers():
+    """EXAMCRAFT-253: only dicts with status "unavailable" count as missing."""
+    from api.gdpr import _missing_sections
+
+    assert _missing_sections(
+        {
+            "b": {"status": "unavailable", "reason": "export_failed"},
+            "a": {"status": "unavailable", "reason": "x"},
+            "ok": [],
+            "n": 3,
+            "profile": {"status": "not_available", "reason": "no_profile"},
+            "data": {"id": 1},
+        }
+    ) == ["a", "b"]
+    assert _missing_sections({}) == []
 
 
 def test_json_size_matches_json_dumps():
@@ -813,6 +873,10 @@ def test_export_data_audit_entry_records_export_size(
     import json
 
     assert json.loads(entry.additional_data)["export_size"] == sizes[0] > 0
+    # EXAMCRAFT-253: a full export is marked complete, without missing sections.
+    audit_data = json.loads(entry.additional_data)
+    assert audit_data["complete"] is True
+    assert audit_data["missing_sections"] == []
 
 
 def test_json_size_rejects_nan():

@@ -77,6 +77,16 @@ def _json_size(data: Any) -> int:
     )
 
 
+def _missing_sections(user_data: Dict[str, Any]) -> list[str]:
+    """Names of export sections that failed and carry the
+    ``{"status": "unavailable", ...}`` marker (partial export)."""
+    return sorted(
+        name
+        for name, value in user_data.items()
+        if isinstance(value, dict) and value.get("status") == "unavailable"
+    )
+
+
 def _collect_db_sections(db: Session, user_id: int) -> Dict[str, Any]:
     """Documents, questions and exams (synchronous DB work, run in a threadpool
     so it does not block the event loop)."""
@@ -285,12 +295,16 @@ async def export_user_data(
 
         user_data.update(await run_in_threadpool(_collect_activity_logs, db, user_id))
 
-        # Log the export action
+        # Log the export action. A partial export (EXAMCRAFT-253) is marked
+        # with the names of the missing sections only, no content.
+        missing_sections = _missing_sections(user_data)
         audit_service.log_action(
             user_id=user_id,
             action="data_export",
             additional_data={
-                "export_size": await run_in_threadpool(_json_size, user_data)
+                "export_size": await run_in_threadpool(_json_size, user_data),
+                "complete": not missing_sections,
+                "missing_sections": missing_sections,
             },
             db=db,
         )
