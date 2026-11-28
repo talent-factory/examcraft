@@ -202,7 +202,9 @@ describe('ImportDialog', () => {
     await waitFor(() => {
       expect(onImported).toHaveBeenCalledWith(sampleJob);
     });
-    expect(screen.getByTestId('import-result')).toBeInTheDocument();
+    // onImported fires before the result view renders; wait for it instead of
+    // asserting synchronously (flaked under CI load).
+    expect(await screen.findByTestId('import-result')).toBeInTheDocument();
   });
 
   test('polls until failed without firing onImported (TF-412)', async () => {

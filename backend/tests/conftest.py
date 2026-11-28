@@ -10,6 +10,10 @@ import os
 # Disable rate limiting for tests before importing the app
 os.environ["RATE_LIMIT_ENABLED"] = "false"
 
+# EXAMCRAFT-244: per-xdist-worker DB URLs. Must come before ``database`` is
+# imported (see tests/_xdist_env.py); a no-op without xdist.
+from tests._xdist_env import USER_ID_OFFSET, WORKER  # noqa: E402
+
 # Disable the Claude model startup validation (TF-438) so neither the FastAPI
 # lifespan nor the celeryd_init signal makes a real Models-API call during tests.
 os.environ["CLAUDE_SKIP_MODEL_VALIDATION"] = "true"
@@ -42,6 +46,7 @@ if sys.getrecursionlimit() < 15000:
     sys.setrecursionlimit(15000)
 
 from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 from fastapi.testclient import TestClient
 
@@ -98,11 +103,12 @@ def test_engine():
     The database is recreated before every test run.
     """
     # Create engine for the postgres database (to create/drop the test DB)
-    admin_url = TEST_DATABASE_URL.rsplit("/", 1)[0] + "/postgres"
+    _test_url = make_url(TEST_DATABASE_URL)
+    admin_url = _test_url.set(database="postgres")
     admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
 
     # Extract test DB name
-    test_db_name = TEST_DATABASE_URL.split("/")[-1]
+    test_db_name = _test_url.database
 
     # Drop test DB if present and recreate it
     with admin_engine.connect() as conn:
@@ -130,6 +136,18 @@ def test_engine():
     # Create all tables
     Base.metadata.create_all(bind=engine)
 
+    if USER_ID_OFFSET:
+        # Redis is shared between xdist workers and keys such as
+        # ``user_sessions:{user_id}`` derive from the user id; every worker DB
+        # would count from 1. Disjoint id ranges keep the workers apart.
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "SELECT setval(pg_get_serial_sequence('users', 'id'), :start, false)"
+                ),
+                {"start": USER_ID_OFFSET + 1},
+            )
+
     yield engine
 
     # Cleanup: drop test DB after all tests
@@ -147,6 +165,19 @@ def test_engine():
         )
         conn.execute(text(f"DROP DATABASE IF EXISTS {test_db_name}"))
     admin_engine.dispose()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _worker_database(request):
+    """Create the per-worker database up front (xdist only).
+
+    Tests that boot the app without requesting ``test_engine`` (lifespan
+    migrations via ``with TestClient(app)``) connect to ``DATABASE_URL``. In a
+    single process an earlier test has already created that database; with
+    xdist the worker's first test may be such a test, so create it eagerly.
+    """
+    if WORKER:
+        request.getfixturevalue("test_engine")
 
 
 # EXAMCRAFT-206: ``exam_questions.question_version_id`` is NOT NULL. Fixtures
