@@ -674,3 +674,146 @@ def test_export_data_continues_when_exam_export_fails(
         .count()
         == 1
     )
+
+
+def test_export_data_documents_section_guarded(
+    test_client, gdpr_test_user, db, monkeypatch
+):
+    """EXAMCRAFT-251: ein Fehler im Dokument-Abschnitt führt nicht mehr zum 500,
+    sondern nennt den Grund im Abschnitt `documents`."""
+    from models.document import Document
+
+    real_query = db.query
+
+    def failing_query(model, *args, **kwargs):
+        if model is Document:
+            db.execute(text("SELECT 1/0"))
+        return real_query(model, *args, **kwargs)
+
+    monkeypatch.setattr(db, "query", failing_query)
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["documents"] == {"status": "unavailable", "reason": "export_failed"}
+    assert isinstance(data["activity_logs"], list)
+
+
+def test_export_data_activity_logs_section_guarded(
+    test_client, gdpr_test_user, db, monkeypatch
+):
+    """EXAMCRAFT-251: auch der Audit-Log-Abschnitt hat einen eigenen Fehlerschutz;
+    der `data_export`-Eintrag wird trotzdem geschrieben."""
+    real_query = db.query
+
+    def failing_query(model, *args, **kwargs):
+        if model is AuditLog:
+            db.execute(text("SELECT 1/0"))
+        return real_query(model, *args, **kwargs)
+
+    monkeypatch.setattr(db, "query", failing_query)
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["data"]["activity_logs"] == {
+        "status": "unavailable",
+        "reason": "export_failed",
+    }
+    monkeypatch.undo()
+    assert (
+        db.query(AuditLog)
+        .filter(AuditLog.user_id == gdpr_test_user.id, AuditLog.action == "data_export")
+        .count()
+        == 1
+    )
+
+
+def test_json_size_matches_json_dumps():
+    """EXAMCRAFT-251: export_size bleibt identisch zu len(json.dumps(...))."""
+    import json
+
+    from api.gdpr import _json_size
+
+    payload = {"a": [1, 2.5, None, True], "b": {"ü": "Größe €"}, "c": []}
+    assert _json_size(payload) == len(json.dumps(payload))
+
+
+def test_export_data_activity_logs_ordered_and_fields_mapped(
+    test_client, gdpr_test_user, db
+):
+    """EXAMCRAFT-251: der gestreamte Audit-Log bleibt nach created_at, id
+    sortiert (auch über die yield_per-Batchgrenze) und behält sein Feldformat."""
+    from datetime import datetime, timedelta, timezone
+
+    base = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    rows = [
+        AuditLog(
+            user_id=gdpr_test_user.id,
+            action=f"ord-{i:04d}",
+            status="success",
+            created_at=base + timedelta(seconds=i),
+            ip_address="203.0.113.7",
+            user_agent="pytest-agent",
+        )
+        for i in range(1100)
+    ]
+    # In umgekehrter Reihenfolge einfügen, damit die Sortierung nicht zufällig stimmt.
+    db.add_all(reversed(rows))
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    data = test_client.get("/api/v1/gdpr/export-data", headers=headers).json()["data"]
+
+    probes = [log for log in data["activity_logs"] if log["action"].startswith("ord-")]
+    assert [log["action"] for log in probes] == [f"ord-{i:04d}" for i in range(1100)]
+    assert probes[0] == {
+        "action": "ord-0000",
+        "timestamp": base.isoformat(),
+        "ip_address": "203.0.113.7",
+        "user_agent": "pytest-agent",
+    }
+
+
+def test_export_data_audit_entry_records_export_size(
+    test_client, gdpr_test_user, db, monkeypatch
+):
+    """EXAMCRAFT-251: der data_export-Eintrag speichert die vom Endpoint
+    berechnete export_size."""
+    import api.gdpr as gdpr_module
+
+    sizes = []
+    real = gdpr_module._json_size
+
+    def spy(data):
+        sizes.append(real(data))
+        return sizes[-1]
+
+    monkeypatch.setattr(gdpr_module, "_json_size", spy)
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    assert (
+        test_client.get("/api/v1/gdpr/export-data", headers=headers).status_code == 200
+    )
+
+    entry = (
+        db.query(AuditLog)
+        .filter(AuditLog.user_id == gdpr_test_user.id, AuditLog.action == "data_export")
+        .one()
+    )
+    assert len(sizes) == 1
+    import json
+
+    assert json.loads(entry.additional_data)["export_size"] == sizes[0] > 0
+
+
+def test_json_size_rejects_nan():
+    """EXAMCRAFT-251: wie json.dumps(allow_nan=False) im Endpoint lehnt auch die
+    Grössenberechnung NaN ab, statt ungültiges JSON zu messen."""
+    from api.gdpr import _json_size
+
+    with pytest.raises(ValueError):
+        _json_size({"x": float("nan")})
