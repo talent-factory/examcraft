@@ -137,6 +137,61 @@ async def export_user_data(
                 "reason": "export_failed",
             }
 
+        # Export exams (EXAMCRAFT-250): the section was declared but never
+        # filled, so Art. 15/20 exports silently omitted the user's exams.
+        try:
+            from models.exam import Exam
+
+            exams = (
+                db.query(Exam)
+                .options(selectinload(Exam.questions))
+                .filter(Exam.created_by == current_user.id)
+                .all()
+            )
+            user_data["exams"] = [
+                {
+                    "id": exam.id,
+                    "title": exam.title,
+                    "course": exam.course,
+                    "exam_date": exam.exam_date.isoformat() if exam.exam_date else None,
+                    "status": exam.status,
+                    "language": exam.language,
+                    "visibility": exam.visibility.value if exam.visibility else None,
+                    "total_points": exam.total_points,
+                    "passing_percentage": exam.passing_percentage,
+                    "time_limit_minutes": exam.time_limit_minutes,
+                    "allowed_aids": exam.allowed_aids,
+                    "instructions": exam.instructions,
+                    "exam_questions": [
+                        {
+                            "question_id": eq.question_id,
+                            "position": eq.position,
+                            "points": eq.points,
+                            "section": eq.section,
+                        }
+                        for eq in exam.questions
+                    ],
+                    "created_at": exam.created_at.isoformat()
+                    if exam.created_at
+                    else None,
+                    "archived_at": exam.archived_at.isoformat()
+                    if exam.archived_at
+                    else None,
+                    "archive_reason": exam.archive_reason,
+                    "exported_at": exam.exported_at.isoformat()
+                    if exam.exported_at
+                    else None,
+                }
+                for exam in exams
+            ]
+        except Exception as e:
+            logger.error(f"Could not export exams: {e}", exc_info=True)
+            db.rollback()
+            user_data["exams"] = {
+                "status": "unavailable",
+                "reason": "export_failed",
+            }
+
         # Zitadel-Profildaten (EXAMCRAFT-128): Identität liegt im IdP.
         # Bei jedem Fehlen steht der Grund im Export, damit die betroffene
         # Person (Art. 15/20) nachvollziehen kann, warum der Teil fehlt.
@@ -166,10 +221,12 @@ async def export_user_data(
         # Export audit logs
         from models.auth import AuditLog
 
+        # No row limit: Art. 15/20 requires the complete data set, a silent
+        # cut-off at 1000 rows would hand out an incomplete export.
         audit_logs = (
             db.query(AuditLog)
             .filter(AuditLog.user_id == current_user.id)
-            .limit(1000)
+            .order_by(AuditLog.created_at, AuditLog.id)
             .all()
         )
         user_data["activity_logs"] = [

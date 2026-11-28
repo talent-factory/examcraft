@@ -578,3 +578,99 @@ def test_export_data_zitadel_404_states_reason(test_client, test_db, gdpr_test_u
         "status": "not_available",
         "reason": "no_profile",
     }
+
+
+def test_export_data_includes_own_exams_only(test_client, gdpr_test_user, db):
+    """Regression (EXAMCRAFT-250): `exams` blieb im Export immer leer."""
+    from models.exam import Exam
+
+    other = User(
+        email="other-exams@gdpr-api-test-institution.ch",
+        password_hash=AuthService.get_password_hash("testpassword123"),
+        first_name="Other",
+        last_name="Exams",
+        institution_id=gdpr_test_user.institution_id,
+        status=UserStatus.ACTIVE.value,
+    )
+    db.add(other)
+    db.commit()
+    db.add_all(
+        [
+            Exam(
+                title="Meine Prüfung",
+                course="Datenschutz",
+                institution_id=gdpr_test_user.institution_id,
+                created_by=gdpr_test_user.id,
+            ),
+            Exam(
+                title="Fremde Prüfung",
+                institution_id=other.institution_id,
+                created_by=other.id,
+            ),
+        ]
+    )
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    data = test_client.get("/api/v1/gdpr/export-data", headers=headers).json()["data"]
+
+    assert [e["title"] for e in data["exams"]] == ["Meine Prüfung"]
+    assert data["exams"][0]["course"] == "Datenschutz"
+    assert data["exams"][0]["visibility"] == "institution"
+    assert data["exams"][0]["exam_questions"] == []
+    assert data["exams"][0]["archive_reason"] is None
+
+
+def test_export_data_audit_log_is_not_truncated(test_client, gdpr_test_user, db):
+    """Regression (EXAMCRAFT-250): der Audit-Log wurde still auf 1000 Zeilen
+    gekappt, der Export war damit unvollständig."""
+    db.add_all(
+        AuditLog(user_id=gdpr_test_user.id, action="probe", status="success")
+        for _ in range(1005)
+    )
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    data = test_client.get("/api/v1/gdpr/export-data", headers=headers).json()["data"]
+
+    assert sum(1 for log in data["activity_logs"] if log["action"] == "probe") == 1005
+
+
+def test_export_data_continues_when_exam_export_fails(
+    test_client, gdpr_test_user, db, monkeypatch
+):
+    """Der Prüfungs-Export ist wie der Fragen-Export ein separat abgefangener
+    Teilschritt: Fehler → 200, Grund im Abschnitt `exams`, Rollback, der
+    Audit-Log-Abschnitt und der `data_export`-Audit-Eintrag bleiben erhalten."""
+    from models.exam import Exam
+
+    real_query = db.query
+
+    def failing_query(model, *args, **kwargs):
+        if model is Exam:
+            # A real DB error aborts the Postgres transaction; without the
+            # rollback in the export, the following queries would fail too.
+            db.execute(text("SELECT 1/0"))
+        return real_query(model, *args, **kwargs)
+
+    monkeypatch.setattr(db, "query", failing_query)
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    import api.gdpr as gdpr_module
+
+    with patch.object(gdpr_module.logger, "error") as mock_error:
+        response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["exams"] == {"status": "unavailable", "reason": "export_failed"}
+    assert isinstance(data["activity_logs"], list)
+    mock_error.assert_called_once()
+    assert mock_error.call_args.kwargs.get("exc_info") is True
+    monkeypatch.undo()
+    assert (
+        db.query(AuditLog)
+        .filter(AuditLog.user_id == gdpr_test_user.id, AuditLog.action == "data_export")
+        .count()
+        == 1
+    )
