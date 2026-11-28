@@ -13,12 +13,14 @@ kaputt (das Attribut heisst ``password_hash``).
 
 from unittest.mock import patch
 
+from sqlalchemy import text
+
 import pytest
 from fastapi.testclient import TestClient
 
 from database import get_db
 from main import app
-from models.auth import Institution, User, UserStatus
+from models.auth import AuditLog, Institution, User, UserStatus
 from services.auth_service import AuthService
 from tests.conftest import login_headers as _login_headers
 
@@ -287,15 +289,17 @@ def test_export_data_continues_when_question_export_fails(
 ):
     """Der Fragen-Export ist ein separat abgefangener Teilschritt (nicht der
     äussere 500-Handler): schlägt er fehl, liefert /export-data trotzdem 200
-    mit einer leeren `questions`-Liste statt den ganzen Export platzen zu
-    lassen."""
+    und nennt im Abschnitt `questions` den Grund (wie beim Zitadel-Teil),
+    statt den ganzen Export platzen zu lassen."""
     from models.question_review import QuestionReview
 
     real_query = db.query
 
     def failing_query(model, *args, **kwargs):
         if model is QuestionReview:
-            raise RuntimeError("question export boom")
+            # A real DB error aborts the Postgres transaction; without the
+            # rollback in the export, every following query would fail.
+            db.execute(text("SELECT 1/0"))
         return real_query(model, *args, **kwargs)
 
     monkeypatch.setattr(db, "query", failing_query)
@@ -307,13 +311,113 @@ def test_export_data_continues_when_question_export_fails(
         response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
 
     assert response.status_code == 200
-    assert response.json()["data"]["questions"] == []
+    assert response.json()["data"]["questions"] == {
+        "status": "unavailable",
+        "reason": "export_failed",
+    }
     # The failure must actually be observable (Sentry only forwards ERROR+,
     # see main.py's Sentry setup) — not silently swallowed as a warning.
     # caplog is unreliable in the full suite (propagation gets disabled by
     # another test), so patch the module logger directly instead.
     mock_error.assert_called_once()
     assert mock_error.call_args.kwargs.get("exc_info") is True
+    # The export continues after the failure and is still audited.
+    monkeypatch.undo()
+    assert (
+        db.query(AuditLog)
+        .filter(AuditLog.user_id == gdpr_test_user.id, AuditLog.action == "data_export")
+        .count()
+        == 1
+    )
+
+
+def test_export_data_includes_questions_and_documents(test_client, gdpr_test_user, db):
+    """Regression (EXAMCRAFT-249): der Export las `q.status` statt
+    `review_status` (AttributeError, vom breiten except verschluckt) und im
+    Dokument-Abschnitt `upload_date`/`metadata` statt `created_at`/
+    `doc_metadata`. Alle bisherigen Tests liefen ohne Fragen und Dokumente."""
+    from models.document import Document, DocumentStatus
+    from models.question_review import QuestionReview
+
+    question = QuestionReview(
+        question_text="Was ist ein Export?",
+        question_type="single_choice",
+        difficulty="medium",
+        topic="DSGVO",
+        institution_id=gdpr_test_user.institution_id,
+        created_by=gdpr_test_user.id,
+        review_status="approved",
+    )
+    document = Document(
+        filename="skript.pdf",
+        original_filename="skript.pdf",
+        file_path="/tmp/skript.pdf",
+        file_size=10,
+        mime_type="application/pdf",
+        status=DocumentStatus.UPLOADED,
+        user_id=gdpr_test_user.id,
+        doc_metadata={"title": "Skript"},
+    )
+    db.add_all([question, document])
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert [q["question_text"] for q in data["questions"]] == ["Was ist ein Export?"]
+    assert data["questions"][0]["status"] == "approved"
+    assert len(data["documents"]) == 1
+    assert data["documents"][0]["status"] == DocumentStatus.UPLOADED.value
+    assert data["documents"][0]["title"] == "Skript"
+    assert data["documents"][0]["metadata"] == {"title": "Skript"}
+    assert data["documents"][0]["upload_date"] is not None
+
+
+def test_export_data_excludes_other_users_data(test_client, gdpr_test_user, db):
+    """Der Export darf keine Fragen oder Dokumente anderer Nutzer enthalten."""
+    from models.document import Document, DocumentStatus
+    from models.question_review import QuestionReview
+
+    other = User(
+        email="other@gdpr-api-test-institution.ch",
+        password_hash=AuthService.get_password_hash("testpassword123"),
+        first_name="Other",
+        last_name="User",
+        institution_id=gdpr_test_user.institution_id,
+        status=UserStatus.ACTIVE.value,
+    )
+    db.add(other)
+    db.commit()
+    db.add_all(
+        [
+            QuestionReview(
+                question_text="Fremde Frage",
+                question_type="single_choice",
+                difficulty="medium",
+                topic="DSGVO",
+                institution_id=other.institution_id,
+                created_by=other.id,
+            ),
+            Document(
+                filename="fremd.pdf",
+                original_filename="fremd.pdf",
+                file_path="/tmp/fremd.pdf",
+                file_size=10,
+                mime_type="application/pdf",
+                status=DocumentStatus.UPLOADED,
+                user_id=other.id,
+            ),
+        ]
+    )
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    data = test_client.get("/api/v1/gdpr/export-data", headers=headers).json()["data"]
+
+    assert data["questions"] == []
+    assert data["documents"] == []
 
 
 def test_export_data_returns_500_on_unexpected_error(

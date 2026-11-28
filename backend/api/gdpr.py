@@ -92,9 +92,9 @@ async def export_user_data(
                 "id": doc.id,
                 "filename": doc.filename,
                 "title": doc.title,
-                "upload_date": doc.upload_date.isoformat() if doc.upload_date else None,
-                "status": doc.status,
-                "metadata": doc.metadata,
+                "upload_date": doc.created_at.isoformat() if doc.created_at else None,
+                "status": doc.status.value if doc.status else None,
+                "metadata": doc.doc_metadata,
             }
             for doc in documents
         ]
@@ -117,7 +117,7 @@ async def export_user_data(
                     "question_type": content.question_type,
                     "difficulty": content.difficulty,
                     "created_at": q.created_at.isoformat() if q.created_at else None,
-                    "status": q.status,
+                    "status": q.review_status,
                 }
                 for q, content in ((q, content_of(q)) for q in questions)
             ]
@@ -127,6 +127,15 @@ async def export_user_data(
             # GDPR export failure (see main.py's Sentry setup) rather than
             # vanish into an app-log-only warning.
             logger.error(f"Could not export questions: {e}", exc_info=True)
+            # After a DB error the transaction is aborted; without a rollback
+            # the following sections and the audit log would fail as well.
+            db.rollback()
+            # Like the Zitadel part: the reason is part of the export so the
+            # data subject (Art. 15/20) can see why the section is missing.
+            user_data["questions"] = {
+                "status": "unavailable",
+                "reason": "export_failed",
+            }
 
         # Zitadel-Profildaten (EXAMCRAFT-128): Identität liegt im IdP.
         # Bei jedem Fehlen steht der Grund im Export, damit die betroffene
