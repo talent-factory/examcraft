@@ -3,7 +3,9 @@
 import json
 
 import pytest
-from sqlalchemy import event
+from fastapi.testclient import TestClient
+from sqlalchemy import event, text
+from sqlalchemy.exc import DBAPIError
 
 from enums import GradeStatus
 from models.auth import AuditLog, User
@@ -705,3 +707,178 @@ def test_repin_answers_a_foreign_version_like_a_missing_one(wf_db, wf_client, wo
     )
     assert foreign_resp.status_code == missing_resp.status_code == 404
     assert foreign_resp.json() == missing_resp.json()
+
+
+# ---------------------------------------------------------------------------
+# EXAMCRAFT-215: concurrency, submission totals, 500 response body
+# ---------------------------------------------------------------------------
+
+
+def test_regrade_lock_blocks_a_second_connection_on_the_grade_row(
+    wf_db, wf_client, world, monkeypatch
+):
+    """While the re-grade runs, an independent connection cannot lock the row.
+
+    Fails when ``with_for_update`` is removed: ``NOWAIT`` would then succeed.
+    """
+    _, _, eq, _, _, _, _ = _prepare(wf_db, wf_client, world)
+    grade_id = (
+        wf_db.query(Grade.id)
+        .join(AttemptAnswer, Grade.attempt_answer_id == AttemptAnswer.id)
+        .filter(AttemptAnswer.exam_question_id == eq.id)
+        .scalar()
+    )
+    engine = wf_db.get_bind()
+    probes = []
+
+    def probe_second_connection(self, **kw):
+        with engine.connect() as other:
+            try:
+                other.execute(
+                    text("SELECT id FROM grades WHERE id = :i FOR UPDATE NOWAIT"),
+                    {"i": grade_id},
+                )
+                probes.append("acquired")
+            except DBAPIError as exc:
+                # 55P03 = lock_not_available; any other error must not pass
+                probes.append(
+                    getattr(exc.orig, "pgcode", None)
+                    or getattr(exc.orig, "sqlstate", None)
+                )
+            finally:
+                other.rollback()
+        return GradeOutcome(
+            points_awarded=3.0,
+            points_max=4.0,
+            is_correct=None,
+            status=GradeStatus.PROPOSED.value,
+        )
+
+    monkeypatch.setattr(GradingService, "_compute_outcome", probe_second_connection)
+    regraded = GradingService(wf_db).regrade_after_correct_answer_update(
+        exam_question_id=eq.id, strict=True, lock=True
+    )
+    wf_db.rollback()
+    assert regraded == 1
+    assert probes == ["55P03"]
+
+
+def test_regrade_sees_a_manual_override_committed_by_another_session(
+    wf_db, wf_client, world
+):
+    """A stale, already loaded grade must not overwrite a concurrent override.
+
+    Fails when ``populate_existing`` is removed: the session would keep the
+    stale ``approved`` state and reset the override.
+    """
+    _, _, eq, _, _, _, _ = _prepare(wf_db, wf_client, world)
+    grade = (
+        wf_db.query(Grade)
+        .join(AttemptAnswer, Grade.attempt_answer_id == AttemptAnswer.id)
+        .filter(AttemptAnswer.exam_question_id == eq.id)
+        .one()
+    )
+    grade.status = GradeStatus.APPROVED.value
+    grade.points_awarded = 1.0
+    wf_db.commit()
+    grade_id = grade.id
+    # Load the grade (and its answer) into the session; no commit afterwards,
+    # so the identity map keeps the ``approved`` state.
+    stale = wf_db.get(Grade, grade_id)
+    assert stale.status == GradeStatus.APPROVED.value
+
+    engine = wf_db.get_bind()
+    with engine.begin() as other:
+        other.execute(
+            text("UPDATE grades SET status = :s, points_awarded = 4.0 WHERE id = :i"),
+            {"s": GradeStatus.MANUAL_OVERRIDE.value, "i": grade_id},
+        )
+
+    regraded = GradingService(wf_db).regrade_after_correct_answer_update(
+        exam_question_id=eq.id, strict=True, lock=True
+    )
+    wf_db.commit()
+    assert regraded == 0
+    wf_db.expire_all()
+    kept = wf_db.get(Grade, grade_id)
+    assert (kept.status, kept.points_awarded) == (
+        GradeStatus.MANUAL_OVERRIDE.value,
+        4.0,
+    )
+
+
+def test_repin_recomputes_the_submission_totals_with_an_override(
+    wf_db, wf_client, world
+):
+    """Two attempts, one ``manual_override``: the totals follow the better one.
+
+    With strategy ``best`` the override (4 of 4) beats the re-graded attempt
+    (3 of 4). Were the override reset by the re-grade, both would score 3 and
+    the lower attempt id would win, so the totals would drop to 3.
+    """
+    inst, _, _ = world
+    _, exam_id, eq, sub, _, v2, _ = _prepare(wf_db, wf_client, world)
+    first_attempt_id = wf_db.get(Submission, sub.id).graded_attempt_id
+    attempt = Attempt(
+        submission_id=sub.id,
+        institution_id=inst.id,
+        attempt_number=2,
+        source="moodle_csv",
+        source_attempt_id=f"ec215|{sub.id}",
+    )
+    wf_db.add(attempt)
+    wf_db.flush()
+    answer = AttemptAnswer(
+        attempt_id=attempt.id, exam_question_id=eq.id, given_answer="B"
+    )
+    wf_db.add(answer)
+    wf_db.flush()
+    override = Grade(
+        attempt_answer_id=answer.id,
+        points_awarded=4.0,
+        points_max=4.0,
+        status=GradeStatus.MANUAL_OVERRIDE.value,
+        is_correct=None,
+        llm_confidence=0.5,
+    )
+    wf_db.add(override)
+    wf_db.query(Submission).filter_by(id=sub.id).update({"scoring_strategy": "best"})
+    wf_db.commit()
+    override_id = override.id
+
+    resp = wf_client.post(
+        _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["regraded_count"] == 1
+    wf_db.expire_all()
+    kept = wf_db.get(Grade, override_id)
+    assert (kept.status, kept.points_awarded) == (
+        GradeStatus.MANUAL_OVERRIDE.value,
+        4.0,
+    )
+    submission = wf_db.get(Submission, sub.id)
+    assert submission.graded_attempt_id == attempt.id != first_attempt_id
+    assert submission.total_points_awarded == 4.0
+    assert submission.total_points_max == 4.0
+    assert submission.percentage == pytest.approx(100.0)
+
+
+def test_repin_with_missing_question_metadata_answers_the_generic_500(
+    wf_db, wf_client, world, monkeypatch
+):
+    """Pins today's contract: generic ``internal_error`` body, pin rolled back.
+
+    The failure has no code of its own (unlike ``exams_repin_response_failed``).
+    """
+    _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    monkeypatch.setattr(GradingService, "_load_question_lookup", lambda self, a: {})
+    client = TestClient(wf_client.app, raise_server_exceptions=False)
+    resp = client.post(
+        _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
+    )
+    assert resp.status_code == 500
+    assert resp.json()["error_code"] == "internal_error"
+    assert "exams_repin" not in resp.text
+    wf_db.expire_all()
+    assert wf_db.get(ExamQuestion, eq.id).question_version_id == v1.id
