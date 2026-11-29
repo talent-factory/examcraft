@@ -2183,7 +2183,6 @@
       "errorRestore": "Wiederherstellen fehlgeschlagen",
       "errorDelete": "Löschen fehlgeschlagen",
       "errorLoad": "Fragen konnten nicht geladen werden",
-      "errorSave": "Änderungen konnten nicht gespeichert werden",
       "errorComment": "Kommentar konnte nicht hinzugefügt werden",
       "statsNewVersion": "Neue Version",
       "statsNewVersionHint": "Genehmigte Fragen mit offener, noch nicht geprüfter Version",
@@ -2254,6 +2253,7 @@
       "editLockedApproved": "Genehmigte Fragen sind gesperrt",
       "addComment": "Kommentar hinzufügen",
       "showDetails": "Details anzeigen",
+      "showDetailsAndEdit": "Details anzeigen und bearbeiten",
       "archiveBtn": "Archivieren",
       "restoreBtn": "Wiederherstellen",
       "deleteBtn": "Endgültig löschen"
@@ -2344,6 +2344,7 @@
       "answerOptions": "Antwortoptionen",
       "addOptionPlaceholder": "Neue Option hinzufügen",
       "addOption": "Hinzufügen",
+      "removeOption": "Option entfernen: {{option}}",
       "correctAnswer": "Korrekte Antwort",
       "correctAnswers": "Korrekte Antworten",
       "explanationLabel": "Erklärung",

@@ -368,18 +368,16 @@ describe('ReviewQueue', () => {
       await waitForIdle();
     });
 
-    it('opens the editor for the clicked question', async () => {
-      renderQueue();
-      await waitForQuestions();
+    it('offers no edit dialog in the list: editing happens in the detail view', async () => {
+    renderQueue();
+    await waitForQuestions();
 
-      await userEvent.click(firstCardButton('Frage bearbeiten'));
+    expect(screen.queryByRole('button', { name: 'Frage bearbeiten' })).not.toBeInTheDocument();
+    expect(firstCardButton('Details anzeigen und bearbeiten')).toBeInTheDocument();
+    await waitForIdle();
+  });
 
-      const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByDisplayValue('What is a heap data structure?')).toBeInTheDocument();
-      await waitForIdle();
-    });
-
-    it('adds a comment through the comment dialog', async () => {
+  it('adds a comment through the comment dialog', async () => {
       renderQueue();
       await waitForQuestions();
       await userEvent.click(firstCardButton('Kommentar hinzufügen'));

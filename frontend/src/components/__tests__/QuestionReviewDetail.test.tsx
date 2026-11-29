@@ -35,6 +35,12 @@ jest.mock('../../services/ReviewService', () => ({
   },
 }));
 
+// The metadata bar needs a QueryClient (tag autocomplete) and is not under test here.
+jest.mock('../QuestionMetadataBar', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+
 // EXAMCRAFT-232: records the props the review page hands to the AI panel gate.
 const mockGate = jest.fn();
 jest.mock('../review/AiEditPanelGate', () => ({
@@ -82,7 +88,7 @@ jest.mock('react-i18next', () => {
 
 const mockQuestion = {
   id: 42,
-  question_type: 'multiple_choice',
+  question_type: 'open_ended',
   question_text: 'Was ist 1+1?',
   correct_answer: '2',
   explanation: 'Grundrechenart',
@@ -409,5 +415,172 @@ describe('QuestionReviewDetail: savedSignal for the AI panel (EXAMCRAFT-232)', (
     await screen.findByText('components.questionDraft.staleVersion');
     expect(ReviewService.createVersion).not.toHaveBeenCalled();
     expect(signal()).toBe(0);
+  });
+});
+
+describe('QuestionReviewDetail: editing replaces the list dialog', () => {
+  beforeEach(() => {
+    (ReviewService.getComments as jest.Mock).mockResolvedValue([]);
+    (ReviewService.getVersions as jest.Mock).mockResolvedValue([]);
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue({
+      ...mockQuestion,
+      reviewed_by: 99, // not the current user
+    });
+    mockPermissions = [];
+  });
+
+  it('shows no edit form to a non-reviewer without edit_questions', async () => {
+    render(<QuestionReviewDetail />);
+    await screen.findByText('components.questionDetail.back');
+    expect(screen.queryByDisplayValue('Was ist 1+1?')).not.toBeInTheDocument();
+    expect(screen.queryByText('components.questionDetail.save')).not.toBeInTheDocument();
+  });
+
+  it('lets a non-reviewer with edit_questions edit and save, but not approve or reject', async () => {
+    mockPermissions = ['edit_questions'];
+    (ReviewService.editQuestion as jest.Mock).mockResolvedValue({ ...mockQuestion, reviewed_by: 99 });
+    render(<QuestionReviewDetail />);
+    expect(await screen.findByDisplayValue('Was ist 1+1?')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /bloomLevel/ })).toBeInTheDocument();
+    expect(screen.queryByText('components.questionCard.approveBtn')).not.toBeInTheDocument();
+    expect(screen.queryByText('components.questionCard.rejectBtn')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('components.questionDetail.save'));
+    await waitFor(() => expect(ReviewService.editQuestion).toHaveBeenCalled());
+  });
+});
+
+describe('QuestionReviewDetail: choice options, leaving with a draft, competency', () => {
+  const choice = {
+    ...mockQuestion,
+    question_type: 'single_choice',
+    options: ['Eins', 'Zwei'],
+    correct_answer: 'Zwei',
+  };
+
+  beforeEach(() => {
+    (ReviewService.getComments as jest.Mock).mockResolvedValue([]);
+    (ReviewService.getVersions as jest.Mock).mockResolvedValue([]);
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(choice);
+    (ReviewService.editQuestion as jest.Mock).mockClear();
+    mockPermissions = [];
+    mockLocation = { key: 'default' };
+    mockNavigate.mockClear();
+  });
+
+  it('adds an option and saves it with the draft', async () => {
+    (ReviewService.editQuestion as jest.Mock).mockResolvedValue({ ...choice, options: ['Eins', 'Zwei', 'Drei'] });
+    render(<QuestionReviewDetail />);
+    fireEvent.change(await screen.findByPlaceholderText('components.questionEditor.addOptionPlaceholder'), {
+      target: { value: 'Drei' },
+    });
+    fireEvent.click(screen.getByText('components.questionEditor.addOption'));
+    fireEvent.click(screen.getByText('components.questionDetail.save'));
+    await waitFor(() =>
+      expect(ReviewService.editQuestion).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({ options: ['Eins', 'Zwei', 'Drei'], correct_answer: 'Zwei' }),
+      ),
+    );
+  });
+
+  it('refuses to save with fewer than two options', async () => {
+    render(<QuestionReviewDetail />);
+    const removeButtons = await screen.findAllByRole('button', {
+      name: 'components.questionEditor.removeOption',
+    });
+    fireEvent.click(removeButtons[0]);
+    fireEvent.click(screen.getByText('components.questionDetail.save'));
+    expect(await screen.findByText('components.questionEditor.validationMinOptions')).toBeInTheDocument();
+    expect(ReviewService.editQuestion).not.toHaveBeenCalled();
+  });
+
+  it('refuses to save when no correct answer is left after removing it', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue({
+      ...choice,
+      options: ['Eins', 'Zwei', 'Drei'],
+    });
+    render(<QuestionReviewDetail />);
+    const removeButtons = await screen.findAllByRole('button', {
+      name: 'components.questionEditor.removeOption',
+    });
+    fireEvent.click(removeButtons[1]); // 'Zwei', the correct answer
+    fireEvent.click(screen.getByText('components.questionDetail.save'));
+    expect(await screen.findByText('components.questionEditor.validationSelectAnswer')).toBeInTheDocument();
+    expect(ReviewService.editQuestion).not.toHaveBeenCalled();
+  });
+
+  it('multiple choice: removing a marked option also drops it from the saved answer', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue({
+      ...choice,
+      question_type: 'multiple_choice',
+      options: ['Eins', 'Zwei', 'Drei'],
+      correct_answer: '["Zwei","Drei"]',
+    });
+    (ReviewService.editQuestion as jest.Mock).mockResolvedValue(choice);
+    render(<QuestionReviewDetail />);
+    const removeButtons = await screen.findAllByRole('button', {
+      name: 'components.questionEditor.removeOption',
+    });
+    fireEvent.click(removeButtons[1]); // remove 'Zwei'
+    fireEvent.click(screen.getByText('components.questionDetail.save'));
+    await waitFor(() =>
+      expect(ReviewService.editQuestion).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({ options: ['Eins', 'Drei'], correct_answer: '["Drei"]' }),
+      ),
+    );
+  });
+
+  it('approved choice question: options stay editable for a new version', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue({
+      ...choice,
+      review_status: ReviewStatus.APPROVED,
+      version_id: 5,
+    });
+    (ReviewService.createVersion as jest.Mock).mockResolvedValue({ ...choice, version_id: 6 });
+    render(<QuestionReviewDetail />);
+    fireEvent.change(await screen.findByPlaceholderText('components.questionEditor.addOptionPlaceholder'), {
+      target: { value: 'Drei' },
+    });
+    fireEvent.click(screen.getByText('components.questionEditor.addOption'));
+    fireEvent.click(screen.getByText('components.questionDraft.saveAsNewVersion'));
+    await waitFor(() =>
+      expect(ReviewService.createVersion).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({ options: ['Eins', 'Zwei', 'Drei'] }),
+      ),
+    );
+  });
+
+  it('asks before leaving with an unsaved draft and stays when declined', async () => {
+    mockLocation = { key: 'k', state: { fromList: true } };
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<QuestionReviewDetail />);
+    fireEvent.change(await screen.findByDisplayValue('Was ist 1+1?'), { target: { value: 'Was ist 2+2?' } });
+    fireEvent.click(screen.getByText('components.questionDetail.back'));
+    expect(confirm).toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByText('components.questionDetail.back'));
+    expect(mockNavigate).toHaveBeenCalledWith(-1);
+    confirm.mockRestore();
+  });
+
+  it('does not ask when nothing was changed', async () => {
+    const confirm = jest.spyOn(window, 'confirm');
+    render(<QuestionReviewDetail />);
+    fireEvent.click(await screen.findByText('components.questionDetail.back'));
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it('shows competency and LN level to editors as well', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue({
+      ...choice,
+      competency: { code: 'HK1', title: 'Sortieren' },
+      ln_level: 2,
+    });
+    render(<QuestionReviewDetail />);
+    expect(await screen.findByText('HK1')).toBeInTheDocument();
   });
 });

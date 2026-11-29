@@ -61,3 +61,12 @@ it('treats a cleared optional number field as unchanged when the API sent null',
   act(() => result.current.setField('bloom_level', undefined));
   expect(result.current.isDirty).toBe(false);
 });
+
+it('treats equal option lists as unchanged and a changed list as dirty', () => {
+  const { result } = renderHook(() => useQuestionDraft(q({ options: ['a', 'b'] })));
+  expect(result.current.draft.options).toEqual(['a', 'b']);
+  act(() => result.current.setField('options', ['a', 'b']));
+  expect(result.current.isDirty).toBe(false);
+  act(() => result.current.setField('options', ['a', 'b', 'c']));
+  expect(result.current.isDirty).toBe(true);
+});

@@ -6,7 +6,6 @@ import {
   Archive,
   Comment,
   DeleteForever,
-  Edit,
   RateReview,
   Unarchive,
   Visibility,
@@ -18,12 +17,48 @@ interface CatalogRowActionsProps {
   loading: boolean;
   canDelete: boolean;
   onStartReview: (id: number) => void;
-  onEdit: (id: number) => void;
   onComment: (id: number) => void;
   onArchive: (id: number) => void;
   onRestore: (id: number) => void;
   onDelete: (id: number) => void;
 }
+
+interface ActionIconProps {
+  label: string;
+  /** Tooltip text; defaults to the label. */
+  tooltip?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  color?: 'default' | 'error';
+  icon: React.ReactNode;
+}
+
+/**
+ * Icon button with tooltip and aria-label. The span wrapper keeps the tooltip working while the
+ * button is disabled; MUI shows it on hover and on keyboard focus.
+ */
+const ActionIcon: React.FC<ActionIconProps> = ({
+  label,
+  tooltip,
+  onClick,
+  disabled,
+  color,
+  icon,
+}) => {
+  const button = (
+    <IconButton
+      aria-label={label}
+      onClick={onClick}
+      disabled={disabled}
+      color={color}
+      size="small"
+    >
+      {icon}
+    </IconButton>
+  );
+  const wrapped = <span>{button}</span>;
+  return <Tooltip title={tooltip || label}>{wrapped}</Tooltip>;
+};
 
 /**
  * Actions of a catalog row (rights as on the former review card; approving and rejecting happen in
@@ -35,7 +70,6 @@ const CatalogRowActions: React.FC<CatalogRowActionsProps> = ({
   loading,
   canDelete,
   onStartReview,
-  onEdit,
   onComment,
   onArchive,
   onRestore,
@@ -44,12 +78,26 @@ const CatalogRowActions: React.FC<CatalogRowActionsProps> = ({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const status = question.review_status;
-  const isEditLocked = status === ReviewStatus.APPROVED;
-  const canStartReview = status === ReviewStatus.PENDING || status === ReviewStatus.EDITED;
+  const canStartReview =
+    status === ReviewStatus.PENDING || status === ReviewStatus.EDITED;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 0.5 }}>
-      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-end',
+        gap: 0.5,
+      }}
+    >
+      <Box
+        sx={{
+          display: 'flex',
+          gap: 1,
+          flexWrap: 'wrap',
+          justifyContent: 'flex-end',
+        }}
+      >
         {canStartReview && (
           <Button
             variant="outlined"
@@ -64,68 +112,44 @@ const CatalogRowActions: React.FC<CatalogRowActionsProps> = ({
         )}
       </Box>
       <Box>
-        <Tooltip
-          title={
-            isEditLocked
-              ? t('components.questionCard.editLockedApproved')
-              : t('components.questionCard.editQuestion')
-          }
-        >
-          <span>
-            <IconButton
-              aria-label={t('components.questionCard.editQuestion')}
-              onClick={() => onEdit(question.id)}
-              disabled={loading || isEditLocked}
-              size="small"
-            >
-              <Edit />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <IconButton
-          aria-label={t('components.questionCard.addComment')}
+        <ActionIcon
+          label={t('components.questionCard.addComment')}
           onClick={() => onComment(question.id)}
           disabled={loading}
-          size="small"
-        >
-          <Comment />
-        </IconButton>
-        <IconButton
-          aria-label={t('components.questionCard.showDetails')}
-          onClick={() => navigate(`/questions/review/${question.id}`, { state: { fromList: true } })}
-          size="small"
-        >
-          <Visibility />
-        </IconButton>
+          icon={<Comment />}
+        />
+        <ActionIcon
+          label={t('components.questionCard.showDetailsAndEdit')}
+          onClick={() =>
+            navigate(`/questions/review/${question.id}`, {
+              state: { fromList: true },
+            })
+          }
+          icon={<Visibility />}
+        />
         {!question.archived_at ? (
-          <IconButton
-            aria-label={t('components.questionCard.archiveBtn')}
+          <ActionIcon
+            label={t('components.questionCard.archiveBtn')}
             onClick={() => onArchive(question.id)}
             disabled={loading}
-            size="small"
-          >
-            <Archive />
-          </IconButton>
+            icon={<Archive />}
+          />
         ) : (
           <>
-            <IconButton
-              aria-label={t('components.questionCard.restoreBtn')}
+            <ActionIcon
+              label={t('components.questionCard.restoreBtn')}
               onClick={() => onRestore(question.id)}
               disabled={loading}
-              size="small"
-            >
-              <Unarchive />
-            </IconButton>
+              icon={<Unarchive />}
+            />
             {canDelete && (
-              <IconButton
-                aria-label={t('components.questionCard.deleteBtn')}
+              <ActionIcon
+                label={t('components.questionCard.deleteBtn')}
                 onClick={() => onDelete(question.id)}
                 disabled={loading}
-                size="small"
                 color="error"
-              >
-                <DeleteForever />
-              </IconButton>
+                icon={<DeleteForever />}
+              />
             )}
           </>
         )}

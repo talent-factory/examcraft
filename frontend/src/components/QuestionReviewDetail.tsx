@@ -27,6 +27,7 @@ import { useQuestionDraft, draftFromQuestion, sameDraftContent } from '../hooks/
 import QuestionCheckHints from './review/QuestionCheckHints';
 import ApproveConfirmDialog from './review/ApproveConfirmDialog';
 import AiEditPanelGate from './review/AiEditPanelGate';
+import ChoiceOptionsEditor, { choiceValidationKey } from './review/ChoiceOptionsEditor';
 
 /** The freshness check itself failed; nothing was saved. */
 class BaseVersionCheckError extends Error {}
@@ -39,10 +40,15 @@ const QuestionReviewDetail: React.FC = () => {
   // Back to the list as the user left it (filters, sort and page live in its URL).
   // Only when the user came from the list; a deep link or a login redirect
   // would otherwise leave the app.
-  const goBack = () =>
-    (location.state as { fromList?: boolean } | null)?.fromList
-      ? navigate(-1)
-      : navigate('/questions/review');
+  const goBack = () => {
+    // An unsaved draft is lost on leaving: ask first (the former edit dialog did too).
+    if (isDirtyRef.current && !window.confirm(t('components.questionEditor.unsavedConfirm'))) {
+      return;
+    }
+    if ((location.state as { fromList?: boolean } | null)?.fromList) navigate(-1);
+    else navigate('/questions/review');
+  };
+  const isDirtyRef = useRef(false);
   const { user: currentUser, hasPermission } = useAuth();
   // TF-838: same "questions_review" bucket as the queue (ReviewQueue.tsx) —
   // this detail view is the other trigger for that bucket (TF-824 spec).
@@ -73,8 +79,13 @@ const QuestionReviewDetail: React.FC = () => {
   const canCheck = hasPermission('review_questions');
 
   const isReviewer = currentUser && question && currentUser.id === question.reviewed_by;
+  // Content editing is open to the assigned reviewer and to everybody with
+  // `edit_questions` (the backend rule of PUT /edit); approving stays reviewer-only.
+  const canEditContent = Boolean(isReviewer) || hasPermission('edit_questions');
   // EXAMCRAFT-171: approved questions are locked until versioning (EXAMCRAFT-172)
   const isEditLocked = question?.review_status === ReviewStatus.APPROVED;
+  const isChoice =
+    question?.question_type === 'single_choice' || question?.question_type === 'multiple_choice';
 
   const loadQuestion = useCallback(async () => {
     if (!id) return;
@@ -127,6 +138,7 @@ const QuestionReviewDetail: React.FC = () => {
   }, [runCheck]);
 
   // Unsaved draft: warn before the tab is closed or reloaded.
+  isDirtyRef.current = isDirty;
   useEffect(() => {
     if (!isDirty) return undefined;
     const warn = (e: BeforeUnloadEvent) => {
@@ -175,8 +187,25 @@ const QuestionReviewDetail: React.FC = () => {
     setStaleQuestion(null);
   };
 
+  /** Choice questions need 2+ options and a correct answer among them; nothing is saved otherwise. */
+  const choiceProblem = (): string | null => {
+    if (!question) return null;
+    const key = choiceValidationKey(
+      question.question_type,
+      editData.options ?? [],
+      editData.correct_answer,
+    );
+    return key ? t(key) : null;
+  };
+
   const handleSave = async () => {
     if (!question) return;
+    const problem = choiceProblem();
+    if (problem) {
+      setSuccess(null);
+      setError(problem);
+      return;
+    }
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -199,6 +228,12 @@ const QuestionReviewDetail: React.FC = () => {
   // step that changes anything on the server.
   const handleSaveAsNewVersion = async () => {
     if (!question) return;
+    const problem = choiceProblem();
+    if (problem) {
+      setSuccess(null);
+      setError(problem);
+      return;
+    }
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -373,7 +408,7 @@ const QuestionReviewDetail: React.FC = () => {
 
       {/* Content */}
       <Paper sx={{ p: 3, mb: 3 }}>
-        {isReviewer ? (
+        {canEditContent ? (
           <>
             <Tabs value={activeTab} onChange={(_, v) => setActiveTab(v)} sx={{ mb: 2 }}>
               <Tab label={t('components.questionDetail.tabEdit')} />
@@ -397,16 +432,27 @@ const QuestionReviewDetail: React.FC = () => {
                   InputProps={{ sx: { fontFamily: 'monospace', fontSize: '0.9rem' } }}
                   sx={{ '& textarea': { resize: 'vertical' } }}
                 />
-                <TextField
-                  label={t('components.questionDetail.correctAnswer')}
-                  multiline
-                  minRows={8}
-                  fullWidth
-                  value={editData.correct_answer}
-                  onChange={(e) => setField('correct_answer', e.target.value)}
-                  InputProps={{ sx: { fontFamily: 'monospace', fontSize: '0.9rem' } }}
-                  sx={{ '& textarea': { resize: 'vertical' } }}
-                />
+                {isChoice ? (
+                  <ChoiceOptionsEditor
+                    questionType={question.question_type}
+                    options={editData.options ?? []}
+                    correctAnswer={editData.correct_answer}
+                    disabled={saving}
+                    onOptionsChange={(opts) => setField('options', opts)}
+                    onCorrectAnswerChange={(v) => setField('correct_answer', v)}
+                  />
+                ) : (
+                  <TextField
+                    label={t('components.questionDetail.correctAnswer')}
+                    multiline
+                    minRows={8}
+                    fullWidth
+                    value={editData.correct_answer}
+                    onChange={(e) => setField('correct_answer', e.target.value)}
+                    InputProps={{ sx: { fontFamily: 'monospace', fontSize: '0.9rem' } }}
+                    sx={{ '& textarea': { resize: 'vertical' } }}
+                  />
+                )}
                 <TextField
                   label={t('components.questionDetail.explanation')}
                   multiline
@@ -433,15 +479,27 @@ const QuestionReviewDetail: React.FC = () => {
                     </FormControl>
                   </Grid>
                   <Grid item xs={12} sm={4}>
-                    <TextField
-                      label={t('components.questionDetail.bloomLevel')}
-                      type="number"
-                      fullWidth
-                      size="small"
-                      value={editData.bloom_level ?? ''}
-                      onChange={(e) => setField('bloom_level', e.target.value ? parseInt(e.target.value) : undefined)}
-                      inputProps={{ min: 1, max: 6 }}
-                    />
+                    <FormControl fullWidth size="small">
+                      <InputLabel id="question-detail-bloom-label" shrink>
+                        {t('components.questionDetail.bloomLevel')}
+                      </InputLabel>
+                      <Select
+                        labelId="question-detail-bloom-label"
+                        displayEmpty
+                        notched
+                        value={editData.bloom_level ?? ''}
+                        onChange={(e) => setField('bloom_level', e.target.value === '' ? undefined : Number(e.target.value))}
+                        label={t('components.questionDetail.bloomLevel')}
+                      >
+                        <MenuItem value="">{t('components.questionEditor.bloomNotSpecified')}</MenuItem>
+                        <MenuItem value={1}>1 - {t('composer.questionPool.bloomRemember')}</MenuItem>
+                        <MenuItem value={2}>2 - {t('composer.questionPool.bloomUnderstand')}</MenuItem>
+                        <MenuItem value={3}>3 - {t('composer.questionPool.bloomApply')}</MenuItem>
+                        <MenuItem value={4}>4 - {t('composer.questionPool.bloomAnalyze')}</MenuItem>
+                        <MenuItem value={5}>5 - {t('composer.questionPool.bloomEvaluate')}</MenuItem>
+                        <MenuItem value={6}>6 - {t('composer.questionPool.bloomCreate')}</MenuItem>
+                      </Select>
+                    </FormControl>
                   </Grid>
                   <Grid item xs={12} sm={4}>
                     <TextField
@@ -489,44 +547,47 @@ const QuestionReviewDetail: React.FC = () => {
                 <MarkdownRenderer content={question.explanation} variant="compact" />
               </>
             )}
-            {/* TF-400: geprüfte Handlungskompetenz (HK) + LN-Stufe, read-only */}
-            {question.competency && (
-              <>
-                <Divider />
-                <Typography variant="subtitle2" color="text.secondary">
-                  {t('components.questionDetail.competency')}:
-                </Typography>
-                <Typography variant="body2">
-                  <strong>{question.competency.code}</strong>
-                  {question.competency.title ? ` — ${question.competency.title}` : ''}
-                </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
-                  {question.competency.module_code && (
-                    <Chip
-                      size="small"
-                      variant="outlined"
-                      label={t('components.questionDetail.competencyModule', {
-                        module: question.competency.module_code,
-                      })}
-                    />
-                  )}
-                  {question.ln_level && (
-                    <Chip
-                      size="small"
-                      variant="outlined"
-                      color="info"
-                      label={t('components.questionDetail.lnLevel', {
-                        level: question.ln_level,
-                      })}
-                    />
-                  )}
-                </Box>
-              </>
-            )}
           </Box>
         )}
 
-        {/* Tags read-only — Bearbeitung erfolgt im Bearbeitungs-Dialog */}
+        {/* TF-400: tested competency (HK) + LN level, read-only, for editors too */}
+        {question.competency && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 2 }}>
+                <>
+                  <Divider />
+                  <Typography variant="subtitle2" color="text.secondary">
+                    {t('components.questionDetail.competency')}:
+                  </Typography>
+                  <Typography variant="body2">
+                    <strong>{question.competency.code}</strong>
+                    {question.competency.title ? ` — ${question.competency.title}` : ''}
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
+                    {question.competency.module_code && (
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        label={t('components.questionDetail.competencyModule', {
+                          module: question.competency.module_code,
+                        })}
+                      />
+                    )}
+                    {question.ln_level && (
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        color="info"
+                        label={t('components.questionDetail.lnLevel', {
+                          level: question.ln_level,
+                        })}
+                      />
+                    )}
+                  </Box>
+                </>
+          </Box>
+        )}
+
+        {/* Tags read-only here; editing lives in the metadata bar below */}
         {question.tags && question.tags.length > 0 && (
           <Box sx={{ mt: 2, display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
             {[...question.tags].sort((a, b) => a.name.localeCompare(b.name)).map((tag) => (
@@ -548,8 +609,8 @@ const QuestionReviewDetail: React.FC = () => {
         )}
       </Paper>
 
-      {/* Action Buttons (reviewer only) */}
-      {isReviewer && (
+      {/* Save: reviewer or edit_questions; approve/reject: reviewer only */}
+      {canEditContent && (
         <Box sx={{ display: 'flex', gap: 2, mb: 3 }}>
           <Button
             variant="contained"
@@ -569,24 +630,28 @@ const QuestionReviewDetail: React.FC = () => {
               {t('components.questionDraft.saveAsNewVersion')}
             </Button>
           )}
-          <Button
-            variant="contained"
-            color="success"
-            startIcon={<CheckCircle />}
-            onClick={handleApproveClick}
-            disabled={saving || isDirty || question.review_status === ReviewStatus.APPROVED}
-          >
-            {t('components.questionCard.approveBtn')}
-          </Button>
-          <Button
-            variant="contained"
-            color="error"
-            startIcon={<Cancel />}
-            onClick={handleReject}
-            disabled={saving || question.review_status === ReviewStatus.REJECTED}
-          >
-            {t('components.questionCard.rejectBtn')}
-          </Button>
+          {isReviewer && (
+            <>
+              <Button
+                variant="contained"
+                color="success"
+                startIcon={<CheckCircle />}
+                onClick={handleApproveClick}
+                disabled={saving || isDirty || question.review_status === ReviewStatus.APPROVED}
+              >
+                {t('components.questionCard.approveBtn')}
+              </Button>
+              <Button
+                variant="contained"
+                color="error"
+                startIcon={<Cancel />}
+                onClick={handleReject}
+                disabled={saving || question.review_status === ReviewStatus.REJECTED}
+              >
+                {t('components.questionCard.rejectBtn')}
+              </Button>
+            </>
+          )}
         </Box>
       )}
 
@@ -604,7 +669,7 @@ const QuestionReviewDetail: React.FC = () => {
       )}
 
       {/* EXAMCRAFT-231: AI panel from premium/, absent without it */}
-      {/* Only where the draft can be saved: the form and save buttons are reviewer-only. */}
+      {/* AI panel: assigned reviewer only (the draft is shared with the form). */}
       {isReviewer && (
         <AiEditPanelGate
           questionId={question.id}

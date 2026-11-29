@@ -2183,7 +2183,6 @@
       "errorRestore": "Restore failed",
       "errorDelete": "Deletion failed",
       "errorLoad": "Questions could not be loaded",
-      "errorSave": "Changes could not be saved",
       "errorComment": "Comment could not be added",
       "statsNewVersion": "New version",
       "statsNewVersionHint": "Approved questions with an open version that is not yet reviewed",
@@ -2254,6 +2253,7 @@
       "editLockedApproved": "Approved questions are locked",
       "addComment": "Add Comment",
       "showDetails": "Show Details",
+      "showDetailsAndEdit": "Show details and edit",
       "archiveBtn": "Archive",
       "restoreBtn": "Restore",
       "deleteBtn": "Delete permanently"
@@ -2344,6 +2344,7 @@
       "answerOptions": "Answer Options",
       "addOptionPlaceholder": "Add new option",
       "addOption": "Add",
+      "removeOption": "Remove option: {{option}}",
       "correctAnswer": "Correct Answer",
       "correctAnswers": "Correct Answers",
       "explanationLabel": "Explanation",

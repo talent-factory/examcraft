@@ -15,6 +15,8 @@ export interface QuestionDraft {
   correct_answer: string;
   explanation: string;
   difficulty: string;
+  /** Answer options; only set for choice questions. */
+  options?: string[];
   bloom_level?: number;
   estimated_time_minutes?: number;
 }
@@ -28,6 +30,7 @@ export function draftFromQuestion(question: QuestionReview): QuestionDraft {
     correct_answer: question.correct_answer || '',
     explanation: question.explanation || '',
     difficulty: question.difficulty || 'medium',
+    options: question.options ?? undefined,
     // The API sends null; the form clears to undefined. Normalise, or a
     // cleared field would count as a change forever.
     bloom_level: question.bloom_level ?? undefined,
@@ -56,8 +59,16 @@ export interface UseQuestionDraftReturn {
   resetTo: (question: QuestionReview) => void;
 }
 
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => v === b[i]);
+  }
+  return a === b;
+}
+
 export function sameDraftContent(a: QuestionDraft, b: QuestionDraft): boolean {
-  return (Object.keys(a) as (keyof QuestionDraft)[]).every((k) => a[k] === b[k]);
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof QuestionDraft>;
+  return [...keys].every((k) => sameValue(a[k], b[k]));
 }
 
 export function useQuestionDraft(question: QuestionReview | null): UseQuestionDraftReturn {
@@ -94,7 +105,7 @@ export function useQuestionDraft(question: QuestionReview | null): UseQuestionDr
   );
 
   const isDirty = useMemo(
-    () => (Object.keys(draft) as (keyof QuestionDraft)[]).some((k) => draft[k] !== saved[k]),
+    () => !sameDraftContent(draft, saved),
     [draft, saved],
   );
 

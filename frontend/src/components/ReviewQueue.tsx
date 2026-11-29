@@ -37,7 +37,6 @@ import {
   ReviewFilters,
   ReviewStatus,
   CommentCreateRequest,
-  QuestionReviewUpdateRequest,
 } from '../types/review';
 import QuestionRow from './questions/QuestionRow';
 import QuestionFilterBar from './questions/QuestionFilterBar';
@@ -50,7 +49,6 @@ import { toApiParams } from '../utils/questionListParams';
 import QuestionBulkBar from './questions/QuestionBulkBar';
 import type { QuestionListState } from '../utils/questionListParams';
 import type { BulkActionResult } from '../types/review';
-import QuestionEditor from './QuestionEditor';
 import { useActivityHeartbeat } from '../hooks/useActivityHeartbeat';
 
 const statusColor = (
@@ -119,8 +117,6 @@ const ReviewQueue: React.FC = () => {
   );
 
   // Editor Dialog
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [selectedQuestion, setSelectedQuestion] = useState<QuestionReview | null>(null);
 
   // Comment Dialog
   const [commentDialogOpen, setCommentDialogOpen] = useState(false);
@@ -311,14 +307,6 @@ const ReviewQueue: React.FC = () => {
     }
   };
 
-  const handleEdit = (questionId: number) => {
-    const question = questions.find(q => q.id === questionId);
-    if (question) {
-      setSelectedQuestion(question);
-      setEditorOpen(true);
-    }
-  };
-
   const handleComment = (questionId: number) => {
     setCommentQuestionId(questionId);
     setCommentDialogOpen(true);
@@ -373,20 +361,6 @@ const ReviewQueue: React.FC = () => {
       // open (deleteQuestionId unchanged) so the message always stays in the
       // user's focus, instead of as a banner above, outside the viewport.
       setDeleteFailure({ error: err, fallbackKey: 'components.reviewQueue.errorDelete' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSaveEdit = async (questionId: number, updates: QuestionReviewUpdateRequest) => {
-    setLoading(true);
-    try {
-      await ReviewService.editQuestion(questionId, updates);
-      // Closing the modal and reloading data happen once in onClose,
-      // after the tags have also been saved.
-    } catch (err) {
-      setFailure({ error: err, fallbackKey: 'components.reviewQueue.errorSave' });
-      throw err;
     } finally {
       setLoading(false);
     }
@@ -616,7 +590,6 @@ const ReviewQueue: React.FC = () => {
                 loading={loading}
                 canDelete={canDelete}
                 onStartReview={handleStartReview}
-                onEdit={handleEdit}
                 onComment={handleComment}
                 onArchive={handleArchive}
                 onRestore={handleRestore}
@@ -636,17 +609,6 @@ const ReviewQueue: React.FC = () => {
           disabled={loading}
           totalCurrent={statsFor === filters}
           onChange={updateList}
-        />
-      )}
-
-      {/* Editor Dialog */}
-      {selectedQuestion && (
-        <QuestionEditor
-          question={selectedQuestion}
-          open={editorOpen}
-          onClose={() => { setEditorOpen(false); loadQuestions(); }}
-          onSave={handleSaveEdit}
-          loading={loading}
         />
       )}
 

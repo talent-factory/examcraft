@@ -2183,7 +2183,6 @@
       "errorRestore": "Échec de la restauration",
       "errorDelete": "Échec de la suppression",
       "errorLoad": "Les questions n'ont pas pu être chargées",
-      "errorSave": "Les modifications n'ont pas pu être enregistrées",
       "errorComment": "Le commentaire n'a pas pu être ajouté",
       "statsNewVersion": "Nouvelle version",
       "statsNewVersionHint": "Questions approuvées avec une version ouverte pas encore examinée",
@@ -2254,6 +2253,7 @@
       "editLockedApproved": "Les questions approuvées sont verrouillées",
       "addComment": "Ajouter un commentaire",
       "showDetails": "Afficher les détails",
+      "showDetailsAndEdit": "Afficher les détails et modifier",
       "archiveBtn": "Archiver",
       "restoreBtn": "Restaurer",
       "deleteBtn": "Supprimer définitivement"
@@ -2344,6 +2344,7 @@
       "answerOptions": "Options de réponse",
       "addOptionPlaceholder": "Ajouter une nouvelle option",
       "addOption": "Ajouter",
+      "removeOption": "Supprimer l’option : {{option}}",
       "correctAnswer": "Réponse correcte",
       "correctAnswers": "Réponses correctes",
       "explanationLabel": "Explication",

@@ -2183,7 +2183,6 @@
       "errorRestore": "Ripristino non riuscito",
       "errorDelete": "Eliminazione non riuscita",
       "errorLoad": "Non è stato possibile caricare le domande",
-      "errorSave": "Non è stato possibile salvare le modifiche",
       "errorComment": "Non è stato possibile aggiungere il commento",
       "statsNewVersion": "Nuova versione",
       "statsNewVersionHint": "Domande approvate con una versione aperta non ancora verificata",
@@ -2254,6 +2253,7 @@
       "editLockedApproved": "Le domande approvate sono bloccate",
       "addComment": "Aggiungi commento",
       "showDetails": "Mostra dettagli",
+      "showDetailsAndEdit": "Mostra dettagli e modifica",
       "archiveBtn": "Archivia",
       "restoreBtn": "Ripristina",
       "deleteBtn": "Elimina definitivamente"
@@ -2344,6 +2344,7 @@
       "answerOptions": "Opzioni di risposta",
       "addOptionPlaceholder": "Aggiungi nuova opzione",
       "addOption": "Aggiungi",
+      "removeOption": "Rimuovi opzione: {{option}}",
       "correctAnswer": "Risposta corretta",
       "correctAnswers": "Risposte corrette",
       "explanationLabel": "Spiegazione",
