@@ -8,7 +8,6 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    Float,
     DateTime,
     Enum,
     ForeignKey,
@@ -78,62 +77,6 @@ class QuestionReview(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
-    # Question Content
-    # EXAMCRAFT-217: nullable — content lives in question_versions; the
-    # columns stay until EXAMCRAFT-207 drops them.
-    question_text = Column(Text, nullable=True)
-    question_type = Column(
-        String(50), nullable=True
-    )  # single_choice, open_ended, true_false
-    options = Column(
-        JSON, nullable=True
-    )  # For multiple choice: ["A) ...", "B) ...", ...]
-    correct_answer = Column(Text, nullable=True)
-    explanation = Column(Text, nullable=True)
-
-    # Metadata
-    difficulty = Column(String(20), nullable=True)  # easy, medium, hard
-    topic = Column(String(200), nullable=True)
-    language = Column(String(10), default="de")
-
-    # RAG-specific
-    source_chunks = Column(JSON, nullable=True)  # List of chunk IDs
-    source_documents = Column(JSON, nullable=True)  # List of document names
-    confidence_score = Column(Float, default=0.0)
-
-    # Quality Indicators
-    bloom_level = Column(Integer, nullable=True)  # 1-6 (Bloom's Taxonomy)
-    estimated_time_minutes = Column(Integer, nullable=True)
-    quality_tier = Column(String(1), nullable=True)  # A, B, C
-
-    # Competency mapping (TF-400): the competency being tested + target LN
-    # level. ln_level (1-4) is distinct from bloom_level (1-6). NULL for legacy
-    # rows and for questions without a competency link. The value comes from
-    # model output; the range is enforced via CHECK (check_ln_level_range, see
-    # __table_args__).
-    competency_id = Column(
-        Integer,
-        ForeignKey(
-            "competencies.id",
-            ondelete="SET NULL",
-            name="fk_question_reviews_competency_id_competencies",
-        ),
-        nullable=True,
-        index=True,
-    )
-    ln_level = Column(Integer, nullable=True)
-
-    # Generation provenance (TF-383): a snapshot of the template/prompt this
-    # question was generated with. Frozen at generation time so later template
-    # changes never falsify the provenance of old questions.
-    # Shape: {"prompt_id", "prompt_name", "prompt_version", "is_default_template",
-    #        "fallback_to_default", "variables": {...}} — see the envelope in
-    #        schemas/generation_metadata.py. "fallback_to_default" is ALWAYS
-    #        present (default false; true only when a custom-prompt render
-    #        failed and fell back to the default template). NULL for legacy
-    #        rows (the data never existed).
-    generation_metadata = Column(JSON, nullable=True)
-
     # Review status (String with CHECK constraint instead of Enum)
     review_status = Column(
         String(20), default=ReviewStatus.PENDING.value, nullable=False, index=True
@@ -182,8 +125,6 @@ class QuestionReview(Base):
         index=True,
     )
 
-    # Exam Association
-    exam_id = Column(String(100), nullable=True, index=True)  # RAG Exam ID
     # TF-964: the generation job that created this question. Written in the
     # same commit as the job's SUCCESS, so a job with linked questions has
     # finished — a redelivered or retried task checks this before generating
@@ -256,9 +197,8 @@ class QuestionReview(Base):
         cascade="all, delete-orphan",
         back_populates="question",
     )
-    # EXAMCRAFT-192: content snapshots with their own review status. Schema +
-    # backfill only; the live paths still read the columns above until
-    # EXAMCRAFT-175/189 switch them over.
+    # EXAMCRAFT-192: content snapshots with their own review status. The
+    # content of a question lives only here (EXAMCRAFT-207).
     versions = relationship(
         "QuestionVersion",
         back_populates="question",
@@ -272,25 +212,11 @@ class QuestionReview(Base):
         order_by="QuestionVersion.version_number",
         foreign_keys="QuestionVersion.question_id",
     )
-    # TF-400: read-only display relationship to the tested competency.
-    # viewonly + no cascade — the FK is SET NULL, the question must outlive
-    # the competency. lazy="selectin" batches the competency load across the
-    # queue.
-    # NOTE: _serialize_competency also reads competency.framework
-    # (Competency.framework is default-lazy) → one follow-up query per
-    # competency-linked question; set selectin there too if the queue grows.
-    competency = relationship("Competency", lazy="selectin", viewonly=True)
-
     # Table constraints
     __table_args__ = (
         CheckConstraint(
             "review_status IN ('pending', 'approved', 'rejected', 'edited', 'in_review')",
             name="check_review_status",
-        ),
-        # TF-400: ln_level is 1–4 or NULL (distinct from bloom_level 1–6).
-        CheckConstraint(
-            "ln_level IS NULL OR (ln_level >= 1 AND ln_level <= 4)",
-            name="check_ln_level_range",
         ),
         # TF-642: mirrors Document/TF-354 — an institution-visible question
         # must belong to an institution.

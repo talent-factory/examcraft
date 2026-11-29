@@ -37,9 +37,7 @@ def test_institution(test_db):
     return institution
 
 
-def test_create_question_writes_content_only_to_version(
-    test_db, test_institution
-) -> None:
+def test_create_question_writes_content_to_version(test_db, test_institution) -> None:
     question = qvs.create_question(
         test_db,
         content=CONTENT,
@@ -48,10 +46,7 @@ def test_create_question_writes_content_only_to_version(
     )
 
     row = test_db.get(QuestionReview, question.id)
-    assert row.question_text is None
-    assert row.topic is None
-    assert row.correct_answer is None
-    assert row.bloom_level is None
+    assert not hasattr(row, "question_text")
 
     assert len(row.versions) == 1
     version = row.versions[0]
@@ -113,8 +108,8 @@ def test_create_question_rejects_unknown_content_field(
         )
 
 
-def test_workflow_transition_does_not_mirror_content(test_db, test_institution) -> None:
-    """A transition updates the head status but never refills the columns."""
+def test_workflow_transition_keeps_one_version(test_db, test_institution) -> None:
+    """A transition updates the head status and leaves the version content alone."""
     question = qvs.create_question(
         test_db, content=CONTENT, institution_id=test_institution.id
     )
@@ -122,13 +117,12 @@ def test_workflow_transition_does_not_mirror_content(test_db, test_institution) 
     qvs.sync_head_status(question)
 
     assert question.review_status == "pending"
-    assert question.question_text is None
     assert (
         test_db.query(QuestionVersion).filter_by(question_id=question.id).count() == 1
     )
 
 
-def test_workflow_keeps_columns_empty_and_mirrors_status(test_db, test_institution):
+def test_workflow_mirrors_status(test_db, test_institution):
     """Through approve, a new version, reject and withdraw only the status moves."""
     from models.auth import User
 
@@ -149,8 +143,6 @@ def test_workflow_keeps_columns_empty_and_mirrors_status(test_db, test_instituti
         test_db.flush()
         assert question.review_status == status
         assert question.current_approved_version_id == approved_id
-        assert question.question_text is None
-        assert question.topic is None
 
     qvs.approve(test_db, question, user, require_second_reviewer=False)
     _check("approved", v1.id)

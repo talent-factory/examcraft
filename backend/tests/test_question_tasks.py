@@ -551,15 +551,20 @@ def _make_fake_question(options):
 
 
 @pytest.fixture(autouse=True)
-def _stub_first_version(monkeypatch):
+def _stub_first_version(monkeypatch, request):
     """The stub sessions here have no ORM: the real ``create_question`` (question
     plus version 1) is covered by ``test_ec211_versions_on_create.py`` and
     ``test_ex217_write_paths.py`` against a real database. The stand-in builds
-    the question row with the content on it, so the tests can inspect it."""
+    the question row with the content as plain attributes on it, so the tests can inspect it."""
     from models.question_review import QuestionReview
 
+    if "tf964_job_session" in request.fixturenames:
+        return  # real database: the real create_question runs
+
     def _fake_create_question(db, *, content, **fields):
-        question = QuestionReview(**content, **fields)
+        question = QuestionReview(**fields)
+        for name, value in content.items():
+            setattr(question, name, value)  # plain attributes, not mapped
         db.add(question)
         return question
 
@@ -1983,11 +1988,11 @@ def _tf964_job(session):
 
 
 def _tf964_review_count(session):
-    from models.question_review import QuestionReview
+    from models.question_version import QuestionVersion
 
     return (
-        session.query(QuestionReview)
-        .filter(QuestionReview.exam_id == "rag_exam_tf964")
+        session.query(QuestionVersion)
+        .filter(QuestionVersion.exam_id == "rag_exam_tf964")
         .count()
     )
 

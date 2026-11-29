@@ -6,15 +6,13 @@ create_question`` and the workflow only fill the versions). The *effective*
 version is the current approved version, otherwise the latest one. Readers use
 this module instead of the content columns, so those can be dropped.
 
-Transitional fallback (removed together with the columns in EXAMCRAFT-207):
-a question without any version still answers from its own columns. Every
-write path creates version 1 right after the flush (EXAMCRAFT-211), so this
-only matters for rows created directly, e.g. in tests.
+The content columns are gone (EXAMCRAFT-207); every question has version 1
+from the moment it is created (EXAMCRAFT-211).
 """
 
 from typing import Any, Optional
 
-from sqlalchemy import case, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Query, aliased
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -31,14 +29,16 @@ def effective_version(question: QuestionReview) -> Optional[QuestionVersion]:
     return question.versions[-1] if question.versions else None
 
 
-def content_of(question: QuestionReview) -> Any:
-    """Object carrying the content fields of ``question``.
+def content_of(question: QuestionReview) -> QuestionVersion:
+    """The effective version of ``question`` (carries the content fields).
 
-    Returns the effective version, or the question itself while it has no
-    version (transitional fallback, see module docstring). Both expose the
-    same attribute names (``question_text``, ``options``, ``topic`` ...).
+    Raises ``LookupError`` for a question without any version, which cannot
+    exist since version 1 is created together with the question.
     """
-    return effective_version(question) or question
+    version = effective_version(question)
+    if version is None:
+        raise LookupError(f"Question {question.id} has no version")
+    return version
 
 
 def join_effective_version(query: Query) -> tuple[Query, Any]:
@@ -72,12 +72,5 @@ def join_effective_version(query: Query) -> tuple[Query, Any]:
 
 
 def effective_column(effective: Any, name: str) -> ColumnElement:
-    """Column ``name`` of the effective version.
-
-    Only a question without any version falls back to its own column, so a
-    NULL in the version stays NULL.
-    """
-    return case(
-        (effective.id.isnot(None), getattr(effective, name)),
-        else_=getattr(QuestionReview, name),
-    )
+    """Column ``name`` of the effective version (NULL without any version)."""
+    return getattr(effective, name)

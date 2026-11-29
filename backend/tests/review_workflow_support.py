@@ -9,8 +9,7 @@ import json
 import uuid
 
 from models.auth import Institution, Role, User, UserStatus
-from models.question_review import QuestionReview
-from services.question_version_service import CONTENT_FIELDS
+from services.question_version_service import CONTENT_FIELDS, create_question
 from utils.auth_utils import get_current_active_user, get_current_user
 
 EDIT = "edit_questions"
@@ -71,21 +70,23 @@ def split_content(fields):
 
 
 def make_question(db, institution_id, author_id, status="pending", **kw):
-    # Deliberately a legacy row (content on the question, no version): the
-    # backfill-migration and "question without version" tests depend on it.
-    q = QuestionReview(
-        question_text=kw.pop("question_text", "Was ist ein Heap-Speicher?"),
-        question_type="open_ended",
-        difficulty="easy",
-        topic="Speicher",
+    """Question with version 1 (content from ``kw``, sensible defaults)."""
+    content = {
+        "question_text": kw.pop("question_text", "Was ist ein Heap-Speicher?"),
+        "question_type": kw.pop("question_type", "open_ended"),
+        "difficulty": kw.pop("difficulty", "easy"),
+        "topic": kw.pop("topic", "Speicher"),
+    }
+    more, kw = split_content(kw)
+    content.update(more)
+    return create_question(
+        db,
+        content=content,
         review_status=status,
         institution_id=institution_id,
         created_by=author_id,
         **kw,
     )
-    db.add(q)
-    db.flush()
-    return q
 
 
 def login(client, user):

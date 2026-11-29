@@ -170,7 +170,7 @@ def _sync_competencies_from_text(fw: CompetencyFramework) -> int:
 
     FK-preserving: existing codes are updated, new ones added; codes no
     longer present in the text are kept (otherwise
-    question_reviews.competency_id would be lost via SET NULL). Returns
+    question_versions.competency_id would be lost via SET NULL). Returns
     the number of HKs found in the text.
     """
     parsed = parse_competencies(fw.rendered_text)

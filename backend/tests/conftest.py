@@ -199,7 +199,6 @@ def _autopin_question_version(mapper, connection, target):
         question = helper.get(QuestionReview, target.question_id)
         if question is None:
             return
-        qvs.ensure_first_version(helper, question)
         version = qvs.get_current_approved_version(question) or max(
             question.versions, key=lambda v: v.version_number
         )

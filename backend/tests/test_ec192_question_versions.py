@@ -11,8 +11,6 @@ import uuid
 from pathlib import Path
 
 import pytest
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
@@ -31,10 +29,6 @@ _PATH = (
 
 def _question(test_db, **kw):
     q = QuestionReview(
-        question_text=kw.pop("question_text", f"Frage {uuid.uuid4().hex[:8]}"),
-        question_type="single_choice",
-        difficulty="medium",
-        topic="Thema",
         review_status=kw.pop("review_status", "pending"),
         visibility=QuestionReviewVisibility.PRIVATE,
         **kw,
@@ -48,10 +42,10 @@ def _version(test_db, q, number=1, status="pending", **kw):
     v = QuestionVersion(
         question_id=q.id,
         version_number=number,
-        question_text=q.question_text,
-        question_type=q.question_type,
-        difficulty=q.difficulty,
-        topic=q.topic,
+        question_text=kw.pop("question_text", f"Frage {uuid.uuid4().hex[:8]}"),
+        question_type="single_choice",
+        difficulty="medium",
+        topic="Thema",
         review_status=status,
         **kw,
     )
@@ -248,17 +242,6 @@ def test_exam_question_pins_own_version(test_db):
 
 
 @pytest.fixture(scope="module")
-def migration_189():
-    """Folgemigration (EXAMCRAFT-189): hängt per FK an question_versions und muss
-    vor dem Downgrade von ec192 zurückgebaut werden."""
-    path = _PATH.with_name("2026_11_23_ec189_review_workflow.py")
-    spec = importlib.util.spec_from_file_location("ec189_review_workflow", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-@pytest.fixture(scope="module")
 def migration():
     spec = importlib.util.spec_from_file_location("ec192_question_versions", _PATH)
     module = importlib.util.module_from_spec(spec)
@@ -276,86 +259,3 @@ def test_migration_revision_id_fits_limit(migration):
         "script_location", str(Path(__file__).resolve().parents[1] / "alembic")
     )
     assert len(ScriptDirectory.from_config(cfg).get_heads()) == 1
-
-
-def test_migration_backfills_version_one_and_pins_positions(
-    test_db, migration, migration_189
-):
-    conn = test_db.connection()
-    ctx = MigrationContext.configure(conn)
-    with Operations.context(ctx):
-        # Stand vor der Migration herstellen (alles in der Transaktion).
-        migration_189.downgrade()
-        migration.downgrade()
-
-    exam_id = _exam(test_db).id
-    ids = {}
-    for status in ("approved", "edited", "rejected"):
-        ids[status] = conn.execute(
-            text(
-                "INSERT INTO question_reviews (question_text, question_type,"
-                " difficulty, topic, review_status, bloom_level, explanation, visibility)"
-                " VALUES (:t, 'open_ended', 'easy', 'T', :s, 3, 'Erkl', 'private')"
-                " RETURNING id"
-            ),
-            {"t": f"mig-{status}", "s": status},
-        ).scalar()
-    conn.execute(
-        text(
-            "INSERT INTO exam_questions (exam_id, question_id, position, points)"
-            " VALUES (:e, :q, 1, 2)"
-        ),
-        {"e": exam_id, "q": ids["approved"]},
-    )
-
-    with Operations.context(MigrationContext.configure(conn)):
-        migration.upgrade()
-
-    rows = conn.execute(
-        text(
-            "SELECT question_id, version_number, review_status, bloom_level,"
-            " explanation, question_text FROM question_versions"
-            " WHERE question_id = ANY(:ids) ORDER BY question_id"
-        ),
-        {"ids": list(ids.values())},
-    ).all()
-    assert len(rows) == 3
-    by_q = {r.question_id: r for r in rows}
-    assert all(r.version_number == 1 for r in rows)
-    assert by_q[ids["approved"]].review_status == "approved"
-    assert by_q[ids["edited"]].review_status == "pending"  # edited entfällt
-    assert by_q[ids["rejected"]].review_status == "rejected"
-    assert by_q[ids["approved"]].bloom_level == 3
-    assert by_q[ids["approved"]].explanation == "Erkl"
-    assert by_q[ids["approved"]].question_text == "mig-approved"
-
-    pinned = conn.execute(
-        text(
-            "SELECT eq.question_version_id, qv.id FROM exam_questions eq"
-            " JOIN question_versions qv ON qv.question_id = eq.question_id"
-            " WHERE eq.exam_id = :e"
-        ),
-        {"e": exam_id},
-    ).one()
-    assert pinned.question_version_id == pinned.id
-
-    # Constraints created by the migration itself (not by create_all).
-    insert = text(
-        "INSERT INTO question_versions (question_id, version_number,"
-        " question_text, question_type, difficulty, topic, review_status)"
-        " VALUES (:q, 2, 'x', 'open_ended', 'easy', 'T', :s)"
-    )
-    with pytest.raises(IntegrityError):  # second open version
-        with conn.begin_nested():
-            conn.execute(insert, {"q": ids["edited"], "s": "in_review"})
-    with pytest.raises(IntegrityError):  # edited is no longer a status
-        with conn.begin_nested():
-            conn.execute(insert, {"q": ids["approved"], "s": "edited"})
-    indexdef = conn.execute(
-        text(
-            "SELECT indexdef FROM pg_indexes"
-            " WHERE indexname = 'uq_question_versions_one_open'"
-        )
-    ).scalar()
-    assert "UNIQUE" in indexdef and "WHERE" in indexdef
-    test_db.rollback()

@@ -294,7 +294,7 @@ def _coerce_ln_level(value) -> Optional[int]:
 
     Source is model output (Premium already clamps, but Core persistence
     can't rely on that — tier boundary). The DB CHECK on
-    question_reviews.ln_level is the backstop.
+    question_versions.ln_level is the backstop.
     """
     try:
         level = int(value)

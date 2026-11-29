@@ -6,6 +6,7 @@ A question with a current approved version (v1) and a differing open version
 
 import pytest
 
+from models.question_review import QuestionReview
 from models.question_version import QuestionVersion
 from tests.review_workflow_support import (
     BASE,
@@ -37,8 +38,8 @@ def split_question(wf_db, wf_client, world):
         ln_level=2,
         quality_tier="A",
         exam_id="exam-alpha",
+        topic="Alphathema",
     )
-    q.topic = "Alphathema"
     wf_db.commit()
     login(wf_client, reviewer)
     assert wf_client.post(f"{BASE}/{q.id}/start-review").status_code == 200
@@ -135,13 +136,23 @@ def test_sort_by_version_column_runs(wf_client, split_question, sort):
         assert wf_client.get(url, params={"sort": sort}).status_code == 200
 
 
+def _bare_question(db, institution_id, author_id, status):
+    """A question row without any version, to add versions one by one."""
+    q = QuestionReview(
+        review_status=status, institution_id=institution_id, created_by=author_id
+    )
+    db.add(q)
+    db.flush()
+    return q
+
+
 def _add_version(db, q, number, status, **kw):
-    """Insert a version row directly (content defaults to the question's)."""
+    """Insert a version row directly (content defaults are generic)."""
     fields = {
-        "question_text": q.question_text,
-        "question_type": q.question_type,
-        "difficulty": q.difficulty,
-        "topic": q.topic,
+        "question_text": "Frage",
+        "question_type": "open_ended",
+        "difficulty": "easy",
+        "topic": "Thema",
     }
     fields.update(kw)
     v = QuestionVersion(
@@ -172,7 +183,7 @@ def test_catalog_status_filter_uses_head_version(wf_client, split_question):
 def test_head_is_latest_when_no_open_and_no_approved(wf_db, wf_client, world):
     """Only rejected/withdrawn versions: catalog shows the newest, pool nothing."""
     inst, author, reviewer = world
-    q = make_question(wf_db, inst.id, author.id, status="rejected")
+    q = _bare_question(wf_db, inst.id, author.id, "rejected")
     _add_version(wf_db, q, 1, "rejected", question_text="ERSTETEXT eins zwei")
     _add_version(wf_db, q, 2, "withdrawn", question_text="ZWEITETEXT eins zwei")
     wf_db.commit()
@@ -189,12 +200,11 @@ def test_head_is_latest_when_no_open_and_no_approved(wf_db, wf_client, world):
 def test_head_is_current_approved_not_newest_rejected(wf_db, wf_client, world):
     """v2 approved (current), v3 rejected: head and pool stay on v2; no duplicates."""
     inst, author, reviewer = world
-    q = make_question(wf_db, inst.id, author.id, status="approved")
+    q = _bare_question(wf_db, inst.id, author.id, "approved")
     _add_version(wf_db, q, 1, "approved", question_text="EINSTEXT alt alt alt")
     v2 = _add_version(wf_db, q, 2, "approved", question_text="ZWEITEXT gilt gilt")
     _add_version(wf_db, q, 3, "rejected", question_text="DREITEXT nein nein")
     q.current_approved_version_id = v2.id
-    q.question_text = v2.question_text
     wf_db.commit()
     login(wf_client, reviewer)
     resp = wf_client.get(f"{BASE}/review", params={"search": "TEXT"})
@@ -211,12 +221,11 @@ def test_head_is_current_approved_not_newest_rejected(wf_db, wf_client, world):
 
 
 def test_sort_order_follows_version_columns(wf_db, wf_client, world):
-    """Legacy and version difficulty are opposite: the version decides."""
+    """The difficulty of the effective version decides the order."""
     inst, author, reviewer = world
-    easy_v = make_question(wf_db, inst.id, author.id, status="approved")
-    hard_v = make_question(wf_db, inst.id, author.id, status="approved")
-    for q, legacy, vers in ((easy_v, "hard", "easy"), (hard_v, "easy", "hard")):
-        q.difficulty = legacy
+    easy_v = _bare_question(wf_db, inst.id, author.id, "approved")
+    hard_v = _bare_question(wf_db, inst.id, author.id, "approved")
+    for q, vers in ((easy_v, "easy"), (hard_v, "hard")):
         v = _add_version(wf_db, q, 1, "approved", difficulty=vers)
         q.current_approved_version_id = v.id
     wf_db.commit()

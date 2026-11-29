@@ -117,9 +117,10 @@ class TestQuestionReviewAPI:
         # cannot validate (same pattern as TF-383/TF-400 above).
         mock.visibility = QuestionReviewVisibility.INSTITUTION
         mock.org_unit_id = None
-        # EXAMCRAFT-189: version fields — without versions the response falls
-        # back to the legacy columns above.
-        mock.versions = []
+        # EXAMCRAFT-189/207: the response reads the head version; the mock
+        # doubles as its own (open) version and carries the content above.
+        mock.version_number = 1
+        mock.versions = [mock]
         mock.current_approved_version_id = None
         return mock
 

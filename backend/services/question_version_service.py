@@ -30,8 +30,8 @@ question into a new ``pending`` version. The approved wording therefore stays va
 until a newer version is approved; rejecting and then editing an approved question
 cannot replace it (there is no ``approved`` -> ``rejected``).
 
-Transition note: the content columns of ``question_reviews`` are no longer written
-(EXAMCRAFT-217); content lives only in ``question_versions`` and is read through
+Note: the content columns of ``question_reviews`` were dropped (EXAMCRAFT-207);
+content lives only in ``question_versions`` and is read through
 ``services.question_content``. ``sync_head_status`` still mirrors the *effective*
 version's review status into ``review_status``/``reviewed_by``/``reviewed_at`` of
 the question, because the exam pool, dashboard and queue counters filter on them:
@@ -167,37 +167,6 @@ def create_question(
         question.current_approved_version_id = version.id
     db.refresh(question, ["versions"])
     return question
-
-
-def ensure_first_version(db: Session, question: QuestionReview) -> None:
-    """Create version 1 for a legacy question that has none yet (idempotent).
-
-    New questions are created through ``create_question`` and always have a
-    version. This remains for rows that predate it (backfilled by EXAMCRAFT-211)
-    and for rows created directly, e.g. in tests; version 1 is then built from
-    the legacy content columns. Removed together with the columns in
-    EXAMCRAFT-207. An already approved question also gets
-    ``current_approved_version_id``.
-    """
-    if question.versions:
-        return
-    status = question.review_status
-    if status == "edited":
-        status = _PENDING
-    version = QuestionVersion(
-        question_id=question.id,
-        version_number=1,
-        created_by=question.created_by,
-        review_status=status,
-        reviewed_by=question.reviewed_by if status != _PENDING else None,
-        reviewed_at=question.reviewed_at if status != _PENDING else None,
-        **{field: getattr(question, field) for field in CONTENT_FIELDS},
-    )
-    db.add(version)
-    db.flush()
-    if status == _APPROVED:
-        question.current_approved_version_id = version.id
-    db.refresh(question, ["versions"])
 
 
 def get_open_version(question: QuestionReview) -> Optional[QuestionVersion]:
@@ -389,7 +358,6 @@ def create_version(
     already open. ``restored=True`` records ``version_restored`` (with the
     source version number) instead of ``version_created``.
     """
-    ensure_first_version(db, question)
     if get_open_version(question) is not None:
         raise api_error(409, "review_open_version_exists", locale)
 
@@ -495,7 +463,6 @@ def edit_open_version(
 def start_review(
     db: Session, question: QuestionReview, user: User, locale: str = DEFAULT_LOCALE
 ) -> QuestionVersion:
-    ensure_first_version(db, question)
     version = _require_open(get_open_version(question), locale)
     if version.review_status != _PENDING:
         raise api_error(400, "review_invalid_status_for_review", locale)
@@ -574,7 +541,6 @@ def approve(
     locale: str = DEFAULT_LOCALE,
     bulk: bool = False,
 ) -> QuestionVersion:
-    ensure_first_version(db, question)
     version = _require_open(get_open_version(question), locale)
     # Four-eyes: author and content editors of the version (and of its source
     # version) are excluded; a reviewer who only started the review may approve.
@@ -611,7 +577,6 @@ def reject(
     locale: str = DEFAULT_LOCALE,
     bulk: bool = False,
 ) -> QuestionVersion:
-    ensure_first_version(db, question)
     version = _require_open(get_open_version(question), locale)
     reason = _require_reason(reason, locale)
 
@@ -643,7 +608,6 @@ def withdraw(
     reason: Optional[str],
     locale: str = DEFAULT_LOCALE,
 ) -> QuestionVersion:
-    ensure_first_version(db, question)
     version = get_version(question, version_id)
     if version is None:
         raise api_error(404, "review_version_not_found", locale)
@@ -678,7 +642,6 @@ def restore_version(
     locale: str = DEFAULT_LOCALE,
 ) -> QuestionVersion:
     """New ``pending`` version with the content of any version of the question."""
-    ensure_first_version(db, question)
     source = get_version(question, version_id)
     if source is None:
         raise api_error(404, "review_version_not_found", locale)

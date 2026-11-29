@@ -7,7 +7,6 @@ Echte DB, echte Rechteprüfung. Fixtures (``wf_db``, ``wf_client``,
 import json
 import uuid
 
-from services import question_version_service as qvs
 from models.auth import AuditLog
 from models.question_review import QuestionReview, ReviewHistory
 from models.question_version import QuestionVersion
@@ -353,7 +352,8 @@ def test_bulk_tenant_isolation_tags_archive_reject(wf_db, wf_client, wf_world):
     assert row.archived_at is None
     assert row.review_status == "pending"
     assert _tag_ids(wf_db, foreign.id) == set()
-    assert not wf_db.query(QuestionVersion).filter_by(question_id=foreign.id).count()
+    # only version 1 from creation, no new one
+    assert wf_db.query(QuestionVersion).filter_by(question_id=foreign.id).count() == 1
 
 
 def test_bulk_failed_question_is_rolled_back_others_commit(
@@ -578,7 +578,6 @@ def test_new_version_set_matches_counter_for_pending_and_in_review(
     pending_new = _approved(wf_db, wf_client, inst, author, reviewer)
     review_new = _approved(wf_db, wf_client, inst, author, reviewer)
     plain_open = make_question(wf_db, inst.id, author.id)
-    qvs.ensure_first_version(wf_db, plain_open)
     wf_db.commit()
     login(wf_client, author)
     for q in (pending_new, review_new):

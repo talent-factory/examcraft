@@ -7,7 +7,6 @@ und lassen die genehmigte Version unverändert.
 
 import uuid
 
-from models.question_review import QuestionReview
 from models.question_version import QuestionVersion
 from models.tag import QuestionTag, Tag
 
@@ -109,7 +108,6 @@ def test_content_edit_of_approved_question_never_mutates_approved_version(
     assert (approved.review_status, approved.question_text) == ("approved", original)
     assert pending.review_status == "pending"
     assert wf_db.query(QuestionVersion).filter_by(question_id=q.id).count() == 2
-    assert wf_db.get(QuestionReview, q.id).question_text == original
 
 
 def test_content_and_visibility_in_one_edit_split_cleanly(wf_db, wf_client, wf_world):

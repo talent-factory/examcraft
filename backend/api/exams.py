@@ -474,17 +474,6 @@ def _pin_current_version(
     db: Session, question: QuestionReview, locale: str
 ) -> QuestionVersion:
     """The version a new position pins: the current approved one (EXAMCRAFT-198)."""
-    try:
-        qvs.ensure_first_version(db, question)
-    except IntegrityError as exc:
-        # Concurrent first-version creation for the same question.
-        db.rollback()
-        logger.error("IntegrityError pinning question %s: %s", question.id, exc)
-        raise api_error(409, "exams_conflict", locale)
-    except SQLAlchemyError as exc:
-        db.rollback()
-        logger.error("Database error pinning question %s: %s", question.id, exc)
-        raise api_error(500, "exams_db_error", locale)
     version = qvs.get_current_approved_version(question)
     if version is None:
         logger.warning(

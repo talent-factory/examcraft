@@ -152,7 +152,7 @@ def test_review_queue_type_filter_uses_pinned_version(
     wf_db.query(QuestionVersion).filter_by(id=v1.id).update(
         {"question_type": "single_choice"}
     )
-    assert q.question_type == "open_ended"
+    assert q.versions[-1].question_type == "open_ended"
     reader = make_user(wf_db, inst.id, ["submissions:read"])
     wf_db.commit()
     login(wf_client, reader)

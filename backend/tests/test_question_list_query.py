@@ -385,19 +385,20 @@ def test_catalog_accepts_legacy_edited_status(db, client, world):
     inst, owner, viewer = world
     # A legacy row: status "edited" on the question (create_question would
     # store it as pending), version 1 built from the row.
-    edited = QuestionReview(
-        question_text="Legacy bearbeitet",
-        question_type="open_ended",
-        difficulty="easy",
-        topic="Thema",
-        review_status=ReviewStatus.EDITED.value,
+    edited = qvs.create_question(
+        db,
+        content={
+            "question_text": "Legacy bearbeitet",
+            "question_type": "open_ended",
+            "difficulty": "easy",
+            "topic": "Thema",
+        },
         visibility=QuestionReviewVisibility.INSTITUTION,
         institution_id=inst.id,
         created_by=owner.id,
     )
-    db.add(edited)
+    edited.review_status = ReviewStatus.EDITED.value
     db.flush()
-    qvs.ensure_first_version(db, edited)
     _question(db, inst.id, owner.id)
     db.commit()
     _login(client, viewer)

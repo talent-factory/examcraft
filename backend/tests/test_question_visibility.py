@@ -649,10 +649,6 @@ def test_team_visibility_without_org_unit_violates_check_constraint(qv_db):
     # create_question flushes, so the error would surface outside pytest.raises.
     inst = make_institution(qv_db, "cc1")
     q = QuestionReview(
-        question_text="Invalid?",
-        question_type="open_ended",
-        difficulty="easy",
-        topic="cc",
         review_status=ReviewStatus.PENDING.value,
         institution_id=inst.id,
         visibility=QuestionReviewVisibility.TEAM,
@@ -672,10 +668,6 @@ def test_org_unit_id_set_without_team_visibility_violates_check_constraint(qv_db
     inst = make_institution(qv_db, "cc2")
     ou = make_org_unit(qv_db, inst.id, "cc2")
     q = QuestionReview(
-        question_text="Invalid2?",
-        question_type="open_ended",
-        difficulty="easy",
-        topic="cc2",
         review_status=ReviewStatus.PENDING.value,
         institution_id=inst.id,
         visibility=QuestionReviewVisibility.INSTITUTION,

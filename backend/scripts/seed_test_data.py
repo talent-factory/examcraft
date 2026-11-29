@@ -359,7 +359,6 @@ def seed_exam(db, institution, admin_user, questions):
     for pos, q in enumerate(questions, 1):
         pts = mc_pts if content_of(q).question_type == "single_choice" else open_pts
         # EXAMCRAFT-206: every position pins the question's current approved version.
-        qvs.ensure_first_version(db, q)
         pinned = qvs.get_current_approved_version(q)
         eq = ExamQuestion(
             exam_id=exam.id,

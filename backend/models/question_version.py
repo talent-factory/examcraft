@@ -7,12 +7,9 @@ owner, visibility, org unit, archive, job link, tags, source documents).
 review status. Versions are numbered per question (1, 2, 3 ...), never
 renumbered and never deleted individually, only together with their question.
 
-Transition note: this issue adds the schema and the backfill only. The legacy
-content/status columns on ``question_reviews`` stay in place until the
-read/write paths are switched over (grading, statistics, exports:
-EXAMCRAFT-175; review workflow: EXAMCRAFT-189). Until then ``question_reviews``
-remains the source of truth for the running application and version 1 is a
-copy.
+The content columns of ``question_reviews`` are gone (EXAMCRAFT-207): the
+content of a question lives only in its versions; ``question_reviews`` keeps
+the identity and a mirror of the effective version's review status.
 """
 
 import enum

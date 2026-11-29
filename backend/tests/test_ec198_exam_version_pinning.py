@@ -3,7 +3,6 @@
 import pytest
 
 from models.exam import Exam, ExamQuestion
-from models.question_version import QuestionVersion
 from models.student import Student
 from models.submission import Submission
 from tests.review_workflow_support import (
@@ -185,17 +184,8 @@ def test_auto_modes_skip_question_without_current_version(wf_db, wf_client, worl
     q, exam_id, exam_user, _ = _setup(wf_db, wf_client, world, two_versions=False)
     bad = make_question(wf_db, inst.id, author.id, status="approved")
     wf_db.flush()
-    wf_db.add(
-        QuestionVersion(
-            question_id=bad.id,
-            version_number=1,
-            question_text=bad.question_text,
-            question_type="open_ended",
-            difficulty="easy",
-            topic="Speicher",
-            review_status="withdrawn",
-        )
-    )
+    bad.current_approved_version_id = None
+    bad.versions[0].review_status = "withdrawn"
     wf_db.commit()
     resp = wf_client.post(f"{EXAMS}/", json={"title": "Auto2"})
     new_id = resp.json()["id"]

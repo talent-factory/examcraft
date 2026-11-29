@@ -14,6 +14,7 @@ from alembic.operations import Operations
 from sqlalchemy import text
 
 from models.exam import Exam, ExamQuestion
+from models.question_review import QuestionReview
 from models.question_review import ReviewComment, ReviewHistory
 from models.question_version import QuestionVersion
 
@@ -91,8 +92,6 @@ def test_reject_then_edit_cannot_replace_approved_version(wf_db, wf_client, worl
     assert versions[1].question_text == "Neuer Wortlaut der Frage"
     wf_db.refresh(q)
     assert q.current_approved_version_id == versions[0].id
-    # Legacy-Spalten (Prüfungen, Pool) zeigen weiter den genehmigten Wortlaut.
-    assert q.question_text == "Was ist ein Heap-Speicher?"
     assert q.review_status == "approved"
     assert resp.json()["version_number"] == 2
     assert resp.json()["review_status"] == "pending"
@@ -412,11 +411,8 @@ def test_restore_copies_old_version_into_new_pending(wf_db, wf_client, world):
 
 
 def test_restore_blocked_for_archived_question(wf_db, wf_client, world):
-    from services import question_version_service as svc
-
     inst, author, reviewer = world
     q = make_question(wf_db, inst.id, author.id, status="rejected")
-    svc.ensure_first_version(wf_db, q)
     wf_db.commit()
     v1 = _versions(wf_db, q.id)[0]
     login(wf_client, reviewer)
@@ -594,8 +590,13 @@ def test_migration_backfills_current_approved_and_clears_pending_reviewer(wf_db)
 
     inst = make_institution(wf_db)
     user = make_user(wf_db, inst.id, [REVIEW])
-    appr = make_question(wf_db, inst.id, user.id, status="approved")
-    pend = make_question(wf_db, inst.id, user.id, status="pending")
+    appr = QuestionReview(
+        review_status="approved", institution_id=inst.id, created_by=user.id
+    )
+    pend = QuestionReview(
+        review_status="pending", institution_id=inst.id, created_by=user.id
+    )
+    wf_db.add_all([appr, pend])
     wf_db.flush()
     conn = wf_db.connection()
     with Operations.context(MigrationContext.configure(conn)):
@@ -676,7 +677,6 @@ def test_rejecting_new_version_keeps_old_approval(
     assert (v1.review_status, v2.review_status) == ("approved", "rejected")
     assert q.current_approved_version_id == v1.id
     assert q.review_status == "approved"
-    assert q.question_text == v1.question_text
     approved = wf_client.get(f"{BASE}/review", params={"status": "approved"}).json()
     assert q.id in {x["id"] for x in approved["questions"]}
 

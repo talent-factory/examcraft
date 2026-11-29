@@ -107,21 +107,19 @@ def _question_to_dict(
 
     EXAMCRAFT-189: content and review status come from the *head* version (the
     open one, else the current approved one, else the latest); questions that
-    do not have a version yet fall back to their own columns (EXAMCRAFT-217:
-    transitional, see ``services.question_content``).
+    Every question has a version (EXAMCRAFT-207).
     """
     counts = counts or {}
     head = versions_svc.head_version(question)
-    data = _question_columns(question, head or question, counts)
-    data["version_id"] = head.id if head else None
-    data["version_number"] = head.version_number if head else None
+    if head is None:
+        raise LookupError(f"Question {question.id} has no version")
+    data = _question_columns(question, head, counts)
+    data["version_id"] = head.id
+    data["version_number"] = head.version_number
     data["current_approved_version_id"] = question.current_approved_version_id
-    if head is not None:
-        data["review_status"] = head.review_status
-        data["reviewed_by"] = head.reviewed_by
-        data["reviewed_at"] = head.reviewed_at
-    elif data["review_status"] == "edited":
-        data["review_status"] = ReviewStatus.PENDING.value
+    data["review_status"] = head.review_status
+    data["reviewed_by"] = head.reviewed_by
+    data["reviewed_at"] = head.reviewed_at
     return data
 
 
@@ -1250,7 +1248,6 @@ async def edit_question(
             raise api_error(404, "review_question_not_found", locale)
 
         versions_svc.lock_question(db, question)
-        versions_svc.ensure_first_version(db, question)
 
         updates = {
             field: getattr(request, field) for field in versions_svc.EDITABLE_FIELDS
@@ -2446,8 +2443,9 @@ async def check_question_rules(
         if not question:
             raise api_error(404, "review_question_not_found", locale)
 
-        head = versions_svc.head_version(question)
-        source = head if head is not None else question
+        source = versions_svc.head_version(question)
+        if source is None:  # invariant: every question has a version
+            raise LookupError(f"Question {question.id} has no version")
         hints = check_question(
             question_type=source.question_type,
             question_text=source.question_text,
