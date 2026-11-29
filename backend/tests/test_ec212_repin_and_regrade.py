@@ -3,7 +3,6 @@
 import json
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import event, text
 from sqlalchemy.exc import DBAPIError
 
@@ -22,6 +21,7 @@ from tests.review_workflow_support import (
     make_institution,
     make_user,
 )
+from tests.regrade_support import inline_regrade  # noqa: F401
 from tests.test_ec189_review_workflow import _approve_flow, _versions
 from tests.test_ec198_exam_version_pinning import EXAMS, _setup
 from tests.test_ec209_pinned_version_review_stats import (
@@ -31,7 +31,7 @@ from tests.test_ec209_pinned_version_review_stats import (
 )
 
 # EXAMCRAFT-206: API write paths must not be masked by the autopin hook.
-pytestmark = pytest.mark.usefixtures("no_autopin_version")
+pytestmark = pytest.mark.usefixtures("no_autopin_version", "inline_regrade")
 
 
 @pytest.fixture()
@@ -93,10 +93,10 @@ def test_repin_regrades_and_keeps_manual_override(wf_db, wf_client, world):
     resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "Fehler"}
     )
-    assert resp.status_code == 200, resp.text
+    assert resp.status_code == 202, resp.text
     body = resp.json()
-    assert body["regraded_count"] == 1
-    assert body["moodle_feedback_stale"] is False
+    assert body["regrade_job"]["regraded_count"] == 1
+    assert body["regrade_job"]["moodle_feedback_stale"] is False
     assert body["exam"]["questions"][0]["question_text"] == v2.question_text
     wf_db.expire_all()
     assert wf_db.get(ExamQuestion, eq.id).question_version_id == v2.id
@@ -115,8 +115,8 @@ def test_repin_keeps_manual_override_grades(wf_db, wf_client, world):
     resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "Fehler"}
     )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["regraded_count"] == 0
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["regrade_job"]["regraded_count"] == 0
     wf_db.expire_all()
     grade = wf_db.get(Grade, grade.id)
     assert grade.status == GradeStatus.MANUAL_OVERRIDE.value
@@ -219,7 +219,7 @@ def test_repin_writes_audit_entry(wf_db, wf_client, world):
         _url(exam_id, eq.id),
         json={"target_version_id": v2.id, "reason": "Falsche Musterlösung"},
     )
-    assert resp.status_code == 200, resp.text
+    assert resp.status_code == 202, resp.text
     wf_db.expire_all()
     entry = (
         wf_db.query(AuditLog)
@@ -232,7 +232,7 @@ def test_repin_writes_audit_entry(wf_db, wf_client, world):
     assert data["from_version_id"] == v1.id
     assert data["to_version_id"] == v2.id
     assert data["reason"] == "Falsche Musterlösung"
-    assert data["regraded_count"] == 1
+    assert isinstance(data["regrade_job_id"], int)
 
 
 @pytest.mark.parametrize("pushed,expected", [(True, True), (False, False)])
@@ -253,8 +253,8 @@ def test_repin_flags_stale_moodle_feedback(wf_db, wf_client, world, pushed, expe
     resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
     )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["moodle_feedback_stale"] is expected
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["regrade_job"]["moodle_feedback_stale"] is expected
     wf_db.expire_all()
     assert wf_db.get(ExamQuestion, eq.id).external_refs == {
         "moodle_quiz_id": 5,
@@ -262,25 +262,24 @@ def test_repin_flags_stale_moodle_feedback(wf_db, wf_client, world, pushed, expe
     }
 
 
-def test_repin_rolls_back_pin_when_regrade_fails(wf_db, wf_client, world, monkeypatch):
+def test_repin_marks_job_failed_when_regrade_raises(
+    wf_db, wf_client, world, monkeypatch
+):
+    """EXAMCRAFT-214: the pin is committed before the re-grade runs, so a failing
+    re-grade ends as a failed job, not as a rolled-back pin."""
     _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
 
     def boom(self, **kw):
         raise RuntimeError("grading down")
 
     monkeypatch.setattr(GradingService, "regrade_after_correct_answer_update", boom)
-    with pytest.raises(RuntimeError):
-        wf_client.post(
-            _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
-        )
-    wf_db.expire_all()
-    assert wf_db.get(ExamQuestion, eq.id).question_version_id == v1.id
-    assert (
-        wf_db.query(AuditLog)
-        .filter_by(action="repin_regrade_exam_question", resource_id=str(exam_id))
-        .count()
-        == 0
+    resp = wf_client.post(
+        _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
     )
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["regrade_job"]["status"] == "failed"
+    wf_db.expire_all()
+    assert wf_db.get(ExamQuestion, eq.id).question_version_id == v2.id
 
 
 @pytest.mark.parametrize("status", ["pending", "in_review", "rejected", "withdrawn"])
@@ -350,7 +349,7 @@ def test_repin_regrades_against_the_new_version(wf_db, wf_client, world, real_gr
     resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "Fehler"}
     )
-    assert resp.status_code == 200, resp.text
+    assert resp.status_code == 202, resp.text
     wf_db.expire_all()
     grade = wf_db.get(Grade, grade.id)
     assert grade.points_awarded == 0.0
@@ -409,9 +408,9 @@ def test_repin_mixed_grades_only_resets_non_override(wf_db, wf_client, world):
     resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
     )
-    assert resp.status_code == 200, resp.text
+    assert resp.status_code == 202, resp.text
     # The seeded grade (proposed) and the approved one are re-graded.
-    assert resp.json()["regraded_count"] == 2
+    assert resp.json()["regrade_job"]["regraded_count"] == 2
     wf_db.expire_all()
     override = wf_db.get(Grade, override_id)
     assert (override.status, override.points_awarded) == (
@@ -465,7 +464,7 @@ def test_repin_leaves_other_positions_and_exams_untouched(wf_db, wf_client, worl
     resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
     )
-    assert resp.status_code == 200, resp.text
+    assert resp.status_code == 202, resp.text
     wf_db.expire_all()
     for grade_id in (other_position, other_exam_grade):
         grade = wf_db.get(Grade, grade_id)
@@ -491,17 +490,16 @@ def test_repin_rejected_for_read_all_bypass_user(wf_db, wf_client, world):
     assert wf_db.get(ExamQuestion, eq.id).question_version_id == v1.id
 
 
-def test_repin_aborts_and_rolls_back_when_question_metadata_is_missing(
+def test_repin_fails_the_job_when_question_metadata_is_missing(
     wf_db, wf_client, world, monkeypatch
 ):
     _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
     monkeypatch.setattr(GradingService, "_load_question_lookup", lambda self, a: {})
-    with pytest.raises(RuntimeError):
-        wf_client.post(
-            _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
-        )
-    wf_db.expire_all()
-    assert wf_db.get(ExamQuestion, eq.id).question_version_id == v1.id
+    resp = wf_client.post(
+        _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
+    )
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["regrade_job"]["status"] == "failed"
 
 
 def test_repin_locks_the_grades_of_the_position(wf_db, wf_client, world):
@@ -519,7 +517,7 @@ def test_repin_locks_the_grades_of_the_position(wf_db, wf_client, world):
         )
     finally:
         event.remove(engine, "before_cursor_execute", capture)
-    assert resp.status_code == 200, resp.text
+    assert resp.status_code == 202, resp.text
     assert any("FOR UPDATE" in s and "grades" in s for s in statements)
 
 
@@ -575,8 +573,8 @@ def test_moodle_feedback_stale_edge_cases(
     resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
     )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["moodle_feedback_stale"] is expected
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["regrade_job"]["moodle_feedback_stale"] is expected
 
 
 def test_repin_resets_review_fields_and_writes_grade_history(wf_db, wf_client, world):
@@ -597,7 +595,7 @@ def test_repin_resets_review_fields_and_writes_grade_history(wf_db, wf_client, w
     resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
     )
-    assert resp.status_code == 200, resp.text
+    assert resp.status_code == 202, resp.text
     wf_db.expire_all()
     grade = wf_db.get(Grade, grade_id)
     assert grade.reviewer_id is None
@@ -639,8 +637,8 @@ def test_repin_still_answers_when_the_moodle_check_breaks_the_session(
     resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
     )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["moodle_feedback_stale"] is True
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["regrade_job"]["moodle_feedback_stale"] is True
     wf_db.expire_all()
     assert wf_db.get(ExamQuestion, eq.id).question_version_id == v2.id
 
@@ -683,8 +681,8 @@ def test_repin_of_a_position_without_answers_moves_the_pin_only(
     resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
     )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["regraded_count"] == 0
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["regrade_job"]["regraded_count"] == 0
     wf_db.expire_all()
     assert wf_db.get(ExamQuestion, eq.id).question_version_id == v2.id
 
@@ -849,8 +847,8 @@ def test_repin_recomputes_the_submission_totals_with_an_override(
     resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
     )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["regraded_count"] == 1
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["regrade_job"]["regraded_count"] == 1
     wf_db.expire_all()
     kept = wf_db.get(Grade, override_id)
     assert (kept.status, kept.points_awarded) == (
@@ -864,21 +862,20 @@ def test_repin_recomputes_the_submission_totals_with_an_override(
     assert submission.percentage == pytest.approx(100.0)
 
 
-def test_repin_with_missing_question_metadata_answers_the_generic_500(
+def test_repin_with_missing_question_metadata_fails_the_job_not_the_request(
     wf_db, wf_client, world, monkeypatch
 ):
-    """Pins today's contract: generic ``internal_error`` body, pin rolled back.
-
-    The failure has no code of its own (unlike ``exams_repin_response_failed``).
-    """
+    """EXAMCRAFT-214: replaces the former generic-500 contract. The pin is
+    committed before the re-grade runs, so missing metadata ends as a failed
+    job with its own code while the request itself is answered with 202."""
     _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
     monkeypatch.setattr(GradingService, "_load_question_lookup", lambda self, a: {})
-    client = TestClient(wf_client.app, raise_server_exceptions=False)
-    resp = client.post(
+    resp = wf_client.post(
         _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "x"}
     )
-    assert resp.status_code == 500
-    assert resp.json()["error_code"] == "internal_error"
-    assert "exams_repin" not in resp.text
+    assert resp.status_code == 202, resp.text
+    job = resp.json()["regrade_job"]
+    assert job["status"] == "failed"
+    assert job["error_codes"] == ["regrade_failed"]
     wf_db.expire_all()
-    assert wf_db.get(ExamQuestion, eq.id).question_version_id == v1.id
+    assert wf_db.get(ExamQuestion, eq.id).question_version_id == v2.id

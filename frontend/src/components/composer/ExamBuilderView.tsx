@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { appErrorFromAxios, translateError } from '../../errors';
 import { ComposerService } from '../../services/ComposerService';
 import { ExamStatus } from '../../types/composer';
+import type { RegradeJob } from '../../types/composer';
 import { useAuth } from '../../contexts/AuthContext';
 import ExamMetadataBar from './ExamMetadataBar';
 import QuestionPoolPanel from './QuestionPoolPanel';
@@ -36,6 +37,8 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
   const canRepin = hasPermission('create_exams') && hasPermission('submissions:grade');
   const [repinEqId, setRepinEqId] = useState<number | null>(null);
   const [repinError, setRepinError] = useState<string | null>(null);
+  // EXAMCRAFT-214: id of the running background re-grade; polled until it finishes.
+  const [regradeJobId, setRegradeJobId] = useState<number | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [builderNotice, setBuilderNotice] = useState<string | null>(null);
@@ -45,6 +48,16 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
   const { data: exam, isLoading, isError } = useQuery({
     queryKey: ['exam', examId],
     queryFn: () => ComposerService.getExam(examId),
+  });
+
+  const { data: regradeJob, isError: regradePollFailed } = useQuery({
+    queryKey: ['regrade-job', examId, regradeJobId],
+    queryFn: () => ComposerService.getRegradeJob(examId, regradeJobId as number),
+    enabled: regradeJobId !== null,
+    refetchInterval: (query) => {
+      const status = (query.state.data as RegradeJob | undefined)?.status;
+      return status === 'succeeded' || status === 'partial' || status === 'failed' ? false : 3000;
+    },
   });
 
   const invalidateExam = () => {
@@ -95,12 +108,8 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
       setRepinEqId(null);
       setRepinError(null);
       setBuilderError(null);
-      const done = t('composer.examBuilder.repinDone', { count: result.regraded_count });
-      setBuilderNotice(
-        result.moodle_feedback_stale
-          ? `${done} ${t('composer.examBuilder.repinMoodleStale')}`
-          : done
-      );
+      setBuilderNotice(t('composer.examBuilder.repinStarted'));
+      setRegradeJobId(result.regrade_job.id);
       invalidateExam();
       queryClient.invalidateQueries({ queryKey: ['exam-version-diff', examId] });
     },
@@ -124,6 +133,47 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
       }
     },
   });
+
+  // The job finished: replace the «started» notice with its outcome.
+  useEffect(() => {
+    if (!regradeJob || regradeJob.id !== regradeJobId) return;
+    if (regradeJob.status === 'queued' || regradeJob.status === 'running') return;
+    setRegradeJobId(null);
+    if (regradeJob.status === 'failed') {
+      setBuilderNotice(null);
+      const failedText =
+        regradeJob.regraded_count > 0
+          ? t('composer.examBuilder.repinRegradeFailedAfterProgress', { count: regradeJob.regraded_count })
+          : t('composer.examBuilder.repinRegradeFailed');
+      setBuilderError(
+        regradeJob.moodle_feedback_stale
+          ? `${failedText} ${t('composer.examBuilder.repinMoodleStale')}`
+          : failedText
+      );
+    } else {
+      const parts = [t('composer.examBuilder.repinDone', { count: regradeJob.regraded_count })];
+      if (regradeJob.answers_failed > 0) {
+        parts.push(t('composer.examBuilder.repinPartial', { count: regradeJob.answers_failed }));
+      }
+      if (regradeJob.moodle_feedback_stale) {
+        parts.push(t('composer.examBuilder.repinMoodleStale'));
+      }
+      setBuilderError(null);
+      setBuilderNotice(parts.join(' '));
+    }
+    invalidateExam();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [regradeJob, regradeJobId]);
+
+  // The status endpoint is unreachable: stop polling instead of spinning forever.
+  useEffect(() => {
+    if (regradePollFailed && regradeJobId !== null) {
+      setRegradeJobId(null);
+      setBuilderNotice(null);
+      setBuilderError(t('composer.examBuilder.repinPollFailed'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [regradePollFailed]);
 
   const reorderMutation = useMutation({
     mutationFn: (order: { id: number; position: number }[]) =>
@@ -238,7 +288,7 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
                   }
                 : undefined
             }
-            repinPending={repinMutation.isPending}
+            repinPending={repinMutation.isPending || regradeJobId !== null}
           />
         </div>
       </div>

@@ -65,6 +65,7 @@ from models.submission import (
     GradeHistory,
     ImportJob,
     MoodleConnection,
+    RegradeJob,
 )
 
 __all__ = [
@@ -130,5 +131,6 @@ __all__ = [
     "Grade",
     "GradeHistory",
     "ImportJob",
+    "RegradeJob",
     "MoodleConnection",
 ]

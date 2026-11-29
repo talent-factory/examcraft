@@ -694,6 +694,8 @@ class GradingService:
         triggered_by: int | None = None,
         strict: bool = False,
         lock: bool = False,
+        only_answer_ids: set[int] | None = None,
+        failed_answer_ids: list[int] | None = None,
     ) -> int:
         """Re-grade after a question's ``correct_answer`` change.
 
@@ -708,6 +710,12 @@ class GradingService:
                 transaction can roll back.
             lock: Lock the existing grades (``SELECT ... FOR UPDATE``) first, so
                 a ``manual_override`` saved concurrently is not reset.
+            only_answer_ids: Restrict the run to these answers (retry of the
+                answers a previous run could not grade).
+            failed_answer_ids: Out-parameter. Answers whose LLM call failed are
+                appended here and keep their previous points: a 0-point
+                placeholder must not replace a real assessment, but an
+                approved grade goes back to ``proposed`` (EXAMCRAFT-214).
 
         Returns:
             Number of re-graded grades.
@@ -754,6 +762,8 @@ class GradingService:
                 continue
             if grade.status == GradeStatus.MANUAL_OVERRIDE.value:
                 continue
+            if only_answer_ids is not None and answer.id not in only_answer_ids:
+                continue
 
             old_status = grade.status
             old_points = grade.points_awarded
@@ -763,6 +773,37 @@ class GradingService:
                 outcome = DeterministicGrader.stub_for_open_ended(
                     points_max=qmeta.points
                 )
+            if getattr(outcome, "llm_failed", False):
+                logger.warning(
+                    "regrade: LLM-Bewertung für AttemptAnswer %s fehlgeschlagen — "
+                    "bisherige Bewertung bleibt bestehen.",
+                    answer.id,
+                )
+                if failed_answer_ids is not None:
+                    failed_answer_ids.append(answer.id)
+                # Points stay, but they were given for the old version: an
+                # approved grade goes back to review so it cannot be exported
+                # or pushed as if it matched the new pin.
+                if grade.status != GradeStatus.PROPOSED.value:
+                    self._log_history(
+                        grade=grade,
+                        old_status=old_status,
+                        new_status=GradeStatus.PROPOSED.value,
+                        old_points=old_points,
+                        new_points=old_points,
+                        changed_by=triggered_by,
+                        change_reason=CHANGE_REASON_REGRADE,
+                    )
+                    grade.status = GradeStatus.PROPOSED.value
+                    grade.reviewer_id = None
+                    grade.reviewed_at = None
+                    grade.reviewer_note = None
+                    # The submission aggregate must follow, or it stays
+                    # ``fully_reviewed`` and is still exported and pushed.
+                    sid = self._submission_id_for_grade(grade)
+                    if sid is not None:
+                        affected_submission_ids.add(sid)
+                continue
             self._upsert_grade(answer, outcome)
             # Re-grading forces it back to proposed, even if it was
             # already approved before — the teacher must review it again

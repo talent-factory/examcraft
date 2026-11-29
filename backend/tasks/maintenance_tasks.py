@@ -12,10 +12,10 @@ from datetime import datetime, timedelta, timezone
 
 from celery_app import celery_app
 from database import SessionLocal
-from enums import ImportJobStatus, MoodleFeedbackPushStatus
+from enums import ImportJobStatus, MoodleFeedbackPushStatus, RegradeJobStatus
 from models.auth import ImpersonationSession
 from models.question_generation_job import QuestionGenerationJob
-from models.submission import ImportJob, MoodleFeedbackPushJob
+from models.submission import ImportJob, MoodleFeedbackPushJob, RegradeJob
 from services.auth_service import AuthService, IMPERSONATION_TOKEN_EXPIRE_MINUTES
 from services.generation_job_state import Reconciliation, reconcile_stuck
 
@@ -54,6 +54,17 @@ _IMPORT_NON_TERMINAL_STATUSES = (
 # forever, and the frontend poll (~2 min cap) would then silently show nothing.
 # Same created_at age basis as ImportJob (``queued`` rows have started_at = NULL).
 _MOODLE_PUSH_STUCK_THRESHOLD = timedelta(minutes=30)
+
+# EXAMCRAFT-214: same age-fail watchdog for the re-grade after a re-pin. Based
+# on ``updated_at``, which every task attempt refreshes: one attempt has a
+# 30 min hard limit, so 45 min without a write only ever hits lost messages or
+# a killed worker, never a run that is still retrying (retries add up to more
+# than 45 min in total, which is why ``created_at`` would be wrong here).
+_REGRADE_STUCK_THRESHOLD = timedelta(minutes=45)
+_REGRADE_NON_TERMINAL_STATUSES = (
+    RegradeJobStatus.QUEUED.value,
+    RegradeJobStatus.RUNNING.value,
+)
 _MOODLE_PUSH_NON_TERMINAL_STATUSES = (
     MoodleFeedbackPushStatus.QUEUED.value,
     MoodleFeedbackPushStatus.PROCESSING.value,
@@ -407,6 +418,59 @@ def reap_stuck_impersonation_sessions() -> dict[str, int]:
         # can't mistake a rolled-back attempt for a successful reap
         # (TF-741 review fix).
         reaped = 0
+    finally:
+        session.close()
+
+    return {"reaped": reaped}
+
+
+@celery_app.task(name="tasks.maintenance_tasks.reap_stuck_regrade_jobs")
+def reap_stuck_regrade_jobs() -> dict[str, int]:
+    """Age-fail RegradeJob rows stuck non-terminal (EXAMCRAFT-214).
+
+    Mirror of ``reap_stuck_import_jobs``: a lost task message or a killed worker
+    would leave the job ``queued``/``running`` and the teacher's progress
+    display spinning for good. Age-based on ``updated_at``; idempotent.
+    """
+    cutoff = datetime.now(timezone.utc) - _REGRADE_STUCK_THRESHOLD
+    reaped = 0
+
+    session = SessionLocal()
+    try:
+        stuck = (
+            session.query(RegradeJob)
+            .filter(
+                RegradeJob.status.in_(_REGRADE_NON_TERMINAL_STATUSES),
+                RegradeJob.updated_at < cutoff,
+            )
+            .all()
+        )
+        for job in stuck:
+            prior_status = job.status
+            job.status = RegradeJobStatus.FAILED.value
+            job.finished_at = datetime.now(timezone.utc)
+            error_log = list(job.error_log or [])
+            error_log.append(
+                {
+                    "code": "regrade_interrupted",
+                    "reason": (
+                        f"Neubewertung seit über "
+                        f"{int(_REGRADE_STUCK_THRESHOLD.total_seconds() // 60)} "
+                        f"Minuten in Status {prior_status!r} — vom Watchdog als "
+                        "fehlgeschlagen markiert."
+                    ),
+                    "params": {},
+                }
+            )
+            job.error_log = error_log
+            reaped += 1
+
+        if reaped:
+            session.commit()
+            logger.warning("Reaped %s stuck regrade_jobs (age-failed)", reaped)
+    except Exception:
+        logger.exception("reap_stuck_regrade_jobs failed")
+        session.rollback()
     finally:
         session.close()
 

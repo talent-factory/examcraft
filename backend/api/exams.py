@@ -216,12 +216,24 @@ class RepinAndRegradeRequest(BaseModel):
     reason: str = Field(..., max_length=500)
 
 
+class RegradeJobOut(BaseModel):
+    """State of the background re-grade started by a re-pin (EXAMCRAFT-214)."""
+
+    id: int
+    exam_question_id: int
+    status: str
+    regraded_count: int
+    answers_failed: int
+    error_codes: list[str] = Field(default_factory=list)
+    # Only meaningful once the job is terminal; False while it runs.
+    moodle_feedback_stale: bool = False
+
+
 class RepinAndRegradeOut(BaseModel):
-    """Result of re-pinning a position and re-grading its answers."""
+    """Result of re-pinning a position; the re-grade runs as a background job."""
 
     exam: ExamDetailOut
-    regraded_count: int
-    moodle_feedback_stale: bool
+    regrade_job: RegradeJobOut
 
 
 class VersionDiffField(BaseModel):
@@ -2198,9 +2210,39 @@ def _moodle_feedback_stale(db: Session, exam_id: int) -> bool:
     )
 
 
+_REGRADE_TERMINAL = ("succeeded", "partial", "failed")
+
+
+def _regrade_job_out(db: Session, job: Any) -> RegradeJobOut:
+    terminal = job.status in _REGRADE_TERMINAL
+    stale = False
+    # A failed job may still have changed grades before it died.
+    if terminal and (job.status != "failed" or job.regraded_count > 0):
+        try:
+            stale = _moodle_feedback_stale(db, job.exam_id)
+        except SQLAlchemyError:
+            logger.exception("Moodle stale check failed, exam %s", job.exam_id)
+            db.rollback()
+            stale = True  # conservative: tell the teacher to re-send the feedback
+    return RegradeJobOut(
+        id=job.id,
+        exam_question_id=job.exam_question_id,
+        status=job.status,
+        regraded_count=job.regraded_count,
+        answers_failed=job.answers_failed,
+        error_codes=[
+            e["code"]
+            for e in (job.error_log or [])
+            if isinstance(e, dict) and e.get("code")
+        ],
+        moodle_feedback_stale=stale,
+    )
+
+
 @router.post(
     "/{exam_id}/questions/{eq_id}/repin-and-regrade",
     response_model=RepinAndRegradeOut,
+    status_code=202,
 )
 def repin_and_regrade(
     exam_id: int,
@@ -2211,20 +2253,22 @@ def repin_and_regrade(
     _grader: User = Depends(require_permission("submissions:grade")),
     db: Session = Depends(get_db),
 ):
-    """Re-pin one position of an exam *with submissions* and re-grade it.
+    """Re-pin one position of an exam *with submissions* and start the re-grade.
 
     Counterpart of ``adopt-version`` for exams that already have submissions.
-    The target must be an approved version of the same question. Pin and
-    re-grading happen in one transaction: ``manual_override`` grades stay, all
-    others go back to ``proposed``. Unlike ``adopt-version`` the Moodle question
-    reference is left untouched and no push is triggered; the response flags
-    stale Moodle feedback instead. Needs both ``create_exams`` and
-    ``submissions:grade``. A failing re-grade rolls the pin back too.
-
-    Plain ``def`` on purpose: the re-grade calls the LLM synchronously per open
-    answer, so FastAPI must run it in the thread pool, not on the event loop.
+    The target must be an approved version of the same question. Pin, audit
+    entry and a ``queued`` ``RegradeJob`` are committed in one transaction; the
+    re-grade itself (one LLM call per open answer) runs in a Celery task, so
+    the request returns ``202`` at once and the client polls
+    ``GET /{exam_id}/regrade-jobs/{job_id}``. ``manual_override`` grades stay,
+    all others go back to ``proposed``; an answer whose LLM call fails keeps its
+    previous grade. Unlike ``adopt-version`` the Moodle question reference is
+    left untouched and no push is triggered; the finished job flags stale Moodle
+    feedback instead. Needs both ``create_exams`` and ``submissions:grade``.
     """
-    from services.grading_service import GradingService
+    from models.submission import RegradeJob
+    from services.audit_service import AuditService
+    from tasks.regrade_task import regrade_exam_question
 
     locale = get_request_locale(http_request, current_user)
     exam = _get_exam_or_404(
@@ -2253,23 +2297,55 @@ def repin_and_regrade(
     if target.review_status != QuestionVersionStatus.APPROVED.value:
         raise api_error(400, "exams_repin_target_not_approved", locale)
     if eq.question_version_id == target.id:
-        raise api_error(409, "exams_repin_same_version", locale)
-
-    from services.audit_service import AuditService
+        # Same version is only allowed as a retry: the last re-grade of this
+        # position did not finish cleanly, so some grades still belong to the
+        # old version.
+        last_job = (
+            db.query(RegradeJob)
+            .filter(RegradeJob.exam_question_id == eq.id)
+            .order_by(RegradeJob.id.desc())
+            .first()
+        )
+        is_retry = (
+            last_job is not None
+            and last_job.status in ("failed", "partial")
+            and last_job.to_version_id == target.id
+        )
+        if not is_retry:
+            raise api_error(409, "exams_repin_same_version", locale)
+    # Two runs on one position would grade against each other's pin. Lock the
+    # position first so concurrent requests queue up behind each other and the
+    # second one sees the first one's job.
+    db.query(ExamQuestion.id).filter(ExamQuestion.id == eq.id).with_for_update().first()
+    running = (
+        db.query(RegradeJob.id)
+        .filter(
+            RegradeJob.exam_question_id == eq.id,
+            RegradeJob.status.in_(("queued", "running")),
+        )
+        .first()
+    )
+    if running is not None:
+        raise api_error(409, "exams_repin_job_running", locale)
 
     old_version_id = eq.question_version_id
     try:
         eq.question_version_id = target.id
-        db.flush()
-        regraded = GradingService(db).regrade_after_correct_answer_update(
+        job = RegradeJob(
+            institution_id=exam.institution_id,
+            exam_id=exam.id,
             exam_question_id=eq.id,
+            from_version_id=old_version_id,
+            to_version_id=target.id,
+            status="queued",
             triggered_by=current_user.id,
-            strict=True,
-            lock=True,
         )
-        # Audit in the same transaction as pin and grades: a grade change must
-        # not be committed without its audit trail. Ids, counts and the stated
-        # reason only; never question content or student data.
+        db.add(job)
+        db.flush()
+        # Audit in the same transaction as the pin: a pin change must not be
+        # committed without its audit trail. Ids and the stated reason only;
+        # never question content or student data. The outcome is audited by
+        # the task (``repin_regrade_completed``).
         audit = AuditService.log_action(
             db,
             action="repin_regrade_exam_question",
@@ -2284,7 +2360,7 @@ def repin_and_regrade(
                 "from_version_id": old_version_id,
                 "to_version_id": target.id,
                 "reason": reason,
-                "regraded_count": regraded,
+                "regrade_job_id": job.id,
             },
             commit=False,
         )
@@ -2302,25 +2378,43 @@ def repin_and_regrade(
         db.rollback()
         logger.exception("Database error in repin_and_regrade exam %s", exam_id)
         raise api_error(500, "exams_db_error", locale)
-    except Exception:
-        # A failing re-grade must not leave the flushed pin behind.
-        db.rollback()
-        logger.exception("Re-grade failed in repin_and_regrade exam %s", exam_id)
-        raise
+    job_id = job.id
 
-    # Everything below runs after the commit: pin, grades and audit are already
-    # persisted, so a failure here must not look like a failed re-pin.
     try:
-        stale = _moodle_feedback_stale(db, exam.id)
-    except SQLAlchemyError:
-        logger.exception("Moodle stale check failed after re-pin, exam %s", exam_id)
-        # The failed query leaves the session in an aborted transaction; reset
-        # it so the refresh below still works. Nothing uncommitted is lost.
-        db.rollback()
-        stale = True  # conservative: tell the teacher to re-send the feedback
+        regrade_exam_question.apply_async(kwargs={"regrade_job_id": job_id})
+    except Exception:
+        logger.exception(
+            "Re-grade job %s could not be enqueued, exam %s", job_id, exam_id
+        )
+        # No grade was touched yet, so undo the pin: the teacher can simply try
+        # again instead of being stuck with «same version» on a position that
+        # was never re-graded.
+        try:
+            db.rollback()
+            eq = db.get(ExamQuestion, eq_id)
+            # Only undo our own pin; a concurrent re-pin must not be clobbered.
+            if eq.question_version_id == target.id:
+                eq.question_version_id = old_version_id
+            failed_job = db.get(RegradeJob, job_id)
+            failed_job.status = "failed"
+            failed_job.error_log = [
+                {"code": "regrade_enqueue_failed", "reason": "enqueue", "params": {}}
+            ]
+            db.commit()
+        except Exception:  # noqa: BLE001 — already in the error path
+            logger.exception(
+                "Could not undo the pin after enqueue failure, exam %s", exam_id
+            )
+            db.rollback()
+        raise api_error(503, "exams_repin_enqueue_failed", locale)
+
+    # Everything below runs after the commit: the pin is persisted and the job
+    # is queued, so a failure here must not look like a failed re-pin.
     try:
         db.refresh(exam)
         detail = _exam_detail_to_out(exam)
+        job = db.get(RegradeJob, job_id)
+        job_out = _regrade_job_out(db, job)
     except Exception:
         logger.exception(
             "Re-pin of exam %s was committed but the response could not be built",
@@ -2328,9 +2422,36 @@ def repin_and_regrade(
         )
         # Distinct code: the client must not read this as a failed re-pin.
         raise api_error(500, "exams_repin_response_failed", locale)
-    return RepinAndRegradeOut(
-        exam=detail, regraded_count=regraded, moodle_feedback_stale=stale
+    return RepinAndRegradeOut(exam=detail, regrade_job=job_out)
+
+
+@router.get(
+    "/{exam_id}/regrade-jobs/{job_id}",
+    response_model=RegradeJobOut,
+)
+def get_regrade_job(
+    exam_id: int,
+    job_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_exams")),
+    _grader: User = Depends(require_permission("submissions:grade")),
+    db: Session = Depends(get_db),
+):
+    """Progress of the re-grade started by ``repin-and-regrade`` (polling)."""
+    from models.submission import RegradeJob
+
+    locale = get_request_locale(http_request, current_user)
+    exam = _get_exam_or_404(
+        exam_id, db, current_user, locale, allow_read_all_bypass=False
     )
+    job = (
+        db.query(RegradeJob)
+        .filter(RegradeJob.id == job_id, RegradeJob.exam_id == exam.id)
+        .first()
+    )
+    if job is None:
+        raise api_error(404, "exams_regrade_job_not_found", locale)
+    return _regrade_job_out(db, job)
 
 
 # --- Finalize / Unfinalize ---

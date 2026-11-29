@@ -16,6 +16,7 @@ jest.mock('../../../services/ComposerService', () => ({
     getExam: jest.fn(),
     getVersionDiff: jest.fn(),
     repinAndRegrade: jest.fn(),
+    getRegradeJob: jest.fn(),
     adoptVersion: jest.fn(),
   },
 }));
@@ -63,6 +64,16 @@ const diff = {
   ],
 };
 
+const job = {
+  id: 77,
+  exam_question_id: 999,
+  status: 'queued',
+  regraded_count: 0,
+  answers_failed: 0,
+  error_codes: [],
+  moodle_feedback_stale: false,
+};
+
 const renderBuilder = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -81,6 +92,11 @@ describe('ExamBuilderView — EXAMCRAFT-212 re-pin and re-grade', () => {
   it('requires a reason, names the consequences and re-pins', async () => {
     (ComposerService.repinAndRegrade as jest.Mock).mockResolvedValue({
       exam,
+      regrade_job: { ...job, status: 'queued' },
+    });
+    (ComposerService.getRegradeJob as jest.Mock).mockResolvedValue({
+      ...job,
+      status: 'succeeded',
       regraded_count: 3,
       moodle_feedback_stale: true,
     });
@@ -102,6 +118,36 @@ describe('ExamBuilderView — EXAMCRAFT-212 re-pin and re-grade', () => {
     );
     expect(await screen.findByText(/Moodle-Punkte veraltet/)).toBeInTheDocument();
     expect(screen.getByText(/3 Bewertungen wurden neu berechnet/)).toBeInTheDocument();
+  });
+
+  it('names answers the AI could not grade and keeps their previous grade', async () => {
+    (ComposerService.repinAndRegrade as jest.Mock).mockResolvedValue({ exam, regrade_job: job });
+    (ComposerService.getRegradeJob as jest.Mock).mockResolvedValue({
+      ...job,
+      status: 'partial',
+      regraded_count: 2,
+      answers_failed: 1,
+    });
+    renderBuilder();
+    fireEvent.click(await screen.findByText('Auf v2 umhängen und neu bewerten'));
+    await screen.findByText(/Musterlösung/);
+    fireEvent.change(screen.getByLabelText(/Grund/), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Umhängen und neu bewerten' }));
+
+    expect(await screen.findByText(/1 Antwort konnte nicht bewertet werden/)).toBeInTheDocument();
+    expect(screen.getByText(/2 Bewertungen wurden neu berechnet/)).toBeInTheDocument();
+  });
+
+  it('reports a failed re-grade as an error while the pin stays moved', async () => {
+    (ComposerService.repinAndRegrade as jest.Mock).mockResolvedValue({ exam, regrade_job: job });
+    (ComposerService.getRegradeJob as jest.Mock).mockResolvedValue({ ...job, status: 'failed' });
+    renderBuilder();
+    fireEvent.click(await screen.findByText('Auf v2 umhängen und neu bewerten'));
+    await screen.findByText(/Musterlösung/);
+    fireEvent.change(screen.getByLabelText(/Grund/), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Umhängen und neu bewerten' }));
+
+    expect(await screen.findByText(/Neubewertung ist aber fehlgeschlagen/)).toBeInTheDocument();
   });
 
   it('hides the action without both rights', async () => {

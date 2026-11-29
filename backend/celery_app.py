@@ -268,6 +268,7 @@ celery_app = Celery(
         "tasks.maintenance_tasks",
         "tasks.diagnostics_tasks",  # TF-359 worker-pipeline verification
         "tasks.import_submissions_task",  # TF-412 async result import
+        "tasks.regrade_task",  # EXAMCRAFT-214 re-grade after re-pin
         "tasks.moodle_feedback_push_task",  # TF-435 feedback push back to Moodle
         "tasks.gdpr_tasks",  # TF-745 GDPR scheduled deletion
         # TF-759 review fix: was missing entirely, so the worker never
@@ -327,6 +328,11 @@ celery_app.conf.beat_schedule = {
     # TF-435: same watchdog for outbound MoodleFeedbackPushJob rows.
     "reap-stuck-moodle-feedback-jobs-every-5-minutes": {
         "task": "tasks.maintenance_tasks.reap_stuck_moodle_feedback_jobs",
+        "schedule": 300.0,  # 5 minutes
+    },
+    # EXAMCRAFT-214: same watchdog for RegradeJob rows.
+    "reap-stuck-regrade-jobs-every-5-minutes": {
+        "task": "tasks.maintenance_tasks.reap_stuck_regrade_jobs",
         "schedule": 300.0,  # 5 minutes
     },
     # TF-741: close ImpersonationSession rows nobody ended manually once
@@ -456,6 +462,12 @@ celery_app.conf.task_routes = {
         "queue": "import_processing",
         "routing_key": "import.process",
     },
+    # EXAMCRAFT-214: LLM-bound like the import, so it shares that queue (and
+    # the worker that already consumes it).
+    "tasks.regrade_task.regrade_exam_question": {
+        "queue": "import_processing",
+        "routing_key": "import.process",
+    },
     # TF-329 watchdogs + TF-745 GDPR sweep/deletion — all beat-scheduled
     # maintenance tasks. See the ``maintenance_processing`` queue comment.
     "tasks.maintenance_tasks.reconcile_stuck_jobs": {
@@ -463,6 +475,10 @@ celery_app.conf.task_routes = {
         "routing_key": "maintenance.process",
     },
     "tasks.maintenance_tasks.reap_stuck_import_jobs": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.maintenance_tasks.reap_stuck_regrade_jobs": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
     },

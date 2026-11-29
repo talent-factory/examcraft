@@ -39,6 +39,7 @@ from enums import (
     GradeStatus,
     ImportJobStatus,
     MoodleFeedbackPushStatus,
+    RegradeJobStatus,
     ScoringStrategy,
     SubmissionGradeStatus,
 )
@@ -48,6 +49,7 @@ _SUBMISSION_GRADE_STATUSES = frozenset(s.value for s in SubmissionGradeStatus)
 _SCORING_STRATEGIES = frozenset(s.value for s in ScoringStrategy)
 _GRADE_STATUSES = frozenset(s.value for s in GradeStatus)
 _IMPORT_JOB_STATUSES = frozenset(s.value for s in ImportJobStatus)
+_REGRADE_JOB_STATUSES = frozenset(s.value for s in RegradeJobStatus)
 _MOODLE_PUSH_STATUSES = frozenset(s.value for s in MoodleFeedbackPushStatus)
 _FEEDBACK_TRANSPORTS = frozenset(t.value for t in FeedbackTransportName)
 
@@ -666,4 +668,91 @@ class MoodleFeedbackPushJob(Base):
         return (
             f"<MoodleFeedbackPushJob(id={self.id}, exam_id={self.exam_id}, "
             f"status={self.status}, transport={self.transport})>"
+        )
+
+
+class RegradeJob(Base):
+    """Lifecycle record of one re-grade after a re-pin (EXAMCRAFT-214).
+
+    The re-pin endpoint moves the pin and creates this row in one transaction;
+    a Celery task then re-grades the position's answers. ``answers_failed``
+    counts answers whose LLM call failed: their previous grade was kept (no
+    0-point stub), so the teacher can see which ones still need attention.
+    """
+
+    __tablename__ = "regrade_jobs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    institution_id = Column(
+        Integer,
+        ForeignKey("institutions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    exam_id = Column(
+        Integer,
+        ForeignKey("exams.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    exam_question_id = Column(
+        Integer,
+        ForeignKey("exam_questions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    from_version_id = Column(Integer, nullable=True)
+    to_version_id = Column(Integer, nullable=True)
+
+    status = Column(String(20), default="queued", nullable=False)
+    regraded_count = Column(Integer, default=0, nullable=False)
+    answers_failed = Column(Integer, default=0, nullable=False)
+    error_log = Column(JSON, nullable=True)
+
+    triggered_by = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    institution = relationship("Institution", foreign_keys=[institution_id])
+    exam = relationship("Exam", foreign_keys=[exam_id])
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'succeeded', 'partial', 'failed')",
+            name="check_regrade_job_status",
+        ),
+        CheckConstraint(
+            "regraded_count >= 0 AND answers_failed >= 0",
+            name="check_regrade_job_counters",
+        ),
+        Index("ix_regrade_jobs_eq_status", "exam_question_id", "status"),
+    )
+
+    @validates("status")
+    def _validate_status(self, _key: str, value: str) -> str:
+        if value not in _REGRADE_JOB_STATUSES:
+            raise ValueError(
+                f"RegradeJob.status {value!r} ungültig — erlaubt: "
+                f"{sorted(_REGRADE_JOB_STATUSES)}"
+            )
+        return value
+
+    def __repr__(self):
+        return (
+            f"<RegradeJob(id={self.id}, exam_question_id={self.exam_question_id}, "
+            f"status={self.status})>"
         )

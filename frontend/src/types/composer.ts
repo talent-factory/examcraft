@@ -75,11 +75,25 @@ export interface AdoptVersionResponse {
 }
 
 // EXAMCRAFT-212: re-pin and re-grade for exams with submissions.
+export type RegradeJobStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed';
+
+// EXAMCRAFT-214: the re-grade runs as a background job; the client polls it.
+export interface RegradeJob {
+  id: number;
+  exam_question_id: number;
+  status: RegradeJobStatus;
+  regraded_count: number;
+  // Answers whose AI grading failed; they keep their previous grade.
+  answers_failed: number;
+  error_codes: string[];
+  // Moodle holds feedback from an earlier push that no longer matches the grades.
+  // Only meaningful once the job is finished.
+  moodle_feedback_stale: boolean;
+}
+
 export interface RepinAndRegradeResponse {
   exam: ExamDetail;
-  regraded_count: number;
-  // Moodle holds feedback from an earlier push that no longer matches the grades.
-  moodle_feedback_stale: boolean;
+  regrade_job: RegradeJob;
 }
 
 // Mirrors the backend VersionDiffField.

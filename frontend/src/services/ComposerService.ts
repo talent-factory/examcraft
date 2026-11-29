@@ -3,6 +3,7 @@ import type {
   ExamDetail,
   AdoptVersionResponse,
   RepinAndRegradeResponse,
+  RegradeJob,
   VersionDiff,
   ExamListResponse,
   CreateExamRequest,
@@ -165,7 +166,7 @@ export class ComposerService {
     return response.data;
   }
 
-  /** EXAMCRAFT-212: re-pin one position of an exam with submissions and re-grade it. */
+  /** EXAMCRAFT-212: re-pin one position of an exam with submissions; the re-grade starts as a job (EXAMCRAFT-214). */
   static async repinAndRegrade(
     examId: number,
     eqId: number,
@@ -174,12 +175,14 @@ export class ComposerService {
   ): Promise<RepinAndRegradeResponse> {
     const response = await apiClient.post(
       `/api/v1/exams/${examId}/questions/${eqId}/repin-and-regrade`,
-      { target_version_id: targetVersionId, reason },
-      // The re-grade calls the LLM per open answer inside the request and can
-      // outlast the 30 s default; the server commits regardless. Stopgap until
-      // the re-grade runs as a background job (EXAMCRAFT-214).
-      { timeout: 180000 }
+      { target_version_id: targetVersionId, reason }
     );
+    return response.data;
+  }
+
+  /** EXAMCRAFT-214: progress of the background re-grade started by `repinAndRegrade`. */
+  static async getRegradeJob(examId: number, jobId: number): Promise<RegradeJob> {
+    const response = await apiClient.get(`/api/v1/exams/${examId}/regrade-jobs/${jobId}`);
     return response.data;
   }
 

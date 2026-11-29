@@ -203,7 +203,11 @@ def test_regrade_writes_history_entries(test_db: Session) -> None:
 
     rows = (
         test_db.query(GradeHistory)
-        .filter(GradeHistory.change_reason == CHANGE_REASON_REGRADE)
+        .filter(
+            GradeHistory.change_reason == CHANGE_REASON_REGRADE,
+            # The CI database is shared: other tests leave regrade history behind.
+            GradeHistory.grade_id.in_([g.id for g in grades]),
+        )
         .all()
     )
     grade_ids = {r.grade_id for r in rows}
