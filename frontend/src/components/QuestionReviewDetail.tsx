@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, useBlocker } from 'react-router-dom';
 import {
   Box, Typography, Paper, Button, Tabs, Tab, TextField,
   Alert, CircularProgress, Chip, Grid, Card, CardContent,
@@ -41,15 +41,11 @@ const QuestionReviewDetail: React.FC = () => {
   // Back to the list as the user left it (filters, sort and page live in its URL).
   // Only when the user came from the list; a deep link or a login redirect
   // would otherwise leave the app.
+  // An unsaved draft is asked about by the navigation blocker below, not here.
   const goBack = () => {
-    // An unsaved draft is lost on leaving: ask first (the former edit dialog did too).
-    if (isDirtyRef.current && !window.confirm(t('components.questionEditor.unsavedConfirm'))) {
-      return;
-    }
     if ((location.state as { fromList?: boolean } | null)?.fromList) navigate(-1);
     else navigate('/questions/review');
   };
-  const isDirtyRef = useRef(false);
   const { user: currentUser, hasPermission } = useAuth();
   // TF-838: same "questions_review" bucket as the queue (ReviewQueue.tsx) —
   // this detail view is the other trigger for that bucket (TF-824 spec).
@@ -139,7 +135,6 @@ const QuestionReviewDetail: React.FC = () => {
   }, [runCheck]);
 
   // Unsaved draft: warn before the tab is closed or reloaded.
-  isDirtyRef.current = isDirty;
   useEffect(() => {
     if (!isDirty) return undefined;
     const warn = (e: BeforeUnloadEvent) => {
@@ -149,6 +144,21 @@ const QuestionReviewDetail: React.FC = () => {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [isDirty]);
+
+  // Unsaved draft: ask before any in-app navigation away (browser back,
+  // sidebar links, goBack). Same-path navigation (e.g. a query change) passes.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      isDirty && currentLocation.pathname !== nextLocation.pathname
+  );
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm(t('components.questionEditor.unsavedConfirm'))) {
+      blocker.proceed();
+    } else {
+      blocker.reset();
+    }
+  }, [blocker, t]);
 
   /**
    * Base-version check before saving: the question must still be at the version

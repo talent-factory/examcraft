@@ -52,6 +52,15 @@ jest.mock('../review/AiEditPanelGate', () => ({
 }));
 
 const mockNavigate = jest.fn();
+const mockBlocker = { state: 'unblocked', proceed: jest.fn(), reset: jest.fn() };
+const mockUseBlocker = jest.fn((..._args: unknown[]) => mockBlocker);
+// File-wide: the blocked-state tests must not leak into later describes.
+beforeEach(() => {
+  mockBlocker.state = 'unblocked';
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 let mockLocation: { key: string; state?: { fromList: boolean } } = { key: 'default' };
 
 jest.mock('react-router-dom', () => ({
@@ -59,6 +68,7 @@ jest.mock('react-router-dom', () => ({
   useParams: () => ({ id: '42' }),
   useNavigate: () => mockNavigate,
   useLocation: () => mockLocation,
+  useBlocker: (...args: unknown[]) => mockUseBlocker(...args),
 }));
 
 const mockCurrentUser = { id: 1 };
@@ -333,6 +343,55 @@ describe('QuestionReviewDetail — KI-Kennzeichnung (EU AI Act Art. 50, TF-747)'
       expect(screen.getByText('components.questionCard.approveBtn').closest('button')).toBeDisabled();
     });
 
+    describe('navigation guard for an unsaved draft', () => {
+      const shouldBlock = () =>
+        mockUseBlocker.mock.calls[mockUseBlocker.mock.calls.length - 1][0] as (a: {
+          currentLocation: { pathname: string };
+          nextLocation: { pathname: string };
+        }) => boolean;
+      const leave = {
+        currentLocation: { pathname: '/questions/review/42' },
+        nextLocation: { pathname: '/dashboard' },
+      };
+
+      beforeEach(() => {
+        mockBlocker.state = 'unblocked';
+        mockBlocker.proceed.mockClear();
+        mockBlocker.reset.mockClear();
+      });
+
+      it('does not block a clean draft', async () => {
+        (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
+        render(<QuestionReviewDetail />);
+        await screen.findByDisplayValue('Was ist 1+1?');
+        expect(shouldBlock()(leave)).toBe(false);
+      });
+
+      it('blocks leaving the page once the draft is dirty, but not a same-path change', async () => {
+        (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
+        render(<QuestionReviewDetail />);
+        fireEvent.change(await screen.findByDisplayValue('Was ist 1+1?'), { target: { value: 'Geändert' } });
+        expect(shouldBlock()(leave)).toBe(true);
+        expect(
+          shouldBlock()({ currentLocation: leave.currentLocation, nextLocation: leave.currentLocation }),
+        ).toBe(false);
+      });
+
+      it.each([
+        [true, 'proceed', 'reset'],
+        [false, 'reset', 'proceed'],
+      ] as const)('on a blocked navigation with confirm=%s calls %s', async (answer, called, notCalled) => {
+        (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
+        mockBlocker.state = 'blocked';
+        const confirm = jest.spyOn(window, 'confirm').mockReturnValue(answer);
+        render(<QuestionReviewDetail />);
+        await screen.findByDisplayValue('Was ist 1+1?');
+        expect(confirm).toHaveBeenCalledWith('components.questionEditor.unsavedConfirm');
+        expect(mockBlocker[called]).toHaveBeenCalled();
+        expect(mockBlocker[notCalled]).not.toHaveBeenCalled();
+      });
+    });
+
     it('runs the check again after a successful save', async () => {
       mockPermissions = ['review_questions'];
       const open = { ...mockQuestion, version_id: 5 };
@@ -552,25 +611,14 @@ describe('QuestionReviewDetail: choice options, leaving with a draft, competency
     );
   });
 
-  it('asks before leaving with an unsaved draft and stays when declined', async () => {
+  it('goes back without any prompt of its own (the blocker owns the confirm)', async () => {
     mockLocation = { key: 'k', state: { fromList: true } };
-    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirm = jest.spyOn(window, 'confirm');
     render(<QuestionReviewDetail />);
     fireEvent.change(await screen.findByDisplayValue('Was ist 1+1?'), { target: { value: 'Was ist 2+2?' } });
     fireEvent.click(screen.getByText('components.questionDetail.back'));
-    expect(confirm).toHaveBeenCalled();
-    expect(mockNavigate).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
-    fireEvent.click(screen.getByText('components.questionDetail.back'));
-    expect(mockNavigate).toHaveBeenCalledWith(-1);
-    confirm.mockRestore();
-  });
-
-  it('does not ask when nothing was changed', async () => {
-    const confirm = jest.spyOn(window, 'confirm');
-    render(<QuestionReviewDetail />);
-    fireEvent.click(await screen.findByText('components.questionDetail.back'));
     expect(confirm).not.toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith(-1);
     confirm.mockRestore();
   });
 
