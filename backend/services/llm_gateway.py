@@ -209,6 +209,20 @@ def make_openai_client():
     )
 
 
+def structured_output(output_type):
+    """Strukturierte Ausgabe ohne erzwungenen ``tool_choice`` (EXAMCRAFT-258).
+
+    PydanticAI erzwingt für ``output_type=<Modell>`` standardmässig einen
+    Tool-Aufruf (``tool_choice`` = ``tool``/``any``). Die Claude-5.5-Modelle
+    lehnen das mit HTTP 400 ab. ``PromptedOutput`` beschreibt das Schema im
+    Prompt und parst das JSON der Antwort; es sendet weder Tools noch
+    ``tool_choice``. Nur für Pydantic-Modelle verwenden, nicht für ``str``.
+    """
+    from pydantic_ai import PromptedOutput
+
+    return PromptedOutput(output_type)
+
+
 def make_pydantic_model(
     alias: str, timeout: float | None = None, max_retries: int | None = None
 ):

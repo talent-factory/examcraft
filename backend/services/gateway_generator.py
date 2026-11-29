@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 class GeneratedQuestion(BaseModel):
     """Eine generierte Prüfungsfrage (entspricht dem bisherigen JSON-Shape).
 
-    TF-594: PydanticAI zwingt das Modell über dieses Schema per Tool-Call
+    TF-594: PydanticAI gibt dem Modell dieses Schema vor (PromptedOutput, JSON im Prompt)
     (``model_dump()`` verwirft unbekannte Felder ohne Warnung — verifiziert,
     kein ``model_extra``). War das Schema enger als ein Custom-Prompt-Output
     (z. B. ``sample_answer``/``evaluation_criteria`` bei open_ended,
@@ -93,6 +93,8 @@ def _build_agent(output_type):
     model = llm_gateway.make_pydantic_model(
         llm_gateway.ALIAS_GENERATION, timeout=llm_gateway.gateway_generation_timeout()
     )
+    if output_type is not str:
+        output_type = llm_gateway.structured_output(output_type)
     return Agent(model, output_type=output_type)
 
 
