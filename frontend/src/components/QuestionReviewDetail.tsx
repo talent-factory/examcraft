@@ -17,6 +17,7 @@ import { ReviewService } from '../services/ReviewService';
 import { translateError } from '../errors';
 import { useAuth } from '../contexts/AuthContext';
 import MarkdownRenderer from './MarkdownRenderer';
+import ChoiceAnswerPreview, { isChoiceWithOptions } from './review/ChoiceAnswerPreview';
 import AiNotice from './common/AiNotice';
 import QuestionVersionPanel from './QuestionVersionPanel';
 import QuestionMetadataBar from './QuestionMetadataBar';
@@ -522,7 +523,7 @@ const QuestionReviewDetail: React.FC = () => {
                 <MarkdownRenderer content={editData.question_text} variant="compact" />
                 <Divider />
                 <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.correctAnswer')}:</Typography>
-                <MarkdownRenderer content={editData.correct_answer} variant="compact" />
+                <ChoiceAnswerPreview questionType={question.question_type} options={editData.options} correctAnswer={editData.correct_answer} exact />
                 <Divider />
                 <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.explanation')}:</Typography>
                 <MarkdownRenderer content={editData.explanation} variant="compact" />
@@ -533,11 +534,11 @@ const QuestionReviewDetail: React.FC = () => {
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.questionText')}:</Typography>
             <MarkdownRenderer content={question.question_text} variant="compact" />
-            {question.correct_answer && (
+            {(question.correct_answer || isChoiceWithOptions(question.question_type, question.options)) && (
               <>
                 <Divider />
                 <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.correctAnswer')}:</Typography>
-                <MarkdownRenderer content={question.correct_answer} variant="compact" />
+                <ChoiceAnswerPreview questionType={question.question_type} options={question.options} correctAnswer={question.correct_answer} />
               </>
             )}
             {question.explanation && (

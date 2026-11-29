@@ -2276,6 +2276,9 @@
       "saveFailed": "Salvataggio non riuscito"
     },
     "questionDetail": {
+      "options": "Opzioni di risposta",
+      "answerMatchesNoOption": "La risposta memorizzata «{{answer}}» non corrisponde a nessuna opzione.",
+      "correctOption": "Risposta corretta",
       "competency": "Competenza operativa",
       "competencyModule": "Modulo {{module}}",
       "lnLevel": "Livello LN {{level}}",

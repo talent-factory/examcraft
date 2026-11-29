@@ -2276,6 +2276,9 @@
       "saveFailed": "Échec de l'enregistrement"
     },
     "questionDetail": {
+      "options": "Options de réponse",
+      "answerMatchesNoOption": "La réponse enregistrée « {{answer}} » ne correspond à aucune option.",
+      "correctOption": "Bonne réponse",
       "competency": "Compétence opérationnelle",
       "competencyModule": "Module {{module}}",
       "lnLevel": "Niveau LN {{level}}",

@@ -2276,6 +2276,9 @@
       "saveFailed": "Speichern fehlgeschlagen"
     },
     "questionDetail": {
+      "options": "Antwortoptionen",
+      "answerMatchesNoOption": "Die hinterlegte Antwort «{{answer}}» passt zu keiner Option.",
+      "correctOption": "Richtige Antwort",
       "competency": "Handlungskompetenz",
       "competencyModule": "Modul {{module}}",
       "lnLevel": "LN-Stufe {{level}}",

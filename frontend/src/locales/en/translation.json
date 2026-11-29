@@ -2276,6 +2276,9 @@
       "saveFailed": "Saving failed"
     },
     "questionDetail": {
+      "options": "Answer options",
+      "answerMatchesNoOption": "The stored answer “{{answer}}” matches none of the options.",
+      "correctOption": "Correct answer",
       "competency": "Competency",
       "competencyModule": "Module {{module}}",
       "lnLevel": "LN level {{level}}",
