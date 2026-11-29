@@ -216,10 +216,16 @@ def _get_scoped_question(
 
 
 # Pydantic Models
+
+# EXAMCRAFT-261: matches the AI assistant's proposal limit (new_text), so an
+# accepted proposal can always be saved. The DB column is unbounded Text.
+QUESTION_TEXT_MAX_LENGTH = 20000
+
+
 class QuestionReviewCreate(BaseModel):
     """Request model for a new question review"""
 
-    question_text: str = Field(..., min_length=10, max_length=5000)
+    question_text: str = Field(..., min_length=10, max_length=QUESTION_TEXT_MAX_LENGTH)
     question_type: str = Field(
         ..., pattern="^(single_choice|multiple_choice|open_ended|true_false)$"
     )
@@ -242,7 +248,9 @@ class QuestionReviewCreate(BaseModel):
 class QuestionReviewUpdate(BaseModel):
     """Request model for a question update"""
 
-    question_text: Optional[str] = Field(None, min_length=10, max_length=5000)
+    question_text: Optional[str] = Field(
+        None, min_length=10, max_length=QUESTION_TEXT_MAX_LENGTH
+    )
     options: Optional[List[str]] = None
     correct_answer: Optional[str] = None
     explanation: Optional[str] = None
@@ -1476,7 +1484,9 @@ async def reject_question(
 class QuestionVersionCreate(BaseModel):
     """Content changes for a new version (all optional: plain copy of the head)."""
 
-    question_text: Optional[str] = Field(None, min_length=10, max_length=5000)
+    question_text: Optional[str] = Field(
+        None, min_length=10, max_length=QUESTION_TEXT_MAX_LENGTH
+    )
     options: Optional[List[str]] = None
     correct_answer: Optional[str] = None
     explanation: Optional[str] = None
