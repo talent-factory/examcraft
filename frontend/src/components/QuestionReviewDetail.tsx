@@ -109,9 +109,9 @@ const QuestionReviewDetail: React.FC = () => {
   const canCheck = hasPermission('review_questions');
 
   const isReviewer = currentUser && question && currentUser.id === question.reviewed_by;
-  // Content editing is open to the assigned reviewer and to everybody with
-  // `edit_questions` (the backend rule of PUT /edit); approving stays reviewer-only.
-  const canEditContent = Boolean(isReviewer) || hasPermission('edit_questions');
+  // Content editing needs `edit_questions`, exactly the backend rule of PUT /edit
+  // (EXAMCRAFT-269); approving and rejecting stay reviewer-only.
+  const canEditContent = hasPermission('edit_questions');
   // EXAMCRAFT-171: approved questions are locked until versioning (EXAMCRAFT-172)
   const isEditLocked = question?.review_status === ReviewStatus.APPROVED;
   // The raw-Markdown editor is for users with `edit_questions`; everybody else
@@ -665,18 +665,20 @@ const QuestionReviewDetail: React.FC = () => {
         )}
       </Paper>
 
-      {/* Save: reviewer or edit_questions; approve/reject: reviewer only */}
-      {canEditContent && (
+      {/* Save: edit_questions; approve/reject: assigned reviewer only */}
+      {(canEditContent || isReviewer) && (
         <Box sx={{ display: 'flex', gap: 2, mb: 3 }}>
-          <Button
-            variant="contained"
-            startIcon={<Save />}
-            onClick={handleSave}
-            disabled={saving || isEditLocked}
-          >
-            {t('components.questionDetail.save')}
-          </Button>
-          {isEditLocked && (
+          {canEditContent && (
+            <Button
+              variant="contained"
+              startIcon={<Save />}
+              onClick={handleSave}
+              disabled={saving || isEditLocked}
+            >
+              {t('components.questionDetail.save')}
+            </Button>
+          )}
+          {canEditContent && isEditLocked && (
             <Button
               variant="outlined"
               startIcon={<Save />}
@@ -800,7 +802,7 @@ const QuestionReviewDetail: React.FC = () => {
       </Paper>
       </Box>
 
-      {/* EXAMCRAFT-231/267: AI panel from premium/ as a side column, absent without it.
+      {/* EXAMCRAFT-231/267: AI panel from premium/, side column, absent without it.
           Assigned reviewer only (the draft is shared with the form). */}
       {isReviewer && (
         <AiEditPanelGate

@@ -500,6 +500,50 @@ describe('QuestionReviewDetail: editing replaces the list dialog', () => {
     await screen.findByText('components.questionDetail.back');
     expect(screen.queryByDisplayValue('Was ist 1+1?')).not.toBeInTheDocument();
     expect(screen.queryByText('components.questionDetail.save')).not.toBeInTheDocument();
+    expect(screen.queryByText('components.questionCard.approveBtn')).not.toBeInTheDocument();
+    expect(screen.queryByText('components.questionCard.rejectBtn')).not.toBeInTheDocument();
+  });
+
+  it('offers save as new version on an approved question to edit_questions without being reviewer (EXAMCRAFT-269)', async () => {
+    mockPermissions = ['edit_questions'];
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue({
+      ...mockQuestion,
+      review_status: ReviewStatus.APPROVED,
+      reviewed_by: 99,
+    });
+    render(<QuestionReviewDetail />);
+    expect(await screen.findByText('components.questionDraft.saveAsNewVersion')).toBeInTheDocument();
+    expect(screen.queryByText('components.questionCard.approveBtn')).not.toBeInTheDocument();
+  });
+
+  it('hides save as new version on an approved question from the assigned reviewer without edit_questions (EXAMCRAFT-269)', async () => {
+    mockImplicitEdit = false;
+    mockPermissions = ['review_questions'];
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue({
+      ...mockQuestion,
+      review_status: ReviewStatus.APPROVED,
+      reviewed_by: 1, // the current user
+    });
+    render(<QuestionReviewDetail />);
+    await screen.findByText('components.questionDetail.back');
+    expect(screen.queryByText('components.questionDraft.saveAsNewVersion')).not.toBeInTheDocument();
+    expect(screen.queryByText('components.questionDetail.save')).not.toBeInTheDocument();
+    expect(screen.getByText('components.questionCard.approveBtn')).toBeInTheDocument();
+  });
+
+  it('gives the assigned reviewer without edit_questions no editor or save, but approve and reject (EXAMCRAFT-269)', async () => {
+    mockImplicitEdit = false;
+    mockPermissions = ['review_questions'];
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue({
+      ...mockQuestion,
+      reviewed_by: 1, // the current user
+    });
+    render(<QuestionReviewDetail />);
+    await screen.findByText('components.questionDetail.back');
+    expect(screen.queryByDisplayValue('Was ist 1+1?')).not.toBeInTheDocument();
+    expect(screen.queryByText('components.questionDetail.save')).not.toBeInTheDocument();
+    expect(screen.getByText('components.questionCard.approveBtn')).toBeInTheDocument();
+    expect(screen.getByText('components.questionCard.rejectBtn')).toBeInTheDocument();
   });
 
   it('lets a non-reviewer with edit_questions edit and save, but not approve or reject', async () => {
