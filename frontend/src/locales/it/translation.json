@@ -2573,6 +2573,7 @@
       "repinRegradeFailed": "La versione è stata sostituita, ma la rivalutazione non è riuscita. Le valutazioni precedenti vengono mantenute.",
       "repinRegradeFailedAfterProgress": "La rivalutazione è stata interrotta dopo il ricalcolo di {{count}} valutazioni. Le altre mantengono i punti precedenti.",
       "repinPollFailed": "Impossibile caricare lo stato della rivalutazione. Ricaricare la pagina.",
+      "regradeRetryStarted": "La rivalutazione è stata riavviata.",
       "adoptPartial_one": "{{count}} posizione su {{total}} è stata adottata.",
       "adoptPartial_other": "{{count}} posizioni su {{total}} sono state adottate.",
       "adoptFailedAt": "Errore alla posizione {{position}}."
@@ -2690,7 +2691,14 @@
       "newerVersion": "Nuova versione disponibile (v{{from}} → v{{to}})",
       "compareAndAdopt": "Confronta e adotta",
       "adoptAll": "Adotta tutto ({{count}})",
-      "adoptBlockedSubmissions": "Adozione bloccata: esistono già consegne."
+      "adoptBlockedSubmissions": "Adozione bloccata: esistono già consegne.",
+      "regradeRunning": "Rivalutazione in corso …",
+      "regradeFailed": "Rivalutazione non riuscita; le valutazioni esistenti restano.",
+      "regradePartial_one": "Rivalutazione parziale: {{count}} risposta non valutata.",
+      "regradePartial_other": "Rivalutazione parziale: {{count}} risposte non valutate.",
+      "regradeDone_one": "Rivalutazione conclusa ({{count}} valutazione).",
+      "regradeDone_other": "Rivalutazione conclusa ({{count}} valutazioni).",
+      "regradeRetry": "Ripeti"
     },
     "repinDialog": {
         "title": "Riassegna versione e rivaluta",
@@ -3449,6 +3457,8 @@
     "exams_repin_job_running": "Per questa posizione è già in corso una rivalutazione",
     "exams_repin_enqueue_failed": "Impossibile avviare la rivalutazione, la versione non è stata modificata. Riprovare",
     "exams_regrade_job_not_found": "Rivalutazione non trovata",
+    "exams_regrade_retry_not_possible": "Questa rivalutazione non può essere ripetuta. Riassegnare la versione",
+    "exams_regrade_retry_enqueue_failed": "Impossibile riavviare la rivalutazione. Riprovare più tardi",
     "exams_repin_target_not_approved": "La versione di destinazione non è approvata",
     "exams_repin_target_not_found": "La versione di destinazione non è stata trovata",
     "exams_adopt_has_submissions": "La versione non può essere adottata perché esistono già consegne",

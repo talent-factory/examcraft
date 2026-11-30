@@ -1,6 +1,7 @@
 """EXAMCRAFT-214: re-grade after a re-pin runs as a Celery job and never
 replaces a grade with a 0-point stub when the LLM fails."""
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -337,3 +338,232 @@ def test_redelivery_of_a_finished_job_does_nothing(
     )
     result = regrade_task.regrade_exam_question.run(regrade_job_id=job.id)
     assert result["status"] == status
+
+
+# --- EXAMCRAFT-265: job list after reload and retry without a new re-pin ---
+
+
+def _jobs_url(exam_id, suffix=""):
+    return f"/api/v1/exams/{exam_id}/regrade-jobs{suffix}"
+
+
+def _ok_outcome(**_):
+    return LlmGradeOutcome(
+        points_awarded=3.0,
+        points_max=4.0,
+        confidence=0.9,
+        rationale="ok",
+        matched_aspects=[],
+        missing_aspects=[],
+    )
+
+
+def test_job_list_returns_the_newest_job_per_position(
+    wf_db, wf_client, world, monkeypatch
+):
+    _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    assert wf_client.get(_jobs_url(exam_id)).json() == []
+
+    monkeypatch.setattr(regrade_task.regrade_exam_question, "max_retries", 0)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _failed_outcome()
+    )
+    first = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _ok_outcome()
+    )
+    second = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
+    assert second["id"] != first["id"]
+
+    listed = wf_client.get(_jobs_url(exam_id))
+    assert listed.status_code == 200, listed.text
+    body = listed.json()
+    assert [j["id"] for j in body] == [second["id"]]
+    assert body[0]["status"] == "succeeded"
+    assert body[0]["exam_question_id"] == eq.id
+    assert body[0]["retryable"] is False
+
+
+def test_failed_job_is_retryable_and_retry_starts_a_new_job(
+    wf_db, wf_client, world, monkeypatch
+):
+    _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    monkeypatch.setattr(regrade_task.regrade_exam_question, "max_retries", 0)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _failed_outcome()
+    )
+    failed = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
+    assert failed["status"] == "failed"
+    assert failed["retryable"] is True
+    assert wf_client.get(_jobs_url(exam_id)).json()[0]["retryable"] is True
+
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _ok_outcome()
+    )
+    retry = wf_client.post(_jobs_url(exam_id, f"/{failed['id']}/retry"))
+    assert retry.status_code == 202, retry.text
+    body = retry.json()
+    assert body["id"] != failed["id"]
+    assert body["status"] == "succeeded"
+    assert body["regraded_count"] == 1
+    wf_db.expire_all()
+    assert wf_db.get(ExamQuestion, eq.id).question_version_id == v2.id
+    new_job = wf_db.get(RegradeJob, body["id"])
+    assert (new_job.from_version_id, new_job.to_version_id) == (v1.id, v2.id)
+
+    # The old job is no longer the newest one: a second retry is refused.
+    again = wf_client.post(_jobs_url(exam_id, f"/{failed['id']}/retry"))
+    assert again.status_code == 409
+
+
+def test_retry_is_refused_for_a_job_that_did_not_fail(
+    wf_db, wf_client, world, monkeypatch
+):
+    _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    job = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
+    assert job["status"] == "succeeded"
+    assert job["retryable"] is False
+    resp = wf_client.post(_jobs_url(exam_id, f"/{job['id']}/retry"))
+    assert resp.status_code == 409
+    assert resp.json()["error_code"] == "exams_regrade_retry_not_possible"
+    assert wf_db.query(RegradeJob).filter(RegradeJob.exam_id == exam_id).count() == 1
+
+
+def test_retry_is_refused_while_a_job_runs(wf_db, wf_client, world, monkeypatch):
+    _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    monkeypatch.setattr(regrade_task.regrade_exam_question, "max_retries", 0)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _failed_outcome()
+    )
+    failed = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
+    wf_db.add(
+        RegradeJob(
+            institution_id=wf_db.get(RegradeJob, failed["id"]).institution_id,
+            exam_id=exam_id,
+            exam_question_id=eq.id,
+            from_version_id=v1.id,
+            to_version_id=v2.id,
+            status="running",
+        )
+    )
+    wf_db.commit()
+    resp = wf_client.post(_jobs_url(exam_id, f"/{failed['id']}/retry"))
+    assert resp.status_code == 409
+    assert resp.json()["error_code"] == "exams_repin_job_running"
+
+
+def test_retry_is_refused_after_the_pin_moved_on(wf_db, wf_client, world, monkeypatch):
+    _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    monkeypatch.setattr(regrade_task.regrade_exam_question, "max_retries", 0)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _failed_outcome()
+    )
+    failed = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
+    eq_row = wf_db.get(ExamQuestion, eq.id)
+    eq_row.question_version_id = v1.id
+    wf_db.commit()
+    assert wf_client.get(_jobs_url(exam_id)).json()[0]["retryable"] is False
+    resp = wf_client.post(_jobs_url(exam_id, f"/{failed['id']}/retry"))
+    assert resp.status_code == 409
+
+
+def test_retry_of_an_unknown_job_is_404(wf_db, wf_client, world):
+    _, exam_id, *_ = _prepare(wf_db, wf_client, world)
+    assert wf_client.post(_jobs_url(exam_id, "/999999/retry")).status_code == 404
+
+
+def test_retry_enqueue_failure_fails_the_new_job_and_answers_503(
+    wf_db, wf_client, world, monkeypatch
+):
+    _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    monkeypatch.setattr(regrade_task.regrade_exam_question, "max_retries", 0)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _failed_outcome()
+    )
+    failed = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
+
+    def boom(**_):
+        raise RuntimeError("broker down")
+
+    monkeypatch.setattr(regrade_task.regrade_exam_question, "apply_async", boom)
+    resp = wf_client.post(_jobs_url(exam_id, f"/{failed['id']}/retry"))
+    assert resp.status_code == 503
+    wf_db.expire_all()
+    newest = (
+        wf_db.query(RegradeJob)
+        .filter(RegradeJob.exam_id == exam_id)
+        .order_by(RegradeJob.id.desc())
+        .first()
+    )
+    assert newest.id != failed["id"]
+    assert newest.status == "failed"
+    # The pin stays: the next try is a plain retry again.
+    assert wf_db.get(ExamQuestion, eq.id).question_version_id == v2.id
+    assert wf_client.get(_jobs_url(exam_id)).json()[0]["retryable"] is True
+
+
+def test_retry_is_refused_when_the_target_version_was_withdrawn(
+    wf_db, wf_client, world, monkeypatch
+):
+    _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    monkeypatch.setattr(regrade_task.regrade_exam_question, "max_retries", 0)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _failed_outcome()
+    )
+    failed = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
+    wf_db.get(type(v2), v2.id).review_status = "withdrawn"
+    wf_db.commit()
+    assert wf_client.get(_jobs_url(exam_id)).json()[0]["retryable"] is False
+    resp = wf_client.post(_jobs_url(exam_id, f"/{failed['id']}/retry"))
+    assert resp.status_code == 409
+
+
+def test_retry_writes_an_audit_entry_with_ids_only(
+    wf_db, wf_client, world, monkeypatch
+):
+    from models.auth import AuditLog
+
+    _, exam_id, eq, _, v1, v2, exam_user = _prepare(wf_db, wf_client, world)
+    monkeypatch.setattr(regrade_task.regrade_exam_question, "max_retries", 0)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _failed_outcome()
+    )
+    failed = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _ok_outcome()
+    )
+    new = wf_client.post(_jobs_url(exam_id, f"/{failed['id']}/retry")).json()
+    wf_db.expire_all()
+    entry = (
+        wf_db.query(AuditLog)
+        .filter_by(action="retry_regrade_exam_question", resource_id=str(exam_id))
+        .one()
+    )
+    assert entry.user_id == exam_user.id
+    data = entry.additional_data
+    data = json.loads(data) if isinstance(data, str) else data
+    assert data == {
+        "exam_question_id": eq.id,
+        "retried_job_id": failed["id"],
+        "regrade_job_id": new["id"],
+        "to_version_id": v2.id,
+    }
+
+
+def test_partial_job_is_retryable(wf_db, wf_client, world, monkeypatch):
+    _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    job = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
+    row = wf_db.get(RegradeJob, job["id"])
+    row.status = "partial"
+    row.answers_failed = 1
+    wf_db.commit()
+    listed = wf_client.get(_jobs_url(exam_id)).json()[0]
+    assert listed["status"] == "partial"
+    assert listed["retryable"] is True
+    assert wf_client.post(_jobs_url(exam_id, f"/{job['id']}/retry")).status_code == 202
+
+
+def test_new_endpoints_need_both_permissions(wf_db, wf_client, world):
+    _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world, grader=False)
+    assert wf_client.get(_jobs_url(exam_id)).status_code == 403
+    assert wf_client.post(_jobs_url(exam_id, "/1/retry")).status_code == 403

@@ -89,6 +89,8 @@ export interface RegradeJob {
   // Moodle holds feedback from an earlier push that no longer matches the grades.
   // Only meaningful once the job is finished.
   moodle_feedback_stale: boolean;
+  // EXAMCRAFT-265: a failed/partial job that «Wiederholen» may restart.
+  retryable: boolean;
 }
 
 export interface RepinAndRegradeResponse {

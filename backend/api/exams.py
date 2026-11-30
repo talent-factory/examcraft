@@ -227,6 +227,8 @@ class RegradeJobOut(BaseModel):
     error_codes: list[str] = Field(default_factory=list)
     # Only meaningful once the job is terminal; False while it runs.
     moodle_feedback_stale: bool = False
+    # EXAMCRAFT-265: a failed/partial job that may be restarted via ``.../retry``.
+    retryable: bool = False
 
 
 class RepinAndRegradeOut(BaseModel):
@@ -2213,6 +2215,40 @@ def _moodle_feedback_stale(db: Session, exam_id: int) -> bool:
 _REGRADE_TERMINAL = ("succeeded", "partial", "failed")
 
 
+def _regrade_retry_blocked(db: Session, job: Any) -> bool:
+    """Whether ``job`` cannot be retried (EXAMCRAFT-265).
+
+    Only the newest job of a position may be retried, only when it ended
+    ``failed``/``partial`` and the position still carries the version it was
+    re-graded to (an enqueue failure rolled the pin back: re-pin instead).
+    """
+    if job.status not in ("failed", "partial"):
+        return True
+    eq = db.get(ExamQuestion, job.exam_question_id)
+    if eq is None or eq.question_version_id != job.to_version_id:
+        return True
+    # Same gate as the re-pin: a version withdrawn since must not be graded
+    # against again.
+    target = db.get(QuestionVersion, job.to_version_id)
+    if (
+        target is None
+        or target.question_id != eq.question_id
+        or target.review_status != QuestionVersionStatus.APPROVED.value
+    ):
+        return True
+    from models.submission import RegradeJob
+
+    newest = (
+        db.query(RegradeJob.id)
+        .filter(RegradeJob.exam_question_id == job.exam_question_id)
+        .order_by(RegradeJob.id.desc())
+        .first()
+    )
+    if newest is None or newest[0] != job.id:
+        return True
+    return False
+
+
 def _regrade_job_out(db: Session, job: Any) -> RegradeJobOut:
     terminal = job.status in _REGRADE_TERMINAL
     stale = False
@@ -2236,6 +2272,7 @@ def _regrade_job_out(db: Session, job: Any) -> RegradeJobOut:
             if isinstance(e, dict) and e.get("code")
         ],
         moodle_feedback_stale=stale,
+        retryable=not _regrade_retry_blocked(db, job),
     )
 
 
@@ -2452,6 +2489,159 @@ def get_regrade_job(
     if job is None:
         raise api_error(404, "exams_regrade_job_not_found", locale)
     return _regrade_job_out(db, job)
+
+
+@router.get(
+    "/{exam_id}/regrade-jobs",
+    response_model=list[RegradeJobOut],
+)
+def list_regrade_jobs(
+    exam_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_exams")),
+    _grader: User = Depends(require_permission("submissions:grade")),
+    db: Session = Depends(get_db),
+):
+    """Newest re-grade job per position, so the page can show it after a reload."""
+    from models.submission import RegradeJob
+
+    locale = get_request_locale(http_request, current_user)
+    exam = _get_exam_or_404(
+        exam_id, db, current_user, locale, allow_read_all_bypass=False
+    )
+    newest = (
+        db.query(sa_func.max(RegradeJob.id))
+        .filter(RegradeJob.exam_id == exam.id)
+        .group_by(RegradeJob.exam_question_id)
+    )
+    jobs = (
+        db.query(RegradeJob)
+        .filter(RegradeJob.id.in_(newest.scalar_subquery()))
+        .order_by(RegradeJob.id)
+        .all()
+    )
+    return [_regrade_job_out(db, job) for job in jobs]
+
+
+@router.post(
+    "/{exam_id}/regrade-jobs/{job_id}/retry",
+    response_model=RegradeJobOut,
+    status_code=202,
+)
+def retry_regrade_job(
+    exam_id: int,
+    job_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_exams")),
+    _grader: User = Depends(require_permission("submissions:grade")),
+    db: Session = Depends(get_db),
+):
+    """Start a new re-grade for a position whose last job failed or was partial.
+
+    The pin stays where it is; a new ``queued`` job (same versions) is created
+    and dispatched, so the teacher needs neither a new reason nor a newer
+    version. Answers that already carry the new grade are re-graded again, as
+    in the same-version retry of ``repin-and-regrade``.
+    """
+    from models.submission import RegradeJob
+    from services.audit_service import AuditService
+    from tasks.regrade_task import regrade_exam_question
+
+    locale = get_request_locale(http_request, current_user)
+    exam = _get_exam_or_404(
+        exam_id, db, current_user, locale, allow_read_all_bypass=False
+    )
+    old = (
+        db.query(RegradeJob)
+        .filter(RegradeJob.id == job_id, RegradeJob.exam_id == exam.id)
+        .first()
+    )
+    if old is None:
+        raise api_error(404, "exams_regrade_job_not_found", locale)
+    eq_id = old.exam_question_id
+    # Same lock as the re-pin: concurrent retries queue up and the second one
+    # sees the first one's job.
+    db.query(ExamQuestion.id).filter(ExamQuestion.id == eq_id).with_for_update().first()
+    running = (
+        db.query(RegradeJob.id)
+        .filter(
+            RegradeJob.exam_question_id == eq_id,
+            RegradeJob.status.in_(("queued", "running")),
+        )
+        .first()
+    )
+    if running is not None:
+        raise api_error(409, "exams_repin_job_running", locale)
+    db.refresh(old)
+    if _regrade_retry_blocked(db, old):
+        raise api_error(409, "exams_regrade_retry_not_possible", locale)
+
+    try:
+        job = RegradeJob(
+            institution_id=exam.institution_id,
+            exam_id=exam.id,
+            exam_question_id=eq_id,
+            from_version_id=old.from_version_id,
+            to_version_id=old.to_version_id,
+            status="queued",
+            triggered_by=current_user.id,
+        )
+        db.add(job)
+        db.flush()
+        audit = AuditService.log_action(
+            db,
+            action="retry_regrade_exam_question",
+            status=AuditService.STATUS_SUCCESS,
+            user_id=current_user.id,
+            resource_type="exam",
+            resource_id=str(exam.id),
+            request=http_request,
+            # Ids only; never question content or student data.
+            additional_data={
+                "exam_question_id": eq_id,
+                "retried_job_id": old.id,
+                "regrade_job_id": job.id,
+                "to_version_id": old.to_version_id,
+            },
+            commit=False,
+        )
+        if audit is None:
+            db.rollback()
+            raise api_error(500, "exams_db_error", locale)
+        db.commit()
+    except AppHTTPException:
+        raise
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("Database error in retry_regrade_job exam %s", exam_id)
+        raise api_error(500, "exams_db_error", locale)
+    new_id = job.id
+
+    try:
+        regrade_exam_question.apply_async(kwargs={"regrade_job_id": new_id})
+    except Exception:
+        logger.exception(
+            "Re-grade job %s could not be enqueued, exam %s", new_id, exam_id
+        )
+        try:
+            db.rollback()
+            failed_job = db.get(RegradeJob, new_id)
+            failed_job.status = "failed"
+            failed_job.error_log = [
+                {"code": "regrade_enqueue_failed", "reason": "enqueue", "params": {}}
+            ]
+            db.commit()
+        except Exception:  # noqa: BLE001 — already in the error path
+            logger.exception(
+                "Could not fail re-grade job %s (exam %s) after enqueue failure; "
+                "the stuck-job reaper will close it",
+                new_id,
+                exam_id,
+            )
+            db.rollback()
+        raise api_error(503, "exams_regrade_retry_enqueue_failed", locale)
+
+    return _regrade_job_out(db, db.get(RegradeJob, new_id))
 
 
 # --- Finalize / Unfinalize ---

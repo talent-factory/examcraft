@@ -16,7 +16,7 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import type { ExamQuestion } from '../../types/composer';
+import type { ExamQuestion, RegradeJob } from '../../types/composer';
 
 interface ExamQuestionsPanelProps {
   questions: ExamQuestion[];
@@ -34,6 +34,11 @@ interface ExamQuestionsPanelProps {
   /** EXAMCRAFT-212: open «re-pin and re-grade» for a position (exams with submissions). */
   onRepinAndRegrade?: (eqId: number) => void;
   repinPending?: boolean;
+  /** EXAMCRAFT-265: newest re-grade job per position (by exam question id), read from the backend. */
+  regradeJobs?: Map<number, RegradeJob>;
+  /** EXAMCRAFT-265: restart a failed/partial re-grade job. */
+  onRetryRegrade?: (jobId: number) => void;
+  retryPending?: boolean;
   /** EXAMCRAFT-200: open the comparison for all positions with a newer version. */
   onAdoptAll?: (eqIds: number[]) => void;
 }
@@ -56,6 +61,9 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
   adoptPending = false,
   onRepinAndRegrade,
   repinPending = false,
+  regradeJobs,
+  onRetryRegrade,
+  retryPending = false,
   onAdoptAll,
 }) => {
   const { t } = useTranslation();
@@ -142,6 +150,9 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
                   adoptPending={adoptPending}
                   onRepinAndRegrade={onRepinAndRegrade}
                   repinPending={repinPending}
+                  regradeJob={regradeJobs?.get(q.id)}
+                  onRetryRegrade={onRetryRegrade}
+                  retryPending={retryPending}
                 />
               ))}
             </div>
@@ -161,6 +172,48 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
   );
 };
 
+/** EXAMCRAFT-265: persistent state of the newest re-grade job of a position, with «Wiederholen». */
+const RegradeJobStatus: React.FC<{
+  job: RegradeJob;
+  onRetry?: (jobId: number) => void;
+  retryPending: boolean;
+}> = ({ job, onRetry, retryPending }) => {
+  const { t } = useTranslation();
+  const active = job.status === 'queued' || job.status === 'running';
+  const problem = job.status === 'failed' || job.status === 'partial';
+  const text = active
+    ? t('composer.examQuestions.regradeRunning')
+    : job.status === 'failed'
+      ? t('composer.examQuestions.regradeFailed')
+      : job.status === 'partial'
+        ? t('composer.examQuestions.regradePartial', { count: job.answers_failed })
+        : t('composer.examQuestions.regradeDone', { count: job.regraded_count });
+  const tone = problem ? 'text-red-600' : active ? 'text-indigo-600' : 'text-green-700';
+  return (
+    <div
+      className={`flex items-center gap-2 mt-1.5 text-xs ${tone}`}
+      data-testid="regrade-job-status"
+      data-status={job.status}
+      role="status"
+    >
+      <span>{text}</span>
+      {!active && job.moodle_feedback_stale && (
+        <span className="text-amber-700">{t('composer.examBuilder.repinMoodleStale')}</span>
+      )}
+      {problem && job.retryable && onRetry && (
+        <button
+          type="button"
+          disabled={retryPending}
+          onClick={() => onRetry(job.id)}
+          className="underline text-indigo-600 hover:text-indigo-800 disabled:text-gray-400 disabled:no-underline disabled:cursor-not-allowed"
+        >
+          {t('composer.examQuestions.regradeRetry')}
+        </button>
+      )}
+    </div>
+  );
+};
+
 interface SortableExamQuestionItemProps {
   question: ExamQuestion;
   position: number;
@@ -173,6 +226,9 @@ interface SortableExamQuestionItemProps {
   adoptPending: boolean;
   onRepinAndRegrade?: (eqId: number) => void;
   repinPending: boolean;
+  regradeJob?: RegradeJob;
+  onRetryRegrade?: (jobId: number) => void;
+  retryPending: boolean;
 }
 
 const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
@@ -187,6 +243,9 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
   adoptPending,
   onRepinAndRegrade,
   repinPending,
+  regradeJob,
+  onRetryRegrade,
+  retryPending,
 }) => {
   const { t } = useTranslation();
   const repinnable = !!onRepinAndRegrade && !!question.newer_version;
@@ -320,6 +379,13 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
               </button>
             )}
           </div>
+          {regradeJob && (
+            <RegradeJobStatus
+              job={regradeJob}
+              onRetry={onRetryRegrade}
+              retryPending={retryPending}
+            />
+          )}
         </div>
 
         {/* Points input */}

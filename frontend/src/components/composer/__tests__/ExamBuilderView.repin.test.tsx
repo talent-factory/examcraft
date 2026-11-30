@@ -17,6 +17,8 @@ jest.mock('../../../services/ComposerService', () => ({
     getVersionDiff: jest.fn(),
     repinAndRegrade: jest.fn(),
     getRegradeJob: jest.fn(),
+    listRegradeJobs: jest.fn(),
+    retryRegradeJob: jest.fn(),
     adoptVersion: jest.fn(),
   },
 }));
@@ -72,6 +74,7 @@ const job = {
   answers_failed: 0,
   error_codes: [],
   moodle_feedback_stale: false,
+  retryable: false,
 };
 
 const renderBuilder = () =>
@@ -87,6 +90,7 @@ describe('ExamBuilderView — EXAMCRAFT-212 re-pin and re-grade', () => {
     mockHasPermission.mockReturnValue(true);
     (ComposerService.getExam as jest.Mock).mockResolvedValue(exam);
     (ComposerService.getVersionDiff as jest.Mock).mockResolvedValue(diff);
+    (ComposerService.listRegradeJobs as jest.Mock).mockResolvedValue([]);
   });
 
   it('requires a reason, names the consequences and re-pins', async () => {

@@ -186,6 +186,18 @@ export class ComposerService {
     return response.data;
   }
 
+  /** EXAMCRAFT-265: newest re-grade job per position, so the state survives a reload. */
+  static async listRegradeJobs(examId: number): Promise<RegradeJob[]> {
+    const response = await apiClient.get(`/api/v1/exams/${examId}/regrade-jobs`);
+    return response.data;
+  }
+
+  /** EXAMCRAFT-265: restart a failed/partial re-grade without a new re-pin. */
+  static async retryRegradeJob(examId: number, jobId: number): Promise<RegradeJob> {
+    const response = await apiClient.post(`/api/v1/exams/${examId}/regrade-jobs/${jobId}/retry`);
+    return response.data;
+  }
+
   static async autoFill(
     examId: number,
     request: AutoFillRequest

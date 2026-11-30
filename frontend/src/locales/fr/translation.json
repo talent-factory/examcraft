@@ -2573,6 +2573,7 @@
       "repinRegradeFailed": "La version a été remplacée, mais la réévaluation a échoué. Les évaluations précédentes sont conservées.",
       "repinRegradeFailedAfterProgress": "La réévaluation a été interrompue après le recalcul de {{count}} évaluations. Les autres conservent leurs points précédents.",
       "repinPollFailed": "L'état de la réévaluation n'a pas pu être chargé. Veuillez recharger la page.",
+      "regradeRetryStarted": "La réévaluation a été relancée.",
       "adoptPartial_one": "{{count}} position sur {{total}} a été reprise.",
       "adoptPartial_other": "{{count}} positions sur {{total}} ont été reprises.",
       "adoptFailedAt": "Échec à la position {{position}}."
@@ -2690,7 +2691,14 @@
       "newerVersion": "Nouvelle version disponible (v{{from}} → v{{to}})",
       "compareAndAdopt": "Comparer et reprendre",
       "adoptAll": "Tout reprendre ({{count}})",
-      "adoptBlockedSubmissions": "Reprise bloquée : des rendus existent déjà."
+      "adoptBlockedSubmissions": "Reprise bloquée : des rendus existent déjà.",
+      "regradeRunning": "Réévaluation en cours …",
+      "regradeFailed": "La réévaluation a échoué; les évaluations existantes sont conservées.",
+      "regradePartial_one": "Réévaluation partielle: {{count}} réponse non évaluée.",
+      "regradePartial_other": "Réévaluation partielle: {{count}} réponses non évaluées.",
+      "regradeDone_one": "Réévaluation terminée ({{count}} évaluation).",
+      "regradeDone_other": "Réévaluation terminée ({{count}} évaluations).",
+      "regradeRetry": "Répéter"
     },
     "repinDialog": {
         "title": "Réaffecter la version et réévaluer",
@@ -3449,6 +3457,8 @@
     "exams_repin_job_running": "Une réévaluation est déjà en cours pour cette position",
     "exams_repin_enqueue_failed": "La réévaluation n'a pas pu démarrer, la version n'a pas été modifiée. Veuillez réessayer",
     "exams_regrade_job_not_found": "La réévaluation est introuvable",
+    "exams_regrade_retry_not_possible": "Cette réévaluation ne peut pas être répétée. Veuillez rattacher à nouveau la version",
+    "exams_regrade_retry_enqueue_failed": "La réévaluation n'a pas pu être relancée. Veuillez réessayer plus tard",
     "exams_repin_target_not_approved": "La version cible n'est pas approuvée",
     "exams_repin_target_not_found": "La version cible est introuvable",
     "exams_adopt_has_submissions": "La version ne peut pas être reprise, car des remises existent déjà",

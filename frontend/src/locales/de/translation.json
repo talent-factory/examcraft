@@ -2573,6 +2573,7 @@
       "repinRegradeFailed": "Die Version wurde umgehängt, die Neubewertung ist aber fehlgeschlagen. Die bisherigen Bewertungen bleiben bestehen.",
       "repinRegradeFailedAfterProgress": "Die Neubewertung ist unterbrochen worden, nachdem {{count}} Bewertungen neu berechnet wurden. Die übrigen behalten ihre bisherigen Punkte.",
       "repinPollFailed": "Der Stand der Neubewertung konnte nicht geladen werden. Bitte die Seite neu laden.",
+      "regradeRetryStarted": "Die Neubewertung wurde erneut gestartet.",
       "adoptPartial_one": "{{count}} von {{total}} Positionen wurde übernommen.",
       "adoptPartial_other": "{{count}} von {{total}} Positionen wurden übernommen.",
       "adoptFailedAt": "Fehler bei Position {{position}}."
@@ -2690,7 +2691,14 @@
       "newerVersion": "Neue Version verfügbar (v{{from}} → v{{to}})",
       "compareAndAdopt": "Vergleichen und übernehmen",
       "adoptAll": "Alle übernehmen ({{count}})",
-      "adoptBlockedSubmissions": "Übernahme gesperrt: Es liegen bereits Abgaben vor."
+      "adoptBlockedSubmissions": "Übernahme gesperrt: Es liegen bereits Abgaben vor.",
+      "regradeRunning": "Neubewertung läuft …",
+      "regradeFailed": "Neubewertung fehlgeschlagen, die bisherigen Bewertungen bleiben bestehen.",
+      "regradePartial_one": "Neubewertung teilweise abgeschlossen: {{count}} Antwort nicht bewertet.",
+      "regradePartial_other": "Neubewertung teilweise abgeschlossen: {{count}} Antworten nicht bewertet.",
+      "regradeDone_one": "Neubewertung abgeschlossen ({{count}} Bewertung).",
+      "regradeDone_other": "Neubewertung abgeschlossen ({{count}} Bewertungen).",
+      "regradeRetry": "Wiederholen"
     },
     "repinDialog": {
         "title": "Version umhängen und neu bewerten",
@@ -3449,6 +3457,8 @@
     "exams_repin_job_running": "Für diese Position läuft bereits eine Neubewertung",
     "exams_repin_enqueue_failed": "Die Neubewertung konnte nicht gestartet werden, die Version wurde nicht umgehängt. Bitte erneut versuchen",
     "exams_regrade_job_not_found": "Die Neubewertung wurde nicht gefunden",
+    "exams_regrade_retry_not_possible": "Diese Neubewertung kann nicht wiederholt werden. Bitte die Version erneut umhängen",
+    "exams_regrade_retry_enqueue_failed": "Die Neubewertung konnte nicht erneut gestartet werden. Bitte später erneut versuchen",
     "exams_repin_target_not_approved": "Die Zielversion ist nicht genehmigt",
     "exams_repin_target_not_found": "Die Zielversion wurde nicht gefunden",
     "exams_adopt_has_submissions": "Die Version kann nicht übernommen werden, weil bereits Abgaben vorliegen",

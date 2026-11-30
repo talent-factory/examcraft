@@ -89,6 +89,8 @@
     "exams_repin_job_running": "A re-grade is already running for this position",
     "exams_repin_enqueue_failed": "The re-grade could not be started and the version was not changed. Please try again",
     "exams_regrade_job_not_found": "The re-grade was not found",
+    "exams_regrade_retry_not_possible": "This re-grade cannot be retried. Please re-pin the version instead",
+    "exams_regrade_retry_enqueue_failed": "The re-grade could not be restarted. Please try again later",
     "exams_already_draft": "Exam is already in draft status",
     "exams_must_finalize_before_export": "Exam must be finalized before export",
     "exams_cannot_export_empty": "Cannot export an empty exam",

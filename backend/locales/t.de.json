@@ -89,6 +89,8 @@
     "exams_repin_job_running": "Für diese Position läuft bereits eine Neubewertung",
     "exams_repin_enqueue_failed": "Die Neubewertung konnte nicht gestartet werden, die Version wurde nicht umgehängt. Bitte erneut versuchen",
     "exams_regrade_job_not_found": "Die Neubewertung wurde nicht gefunden",
+    "exams_regrade_retry_not_possible": "Diese Neubewertung kann nicht wiederholt werden. Bitte die Version erneut umhängen",
+    "exams_regrade_retry_enqueue_failed": "Die Neubewertung konnte nicht erneut gestartet werden. Bitte später erneut versuchen",
     "exams_already_draft": "Prüfung ist bereits im Entwurfsstatus",
     "exams_must_finalize_before_export": "Prüfung muss vor dem Export abgeschlossen werden",
     "exams_cannot_export_empty": "Leere Prüfung kann nicht exportiert werden",

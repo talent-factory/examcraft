@@ -89,6 +89,8 @@
     "exams_repin_job_running": "Une réévaluation est déjà en cours pour cette position",
     "exams_repin_enqueue_failed": "La réévaluation n'a pas pu démarrer, la version n'a pas été modifiée. Veuillez réessayer",
     "exams_regrade_job_not_found": "La réévaluation est introuvable",
+    "exams_regrade_retry_not_possible": "Cette réévaluation ne peut pas être répétée. Veuillez rattacher à nouveau la version",
+    "exams_regrade_retry_enqueue_failed": "La réévaluation n'a pas pu être relancée. Veuillez réessayer plus tard",
     "exams_already_draft": "L'examen est déjà en état de brouillon",
     "exams_must_finalize_before_export": "L'examen doit être finalisé avant l'export",
     "exams_cannot_export_empty": "Impossible d'exporter un examen vide",

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { appErrorFromAxios, translateError } from '../../errors';
@@ -60,6 +60,24 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
     },
   });
 
+  // EXAMCRAFT-265: newest job per position, read from the backend so the state
+  // (running, failed, done) survives a reload; polls while a job is active.
+  const { data: regradeJobs = [], isError: regradeListFailed } = useQuery({
+    queryKey: ['regrade-jobs', examId],
+    queryFn: () => ComposerService.listRegradeJobs(examId),
+    enabled: !!exam?.has_submissions && canRepin,
+    refetchInterval: (query) => {
+      const jobs = (query.state.data as RegradeJob[] | undefined) ?? [];
+      return jobs.some((j) => j.status === 'queued' || j.status === 'running') ? 3000 : false;
+    },
+  });
+  const regradeJobByEq = new Map(regradeJobs.map((j) => [j.exam_question_id, j]));
+  const regradeActive = regradeJobs.some((j) => j.status === 'queued' || j.status === 'running');
+
+  const invalidateRegradeJobs = () => {
+    queryClient.invalidateQueries({ queryKey: ['regrade-jobs', examId] });
+  };
+
   const invalidateExam = () => {
     queryClient.invalidateQueries({ queryKey: ['exam', examId] });
     queryClient.invalidateQueries({ queryKey: ['exams'] });
@@ -110,6 +128,7 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
       setBuilderError(null);
       setBuilderNotice(t('composer.examBuilder.repinStarted'));
       setRegradeJobId(result.regrade_job.id);
+      invalidateRegradeJobs();
       invalidateExam();
       queryClient.invalidateQueries({ queryKey: ['exam-version-diff', examId] });
     },
@@ -131,6 +150,28 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
         // reload so the page shows the real pin instead of the stale one.
         invalidateExam();
       }
+    },
+  });
+
+  const retryMutation = useMutation({
+    mutationFn: (jobId: number) => ComposerService.retryRegradeJob(examId, jobId),
+    onSuccess: (job) => {
+      setBuilderError(null);
+      setBuilderNotice(t('composer.examBuilder.regradeRetryStarted'));
+      setRegradeJobId(job.id);
+      invalidateRegradeJobs();
+    },
+    onError: (err) => {
+      setBuilderNotice(null);
+      setBuilderError(
+        translateError(
+          appErrorFromAxios(err, 'exams_regrade_retry_enqueue_failed'),
+          t,
+          'errors.exams_regrade_retry_enqueue_failed'
+        )
+      );
+      // The job list may be outdated (e.g. another tab already retried).
+      invalidateRegradeJobs();
     },
   });
 
@@ -161,9 +202,22 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
       setBuilderError(null);
       setBuilderNotice(parts.join(' '));
     }
+    invalidateRegradeJobs();
     invalidateExam();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [regradeJob, regradeJobId]);
+
+  // A job that finishes while the page is open after a reload has no
+  // `regradeJobId`: refresh the exam (stale Moodle flag, grades) when the list
+  // goes from active to idle.
+  const wasRegradeActive = useRef(false);
+  useEffect(() => {
+    if (wasRegradeActive.current && !regradeActive) {
+      invalidateExam();
+    }
+    wasRegradeActive.current = regradeActive;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [regradeActive]);
 
   // The status endpoint is unreachable: stop polling instead of spinning forever.
   useEffect(() => {
@@ -230,6 +284,13 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
         </div>
       )}
 
+      {/* The job list cannot be read: derived, so it clears itself on recovery. */}
+      {regradeListFailed && (
+        <div role="alert" className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+          {t('composer.examBuilder.repinPollFailed')}
+        </div>
+      )}
+
       {builderNotice && (
         <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg flex justify-between items-center">
           <span>{builderNotice}</span>
@@ -288,7 +349,10 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
                   }
                 : undefined
             }
-            repinPending={repinMutation.isPending || regradeJobId !== null}
+            repinPending={repinMutation.isPending || regradeJobId !== null || regradeActive || regradeListFailed}
+            regradeJobs={exam.has_submissions && canRepin ? regradeJobByEq : undefined}
+            onRetryRegrade={(jobId) => retryMutation.mutate(jobId)}
+            retryPending={retryMutation.isPending || regradeJobId !== null}
           />
         </div>
       </div>
