@@ -4218,6 +4218,12 @@
       "security": "Security & Reliability"
     },
     "entries": {
+      "v1_18_0_ai_assist": "AI assistant in question review (Premium): you get an AI suggestion per text block as a word diff, a question check with hints and a chat with quick actions, all in a side column. Usage counts against the «AI requests per month» quota of your plan.",
+      "v1_18_0_versions": "Question versions: every question keeps its changes as versions, each with its own review. Exams remember the version they were built with. New versions can be compared and adopted; for exams with submissions the results are regraded afterwards.",
+      "v1_18_0_task_view": "Question catalogue: the task view offers quick-filter tiles and bulk actions, including for questions with a new version.",
+      "v1_18_0_review_ui": "Review: tooltips for all action icons, a readable preview of answer options, a warning for an unsaved draft (also on browser back) and the metadata right at the question header.",
+      "v1_18_0_data_export": "Data export: the export of your data now contains your questions, documents and exams as well as the complete audit log, and stays reliable with large amounts of data.",
+      "v1_18_0_exam_export": "Exams: exported exams can no longer be deleted by accident, the export button is disabled for drafts, and exported exams can be set back to «Draft».",
       "v1_17_0_profile_picture": "Profile picture: your picture from the sign-in service is taken over at login. In your profile you can upload your own picture instead or remove it.",
       "v1_17_0_grade_export": "Portfolio assessment: the grades of an assessment can be exported as a CSV file, for example for import into the grade management system.",
       "v1_17_0_approved_locked": "Approved questions are locked against later changes to their content, so existing exams do not change unnoticed. Visibility and organisation unit can still be changed.",

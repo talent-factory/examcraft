@@ -96,6 +96,28 @@ export const resolveScreenshotSrc = (
  */
 export const RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
   {
+    version: '1.18.0',
+    date: '2026-11-30',
+    groups: [
+      {
+        kind: 'new',
+        items: [
+          { id: 'v1_18_0_ai_assist' },
+          { id: 'v1_18_0_versions' },
+          { id: 'v1_18_0_task_view' },
+        ],
+      },
+      {
+        kind: 'improvements',
+        items: [{ id: 'v1_18_0_review_ui' }, { id: 'v1_18_0_data_export' }],
+      },
+      {
+        kind: 'fixes',
+        items: [{ id: 'v1_18_0_exam_export' }],
+      },
+    ],
+  },
+  {
     version: '1.17.0',
     date: '2026-11-22',
     groups: [

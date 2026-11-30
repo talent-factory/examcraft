@@ -4218,6 +4218,12 @@
       "security": "Sicurezza e affidabilità"
     },
     "entries": {
+      "v1_18_0_ai_assist": "Assistente IA nella revisione delle domande (Premium): per ogni blocco di testo ricevete un suggerimento dell'IA come confronto parola per parola, un controllo della domanda con indicazioni e una chat con azioni rapide, il tutto in una colonna laterale. L'uso viene conteggiato nella quota «richieste IA al mese» del vostro piano.",
+      "v1_18_0_versions": "Versioni delle domande: ogni domanda conserva le sue modifiche come versioni, ciascuna con una propria revisione. Gli esami ricordano la versione con cui sono stati creati. Le nuove versioni si possono confrontare e adottare; per gli esami con consegne i risultati vengono poi rivalutati.",
+      "v1_18_0_task_view": "Catalogo delle domande: la vista dei compiti offre riquadri con filtri rapidi e azioni di gruppo, anche per le domande con una nuova versione.",
+      "v1_18_0_review_ui": "Revisione: suggerimenti per tutte le icone di azione, anteprima leggibile delle opzioni di risposta, avviso in caso di bozza non salvata (anche con il pulsante indietro del browser) e metadati direttamente nell'intestazione della domanda.",
+      "v1_18_0_data_export": "Esportazione dei dati: l'esportazione dei vostri dati contiene ora le vostre domande, i documenti e gli esami come pure il registro di audit completo, e resta affidabile anche con grandi quantità di dati.",
+      "v1_18_0_exam_export": "Esami: gli esami esportati non possono più essere eliminati per errore, il pulsante di esportazione è disattivato per le bozze e gli esami esportati possono essere riportati allo stato «Bozza».",
       "v1_17_0_profile_picture": "Immagine del profilo: la tua immagine del servizio di accesso viene acquisita al login. Nel profilo puoi invece caricare un'immagine tua o rimuoverla.",
       "v1_17_0_grade_export": "Valutazione del portfolio: i voti di una valutazione possono essere esportati come file CSV, ad esempio per l'importazione nel sistema di gestione dei voti.",
       "v1_17_0_approved_locked": "Le domande approvate sono bloccate contro modifiche successive al contenuto, in modo che gli esami esistenti non cambino inosservati. Visibilità e unità organizzativa restano modificabili.",

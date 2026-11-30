@@ -9,6 +9,76 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-11-30
+
+### Added
+
+- **Fragen-Versionen:** Der Inhalt einer Frage lebt in der neuen Tabelle
+  `question_versions` (Version 1 für alle bestehenden Fragen). Jede
+  Version hat einen eigenen Review-Workflow, `current_approved_version_id`
+  zeigt auf die gültige Version. Neu sind Leserouten für Versionsliste und
+  Einzelversion, ein gemeinsamer Query-Builder für Katalog und Pool, die
+  Review-Oberfläche für Versionen, Massenaktionen und der Filter «Neue
+  Version» (EXAMCRAFT-192, 189, 194, 201, 190, 202, 195, 204).
+- **Prüfungen pinnen die Fragen-Version:** `exam_questions.question_version_id`
+  ist `NOT NULL`. Export, Bewertung und Statistik lesen die gepinnte Version.
+  Im Prüfungsentwurf lassen sich neue Versionen vergleichen und übernehmen.
+  Bei Prüfungen mit Abgaben wird nach dem Umhängen asynchron über Celery
+  neu bewertet, ohne 0-Punkte-Stubs; Stand und «Wiederholen» sind nach
+  Reload sichtbar. «Zurück auf Entwurf» ist bei Abgaben gesperrt
+  (EXAMCRAFT-198, 199, 197, 200, 206, 212, 214, 265).
+- **KI-Assistent in der Review (Premium):** KI-Vorschlag pro Block als
+  Wort-Diff, regelbasierter und LLM-gestützter Fragencheck mit Hinweisliste,
+  Chat-Panel mit Schnellaktionen, als Seitenspalte mit Expertenmodus.
+  Tarif-Gate und Kontingent «KI-Anfragen pro Monat» mit atomarer
+  Reservierung und Sweep für verwaiste Plätze; neue Tabelle
+  `ai_edit_reservations` (EXAMCRAFT-227 bis 232, 242, 247, 248, 260, 266,
+  267, 270).
+- **Aufgaben-Ansicht** im Fragenkatalog mit Schnellfilter-Kacheln und
+  Massenaktionen; gemeinsame Fragenzeile und Filterleiste mit URL-Zustand;
+  Metadaten-Stelle am Fragenkopf (EXAMCRAFT-203, 195, 191).
+- **Gateway-Absicherung:** Smoke-Test pro LLM-Gateway-Alias und Abgleich
+  der Aliase mit dem Gateway (EXAMCRAFT-259, 257).
+- Runbook zur Verifikation der Migrationskette `ec168` bis `ex214`
+  (EXAMCRAFT-271).
+
+### Changed
+
+- **`question_reviews` ohne Inhaltsspalten:** Die 18 Inhaltsspalten
+  (Text, Optionen, Antwort usw.) sind entfernt, der Inhalt kommt aus der
+  effektiven Version. **Destruktive Migration** `ex207_drop_qr_content`;
+  vorher ein Backup ziehen (EXAMCRAFT-217, 207).
+- Der Datenexport (DSGVO) enthält Fragen, Dokumente, Prüfungen und das
+  vollständige Audit-Log, skaliert bei grossen Audit-Logs und markiert
+  Teilexporte im Audit-Eintrag (EXAMCRAFT-249, 250, 251, 253).
+- Bearbeitungsrechte im Review-Frontend entsprechen dem Backend
+  (`edit_questions`) (EXAMCRAFT-269).
+- Fragetext-Limit 20000 Zeichen, wie beim KI-Assistenten (EXAMCRAFT-261).
+- CI: Core-Job aufgeteilt, Pfadfilter, parallele Backend-Tests mit eigener
+  DB pro Worker, Sammelstatus `CI gate` (EXAMCRAFT-216, 218, 244, 246).
+
+### Fixed
+
+- Exportierte Prüfungen sind per persistentem Marker gegen Löschen
+  gesichert, der Export-Button ist bei Entwürfen deaktiviert, und eine
+  exportierte Prüfung lässt sich auf «Entwurf» zurücksetzen
+  (EXAMCRAFT-4, 8, 9).
+- Strukturierte LLM-Ausgabe ohne `tool_choice` für Claude 5.5
+  (EXAMCRAFT-258); leerer KI-Vorschlag wird wiederholt (EXAMCRAFT-266).
+- Review: Vorschau zeigt Choice-Optionen lesbar, Warnung bei
+  ungespeichertem Entwurf auch bei Browser-Zurück (EXAMCRAFT-263, 264).
+- Backup: fehlende Manifest-Tabellen bei der Zeilenzählung überspringen
+  (EXAMCRAFT-213).
+
+### Migrations
+
+Zehn Migrationen, in Produktion mit `AUTO_MIGRATE=true` beim Start
+(`ec192`, `ec189`, `ec206`, `ec211`, `ec228`, `ex8`, `ex217`, `ex247`,
+`ex207`, `ex214`). Die Kette ist gegen eine Wegwerf-DB verifiziert
+(`docs/superpowers/runbooks/2026-11-30-migrationskette-ec168-ex214-verifikation.md`).
+`ex207` löscht Spalten, die Abbruchschutzprüfungen von `ec206` und `ex207`
+stoppen den Start bei Daten ohne Version.
+
 ## [1.17.0] - 2026-11-22
 
 ### Added

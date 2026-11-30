@@ -4218,6 +4218,12 @@
       "security": "Sicherheit & Zuverlässigkeit"
     },
     "entries": {
+      "v1_18_0_ai_assist": "KI-Assistent in der Fragen-Review (Premium): Sie erhalten pro Textblock einen KI-Vorschlag als Wort-Vergleich, einen Fragencheck mit Hinweisen und einen Chat mit Schnellaktionen, alles in einer Seitenspalte. Die Nutzung zählt gegen das Kontingent «KI-Anfragen pro Monat» Ihres Tarifs.",
+      "v1_18_0_versions": "Fragen-Versionen: Jede Frage führt ihre Änderungen als Versionen mit eigenem Review. Prüfungen merken sich die Version, mit der sie erstellt wurden. Neue Versionen lassen sich vergleichen und übernehmen, bei Prüfungen mit Abgaben werden die Resultate danach neu bewertet.",
+      "v1_18_0_task_view": "Fragenkatalog: Die Aufgaben-Ansicht bietet Schnellfilter-Kacheln und Massenaktionen, auch für Fragen mit neuer Version.",
+      "v1_18_0_review_ui": "Review: Tooltips für alle Aktions-Icons, lesbare Vorschau der Antwortoptionen, Warnung bei ungespeichertem Entwurf (auch bei Browser-Zurück) und die Metadaten direkt am Fragenkopf.",
+      "v1_18_0_data_export": "Datenexport: Der Export Ihrer Daten enthält jetzt Ihre Fragen, Dokumente und Prüfungen sowie das vollständige Audit-Log und bleibt auch bei grossen Datenmengen zuverlässig.",
+      "v1_18_0_exam_export": "Prüfungen: Exportierte Prüfungen lassen sich nicht mehr versehentlich löschen, der Export-Button ist bei Entwürfen deaktiviert, und exportierte Prüfungen können wieder auf «Entwurf» zurückgesetzt werden.",
       "v1_17_0_profile_picture": "Profilbild: Ihr Bild vom Anmeldedienst wird beim Login übernommen. Im Profil können Sie stattdessen ein eigenes Bild hochladen oder es entfernen.",
       "v1_17_0_grade_export": "Portfolio-Bewertung: Die Noten einer Bewertung lassen sich als CSV-Datei exportieren, zum Beispiel für den Import in das Notenverwaltungssystem.",
       "v1_17_0_approved_locked": "Genehmigte Fragen sind gegen nachträgliche Änderungen am Inhalt gesperrt, damit sich bestehende Prüfungen nicht unbemerkt verändern. Sichtbarkeit und Organisationseinheit bleiben änderbar.",

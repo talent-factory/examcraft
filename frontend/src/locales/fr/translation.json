@@ -4218,6 +4218,12 @@
       "security": "Sécurité et fiabilité"
     },
     "entries": {
+      "v1_18_0_ai_assist": "Assistant IA dans la révision des questions (Premium) : vous obtenez, par bloc de texte, une suggestion de l'IA sous forme de comparaison mot à mot, un contrôle de la question avec des remarques et un chat avec actions rapides, le tout dans une colonne latérale. L'utilisation est décomptée du quota «requêtes IA par mois» de votre abonnement.",
+      "v1_18_0_versions": "Versions des questions : chaque question conserve ses modifications sous forme de versions, avec une révision propre. Les examens retiennent la version avec laquelle ils ont été créés. Les nouvelles versions peuvent être comparées et reprises ; pour les examens avec des rendus, les résultats sont ensuite réévalués.",
+      "v1_18_0_task_view": "Catalogue de questions : la vue des tâches propose des tuiles de filtre rapide et des actions groupées, y compris pour les questions avec une nouvelle version.",
+      "v1_18_0_review_ui": "Révision : infobulles pour toutes les icônes d'action, aperçu lisible des options de réponse, avertissement en cas de brouillon non enregistré (aussi avec le retour du navigateur) et métadonnées directement dans l'en-tête de la question.",
+      "v1_18_0_data_export": "Export des données : l'export de vos données contient désormais vos questions, documents et examens ainsi que le journal d'audit complet, et reste fiable avec de grandes quantités de données.",
+      "v1_18_0_exam_export": "Examens : les examens exportés ne peuvent plus être supprimés par erreur, le bouton d'export est désactivé pour les brouillons, et les examens exportés peuvent être remis à l'état «Brouillon».",
       "v1_17_0_profile_picture": "Photo de profil : votre photo du service de connexion est reprise lors de la connexion. Dans le profil, vous pouvez à la place téléverser votre propre image ou la supprimer.",
       "v1_17_0_grade_export": "Évaluation de portfolio : les notes d'une évaluation peuvent être exportées au format CSV, par exemple pour l'importer dans le système de gestion des notes.",
       "v1_17_0_approved_locked": "Les questions approuvées sont verrouillées contre toute modification ultérieure de leur contenu, afin que les examens existants ne changent pas à votre insu. La visibilité et l'unité d'organisation restent modifiables.",
