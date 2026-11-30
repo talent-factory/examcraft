@@ -84,3 +84,42 @@ it('shows the content on a narrow screen even when the column was collapsed on t
   fireEvent.click(screen.getByTestId('ai-aside-open'));
   expect(screen.getByText('chat')).toBeVisible();
 });
+
+it('shows a labelled AI button with icon when collapsed and expands on click', () => {
+  window.localStorage.setItem(ASIDE_COLLAPSED_KEY, 'true');
+  render(<ReviewAssistantAside><div>chat</div></ReviewAssistantAside>);
+  const btn = screen.getByRole('button', { name: 'components.reviewAside.expand' });
+  expect(btn).toHaveTextContent('components.reviewAside.label');
+  expect(screen.getByTestId('ai-aside-toggle-icon')).toBeInTheDocument();
+  expect(btn).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(btn);
+  expect(screen.getByText('chat')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'components.reviewAside.collapse' })).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('shows the AI icon and title in the expanded header', () => {
+  render(<ReviewAssistantAside><div>chat</div></ReviewAssistantAside>);
+  expect(screen.getByTestId('ai-aside-title')).toHaveTextContent('components.reviewAside.label');
+});
+
+it('keeps keyboard focus on the toggle after collapsing and expanding', () => {
+  render(<ReviewAssistantAside><div>chat</div></ReviewAssistantAside>);
+  screen.getByTestId('ai-aside-toggle').focus();
+  fireEvent.click(screen.getByTestId('ai-aside-toggle'));
+  expect(screen.getByTestId('ai-aside-toggle')).toHaveFocus();
+  fireEvent.click(screen.getByTestId('ai-aside-toggle'));
+  expect(screen.getByTestId('ai-aside-toggle')).toHaveFocus();
+});
+
+it('hides the content when starting collapsed', () => {
+  window.localStorage.setItem(ASIDE_COLLAPSED_KEY, 'true');
+  render(<ReviewAssistantAside><div>chat</div></ReviewAssistantAside>);
+  expect(screen.getByText('chat')).not.toBeVisible();
+});
+
+it('shows the AI title in the narrow panel header', () => {
+  mockNarrow = true;
+  render(<ReviewAssistantAside><div>chat</div></ReviewAssistantAside>);
+  fireEvent.click(screen.getByTestId('ai-aside-open'));
+  expect(screen.getByTestId('ai-aside-title')).toHaveTextContent('components.reviewAside.label');
+});
