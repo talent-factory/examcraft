@@ -13,6 +13,9 @@ from sqlalchemy.orm import Session
 from main import app
 from models.auth import Institution, User, UserStatus
 from models.question_review import QuestionReview, ReviewStatus
+from services.question_content import content_of
+from services.question_version_service import create_question
+from tests.review_workflow_support import split_content
 from models.exam import Exam, ExamQuestion, ExamStatus
 
 
@@ -69,12 +72,15 @@ def make_user(test_db: Session, institution_id: int, suffix: str = "1") -> User:
 def make_question(
     test_db: Session, institution_id: int, created_by: int, suffix: str = "1"
 ) -> QuestionReview:
-    question = QuestionReview(
-        question_text=f"What is question {suffix}?",
-        question_type="open_ended",
-        difficulty="medium",
-        topic="Test Topic",
-        language="de",
+    question = create_question(
+        test_db,
+        content={
+            "question_text": f"What is question {suffix}?",
+            "question_type": "open_ended",
+            "difficulty": "medium",
+            "topic": "Test Topic",
+            "language": "de",
+        },
         review_status=ReviewStatus.APPROVED.value,
         institution_id=institution_id,
         created_by=created_by,
@@ -784,20 +790,22 @@ class TestExamQuestionApi:
         question_type="single_choice",
         difficulty="medium",
     ):
-        from models.question_review import QuestionReview
-
-        q = QuestionReview(
-            question_text=text,
-            question_type=question_type,
-            difficulty=difficulty,
-            topic="Test",
+        q = create_question(
+            db,
+            content={
+                "question_text": text,
+                "question_type": question_type,
+                "difficulty": difficulty,
+                "topic": "Test",
+                "options": ["A", "B", "C", "D"],
+                "correct_answer": "A",
+            },
             review_status="approved",
-            options=["A", "B", "C", "D"],
-            correct_answer="A",
             institution_id=institution_id,
             created_by=user_id,
         )
         db.add(q)
+        db.flush()
         db.commit()
         db.refresh(q)
         return q
@@ -835,7 +843,6 @@ class TestExamQuestionApi:
         self, exam_client, exam_db, exam_institution, exam_user
     ):
         """POST /{exam_id}/questions rejects non-approved (pending) questions."""
-        from models.question_review import QuestionReview
 
         create_resp = exam_client.post(
             "/api/v1/exams/", json={"title": "Non-Approved Test"}
@@ -843,16 +850,20 @@ class TestExamQuestionApi:
         assert create_resp.status_code == 201
         exam_id = create_resp.json()["id"]
 
-        q = QuestionReview(
-            question_text="Pending Q",
-            question_type="open_ended",
-            difficulty="easy",
-            topic="Test",
+        q = create_question(
+            exam_db,
+            content={
+                "question_text": "Pending Q",
+                "question_type": "open_ended",
+                "difficulty": "easy",
+                "topic": "Test",
+            },
             review_status="pending",
             institution_id=exam_institution.id,
             created_by=exam_user.id,
         )
         exam_db.add(q)
+        exam_db.flush()
         exam_db.commit()
 
         response = exam_client.post(
@@ -1023,21 +1034,27 @@ class TestExamWorkflowApi:
         difficulty="medium",
         topic="Test",
     ):
-        from models.question_review import QuestionReview
-
-        q = QuestionReview(
-            question_text=text,
-            question_type=question_type,
-            difficulty=difficulty,
-            topic=topic,
+        q = create_question(
+            db,
+            content={
+                "question_text": text,
+                "question_type": question_type,
+                "difficulty": difficulty,
+                "topic": topic,
+                "options": ["A", "B", "C", "D"]
+                if question_type == "single_choice"
+                else None,
+                "correct_answer": "A" if question_type == "single_choice" else None,
+                "explanation": "A is correct."
+                if question_type == "single_choice"
+                else None,
+            },
             review_status="approved",
-            options=["A", "B", "C", "D"] if question_type == "single_choice" else None,
-            correct_answer="A" if question_type == "single_choice" else None,
-            explanation="A is correct." if question_type == "single_choice" else None,
             institution_id=institution_id,
             created_by=user_id,
         )
         db.add(q)
+        db.flush()
         db.commit()
         db.refresh(q)
         return q
@@ -1207,23 +1224,25 @@ def _make_exam_test_class_fixtures(slug: str, email: str):
             bloom_level=None,
             review_status="approved",
         ):
-            from models.question_review import QuestionReview
-
-            q = QuestionReview(
-                question_text=text,
-                question_type=question_type,
-                difficulty=difficulty,
-                topic=topic,
-                bloom_level=bloom_level,
+            q = create_question(
+                db,
+                content={
+                    "question_text": text,
+                    "question_type": question_type,
+                    "difficulty": difficulty,
+                    "topic": topic,
+                    "bloom_level": bloom_level,
+                    "options": ["A", "B", "C", "D"]
+                    if question_type == "single_choice"
+                    else None,
+                    "correct_answer": "A" if question_type == "single_choice" else None,
+                },
                 review_status=review_status,
-                options=["A", "B", "C", "D"]
-                if question_type == "single_choice"
-                else None,
-                correct_answer="A" if question_type == "single_choice" else None,
                 institution_id=institution_id,
                 created_by=user_id,
             )
             db.add(q)
+            db.flush()
             db.commit()
             db.refresh(q)
             return q
@@ -1906,6 +1925,12 @@ class TestExamWorkflowApiExtra(
 
         question = exam_db.query(QuestionReview).filter_by(id=q.id).first()
         question.review_status = "pending"
+        # EXAMCRAFT-198: finalize judges the *pinned* version, not the question.
+        from models.question_version import QuestionVersion
+
+        exam_db.query(QuestionVersion).filter_by(question_id=q.id).update(
+            {"review_status": "pending"}
+        )
         exam_db.commit()
 
         response = exam_client.post(f"/api/v1/exams/{exam_id}/finalize")
@@ -1955,6 +1980,57 @@ class TestExamWorkflowApiExtra(
         response = exam_client.post(f"/api/v1/exams/{exam_id}/unfinalize")
         assert response.status_code == 200
         assert response.json()["status"] == "draft"
+
+    def test_export_marker_survives_draft_and_blocks_delete(
+        self, exam_client, exam_db, exam_institution, exam_user
+    ):
+        """EXAMCRAFT-8: exported -> draft -> archive -> delete stays blocked (409)."""
+        create_resp = exam_client.post(
+            "/api/v1/exams/", json={"title": "Export Marker"}
+        )
+        exam_id = create_resp.json()["id"]
+        q = self._create_approved_question(exam_db, exam_institution.id, exam_user.id)
+        exam_client.post(
+            f"/api/v1/exams/{exam_id}/questions", json={"question_ids": [q.id]}
+        )
+        assert exam_client.get(f"/api/v1/exams/{exam_id}").json()["exported_at"] is None
+
+        exam_client.post(f"/api/v1/exams/{exam_id}/finalize")
+        assert exam_client.get(f"/api/v1/exams/{exam_id}/export/md").status_code == 200
+        marker = exam_client.get(f"/api/v1/exams/{exam_id}").json()["exported_at"]
+        assert marker is not None
+
+        # A second export keeps the first timestamp.
+        assert exam_client.get(f"/api/v1/exams/{exam_id}/export/md").status_code == 200
+        assert (
+            exam_client.get(f"/api/v1/exams/{exam_id}").json()["exported_at"] == marker
+        )
+
+        # Back to draft: status no longer "exported", marker stays.
+        resp = exam_client.post(f"/api/v1/exams/{exam_id}/unfinalize")
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "draft"
+        assert resp.json()["exported_at"] == marker
+
+        resp = exam_client.post(
+            f"/api/v1/exams/{exam_id}/archive", json={"reason": "Aufräumen"}
+        )
+        assert resp.status_code == 200
+
+        # Restore leaves the marker alone; archive again before deleting.
+        resp = exam_client.post(f"/api/v1/exams/{exam_id}/restore")
+        assert resp.status_code == 200
+        assert resp.json()["exported_at"] == marker
+        resp = exam_client.post(
+            f"/api/v1/exams/{exam_id}/archive", json={"reason": "Aufräumen"}
+        )
+        assert resp.status_code == 200
+
+        resp = exam_client.delete(f"/api/v1/exams/{exam_id}")
+        assert resp.status_code == 409
+        # The export guard fired, not the "archive first" guard.
+        assert "xport" in str(resp.json()["detail"])
+        assert exam_client.get(f"/api/v1/exams/{exam_id}").status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -2541,7 +2617,6 @@ class TestExamExportApi(
         that a genuinely unscoreable question (correct_answer matches no
         option) actually produces the header end-to-end, not just that the
         endpoint forwards whatever the exporter returns (review follow-up)."""
-        from models.question_review import QuestionReview
 
         create_resp = exam_client.post(
             "/api/v1/exams/", json={"title": "ILIAS Real Skip"}
@@ -2551,14 +2626,17 @@ class TestExamExportApi(
         good_q = self._create_approved_question(
             exam_db, exam_institution.id, exam_user.id, text="Bewertbare Frage"
         )
-        broken_q = QuestionReview(
-            question_text="Unbewertbare Frage",
-            question_type="single_choice",
-            difficulty="medium",
-            topic="Test",
+        broken_q = create_question(
+            exam_db,
+            content={
+                "question_text": "Unbewertbare Frage",
+                "question_type": "single_choice",
+                "difficulty": "medium",
+                "topic": "Test",
+                "options": ["A", "B", "C", "D"],
+                "correct_answer": "X",  # matches no option
+            },
             review_status="approved",
-            options=["A", "B", "C", "D"],
-            correct_answer="X",  # matches no option
             institution_id=exam_institution.id,
             created_by=exam_user.id,
         )
@@ -2586,21 +2664,23 @@ class TestExamExportApi(
         fail loudly (400) instead of returning 200 with a near-empty file
         and marking the exam EXPORTED (review follow-up: a full skip is
         worse than the original silent-skip bug it replaced)."""
-        from models.question_review import QuestionReview
 
         create_resp = exam_client.post(
             "/api/v1/exams/", json={"title": "ILIAS All Skipped"}
         )
         exam_id = create_resp.json()["id"]
 
-        broken_q = QuestionReview(
-            question_text="Unbewertbare Frage",
-            question_type="single_choice",
-            difficulty="medium",
-            topic="Test",
+        broken_q = create_question(
+            exam_db,
+            content={
+                "question_text": "Unbewertbare Frage",
+                "question_type": "single_choice",
+                "difficulty": "medium",
+                "topic": "Test",
+                "options": ["A", "B", "C", "D"],
+                "correct_answer": "X",  # matches no option
+            },
             review_status="approved",
-            options=["A", "B", "C", "D"],
-            correct_answer="X",  # matches no option
             institution_id=exam_institution.id,
             created_by=exam_user.id,
         )
@@ -2719,14 +2799,17 @@ class TestAutoComposeQuestions(
             ("true_false", "hard", 3, 2),
         ]
         for i, (qtype, diff, bloom, time) in enumerate(configs):
-            q = QuestionReview(
-                question_text=f"Compose question {i}",
-                question_type=qtype,
-                difficulty=diff,
-                topic="Compose Topic",
-                bloom_level=bloom,
-                estimated_time_minutes=time,
-                language="de",
+            q = create_question(
+                exam_db,
+                content={
+                    "question_text": f"Compose question {i}",
+                    "question_type": qtype,
+                    "difficulty": diff,
+                    "topic": "Compose Topic",
+                    "bloom_level": bloom,
+                    "estimated_time_minutes": time,
+                    "language": "de",
+                },
                 review_status=ReviewStatus.APPROVED.value,
                 institution_id=institution_id,
                 created_by=user_id,
@@ -2817,19 +2900,23 @@ class TestAutoComposeQuestions(
     ):
         """Questions with NULL bloom_level excluded when bloom_distribution is set."""
         for i, bloom in enumerate([1, 2, None]):
-            q = QuestionReview(
-                question_text=f"Null test q{i}",
-                question_type="open_ended",
-                difficulty="medium",
-                topic="NullTest",
-                bloom_level=bloom,
-                estimated_time_minutes=5,
-                language="de",
+            q = create_question(
+                exam_db,
+                content={
+                    "question_text": f"Null test q{i}",
+                    "question_type": "open_ended",
+                    "difficulty": "medium",
+                    "topic": "NullTest",
+                    "bloom_level": bloom,
+                    "estimated_time_minutes": 5,
+                    "language": "de",
+                },
                 review_status=ReviewStatus.APPROVED.value,
                 institution_id=exam_institution.id,
                 created_by=exam_user.id,
             )
             exam_db.add(q)
+            exam_db.flush()
         exam_db.flush()
 
         create_resp = exam_client.post("/api/v1/exams/", json={"title": "Null Bloom"})
@@ -2959,17 +3046,21 @@ class TestDocumentsWithQuestionsEndpoint:
         dwq_db.add(doc)
         dwq_db.flush()
 
-        q = QuestionReview(
-            question_text="What is Big-O?",
-            question_type="open_ended",
-            difficulty="medium",
-            topic="Algorithms",
-            language="de",
+        q = create_question(
+            dwq_db,
+            content={
+                "question_text": "What is Big-O?",
+                "question_type": "open_ended",
+                "difficulty": "medium",
+                "topic": "Algorithms",
+                "language": "de",
+            },
             review_status=ReviewStatus.APPROVED.value,
             institution_id=dwq_institution.id,
             created_by=dwq_user.id,
         )
         dwq_db.add(q)
+        dwq_db.flush()
         dwq_db.flush()
         dwq_db.add(QuestionSourceDocument(question_id=q.id, document_id=doc.id))
         dwq_db.commit()
@@ -3006,17 +3097,21 @@ class TestDocumentsWithQuestionsEndpoint:
         dwq_db.add(doc)
         dwq_db.flush()
 
-        q = QuestionReview(
-            question_text="What is Big-O?",
-            question_type="open_ended",
-            difficulty="medium",
-            topic="Algorithms",
-            language="de",
+        q = create_question(
+            dwq_db,
+            content={
+                "question_text": "What is Big-O?",
+                "question_type": "open_ended",
+                "difficulty": "medium",
+                "topic": "Algorithms",
+                "language": "de",
+            },
             review_status=ReviewStatus.APPROVED.value,
             institution_id=dwq_institution.id,
             created_by=dwq_user.id,
         )
         dwq_db.add(q)
+        dwq_db.flush()
         dwq_db.flush()
         dwq_db.add(QuestionSourceDocument(question_id=q.id, document_id=doc.id))
         dwq_db.commit()
@@ -3141,22 +3236,28 @@ class TestApprovedQuestionsDocumentFilter:
         aqdf_db.add(doc)
         aqdf_db.flush()
 
-        q_linked = QuestionReview(
-            question_text="Explain heapsort.",
-            question_type="open_ended",
-            difficulty="hard",
-            topic="Sorting",
-            language="de",
+        q_linked = create_question(
+            aqdf_db,
+            content={
+                "question_text": "Explain heapsort.",
+                "question_type": "open_ended",
+                "difficulty": "hard",
+                "topic": "Sorting",
+                "language": "de",
+            },
             review_status=ReviewStatus.APPROVED.value,
             institution_id=aqdf_institution.id,
             created_by=aqdf_user.id,
         )
-        q_other = QuestionReview(
-            question_text="What is a stack?",
-            question_type="open_ended",
-            difficulty="easy",
-            topic="Data Structures",
-            language="de",
+        q_other = create_question(
+            aqdf_db,
+            content={
+                "question_text": "What is a stack?",
+                "question_type": "open_ended",
+                "difficulty": "easy",
+                "topic": "Data Structures",
+                "language": "de",
+            },
             review_status=ReviewStatus.APPROVED.value,
             institution_id=aqdf_institution.id,
             created_by=aqdf_user.id,
@@ -3178,17 +3279,21 @@ class TestApprovedQuestionsDocumentFilter:
     def test_no_document_ids_returns_all_questions(
         self, aqdf_client, aqdf_db, aqdf_institution, aqdf_user
     ):
-        q = QuestionReview(
-            question_text="What is recursion?",
-            question_type="open_ended",
-            difficulty="medium",
-            topic="Programming",
-            language="de",
+        q = create_question(
+            aqdf_db,
+            content={
+                "question_text": "What is recursion?",
+                "question_type": "open_ended",
+                "difficulty": "medium",
+                "topic": "Programming",
+                "language": "de",
+            },
             review_status=ReviewStatus.APPROVED.value,
             institution_id=aqdf_institution.id,
             created_by=aqdf_user.id,
         )
         aqdf_db.add(q)
+        aqdf_db.flush()
         aqdf_db.commit()
 
         response = aqdf_client.get("/api/v1/exams/approved-questions")
@@ -3229,32 +3334,41 @@ class TestApprovedQuestionsDocumentFilter:
         aqdf_db.add_all([doc_a, doc_b])
         aqdf_db.flush()
 
-        q_a = QuestionReview(
-            question_text="Linked to A only",
-            question_type="open_ended",
-            difficulty="medium",
-            topic="A",
-            language="de",
+        q_a = create_question(
+            aqdf_db,
+            content={
+                "question_text": "Linked to A only",
+                "question_type": "open_ended",
+                "difficulty": "medium",
+                "topic": "A",
+                "language": "de",
+            },
             review_status=ReviewStatus.APPROVED.value,
             institution_id=aqdf_institution.id,
             created_by=aqdf_user.id,
         )
-        q_b = QuestionReview(
-            question_text="Linked to B only",
-            question_type="open_ended",
-            difficulty="medium",
-            topic="B",
-            language="de",
+        q_b = create_question(
+            aqdf_db,
+            content={
+                "question_text": "Linked to B only",
+                "question_type": "open_ended",
+                "difficulty": "medium",
+                "topic": "B",
+                "language": "de",
+            },
             review_status=ReviewStatus.APPROVED.value,
             institution_id=aqdf_institution.id,
             created_by=aqdf_user.id,
         )
-        q_neither = QuestionReview(
-            question_text="Linked to no document",
-            question_type="open_ended",
-            difficulty="easy",
-            topic="None",
-            language="de",
+        q_neither = create_question(
+            aqdf_db,
+            content={
+                "question_text": "Linked to no document",
+                "question_type": "open_ended",
+                "difficulty": "easy",
+                "topic": "None",
+                "language": "de",
+            },
             review_status=ReviewStatus.APPROVED.value,
             institution_id=aqdf_institution.id,
             created_by=aqdf_user.id,
@@ -3355,20 +3469,24 @@ class TestApprovedQuestionsFacetsAndSort:
         app.dependency_overrides.clear()
 
     def _make_question(self, db, institution, user, topic, **overrides):
-        q = QuestionReview(
-            question_text=overrides.pop("question_text", "Frage?"),
-            question_type=overrides.pop("question_type", "open_ended"),
-            difficulty=overrides.pop("difficulty", "medium"),
-            topic=topic,
-            language="de",
+        content, rest = split_content(
+            {
+                "question_text": "Frage?",
+                "question_type": "open_ended",
+                "difficulty": "medium",
+                "topic": topic,
+                "language": "de",
+                **overrides,
+            }
+        )
+        return create_question(
+            db,
+            content=content,
             review_status=ReviewStatus.APPROVED.value,
             institution_id=institution.id,
             created_by=user.id,
-            **overrides,
+            **rest,
         )
-        db.add(q)
-        db.flush()
-        return q
 
     def _use_question(self, db, institution, user, question):
         """Attach the question to an exam once (bumps usage_count)."""
@@ -3761,27 +3879,33 @@ class TestAutoFillDocumentFilter:
         afdf_db.add(exam)
         afdf_db.flush()
 
-        q_linked = QuestionReview(
-            question_text="What is a process?",
-            question_type="open_ended",
-            difficulty="medium",
-            topic="OS",
-            language="de",
+        q_linked = create_question(
+            afdf_db,
+            content={
+                "question_text": "What is a process?",
+                "question_type": "open_ended",
+                "difficulty": "medium",
+                "topic": "OS",
+                "language": "de",
+                "estimated_time_minutes": 5,
+            },
             review_status=ReviewStatus.APPROVED.value,
             institution_id=afdf_institution.id,
             created_by=afdf_user.id,
-            estimated_time_minutes=5,
         )
-        q_other = QuestionReview(
-            question_text="What is a binary tree?",
-            question_type="open_ended",
-            difficulty="medium",
-            topic="Data Structures",
-            language="de",
+        q_other = create_question(
+            afdf_db,
+            content={
+                "question_text": "What is a binary tree?",
+                "question_type": "open_ended",
+                "difficulty": "medium",
+                "topic": "Data Structures",
+                "language": "de",
+                "estimated_time_minutes": 5,
+            },
             review_status=ReviewStatus.APPROVED.value,
             institution_id=afdf_institution.id,
             created_by=afdf_user.id,
-            estimated_time_minutes=5,
         )
         afdf_db.add_all([q_linked, q_other])
         afdf_db.flush()
@@ -3827,8 +3951,8 @@ class TestApprovedQuestionDetail(
             created_by=user_id,
         )
         fields.update(overrides)
-        q = QuestionReview(**fields)
-        db.add(q)
+        content, rest = split_content(fields)
+        q = create_question(db, content=content, **rest)
         db.commit()
         db.refresh(q)
         return q
@@ -3844,7 +3968,7 @@ class TestApprovedQuestionDetail(
         data = response.json()
 
         assert data["id"] == q.id
-        assert data["question_text"] == q.question_text
+        assert data["question_text"] == content_of(q).question_text
         assert data["correct_answer"] == "Heapsort"
         assert data["explanation"] == "Heapsort garantiert O(n log n) im Worst Case."
         assert data["bloom_level"] == 2
@@ -3855,7 +3979,7 @@ class TestApprovedQuestionDetail(
         correct = [o for o in data["options"] if o["is_correct"]]
         assert len(correct) == 1
         assert correct[0]["text"] == "Heapsort"
-        assert {o["text"] for o in data["options"]} == set(q.options)
+        assert {o["text"] for o in data["options"]} == set(content_of(q).options)
         assert all(
             o["is_correct"] == (o["text"] == "Heapsort") for o in data["options"]
         )

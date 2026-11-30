@@ -29,6 +29,8 @@ from sqlalchemy.orm import Session, joinedload
 from enums import GradeStatus, ScoringStrategy, SubmissionGradeStatus
 from models.exam import ExamQuestion
 from models.question_review import QuestionReview
+from models.question_version import QuestionVersion
+from services.pinned_version import pinned_column
 from models.submission import (
     Attempt,
     AttemptAnswer,
@@ -690,6 +692,10 @@ class GradingService:
         *,
         exam_question_id: int,
         triggered_by: int | None = None,
+        strict: bool = False,
+        lock: bool = False,
+        only_answer_ids: set[int] | None = None,
+        failed_answer_ids: list[int] | None = None,
     ) -> int:
         """Re-grade after a question's ``correct_answer`` change.
 
@@ -698,9 +704,34 @@ class GradingService:
         stays untouched — the teacher has already explicitly decided
         there (Spec 6.6).
 
+        Args:
+            strict: Raise instead of returning 0 when the question metadata
+                is missing, so a caller that changed the pin in the same
+                transaction can roll back.
+            lock: Lock the existing grades (``SELECT ... FOR UPDATE``) first, so
+                a ``manual_override`` saved concurrently is not reset.
+            only_answer_ids: Restrict the run to these answers (retry of the
+                answers a previous run could not grade).
+            failed_answer_ids: Out-parameter. Answers whose LLM call failed are
+                appended here and keep their previous points: a 0-point
+                placeholder must not replace a real assessment, but an
+                approved grade goes back to ``proposed`` (EXAMCRAFT-214).
+
         Returns:
             Number of re-graded grades.
         """
+        if lock:
+            # Fresh, locked rows: ``populate_existing`` refreshes grades the
+            # session already holds, so the override check below sees the
+            # committed state.
+            (
+                self.db.query(Grade)
+                .join(AttemptAnswer, Grade.attempt_answer_id == AttemptAnswer.id)
+                .filter(AttemptAnswer.exam_question_id == exam_question_id)
+                .with_for_update(of=Grade)
+                .populate_existing()
+                .all()
+            )
         affected_answers = (
             self.db.query(AttemptAnswer)
             .options(joinedload(AttemptAnswer.grade))
@@ -717,6 +748,10 @@ class GradingService:
                 "regrade: ExamQuestion %s ohne Metadaten — Re-Grading übersprungen.",
                 exam_question_id,
             )
+            if strict:
+                raise RuntimeError(
+                    f"ExamQuestion {exam_question_id} has no question metadata"
+                )
             return 0
 
         regraded = 0
@@ -727,6 +762,8 @@ class GradingService:
                 continue
             if grade.status == GradeStatus.MANUAL_OVERRIDE.value:
                 continue
+            if only_answer_ids is not None and answer.id not in only_answer_ids:
+                continue
 
             old_status = grade.status
             old_points = grade.points_awarded
@@ -736,6 +773,37 @@ class GradingService:
                 outcome = DeterministicGrader.stub_for_open_ended(
                     points_max=qmeta.points
                 )
+            if getattr(outcome, "llm_failed", False):
+                logger.warning(
+                    "regrade: LLM-Bewertung für AttemptAnswer %s fehlgeschlagen — "
+                    "bisherige Bewertung bleibt bestehen.",
+                    answer.id,
+                )
+                if failed_answer_ids is not None:
+                    failed_answer_ids.append(answer.id)
+                # Points stay, but they were given for the old version: an
+                # approved grade goes back to review so it cannot be exported
+                # or pushed as if it matched the new pin.
+                if grade.status != GradeStatus.PROPOSED.value:
+                    self._log_history(
+                        grade=grade,
+                        old_status=old_status,
+                        new_status=GradeStatus.PROPOSED.value,
+                        old_points=old_points,
+                        new_points=old_points,
+                        changed_by=triggered_by,
+                        change_reason=CHANGE_REASON_REGRADE,
+                    )
+                    grade.status = GradeStatus.PROPOSED.value
+                    grade.reviewer_id = None
+                    grade.reviewed_at = None
+                    grade.reviewer_note = None
+                    # The submission aggregate must follow, or it stays
+                    # ``fully_reviewed`` and is still exported and pushed.
+                    sid = self._submission_id_for_grade(grade)
+                    if sid is not None:
+                        affected_submission_ids.add(sid)
+                continue
             self._upsert_grade(answer, outcome)
             # Re-grading forces it back to proposed, even if it was
             # already approved before — the teacher must review it again
@@ -910,19 +978,27 @@ class GradingService:
         if not ids:
             return {}
 
+        # EXAMCRAFT-199: grade against the pinned version (every position
+        # pins one, NOT NULL since EXAMCRAFT-206).
+        def _col(name: str):
+            return pinned_column(name).label(name)
+
         rows = (
             self.db.query(
                 ExamQuestion.id,
                 ExamQuestion.points,
-                QuestionReview.question_type,
-                QuestionReview.correct_answer,
-                QuestionReview.question_text,
-                QuestionReview.explanation,
-                QuestionReview.difficulty,
-                QuestionReview.bloom_level,
-                QuestionReview.options,
+                _col("question_type"),
+                _col("correct_answer"),
+                _col("question_text"),
+                _col("explanation"),
+                _col("difficulty"),
+                _col("bloom_level"),
+                _col("options"),
             )
             .join(QuestionReview, ExamQuestion.question_id == QuestionReview.id)
+            .join(
+                QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id
+            )
             .filter(ExamQuestion.id.in_(ids))
             .all()
         )

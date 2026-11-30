@@ -4,6 +4,7 @@
  */
 
 import type { Tag } from '../api/tagsApi';
+import type { QuestionListSort } from '../utils/questionListParams';
 
 /**
  * Review Status Enum
@@ -13,7 +14,9 @@ export enum ReviewStatus {
   APPROVED = 'approved',
   REJECTED = 'rejected',
   EDITED = 'edited',
-  IN_REVIEW = 'in_review'
+  IN_REVIEW = 'in_review',
+  // EXAMCRAFT-189: head version withdrawn by its author.
+  WITHDRAWN = 'withdrawn'
 }
 
 /**
@@ -96,6 +99,14 @@ export interface QuestionReview {
   quality_tier?: string;
   generation_metadata?: GenerationMetadata | null;
   review_status: ReviewStatus;
+  // EXAMCRAFT-189: shown (head) version and the current approved one. They
+  // differ while an open version exists next to an approved one.
+  version_id?: number | null;
+  version_number?: number | null;
+  current_approved_version_id?: number | null;
+  // Number of exams using the question (all versions); not delivered by the
+  // catalog endpoint yet, the row shows it as soon as it is.
+  usage_count?: number | null;
   reviewed_by?: number;
   reviewer_info?: ReviewerInfo;
   reviewed_at?: string;
@@ -105,6 +116,9 @@ export interface QuestionReview {
   archived_by?: number | null;
   archive_reason?: string | null;
   tags?: Tag[];
+  // EXAMCRAFT-191: head metadata (pool visibility, team scope).
+  visibility?: 'private' | 'team' | 'institution' | null;
+  org_unit_id?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -159,6 +173,9 @@ export interface ReviewQueueResponse {
   approved: number;
   rejected: number;
   in_review: number;
+  withdrawn?: number;
+  /** EXAMCRAFT-202: approved questions with an open version (overlaps pending/in_review). */
+  new_version?: number;
   questions: QuestionReview[];
 }
 
@@ -173,8 +190,36 @@ export interface ReviewFilters {
   // TF-396: archive filter. Default (both false) = active questions only.
   include_archived?: boolean;
   archived_only?: boolean;
+  // EXAMCRAFT-194/195: same parameters as the exam composer pool.
+  search?: string;
+  bloom_level?: number;
+  ln_level?: number;
+  competency_id?: number;
+  quality_tier?: string;
+  tag_ids?: number[];
+  document_ids?: number[];
+  unused?: boolean;
+  sort?: QuestionListSort;
   limit?: number;
   offset?: number;
+  // EXAMCRAFT-202
+  has_approved_version?: boolean;
+  has_open_version?: boolean;
+}
+
+/**
+ * Bulk action result (EXAMCRAFT-202)
+ */
+export interface BulkBlockedItem {
+  id: number;
+  reason: string;
+  error_code?: string | null;
+}
+
+export interface BulkActionResult {
+  done: number[];
+  blocked: BulkBlockedItem[];
+  audit_failed: number[];
 }
 
 /**
@@ -221,6 +266,8 @@ export interface QuestionReviewUpdateRequest {
   difficulty?: string;
   bloom_level?: number;
   estimated_time_minutes?: number;
+  visibility?: 'private' | 'team' | 'institution';
+  org_unit_id?: number | null;
 }
 
 /**
@@ -268,4 +315,82 @@ export interface ReviewQueuePagination {
 export interface ReviewErrorResponse {
   detail: string;
   status_code: number;
+}
+
+/**
+ * EXAMCRAFT-190: person on a version (author or reviewer).
+ */
+export interface VersionPersonInfo {
+  id: number;
+  first_name?: string | null;
+  last_name?: string | null;
+}
+
+/**
+ * EXAMCRAFT-190: one version of a question
+ * (`GET /questions/{id}/versions`, EXAMCRAFT-201).
+ */
+export type QuestionVersionStatus =
+  | 'pending'
+  | 'in_review'
+  | 'approved'
+  | 'rejected'
+  | 'withdrawn';
+
+export interface QuestionVersion {
+  id: number;
+  question_id: number;
+  version_number: number;
+  // "#<question id> v<version number>"
+  reference: string;
+  review_status: QuestionVersionStatus;
+  is_current_approved: boolean;
+  // Derived: approved but replaced by a newer approved version.
+  is_superseded: boolean;
+  is_open: boolean;
+  restored_from_version?: number | null;
+  // Reason of a rejection or withdrawal.
+  status_reason?: string | null;
+  question_text: string;
+  question_type: string;
+  options?: string[] | null;
+  correct_answer?: string | null;
+  explanation?: string | null;
+  difficulty: string;
+  bloom_level?: number | null;
+  estimated_time_minutes?: number | null;
+  created_by?: number | null;
+  created_by_info?: VersionPersonInfo | null;
+  reviewed_by?: number | null;
+  reviewer_info?: VersionPersonInfo | null;
+  reviewed_at?: string | null;
+  created_at: string;
+}
+
+/**
+ * Content changes of a new or open version (all optional).
+ */
+export interface QuestionVersionContent {
+  question_text?: string;
+  correct_answer?: string;
+  explanation?: string;
+  difficulty?: string;
+  bloom_level?: number;
+  estimated_time_minutes?: number;
+}
+
+/**
+ * EXAMCRAFT-227: one hint of the rule-based question check
+ * (`POST /questions/{id}/check`). Hints warn, they never block and are not an
+ * approval.
+ */
+export interface QuestionCheckHint {
+  field: string;
+  severity: 'hint' | 'warning';
+  rule: string;
+  reason: string;
+}
+
+export interface QuestionCheckResult {
+  hints: QuestionCheckHint[];
 }

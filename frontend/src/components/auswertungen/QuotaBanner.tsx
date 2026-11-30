@@ -17,7 +17,8 @@ import { ApiError } from '../../services/submissionsService';
 
 /**
  * Every `error_code` `core/backend/services/auswertung_quotas.py::_http_402`
- * raises. Manually curated, not derived from the backend, the same tradeoff
+ * raises, plus `ai_edit_quota_exceeded` of the AI editing panel (EXAMCRAFT-232).
+ * Manually curated, not derived from the backend, the same tradeoff
  * `errors/codes/*.ts` makes for the ADR-0005 family — kept in sync by
  * `QuotaBanner.i18n.test.ts`, which fails if a code here has no
  * `auswertungen.tierBanner.<code>` translation in one of the four locales.
@@ -29,6 +30,7 @@ import { ApiError } from '../../services/submissionsService';
  * compile.
  */
 export const QUOTA_ERROR_CODES = [
+  'ai_edit_quota_exceeded',
   'auswertung_class_history_enterprise_only',
   'auswertung_custom_grading_schemes_enterprise_only',
   'auswertung_driver_not_in_tier',

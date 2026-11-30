@@ -1,6 +1,10 @@
 import type {
   Exam,
   ExamDetail,
+  AdoptVersionResponse,
+  RepinAndRegradeResponse,
+  RegradeJob,
+  VersionDiff,
   ExamListResponse,
   CreateExamRequest,
   UpdateExamRequest,
@@ -143,6 +147,54 @@ export class ComposerService {
     order: { id: number; position: number }[]
   ): Promise<ExamDetail> {
     const response = await apiClient.post(`/api/v1/exams/${examId}/reorder`, { order });
+    return response.data;
+  }
+
+  /** EXAMCRAFT-190: re-pin one position to the current approved version (draft only). */
+  static async adoptVersion(examId: number, eqId: number): Promise<AdoptVersionResponse> {
+    const response = await apiClient.post(
+      `/api/v1/exams/${examId}/questions/${eqId}/adopt-version`
+    );
+    return response.data;
+  }
+
+  /** EXAMCRAFT-212: field-wise comparison of the pinned and the current approved version. */
+  static async getVersionDiff(examId: number, eqId: number): Promise<VersionDiff> {
+    const response = await apiClient.get(
+      `/api/v1/exams/${examId}/questions/${eqId}/version-diff`
+    );
+    return response.data;
+  }
+
+  /** EXAMCRAFT-212: re-pin one position of an exam with submissions; the re-grade starts as a job (EXAMCRAFT-214). */
+  static async repinAndRegrade(
+    examId: number,
+    eqId: number,
+    targetVersionId: number,
+    reason: string
+  ): Promise<RepinAndRegradeResponse> {
+    const response = await apiClient.post(
+      `/api/v1/exams/${examId}/questions/${eqId}/repin-and-regrade`,
+      { target_version_id: targetVersionId, reason }
+    );
+    return response.data;
+  }
+
+  /** EXAMCRAFT-214: progress of the background re-grade started by `repinAndRegrade`. */
+  static async getRegradeJob(examId: number, jobId: number): Promise<RegradeJob> {
+    const response = await apiClient.get(`/api/v1/exams/${examId}/regrade-jobs/${jobId}`);
+    return response.data;
+  }
+
+  /** EXAMCRAFT-265: newest re-grade job per position, so the state survives a reload. */
+  static async listRegradeJobs(examId: number): Promise<RegradeJob[]> {
+    const response = await apiClient.get(`/api/v1/exams/${examId}/regrade-jobs`);
+    return response.data;
+  }
+
+  /** EXAMCRAFT-265: restart a failed/partial re-grade without a new re-pin. */
+  static async retryRegradeJob(examId: number, jobId: number): Promise<RegradeJob> {
+    const response = await apiClient.post(`/api/v1/exams/${examId}/regrade-jobs/${jobId}/retry`);
     return response.data;
   }
 

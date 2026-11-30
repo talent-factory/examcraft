@@ -49,6 +49,10 @@ describe('ReviewService — Fallback-Codes je Endpunkt', () => {
     ['editQuestion', () => ReviewService.editQuestion(1, {} as never), 'review_edit_failed'],
     ['getComments', () => ReviewService.getComments(1), 'review_fetch_comments_failed'],
     ['addComment', () => ReviewService.addComment(1, {} as never), 'review_add_comment_failed'],
+    ['bulkApprove', () => ReviewService.bulkApprove([1]), 'review_approve_failed'],
+    ['bulkReject', () => ReviewService.bulkReject([1], 'x'), 'review_reject_failed'],
+    ['bulkArchive', () => ReviewService.bulkArchive([1]), 'archive_failed'],
+    ['bulkSetTags', () => ReviewService.bulkSetTags([1], [2], []), 'review_edit_failed'],
     ['getQuestionHistory', () => ReviewService.getQuestionHistory(1), 'review_fetch_history_failed'],
   ];
 
@@ -114,5 +118,56 @@ describe('ReviewService — spezifischer Backend-Code schlägt den Fallback', ()
     });
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe('ReviewService — Bulk-Requests und Versionsfilter (EXAMCRAFT-203)', () => {
+  const ok = (body: unknown) =>
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => body } as Response);
+  const lastCall = () => {
+    const [url, init] = mockFetch.mock.calls[mockFetch.mock.calls.length - 1];
+    return { url: String(url), init: init as RequestInit, body: init?.body ? JSON.parse(String(init.body)) : undefined };
+  };
+  const result = { done: [1], blocked: [], audit_failed: [] };
+
+  it('bulkApprove posts ids and comment; an empty comment is omitted', async () => {
+    ok(result);
+    await expect(ReviewService.bulkApprove([1, 2], 'ok')).resolves.toEqual(result);
+    expect(lastCall().url).toMatch(/\/api\/v1\/questions\/bulk\/approve$/);
+    expect(lastCall().init.method).toBe('POST');
+    expect(lastCall().body).toEqual({ ids: [1, 2], comment: 'ok' });
+    ok(result);
+    await ReviewService.bulkApprove([1], '');
+    expect(lastCall().body).toEqual({ ids: [1] });
+  });
+
+  it('bulkReject, bulkArchive and bulkSetTags use their own path and body', async () => {
+    ok(result);
+    await ReviewService.bulkReject([1], 'falsch');
+    expect(lastCall().url).toMatch(/\/bulk\/reject$/);
+    expect(lastCall().body).toEqual({ ids: [1], reason: 'falsch' });
+    ok(result);
+    await ReviewService.bulkArchive([1], '');
+    expect(lastCall().url).toMatch(/\/bulk\/archive$/);
+    expect(lastCall().body).toEqual({ ids: [1] });
+    ok(result);
+    await ReviewService.bulkSetTags([1], [5], [6]);
+    expect(lastCall().url).toMatch(/\/bulk\/tags$/);
+    expect(lastCall().body).toEqual({ ids: [1], add_tag_ids: [5], remove_tag_ids: [6] });
+  });
+
+  it('a specific backend error_code beats the fallback', async () => {
+    failWith({ error_code: 'bulk_tags_overlap', detail: 'x' }, 422);
+    await expect(ReviewService.bulkSetTags([1], [5], [5])).rejects.toMatchObject({
+      code: 'bulk_tags_overlap',
+    });
+  });
+
+  it('getReviewQueue sends both version filters, false included', async () => {
+    ok({ questions: [] });
+    await ReviewService.getReviewQueue({ has_approved_version: true, has_open_version: false });
+    const url = lastCall().url;
+    expect(url).toContain('has_approved_version=true');
+    expect(url).toContain('has_open_version=false');
   });
 });

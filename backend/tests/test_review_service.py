@@ -80,6 +80,7 @@ class TestReviewService:
         """Test Abfrage mit Filtern"""
         mock_query = MagicMock()
         mock_query.filter.return_value = mock_query
+        mock_query.outerjoin.return_value = mock_query  # EXAMCRAFT-217
         mock_query.order_by.return_value = mock_query
         mock_query.offset.return_value = mock_query
         mock_query.limit.return_value = mock_query
@@ -145,39 +146,6 @@ class TestReviewService:
 
         assert result.review_status == ReviewStatus.REJECTED.value
         assert result.reviewed_by == "reviewer_1"
-
-    # ==================== edit_question ====================
-
-    def test_edit_question_success(self, service, mock_db, mock_question_review):
-        """Test erfolgreiche Question Edit"""
-        mock_query = MagicMock()
-        mock_query.filter.return_value = mock_query
-        mock_query.first.return_value = mock_question_review
-        mock_db.query.return_value = mock_query
-
-        updates = {"question_text": "Updated question", "difficulty": "hard"}
-
-        result = service.edit_question(
-            question_id=1, updates=updates, editor_id="teacher_1"
-        )
-
-        assert result.question_text == "Updated question"
-        assert result.difficulty == "hard"
-        assert result.review_status == ReviewStatus.EDITED.value
-
-    def test_edit_question_no_changes(self, service, mock_db, mock_question_review):
-        """Test Edit ohne Änderungen"""
-        mock_query = MagicMock()
-        mock_query.filter.return_value = mock_query
-        mock_query.first.return_value = mock_question_review
-        mock_db.query.return_value = mock_query
-
-        # Pass empty updates - the service still returns the question
-        # but does not set status to EDITED
-        result = service.edit_question(question_id=1, updates={}, editor_id="teacher_1")
-
-        # With empty updates, no fields change, so status stays as-is
-        assert result.review_status == ReviewStatus.PENDING.value
 
     # ==================== add_comment ====================
 

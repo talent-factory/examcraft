@@ -93,3 +93,24 @@ def test_professional_tier_unchanged(test_db):
     assert quotas["questions_per_month"] == 1000
     assert quotas["users"] == 10
     assert quotas["storage_mb"] == 10000
+
+
+def test_enterprise_quotas_unlimited_incl_ai_edit_requests(test_db):
+    """Enterprise bleibt bei allen Ressourcen unbegrenzt (EXAMCRAFT-228)."""
+    from models.rbac import TierQuota
+
+    seed_subscription_tiers(test_db)
+    seed_tier_quotas(test_db)
+
+    quotas = {
+        q.resource_type: q.quota_limit
+        for q in test_db.query(TierQuota).filter_by(tier_id="tier_enterprise").all()
+    }
+    for resource in (
+        "documents",
+        "questions_per_month",
+        "users",
+        "storage_mb",
+        "ai_edit_requests",
+    ):
+        assert quotas[resource] == -1

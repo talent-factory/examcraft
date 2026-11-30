@@ -500,3 +500,48 @@ def test_worker_process_init_disposes_inherited_db_pool(monkeypatch):
     worker_process_init.send(sender=None)
 
     fake_engine.dispose.assert_called_once_with(close=False)
+
+
+def test_premium_ai_edit_sweep_registration_empty_in_core_mode():
+    from celery_app import _resolve_premium_ai_edit_reservation_sweep_registration
+
+    assert _resolve_premium_ai_edit_reservation_sweep_registration("core") == ({}, {})
+
+
+def test_premium_ai_edit_sweep_registration_reflects_importability_in_full_mode():
+    from celery_app import _resolve_premium_ai_edit_reservation_sweep_registration
+
+    try:
+        import premium.tasks.ai_edit_reservation_tasks  # noqa: F401
+
+        importable = True
+    except ImportError:
+        importable = False
+
+    beat, routes = _resolve_premium_ai_edit_reservation_sweep_registration("full")
+    if not importable:
+        assert (beat, routes) == ({}, {})
+        return
+    task = "premium.tasks.ai_edit_reservation_tasks.sweep_stale_ai_edit_reservations"
+    assert beat["sweep-stale-ai-edit-reservations-every-10-minutes"]["task"] == task
+    assert routes[task]["queue"] == "maintenance_processing"
+
+
+def test_premium_ai_edit_sweep_registration_with_module_present(monkeypatch):
+    """Erzwingt den Full-Zweig auch ohne Premium-Paket (Core-only-CI)."""
+    import sys
+    from types import ModuleType
+
+    from celery_app import _resolve_premium_ai_edit_reservation_sweep_registration
+
+    monkeypatch.setitem(
+        sys.modules,
+        "premium.tasks.ai_edit_reservation_tasks",
+        ModuleType("premium.tasks.ai_edit_reservation_tasks"),
+    )
+    monkeypatch.setitem(sys.modules, "premium", ModuleType("premium"))
+    monkeypatch.setitem(sys.modules, "premium.tasks", ModuleType("premium.tasks"))
+    beat, routes = _resolve_premium_ai_edit_reservation_sweep_registration("full")
+    task = "premium.tasks.ai_edit_reservation_tasks.sweep_stale_ai_edit_reservations"
+    assert beat["sweep-stale-ai-edit-reservations-every-10-minutes"]["task"] == task
+    assert routes[task]["queue"] == "maintenance_processing"

@@ -186,6 +186,9 @@ def test_llm_subprocessors_document_the_actual_processing_path() -> None:
         assert "Modelltraining" in sp.transfer_mechanism
         assert "Landesspezifika" not in sp.location
     assert "keine EU-Inferenzoption" in anthropic.location
+    assert "Fragencheck" in anthropic.purpose
+    assert "Chat-Nachrichten" in anthropic.purpose
+    assert "Musterlösung" in anthropic.purpose
     assert "LLM-Gateway" in fly.purpose
 
 
@@ -260,6 +263,36 @@ def test_avv_deletion_cross_reference_points_to_an_existing_tom_section() -> Non
         referenced_heading
     ), (
         f"AVV's deletion cross-reference points at an unrelated section: {referenced_heading!r}"
+    )
+
+
+def test_question_check_is_documented_in_avv_and_tom() -> None:
+    """EXAMCRAFT-233: the Fragencheck (AI hints on a question) must stay
+    described as a non-blocking suggestion in the AVV processing
+    description and as a human-final-decision measure in the TOM annex.
+    """
+    content = get_compliance_content()
+
+    processing = next(
+        s for s in content.avv.sections if s.heading.startswith("2. Art und Zweck")
+    )
+    processing_text = " ".join(processing.paragraphs)
+    assert "Fragencheck" in processing_text
+    assert "sperren nie" in processing_text
+
+    integrity = next(s for s in content.tom.sections if s.heading.startswith("2."))
+    human_control = [p for p in integrity.paragraphs if "Letztentscheidung" in p]
+    assert human_control, "TOM integrity section lost the human-final-decision measure"
+    assert "Fragencheck" in human_control[0]
+    assert "Audit-Ereignis" in human_control[0]
+    assert "ersetzen die fachliche Genehmigung" in processing_text
+    assert "ohne Fragetext" in human_control[0]
+    assert "nie automatisch angewendet" in human_control[0]
+
+    retention = next(s for s in content.tom.sections if s.heading.startswith("5."))
+    assert any(
+        "serverseitig nicht gespeichert" in p and "Anthropic" in p
+        for p in retention.paragraphs
     )
 
 

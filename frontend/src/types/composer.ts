@@ -1,8 +1,9 @@
 import type { Tag } from '../api/tagsApi';
+import type { QuestionListSort } from '../utils/questionListParams';
 export type { Tag };
 
 // TF-406: sort order of the question pool in the exam composer.
-export type QuestionSort = 'newest' | 'most_used' | 'difficulty';
+export type QuestionSort = QuestionListSort;
 
 export enum ExamStatus {
   DRAFT = 'draft',
@@ -13,6 +14,12 @@ export enum ExamStatus {
 export interface ExamQuestion {
   id: number;
   question_id: number;
+  // EXAMCRAFT-198: pinned version (content below comes from it); null for
+  // legacy positions without a pin.
+  question_version_id?: number | null;
+  version_number?: number | null;
+  // Draft exams and exams with submissions: the current approved version differs from the pinned one.
+  newer_version?: { id: number; version_number: number } | null;
   position: number;
   points: number;
   section: string | null;
@@ -21,6 +28,7 @@ export interface ExamQuestion {
   difficulty: string;
   topic: string;
   bloom_level: number | null;
+  // Status of the pinned version; legacy positions without a pin carry the question's status.
   review_status: string;
   options: string[] | null;
   correct_answer: string | null;
@@ -49,12 +57,61 @@ export interface Exam {
   archived_at?: string | null;
   archived_by?: number | null;
   archive_reason?: string | null;
+  // EXAMCRAFT-8: persistent export marker (first export, never reset). Blocks deletion.
+  exported_at?: string | null;
   // Whether the exam has submissions (guard for the delete button).
   has_submissions?: boolean;
 }
 
 export interface ExamDetail extends Exam {
   questions: ExamQuestion[];
+}
+
+// EXAMCRAFT-190: result of re-pinning a position to the current approved version.
+export interface AdoptVersionResponse {
+  exam: ExamDetail;
+  // The Moodle question reference was cleared (Moodle still holds the old content).
+  moodle_reference_reset: boolean;
+}
+
+// EXAMCRAFT-212: re-pin and re-grade for exams with submissions.
+export type RegradeJobStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed';
+
+// EXAMCRAFT-214: the re-grade runs as a background job; the client polls it.
+export interface RegradeJob {
+  id: number;
+  exam_question_id: number;
+  status: RegradeJobStatus;
+  regraded_count: number;
+  // Answers whose AI grading failed; they keep their previous grade.
+  answers_failed: number;
+  error_codes: string[];
+  // Moodle holds feedback from an earlier push that no longer matches the grades.
+  // Only meaningful once the job is finished.
+  moodle_feedback_stale: boolean;
+  // EXAMCRAFT-265: a failed/partial job that «Wiederholen» may restart.
+  retryable: boolean;
+}
+
+export interface RepinAndRegradeResponse {
+  exam: ExamDetail;
+  regrade_job: RegradeJob;
+}
+
+// Mirrors the backend VersionDiffField.
+export interface VersionDiffField {
+  field: string;
+  pinned: unknown;
+  current: unknown;
+  changed: boolean;
+}
+
+export interface VersionDiff {
+  pinned_version_id: number | null;
+  pinned_version_number: number | null;
+  current_version_id: number | null;
+  current_version_number: number | null;
+  fields: VersionDiffField[];
 }
 
 export interface ExamListResponse { total: number; exams: Exam[]; }

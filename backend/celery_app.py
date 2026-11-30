@@ -268,6 +268,7 @@ celery_app = Celery(
         "tasks.maintenance_tasks",
         "tasks.diagnostics_tasks",  # TF-359 worker-pipeline verification
         "tasks.import_submissions_task",  # TF-412 async result import
+        "tasks.regrade_task",  # EXAMCRAFT-214 re-grade after re-pin
         "tasks.moodle_feedback_push_task",  # TF-435 feedback push back to Moodle
         "tasks.gdpr_tasks",  # TF-745 GDPR scheduled deletion
         # TF-759 review fix: was missing entirely, so the worker never
@@ -327,6 +328,11 @@ celery_app.conf.beat_schedule = {
     # TF-435: same watchdog for outbound MoodleFeedbackPushJob rows.
     "reap-stuck-moodle-feedback-jobs-every-5-minutes": {
         "task": "tasks.maintenance_tasks.reap_stuck_moodle_feedback_jobs",
+        "schedule": 300.0,  # 5 minutes
+    },
+    # EXAMCRAFT-214: same watchdog for RegradeJob rows.
+    "reap-stuck-regrade-jobs-every-5-minutes": {
+        "task": "tasks.maintenance_tasks.reap_stuck_regrade_jobs",
         "schedule": 300.0,  # 5 minutes
     },
     # TF-741: close ImpersonationSession rows nobody ended manually once
@@ -456,6 +462,12 @@ celery_app.conf.task_routes = {
         "queue": "import_processing",
         "routing_key": "import.process",
     },
+    # EXAMCRAFT-214: LLM-bound like the import, so it shares that queue (and
+    # the worker that already consumes it).
+    "tasks.regrade_task.regrade_exam_question": {
+        "queue": "import_processing",
+        "routing_key": "import.process",
+    },
     # TF-329 watchdogs + TF-745 GDPR sweep/deletion — all beat-scheduled
     # maintenance tasks. See the ``maintenance_processing`` queue comment.
     "tasks.maintenance_tasks.reconcile_stuck_jobs": {
@@ -463,6 +475,10 @@ celery_app.conf.task_routes = {
         "routing_key": "maintenance.process",
     },
     "tasks.maintenance_tasks.reap_stuck_import_jobs": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.maintenance_tasks.reap_stuck_regrade_jobs": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
     },
@@ -730,3 +746,55 @@ _premium_portfolio_watchdog_beat, _premium_portfolio_watchdog_routes = (
 )
 celery_app.conf.beat_schedule.update(_premium_portfolio_watchdog_beat)
 celery_app.conf.task_routes.update(_premium_portfolio_watchdog_routes)
+
+
+def _resolve_premium_ai_edit_reservation_sweep_registration(
+    deployment_mode: str,
+) -> tuple[dict, dict]:
+    """Bedingte Celery-Registrierung des KI-Reservations-Sweeps (EXAMCRAFT-247).
+
+    Gleiche Rückgabeform wie ``_resolve_premium_portfolio_watchdog_registration``:
+    leer ausserhalb von ``full`` oder wenn das Premium-Modul fehlt.
+    """
+    if deployment_mode != "full":
+        return {}, {}
+    try:
+        import premium.tasks.ai_edit_reservation_tasks  # noqa: F401
+    except ImportError as e:
+        logger.warning("Premium AI-edit reservation sweep not available: %s", e)
+        return {}, {}
+    except Exception as e:
+        logger.error(
+            "Premium AI-edit reservation sweep import failed unexpectedly — "
+            "degrading to no-op instead of crashing celery_app import: %s",
+            e,
+            exc_info=True,
+        )
+        return {}, {}
+
+    task_name = (
+        "premium.tasks.ai_edit_reservation_tasks.sweep_stale_ai_edit_reservations"
+    )
+    return (
+        {
+            "sweep-stale-ai-edit-reservations-every-10-minutes": {
+                "task": task_name,
+                "schedule": 600.0,  # 10 minutes
+            },
+        },
+        {
+            task_name: {
+                "queue": "maintenance_processing",
+                "routing_key": "maintenance.process",
+            },
+        },
+    )
+
+
+_premium_ai_edit_sweep_beat, _premium_ai_edit_sweep_routes = (
+    _resolve_premium_ai_edit_reservation_sweep_registration(
+        os.getenv("DEPLOYMENT_MODE", "core")
+    )
+)
+celery_app.conf.beat_schedule.update(_premium_ai_edit_sweep_beat)
+celery_app.conf.task_routes.update(_premium_ai_edit_sweep_routes)

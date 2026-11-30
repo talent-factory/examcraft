@@ -299,17 +299,21 @@ class TestCreateTag:
 
 
 from models.question_review import QuestionReview, ReviewStatus  # noqa: E402
+from services.question_version_service import create_question  # noqa: E402
 
 
 def make_question(
     test_db: Session, institution_id: int, created_by: int
 ) -> QuestionReview:
-    q = QuestionReview(
-        question_text="Was ist eine Klasse in Python?",
-        question_type="open_ended",
-        difficulty="medium",
-        topic="Python",
-        language="de",
+    q = create_question(
+        test_db,
+        content={
+            "question_text": "Was ist eine Klasse in Python?",
+            "question_type": "open_ended",
+            "difficulty": "medium",
+            "topic": "Python",
+            "language": "de",
+        },
         review_status=ReviewStatus.APPROVED.value,
         institution_id=institution_id,
         created_by=created_by,

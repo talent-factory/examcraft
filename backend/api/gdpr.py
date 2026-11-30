@@ -3,10 +3,18 @@ GDPR Compliance API Endpoints
 Provides data export and account deletion functionality
 """
 
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request
-from sqlalchemy.orm import Session
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    BackgroundTasks,
+    Request,
+    Response,
+)
+from sqlalchemy.orm import Session, selectinload
 from typing import Dict, Any
 import json
+from functools import partial
 from datetime import datetime, timezone
 import logging
 
@@ -31,13 +39,179 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/gdpr", tags=["GDPR"])
 
 
-@router.get("/export-data")
+def _collect_activity_logs(db: Session, user_id: int) -> Dict[str, Any]:
+    """Audit-log section, streamed in batches (``yield_per``) so the raw ORM
+    rows never pile up in memory. No row limit: Art. 15/20 requires the
+    complete data set, a silent cut-off would hand out an incomplete export."""
+    from models.auth import AuditLog
+
+    try:
+        rows = (
+            db.query(AuditLog)
+            .filter(AuditLog.user_id == user_id)
+            .order_by(AuditLog.created_at, AuditLog.id)
+            .yield_per(1000)
+        )
+        return {
+            "activity_logs": [
+                {
+                    "action": log.action,
+                    "timestamp": log.created_at.isoformat() if log.created_at else None,
+                    "ip_address": log.ip_address,
+                    "user_agent": log.user_agent,
+                }
+                for log in rows
+            ]
+        }
+    except Exception as e:
+        logger.error(f"Could not export activity logs: {e}", exc_info=True)
+        db.rollback()
+        return {"activity_logs": {"status": "unavailable", "reason": "export_failed"}}
+
+
+def _json_size(data: Any) -> int:
+    """Length of ``json.dumps(data, allow_nan=False)`` without building the
+    full string."""
+    return sum(
+        len(chunk) for chunk in json.JSONEncoder(allow_nan=False).iterencode(data)
+    )
+
+
+def _missing_sections(user_data: Dict[str, Any]) -> list[str]:
+    """Names of export sections that failed and carry the
+    ``{"status": "unavailable", ...}`` marker (partial export)."""
+    return sorted(
+        name
+        for name, value in user_data.items()
+        if isinstance(value, dict) and value.get("status") == "unavailable"
+    )
+
+
+def _collect_db_sections(db: Session, user_id: int) -> Dict[str, Any]:
+    """Documents, questions and exams (synchronous DB work, run in a threadpool
+    so it does not block the event loop)."""
+    user_data: Dict[str, Any] = {}
+    # Export documents
+    from models.document import Document
+
+    try:
+        documents = db.query(Document).filter(Document.user_id == user_id).all()
+        user_data["documents"] = [
+            {
+                "id": doc.id,
+                "filename": doc.filename,
+                "title": doc.title,
+                "upload_date": doc.created_at.isoformat() if doc.created_at else None,
+                "status": doc.status.value if doc.status else None,
+                "metadata": doc.doc_metadata,
+            }
+            for doc in documents
+        ]
+    except Exception as e:
+        logger.error(f"Could not export documents: {e}", exc_info=True)
+        db.rollback()
+        user_data["documents"] = {"status": "unavailable", "reason": "export_failed"}
+
+    # Export questions (if question model exists)
+    try:
+        from models.question_review import QuestionReview
+        from services.question_content import content_of
+
+        questions = (
+            db.query(QuestionReview)
+            .options(selectinload(QuestionReview.versions))
+            .filter(QuestionReview.created_by == user_id)
+            .all()
+        )
+        user_data["questions"] = [
+            {
+                "id": q.id,
+                "question_text": content.question_text,
+                "question_type": content.question_type,
+                "difficulty": content.difficulty,
+                "created_at": q.created_at.isoformat() if q.created_at else None,
+                "status": q.review_status,
+            }
+            for q, content in ((q, content_of(q)) for q in questions)
+        ]
+    except Exception as e:
+        # Sentry's LoggingIntegration only forwards ERROR+, and a broken
+        # question export should page on-call like any other partial
+        # GDPR export failure (see main.py's Sentry setup) rather than
+        # vanish into an app-log-only warning.
+        logger.error(f"Could not export questions: {e}", exc_info=True)
+        # After a DB error the transaction is aborted; without a rollback
+        # the following sections and the audit log would fail as well.
+        db.rollback()
+        # Like the Zitadel part: the reason is part of the export so the
+        # data subject (Art. 15/20) can see why the section is missing.
+        user_data["questions"] = {
+            "status": "unavailable",
+            "reason": "export_failed",
+        }
+
+    # Export exams (EXAMCRAFT-250): the section was declared but never
+    # filled, so Art. 15/20 exports silently omitted the user's exams.
+    try:
+        from models.exam import Exam
+
+        exams = (
+            db.query(Exam)
+            .options(selectinload(Exam.questions))
+            .filter(Exam.created_by == user_id)
+            .all()
+        )
+        user_data["exams"] = [
+            {
+                "id": exam.id,
+                "title": exam.title,
+                "course": exam.course,
+                "exam_date": exam.exam_date.isoformat() if exam.exam_date else None,
+                "status": exam.status,
+                "language": exam.language,
+                "visibility": exam.visibility.value if exam.visibility else None,
+                "total_points": exam.total_points,
+                "passing_percentage": exam.passing_percentage,
+                "time_limit_minutes": exam.time_limit_minutes,
+                "allowed_aids": exam.allowed_aids,
+                "instructions": exam.instructions,
+                "exam_questions": [
+                    {
+                        "question_id": eq.question_id,
+                        "position": eq.position,
+                        "points": eq.points,
+                        "section": eq.section,
+                    }
+                    for eq in exam.questions
+                ],
+                "created_at": exam.created_at.isoformat() if exam.created_at else None,
+                "archived_at": exam.archived_at.isoformat()
+                if exam.archived_at
+                else None,
+                "archive_reason": exam.archive_reason,
+                "exported_at": exam.exported_at.isoformat()
+                if exam.exported_at
+                else None,
+            }
+            for exam in exams
+        ]
+    except Exception as e:
+        logger.error(f"Could not export exams: {e}", exc_info=True)
+        db.rollback()
+        user_data["exams"] = {
+            "status": "unavailable",
+            "reason": "export_failed",
+        }
+    return user_data
+
+
+@router.get("/export-data", response_model=None)
 async def export_user_data(
     request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     audit_service: AuditService = Depends(),
-) -> Dict[str, Any]:
+) -> Response:
     """
     Export all user data in JSON format (GDPR Article 20 - Right to Data Portability)
 
@@ -47,9 +221,19 @@ async def export_user_data(
         - Documents
         - Generated questions
         - Exams
+        - Zitadel profile (identity data held in the IdP)
         - Activity logs
+
+    The body is the JSON envelope ``success`` / ``data`` / ``format`` /
+    ``gdpr_article``, returned as a raw ``Response`` serialized in the
+    threadpool. A section that fails shows
+    ``{"status": "unavailable", "reason": "export_failed"}`` instead.
     """
     locale = get_request_locale(request, current_user)
+    # A section's db.rollback() expires current_user; reading attributes
+    # afterwards would trigger a blocking lazy refresh on the event loop.
+    user_id = current_user.id
+    zitadel_sub = current_user.zitadel_sub
     try:
         logger.info(f"Data export requested by user: {current_user.email}")
 
@@ -83,62 +267,19 @@ async def export_user_data(
             "activity_logs": [],
         }
 
-        # Export documents
-        from models.document import Document
-
-        documents = db.query(Document).filter(Document.user_id == current_user.id).all()
-        user_data["documents"] = [
-            {
-                "id": doc.id,
-                "filename": doc.filename,
-                "title": doc.title,
-                "upload_date": doc.upload_date.isoformat() if doc.upload_date else None,
-                "status": doc.status,
-                "metadata": doc.metadata,
-            }
-            for doc in documents
-        ]
-
-        # Export questions (if question model exists)
-        try:
-            from models.question_review import QuestionReview
-
-            questions = (
-                db.query(QuestionReview)
-                .filter(QuestionReview.created_by == current_user.id)
-                .all()
-            )
-            user_data["questions"] = [
-                {
-                    "id": q.id,
-                    "question_text": q.question_text,
-                    "question_type": q.question_type,
-                    "difficulty": q.difficulty,
-                    "created_at": q.created_at.isoformat() if q.created_at else None,
-                    "status": q.status,
-                }
-                for q in questions
-            ]
-        except Exception as e:
-            # Sentry's LoggingIntegration only forwards ERROR+, and a broken
-            # question export should page on-call like any other partial
-            # GDPR export failure (see main.py's Sentry setup) rather than
-            # vanish into an app-log-only warning.
-            logger.error(f"Could not export questions: {e}", exc_info=True)
+        user_data.update(await run_in_threadpool(_collect_db_sections, db, user_id))
 
         # Zitadel-Profildaten (EXAMCRAFT-128): Identität liegt im IdP.
         # Bei jedem Fehlen steht der Grund im Export, damit die betroffene
         # Person (Art. 15/20) nachvollziehen kann, warum der Teil fehlt.
-        if not current_user.zitadel_sub:
+        if not zitadel_sub:
             user_data["zitadel_profile"] = {
                 "status": "not_available",
                 "reason": "no_profile",
             }
         else:
             try:
-                profile = await run_in_threadpool(
-                    fetch_zitadel_profile, current_user.zitadel_sub
-                )
+                profile = await run_in_threadpool(fetch_zitadel_profile, zitadel_sub)
                 user_data["zitadel_profile"] = profile or {
                     "status": "not_available",
                     "reason": "no_profile",
@@ -152,44 +293,37 @@ async def export_user_data(
                     else "temporarily_unavailable",
                 }
 
-        # Export audit logs
-        from models.auth import AuditLog
+        user_data.update(await run_in_threadpool(_collect_activity_logs, db, user_id))
 
-        audit_logs = (
-            db.query(AuditLog)
-            .filter(AuditLog.user_id == current_user.id)
-            .limit(1000)
-            .all()
-        )
-        user_data["activity_logs"] = [
-            {
-                "action": log.action,
-                "timestamp": log.created_at.isoformat() if log.created_at else None,
-                "ip_address": log.ip_address,
-                "user_agent": log.user_agent,
-            }
-            for log in audit_logs
-        ]
-
-        # Log the export action
+        # Log the export action. A partial export (EXAMCRAFT-253) is marked
+        # with the names of the missing sections only, no content.
+        missing_sections = _missing_sections(user_data)
         audit_service.log_action(
-            user_id=current_user.id,
+            user_id=user_id,
             action="data_export",
-            additional_data={"export_size": len(json.dumps(user_data))},
+            additional_data={
+                "export_size": await run_in_threadpool(_json_size, user_data),
+                "complete": not missing_sections,
+                "missing_sections": missing_sections,
+            },
             db=db,
         )
 
-        return {
+        # Serialize in the threadpool: returning the dict would make FastAPI
+        # run jsonable_encoder over the whole payload on the event loop.
+        # allow_nan=False keeps the body valid JSON (as Starlette's
+        # JSONResponse did): NaN/Infinity raise and end in the 500 path.
+        payload = {
             "success": True,
             "data": user_data,
             "format": "JSON",
             "gdpr_article": "Article 20 - Right to Data Portability",
         }
+        content = await run_in_threadpool(partial(json.dumps, allow_nan=False), payload)
+        return Response(content=content, media_type="application/json")
 
     except Exception as e:
-        logger.error(
-            f"Data export failed for user {current_user.id}: {e}", exc_info=True
-        )
+        logger.error(f"Data export failed for user {user_id}: {e}", exc_info=True)
         raise api_error(500, "gdpr_export_failed", locale)
 
 

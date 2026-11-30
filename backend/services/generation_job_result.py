@@ -15,6 +15,8 @@ scores, context length) and ``generation_time``.
 
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from services.question_content import content_of
+
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
@@ -42,11 +44,14 @@ def build_job_result(
     None covers jobs from before TF-964 (no link recorded) and jobs that
     never produced questions; callers then keep their previous behaviour.
     """
+    from sqlalchemy.orm import selectinload
+
     from models.document import Document
     from models.question_review import QuestionReview, QuestionSourceDocument
 
     reviews = (
         db.query(QuestionReview)
+        .options(selectinload(QuestionReview.versions))
         .filter(QuestionReview.generation_job_id == job.id)
         .order_by(QuestionReview.id)
         .all()
@@ -74,25 +79,25 @@ def build_job_result(
 
     questions = [
         {
-            "question_text": review.question_text,
-            "question_type": review.question_type,
-            "options": review.options,
-            "correct_answer": review.correct_answer,
-            "explanation": review.explanation,
-            "difficulty": review.difficulty,
-            "source_chunks": review.source_chunks or [],
-            "source_documents": review.source_documents or [],
+            "question_text": content.question_text,
+            "question_type": content.question_type,
+            "options": content.options,
+            "correct_answer": content.correct_answer,
+            "explanation": content.explanation,
+            "difficulty": content.difficulty,
+            "source_chunks": content.source_chunks or [],
+            "source_documents": content.source_documents or [],
             "source_document_ids": doc_ids_by_review.get(review.id, []),
-            "confidence_score": review.confidence_score or 0.0,
-            "bloom_level": review.bloom_level,
-            "estimated_time_minutes": review.estimated_time_minutes,
-            "generation_metadata": review.generation_metadata,
+            "confidence_score": content.confidence_score or 0.0,
+            "bloom_level": content.bloom_level,
+            "estimated_time_minutes": content.estimated_time_minutes,
+            "generation_metadata": content.generation_metadata,
             "competency_code": (
-                review.competency.code if review.competency is not None else None
+                content.competency.code if content.competency is not None else None
             ),
-            "ln_level": review.ln_level,
+            "ln_level": content.ln_level,
         }
-        for review in reviews
+        for review, content in ((r, content_of(r)) for r in reviews)
     ]
 
     # Same keys and rounding as the premium RAG service's quality metrics, but
@@ -118,9 +123,10 @@ def build_job_result(
     if job.context_limited:
         quality_metrics["context_limited"] = True
 
-    topic = job.topic or reviews[0].topic
+    first = content_of(reviews[0])
+    topic = job.topic or first.topic
     return {
-        "exam_id": reviews[0].exam_id,
+        "exam_id": first.exam_id,
         "topic": topic,
         "questions": questions,
         "context_summary": {

@@ -25,6 +25,7 @@ from models.question_review import (
     ReviewStatus,
     QuestionSourceDocument,
 )
+from services.question_version_service import create_question
 from models.exam import Exam, ExamQuestion
 from models.document import Document
 from models.auth import AuditLog
@@ -134,11 +135,14 @@ def make_document(db, institution_id, user_id, suffix="d"):
 def make_question(
     db, institution_id, status=ReviewStatus.APPROVED.value, archived_at=None
 ):
-    q = QuestionReview(
-        question_text="Was ist Information?",
-        question_type="open_ended",
-        difficulty="easy",
-        topic="Information",
+    q = create_question(
+        db,
+        content={
+            "question_text": "Was ist Information?",
+            "question_type": "open_ended",
+            "difficulty": "easy",
+            "topic": "Information",
+        },
         review_status=status,
         institution_id=institution_id,
         archived_at=archived_at,
@@ -258,7 +262,7 @@ def test_restore_clears_archive(qa_db, qa_client):
     assert q.review_status == ReviewStatus.APPROVED.value  # status unchanged
     h = (
         qa_db.query(ReviewHistory)
-        .filter_by(question_id=q.id, action="restored")
+        .filter_by(question_id=q.id, action="unarchived")
         .first()
     )
     assert h is not None

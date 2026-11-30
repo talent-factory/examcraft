@@ -163,6 +163,11 @@ class Exam(Base):
     )
     archive_reason = Column(Text, nullable=True)
 
+    # EXAMCRAFT-8: persistent export marker. Set on the first successful
+    # export and never reset (unfinalize/archive/restore leave it alone), so
+    # the delete guard cannot be bypassed via exported -> draft -> archive.
+    exported_at = Column(DateTime(), nullable=True)
+
     institution = relationship(
         "Institution",
         foreign_keys=[institution_id],
@@ -240,6 +245,16 @@ class ExamQuestion(Base):
         ForeignKey("question_reviews.id", ondelete="CASCADE"),
         nullable=False,
     )
+    # EXAMCRAFT-192/206: the pinned version; every position has one (NOT NULL).
+    # The write paths enforce that it belongs to question_id.
+    question_version_id = Column(
+        Integer,
+        ForeignKey(
+            "question_versions.id", name="fk_exam_questions_question_version_id"
+        ),
+        nullable=False,
+        index=True,
+    )
     position = Column(Integer, nullable=False)
     points = Column(Float, nullable=False)
     section = Column(String(100), nullable=True)
@@ -247,6 +262,10 @@ class ExamQuestion(Base):
 
     exam = relationship("Exam", back_populates="questions")
     question = relationship("QuestionReview")
+    # EXAMCRAFT-198: the pinned content snapshot of this position.
+    question_version = relationship(
+        "QuestionVersion", foreign_keys=[question_version_id]
+    )
 
     __table_args__ = (
         UniqueConstraint("exam_id", "question_id", name="uq_exam_question"),

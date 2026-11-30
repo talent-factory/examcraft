@@ -3,13 +3,13 @@ Exam Composer API Endpoints for ExamCraft AI
 CRUD, question management, auto-fill, finalize, and export.
 """
 
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 from datetime import date, datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func as sa_func
+from sqlalchemy import func as sa_func, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from database import get_db
 from models.exam import Exam, ExamQuestion, ExamStatus, ExamVisibility
@@ -20,6 +20,21 @@ from models.tag import QuestionTag
 from api.tags import TagOut
 from api.question_review import _serialize_competency
 from utils.question_options import normalize_options
+from utils.question_query import (
+    VIEW_APPROVED,
+    QuestionListParams,
+    parse_document_ids,
+    parse_tag_ids,
+    run_list_query,
+    validate_paging_and_sort,
+)
+from services import question_version_service as qvs
+from services.question_content import (
+    content_of,
+    effective_column,
+    join_effective_version,
+)
+from models.question_version import QuestionVersion, QuestionVersionStatus
 from services.translation_service import DEFAULT_LOCALE, get_request_locale, t
 from utils.auth_utils import require_permission
 from utils.download_filename import content_disposition, filename_stem
@@ -118,9 +133,20 @@ class ExamGradingSchemeUpdate(BaseModel):
     updated_at: datetime = Field(..., description="For optimistic locking")
 
 
+class NewerVersionOut(BaseModel):
+    """EXAMCRAFT-198: the current approved version differs from the pinned one."""
+
+    id: int
+    version_number: int
+
+
 class ExamQuestionOut(BaseModel):
     id: int
     question_id: int
+    # EXAMCRAFT-198: the pinned version (content below comes from it).
+    question_version_id: Optional[int] = None
+    version_number: Optional[int] = None
+    newer_version: Optional[NewerVersionOut] = None
     position: int
     points: float
     section: Optional[str]
@@ -162,6 +188,8 @@ class ExamOut(BaseModel):
     archived_at: Optional[datetime] = None
     archived_by: Optional[int] = None
     archive_reason: Optional[str] = None
+    # EXAMCRAFT-8: persistent export marker (first successful export, never reset).
+    exported_at: Optional[datetime] = None
     # Whether the exam has submissions — needed by the frontend for the
     # ``canDelete`` logic (disabled state of the delete button).
     has_submissions: bool = False
@@ -172,6 +200,57 @@ class ExamOut(BaseModel):
 
 class ExamDetailOut(ExamOut):
     questions: List[ExamQuestionOut] = []
+
+
+class AdoptVersionOut(BaseModel):
+    """Result of adopting the current approved version for one position."""
+
+    exam: ExamDetailOut
+    moodle_reference_reset: bool
+
+
+class RepinAndRegradeRequest(BaseModel):
+    """Target version and mandatory reason for a re-pin on an exam with submissions."""
+
+    target_version_id: int
+    reason: str = Field(..., max_length=500)
+
+
+class RegradeJobOut(BaseModel):
+    """State of the background re-grade started by a re-pin (EXAMCRAFT-214)."""
+
+    id: int
+    exam_question_id: int
+    status: str
+    regraded_count: int
+    answers_failed: int
+    error_codes: list[str] = Field(default_factory=list)
+    # Only meaningful once the job is terminal; False while it runs.
+    moodle_feedback_stale: bool = False
+    # EXAMCRAFT-265: a failed/partial job that may be restarted via ``.../retry``.
+    retryable: bool = False
+
+
+class RepinAndRegradeOut(BaseModel):
+    """Result of re-pinning a position; the re-grade runs as a background job."""
+
+    exam: ExamDetailOut
+    regrade_job: RegradeJobOut
+
+
+class VersionDiffField(BaseModel):
+    field: str
+    pinned: Optional[Any] = None
+    current: Optional[Any] = None
+    changed: bool
+
+
+class VersionDiffOut(BaseModel):
+    pinned_version_id: Optional[int] = None
+    pinned_version_number: Optional[int] = None
+    current_version_id: Optional[int] = None
+    current_version_number: Optional[int] = None
+    fields: List[VersionDiffField] = []
 
 
 class ExamListOut(BaseModel):
@@ -222,7 +301,15 @@ def _get_exam_or_404(
     """
     exam = (
         db.query(Exam)
-        .options(joinedload(Exam.questions).joinedload(ExamQuestion.question))
+        .options(
+            joinedload(Exam.questions).joinedload(ExamQuestion.question),
+            # EXAMCRAFT-198: avoid one lazy load per position (pinned version,
+            # and the question's versions for the "newer version" hint).
+            joinedload(Exam.questions).joinedload(ExamQuestion.question_version),
+            joinedload(Exam.questions)
+            .joinedload(ExamQuestion.question)
+            .selectinload(QuestionReview.versions),
+        )
         .filter(Exam.id == exam_id)
         .first()
     )
@@ -273,6 +360,7 @@ def _exam_to_out(exam: Exam, has_submissions: Optional[bool] = None) -> dict:
         "archived_at": exam.archived_at,
         "archived_by": exam.archived_by,
         "archive_reason": exam.archive_reason,
+        "exported_at": exam.exported_at,
         "has_submissions": has_submissions,
     }
 
@@ -296,7 +384,9 @@ def _exam_delete_block_reason(db: Session, exam: Exam, locale: str) -> Optional[
     """
     if exam.archived_at is None:
         return t("delete_exam_requires_archive", locale=locale)
-    if exam.status == ExamStatus.EXPORTED.value:
+    # EXAMCRAFT-8: the persistent marker decides, not the current status —
+    # otherwise exported -> draft -> archive would circumvent the guard.
+    if exam.exported_at is not None or exam.status == ExamStatus.EXPORTED.value:
         return t("delete_exam_exported", locale=locale)
     if _exam_has_submissions(db, exam.id):
         return t("delete_exam_has_submissions", locale=locale)
@@ -346,28 +436,66 @@ def _resolve_grading_scheme_id(
     return institution.default_grading_scheme_id if institution else None
 
 
+def _newer_version(exam: Exam, eq: ExamQuestion) -> Optional[dict]:
+    """Hint «new version available».
+
+    Draft exams, plus frozen exams with submissions (EXAMCRAFT-212: the hint
+    offers «re-pin and re-grade» there). Never for frozen exams without them.
+    """
+    if exam.status != ExamStatus.DRAFT.value and not exam.submissions:
+        return None
+    current_id = eq.question.current_approved_version_id
+    if current_id is None or current_id == eq.question_version_id:
+        return None
+    current = qvs.get_current_approved_version(eq.question)
+    if current is None:
+        return None
+    return {"id": current.id, "version_number": current.version_number}
+
+
 def _exam_detail_to_out(exam: Exam) -> dict:
     data = _exam_to_out(exam)
-    data["questions"] = [
-        {
-            "id": eq.id,
-            "question_id": eq.question_id,
-            "position": eq.position,
-            "points": eq.points,
-            "section": eq.section,
-            "question_text": eq.question.question_text,
-            "question_type": eq.question.question_type,
-            "difficulty": eq.question.difficulty,
-            "topic": eq.question.topic,
-            "bloom_level": eq.question.bloom_level,
-            "review_status": eq.question.review_status,
-            "options": eq.question.options,
-            "correct_answer": eq.question.correct_answer,
-            "explanation": eq.question.explanation,
-        }
-        for eq in exam.questions
-    ]
+    rows = []
+    for eq in exam.questions:
+        # EXAMCRAFT-198: content comes from the pinned version.
+        src = eq.question_version
+        rows.append(
+            {
+                "id": eq.id,
+                "question_id": eq.question_id,
+                "question_version_id": eq.question_version_id,
+                "version_number": eq.question_version.version_number,
+                "newer_version": _newer_version(exam, eq),
+                "position": eq.position,
+                "points": eq.points,
+                "section": eq.section,
+                "question_text": src.question_text,
+                "question_type": src.question_type,
+                "difficulty": src.difficulty,
+                "topic": src.topic,
+                "bloom_level": src.bloom_level,
+                "review_status": src.review_status,
+                "options": src.options,
+                "correct_answer": src.correct_answer,
+                "explanation": src.explanation,
+            }
+        )
+    data["questions"] = rows
     return data
+
+
+def _pin_current_version(
+    db: Session, question: QuestionReview, locale: str
+) -> QuestionVersion:
+    """The version a new position pins: the current approved one (EXAMCRAFT-198)."""
+    version = qvs.get_current_approved_version(question)
+    if version is None:
+        logger.warning(
+            "Question %s is approved but has no current approved version",
+            question.id,
+        )
+        raise api_error(400, "exams_question_not_approved", locale)
+    return version
 
 
 def _resolve_exam_visibility_for_create(
@@ -677,8 +805,7 @@ async def list_approved_questions(
         None, pattern="^(single_choice|multiple_choice|open_ended|true_false)$"
     ),
     # TF-406: subject filter facets (competency level, competency,
-    # quality tier) and "never used". Fields live on the QuestionReview
-    # model; facets are AND-combined.
+    # quality tier) and "never used". Facets are AND-combined.
     ln_level: Optional[int] = Query(
         None, ge=1, le=4, description="TF-400 competency level (1-4)"
     ),
@@ -687,108 +814,61 @@ async def list_approved_questions(
     unused: bool = Query(
         False, description="Only questions with no exam usage (usage_count=0)"
     ),
-    search: Optional[str] = Query(None, max_length=500),
+    search: Optional[str] = Query(
+        None, max_length=500, description="Question text or ID (#412 / 412)"
+    ),
     tag_ids: Optional[str] = Query(None, description="Comma-separated tag IDs"),
     document_ids: Optional[str] = Query(
         None, description="Comma-separated document IDs"
     ),
     sort: str = Query(
         "newest",
-        pattern="^(most_used|newest|difficulty)$",
-        description="Sort order for the results",
+        description=(
+            "newest, oldest, most_used, least_used, difficulty or bloom (ties by id)"
+        ),
     ),
-    limit: int = Query(50, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    limit: int = Query(50, description="Page size: 25, 50 or 100"),
+    offset: int = Query(0, ge=0, le=1_000_000_000),
     current_user: User = Depends(require_permission("create_exams")),
     db: Session = Depends(get_db),
 ):
-    """Browse approved questions for exam composition."""
+    """Browse approved questions for exam composition.
+
+    Search/filter/sort/pagination come from the shared query builder
+    (``utils/question_query``, EXAMCRAFT-194), the same semantics as the catalog.
+    """
     locale = get_request_locale(request, current_user)
-    query = db.query(QuestionReview).filter(
-        QuestionReview.review_status == ReviewStatus.APPROVED.value,
-        # TF-396: don't offer archived questions for reuse
-        QuestionReview.archived_at.is_(None),
+    validate_paging_and_sort(limit, sort, locale)
+    params = QuestionListParams(
+        search=search,
+        topic=topic,
+        difficulty=difficulty,
+        bloom_level=bloom_level,
+        question_type=question_type,
+        ln_level=ln_level,
+        competency_id=competency_id,
+        quality_tier=quality_tier,
+        tag_ids=parse_tag_ids(tag_ids, locale),
+        document_ids=parse_document_ids(document_ids, locale),
+        unused=unused,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+        view=VIEW_APPROVED,
+    )
+    base_query = (
+        db.query(QuestionReview)
+        .options(selectinload(QuestionReview.versions))
+        .filter(
+            QuestionReview.review_status == ReviewStatus.APPROVED.value,
+            # TF-396: don't offer archived questions for reuse
+            QuestionReview.archived_at.is_(None),
+        )
     )
     # TF-642: visibility-aware question pool (private/team/institution +
     # questions:read_all bypass), replaces the plain institution boundary.
-    query = filter_questions_for_user(query, current_user, db)
-
-    if topic:
-        query = query.filter(QuestionReview.topic.ilike(f"%{topic}%"))
-    if difficulty:
-        query = query.filter(QuestionReview.difficulty == difficulty)
-    if bloom_level:
-        query = query.filter(QuestionReview.bloom_level == bloom_level)
-    if question_type:
-        query = query.filter(QuestionReview.question_type == question_type)
-    if ln_level:
-        query = query.filter(QuestionReview.ln_level == ln_level)
-    if competency_id:
-        query = query.filter(QuestionReview.competency_id == competency_id)
-    if quality_tier:
-        query = query.filter(QuestionReview.quality_tier == quality_tier)
-    if search:
-        query = query.filter(QuestionReview.question_text.ilike(f"%{search}%"))
-    if tag_ids:
-        parsed_tag_ids = [int(i) for i in tag_ids.split(",") if i.strip().isdigit()]
-        if not parsed_tag_ids:
-            raise api_error(422, "exams_tag_ids_invalid", locale)
-        query = query.filter(
-            QuestionReview.id.in_(
-                db.query(QuestionTag.question_id).filter(
-                    QuestionTag.tag_id.in_(parsed_tag_ids)
-                )
-            )
-        )
-    if document_ids:
-        parsed_ids = [int(i) for i in document_ids.split(",") if i.strip().isdigit()]
-        if parsed_ids:
-            linked_ids_select = (
-                db.query(QuestionSourceDocument.question_id)
-                .filter(QuestionSourceDocument.document_id.in_(parsed_ids))
-                .distinct()
-            )
-            query = query.filter(QuestionReview.id.in_(linked_ids_select))
-
-    if unused:
-        # "never used" — no ExamQuestion row references the question at
-        # all (usage_count=0). Correlated NOT EXISTS subquery.
-        query = query.filter(
-            ~db.query(ExamQuestion.id)
-            .filter(ExamQuestion.question_id == QuestionReview.id)
-            .exists()
-        )
-
-    total = query.count()
-
-    # TF-406: sorting. "newest" (default) = previous behavior.
-    if sort == "most_used":
-        usage_sort_sq = (
-            db.query(
-                ExamQuestion.question_id.label("qid"),
-                sa_func.count(ExamQuestion.id).label("uses"),
-            )
-            .group_by(ExamQuestion.question_id)
-            .subquery()
-        )
-        query = query.outerjoin(
-            usage_sort_sq, usage_sort_sq.c.qid == QuestionReview.id
-        ).order_by(
-            sa_func.coalesce(usage_sort_sq.c.uses, 0).desc(),
-            QuestionReview.created_at.desc(),
-        )
-    elif sort == "difficulty":
-        difficulty_rank = case(
-            (QuestionReview.difficulty == "easy", 1),
-            (QuestionReview.difficulty == "medium", 2),
-            (QuestionReview.difficulty == "hard", 3),
-            else_=4,
-        )
-        query = query.order_by(difficulty_rank.asc(), QuestionReview.created_at.desc())
-    else:  # "newest"
-        query = query.order_by(QuestionReview.created_at.desc())
-
-    questions = query.limit(limit).offset(offset).all()
+    base_query = filter_questions_for_user(base_query, current_user, db)
+    total, questions = run_list_query(base_query, params, db)
 
     question_ids = [q.id for q in questions]
     usage_counts = {}
@@ -812,15 +892,23 @@ async def list_approved_questions(
 
     result = []
     for q in questions:
+        # EXAMCRAFT-204: content of the current approved version.
+        content = qvs.get_current_approved_version(q)
+        if content is None:
+            logger.error(
+                "approved question %s has no current approved version; skipped",
+                q.id,
+            )
+            continue
         result.append(
             {
                 "id": q.id,
-                "question_text": q.question_text,
-                "question_type": q.question_type,
-                "difficulty": q.difficulty,
-                "topic": q.topic,
-                "bloom_level": q.bloom_level,
-                "options": q.options,
+                "question_text": content.question_text,
+                "question_type": content.question_type,
+                "difficulty": content.difficulty,
+                "topic": content.topic,
+                "bloom_level": content.bloom_level,
+                "options": content.options,
                 "usage_count": usage_counts.get(q.id, 0),
                 "tags": [
                     {
@@ -886,10 +974,11 @@ async def get_approved_question(
         or 0
     )
 
-    correct = question.correct_answer
+    content = content_of(question)
+    correct = content.correct_answer
     options = [
         {"text": opt, "is_correct": opt == correct}
-        for opt in (normalize_options(question.options) or [])
+        for opt in (normalize_options(content.options) or [])
     ]
 
     source_documents: list[dict] = []
@@ -920,19 +1009,19 @@ async def get_approved_question(
 
     return ApprovedQuestionDetailOut(
         id=question.id,
-        question_text=question.question_text,
-        question_type=question.question_type,
-        difficulty=question.difficulty,
-        topic=question.topic,
-        language=question.language,
-        bloom_level=question.bloom_level,
-        ln_level=question.ln_level,
-        estimated_time_minutes=question.estimated_time_minutes,
+        question_text=content.question_text,
+        question_type=content.question_type,
+        difficulty=content.difficulty,
+        topic=content.topic,
+        language=content.language,
+        bloom_level=content.bloom_level,
+        ln_level=content.ln_level,
+        estimated_time_minutes=content.estimated_time_minutes,
         options=options,
-        correct_answer=question.correct_answer,
-        explanation=question.explanation,
+        correct_answer=content.correct_answer,
+        explanation=content.explanation,
         usage_count=usage_count,
-        competency=_serialize_competency(question),
+        competency=_serialize_competency(content),
         source_documents=source_documents,
     )
 
@@ -1212,6 +1301,7 @@ async def delete_exam(
         "archived_at": exam.archived_at.isoformat() if exam.archived_at else None,
         "archived_by": exam.archived_by,
         "archive_reason": exam.archive_reason,
+        "exported_at": exam.exported_at.isoformat() if exam.exported_at else None,
     }
 
     from services.audit_service import AuditService
@@ -1396,12 +1486,14 @@ async def add_questions(
 
         if question.review_status != ReviewStatus.APPROVED.value:
             raise api_error(400, "exams_question_not_approved", locale)
+        version = _pin_current_version(db, question, locale)
 
         max_pos += 1
-        points = suggest_points(question.question_type, question.difficulty)
+        points = suggest_points(version.question_type, version.difficulty)
         eq = ExamQuestion(
             exam_id=exam.id,
             question_id=qid,
+            question_version_id=version.id,
             position=max_pos,
             points=points,
         )
@@ -1729,15 +1821,31 @@ def _validate_distribution(
 def _build_candidate_query(
     exam: Exam, request: AutoFillRequest, current_user: User, db: Session
 ):
-    """Build filtered query for approved question candidates."""
-    query = db.query(QuestionReview).filter(
-        QuestionReview.review_status == ReviewStatus.APPROVED.value,
-        # TF-396: don't offer archived questions for reuse
-        QuestionReview.archived_at.is_(None),
+    """Build filtered query for approved question candidates.
+
+    Returns the query and the alias of the effective question version; content
+    filters read the version, not the content columns (EXAMCRAFT-217).
+    """
+    query = (
+        db.query(QuestionReview)
+        .options(selectinload(QuestionReview.versions))
+        .filter(
+            QuestionReview.review_status == ReviewStatus.APPROVED.value,
+            # TF-396: don't offer archived questions for reuse
+            QuestionReview.archived_at.is_(None),
+            # EXAMCRAFT-198: only questions that can be pinned. Inconsistent rows
+            # (approved but no current version) must not abort the whole bulk run.
+            # Questions without any version yet are backfilled lazily on pinning.
+            or_(
+                QuestionReview.current_approved_version_id.isnot(None),
+                ~QuestionReview.versions.any(),
+            ),
+        )
     )
     # TF-642: same question pool as list_approved_questions — auto-compose
     # must not propose questions that manual search hides.
     query = filter_questions_for_user(query, current_user, db)
+    query, effective = join_effective_version(query)
 
     # Exclude already-added and user-excluded questions
     existing_qids = {eq.question_id for eq in exam.questions}
@@ -1747,13 +1855,21 @@ def _build_candidate_query(
 
     # Apply filters
     if request.topic:
-        query = query.filter(QuestionReview.topic.ilike(f"%{request.topic}%"))
+        query = query.filter(
+            effective_column(effective, "topic").ilike(f"%{request.topic}%")
+        )
     if request.difficulty:
-        query = query.filter(QuestionReview.difficulty.in_(request.difficulty))
+        query = query.filter(
+            effective_column(effective, "difficulty").in_(request.difficulty)
+        )
     if request.bloom_level_min:
-        query = query.filter(QuestionReview.bloom_level >= request.bloom_level_min)
+        query = query.filter(
+            effective_column(effective, "bloom_level") >= request.bloom_level_min
+        )
     if request.question_types:
-        query = query.filter(QuestionReview.question_type.in_(request.question_types))
+        query = query.filter(
+            effective_column(effective, "question_type").in_(request.question_types)
+        )
     if request.document_ids:
         linked_ids = (
             db.query(QuestionSourceDocument.question_id)
@@ -1762,7 +1878,7 @@ def _build_candidate_query(
         )
         query = query.filter(QuestionReview.id.in_(linked_ids))
 
-    return query
+    return query, effective
 
 
 def _commit_exam_changes(
@@ -1819,13 +1935,15 @@ def _auto_compose(
             locale=locale,
         )
 
-    query = _build_candidate_query(exam, request, current_user, db)
+    query, effective = _build_candidate_query(exam, request, current_user, db)
 
     # Exclude NULL metadata when corresponding constraints are active
     if request.bloom_distribution:
-        query = query.filter(QuestionReview.bloom_level.isnot(None))
+        query = query.filter(effective_column(effective, "bloom_level").isnot(None))
     if request.target_duration_minutes:
-        query = query.filter(QuestionReview.estimated_time_minutes.isnot(None))
+        query = query.filter(
+            effective_column(effective, "estimated_time_minutes").isnot(None)
+        )
 
     all_candidates = query.all()
     if not all_candidates:
@@ -1834,14 +1952,14 @@ def _auto_compose(
     candidates = [
         QuestionCandidate(
             id=q.id,
-            question_text=q.question_text,
-            question_type=q.question_type,
-            difficulty=q.difficulty,
-            topic=q.topic,
-            bloom_level=q.bloom_level,
-            estimated_time_minutes=q.estimated_time_minutes,
+            question_text=content.question_text,
+            question_type=content.question_type,
+            difficulty=content.difficulty,
+            topic=content.topic,
+            bloom_level=content.bloom_level,
+            estimated_time_minutes=content.estimated_time_minutes,
         )
-        for q in all_candidates
+        for q, content in ((q, content_of(q)) for q in all_candidates)
     ]
 
     constraints = CompositionConstraints(
@@ -1886,13 +2004,18 @@ def _auto_compose(
             ),
         )
 
-    # Apply mode: add questions to exam
+    # Apply mode: add questions to exam, pinned to the current approved version
+    by_id = {c.id: c for c in all_candidates}
+    pins = {
+        q.id: _pin_current_version(db, by_id[q.id], locale).id for q in result.questions
+    }
     max_pos = max((eq.position for eq in exam.questions), default=0)
     for q in result.questions:
         max_pos += 1
         eq = ExamQuestion(
             exam_id=exam.id,
             question_id=q.id,
+            question_version_id=pins[q.id],
             position=max_pos,
             points=q.suggested_points,
         )
@@ -1912,7 +2035,7 @@ def _auto_fill_simple(
     """Simple mode: random selection by count."""
     count = request.count or 5
 
-    query = _build_candidate_query(exam, request, current_user, db)
+    query, _ = _build_candidate_query(exam, request, current_user, db)
     candidates = query.order_by(sa_func.random()).limit(count).all()
     if not candidates:
         raise api_error(404, "exams_no_matching_questions", locale)
@@ -1920,16 +2043,605 @@ def _auto_fill_simple(
     max_pos = max((eq.position for eq in exam.questions), default=0)
     for q in candidates:
         max_pos += 1
+        version = _pin_current_version(db, q, locale)
         eq = ExamQuestion(
             exam_id=exam.id,
             question_id=q.id,
+            question_version_id=version.id,
             position=max_pos,
-            points=suggest_points(q.question_type, q.difficulty),
+            points=suggest_points(version.question_type, version.difficulty),
         )
         db.add(eq)
 
     _commit_exam_changes(exam, db, "auto_fill", locale=locale)
     return _exam_detail_to_out(exam)
+
+
+# --- Version pin: adopt / diff (EXAMCRAFT-198) ---
+
+_DIFF_FIELDS = (
+    "question_text",
+    "question_type",
+    "options",
+    "correct_answer",
+    "explanation",
+    "difficulty",
+    "topic",
+    "bloom_level",
+    "ln_level",
+    "estimated_time_minutes",
+)
+
+
+def _get_exam_question_or_404(exam: Exam, eq_id: int, locale: str) -> ExamQuestion:
+    eq = next((q for q in exam.questions if q.id == eq_id), None)
+    if eq is None:
+        raise api_error(404, "exams_exam_question_not_found", locale)
+    return eq
+
+
+@router.get("/{exam_id}/questions/{eq_id}/version-diff", response_model=VersionDiffOut)
+async def get_exam_question_version_diff(
+    exam_id: int,
+    eq_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_exams")),
+    db: Session = Depends(get_db),
+):
+    """Field-wise comparison of the pinned and the current approved version."""
+    locale = get_request_locale(http_request, current_user)
+    exam = _get_exam_or_404(exam_id, db, current_user, locale)
+    eq = _get_exam_question_or_404(exam, eq_id, locale)
+    pinned = eq.question_version
+    current = qvs.get_current_approved_version(eq.question)
+    return VersionDiffOut(
+        pinned_version_id=pinned.id if pinned else None,
+        pinned_version_number=pinned.version_number if pinned else None,
+        current_version_id=current.id if current else None,
+        current_version_number=current.version_number if current else None,
+        fields=[
+            VersionDiffField(
+                field=f,
+                pinned=getattr(pinned, f, None),
+                current=getattr(current, f, None),
+                changed=getattr(pinned, f, None) != getattr(current, f, None),
+            )
+            for f in _DIFF_FIELDS
+        ],
+    )
+
+
+@router.post(
+    "/{exam_id}/questions/{eq_id}/adopt-version", response_model=AdoptVersionOut
+)
+async def adopt_current_version(
+    exam_id: int,
+    eq_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_exams")),
+    db: Session = Depends(get_db),
+):
+    """Re-pin one position to the current approved version.
+
+    Draft exams without submissions only. Points, position and section stay;
+    the Moodle question reference and any version link in ``external_refs``
+    are cleared (slot and quiz id stay) because Moodle holds the old content.
+    """
+    locale = get_request_locale(http_request, current_user)
+    exam = _get_exam_or_404(
+        exam_id, db, current_user, locale, allow_read_all_bypass=False
+    )
+    _require_draft(exam, locale)
+    if _exam_has_submissions(db, exam.id):
+        raise api_error(409, "exams_adopt_has_submissions", locale)
+    eq = _get_exam_question_or_404(exam, eq_id, locale)
+
+    current = qvs.get_current_approved_version(eq.question)
+    if current is None:
+        raise api_error(400, "exams_question_not_approved", locale)
+    if eq.question_version_id == current.id:
+        raise api_error(409, "exams_version_already_current", locale)
+
+    old_version_id = eq.question_version_id
+    eq.question_version_id = current.id
+    refs = dict(eq.external_refs or {})
+    reset = any(k in refs for k in ("moodle_question_id", "question_version_id"))
+    refs.pop("moodle_question_id", None)
+    refs.pop("question_version_id", None)
+    eq.external_refs = refs or None
+
+    try:
+        db.flush()
+        db.commit()
+        db.refresh(exam)
+    except IntegrityError as exc:
+        db.rollback()
+        logger.error("IntegrityError in adopt_version for exam %s: %s", exam_id, exc)
+        raise api_error(409, "exams_conflict", locale)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error("Database error in adopt_version for exam %s: %s", exam_id, exc)
+        raise api_error(500, "exams_db_error", locale)
+
+    from services.audit_service import AuditService
+
+    # Audit: field names and ids only, never question content.
+    AuditService.log_action(
+        db,
+        action="adopt_exam_question_version",
+        status=AuditService.STATUS_SUCCESS,
+        user_id=current_user.id,
+        resource_type="exam",
+        resource_id=str(exam.id),
+        request=http_request,
+        additional_data={
+            "exam_question_id": eq_id,
+            "question_id": eq.question_id,
+            "from_version_id": old_version_id,
+            "to_version_id": current.id,
+            "moodle_reference_reset": reset,
+        },
+    )
+    return AdoptVersionOut(exam=_exam_detail_to_out(exam), moodle_reference_reset=reset)
+
+
+def _moodle_feedback_stale(db: Session, exam_id: int) -> bool:
+    """True if any position carries a Moodle quiz reference and a feedback push ran.
+
+    Deliberately exam-wide, so it can over-report when the pushed position is a
+    different one. Completed and failed pushes count (a failed push may already
+    have written part of the feedback); queued or processing jobs do not.
+    """
+    from models.submission import MoodleFeedbackPushJob
+
+    refs = (
+        db.query(ExamQuestion.external_refs)
+        .filter(ExamQuestion.exam_id == exam_id)
+        .all()
+    )
+    if not any(r and r.get("moodle_quiz_id") for (r,) in refs):
+        return False
+    return (
+        db.query(MoodleFeedbackPushJob.id)
+        .filter(
+            MoodleFeedbackPushJob.exam_id == exam_id,
+            MoodleFeedbackPushJob.status.in_(("completed", "failed")),
+        )
+        .first()
+        is not None
+    )
+
+
+_REGRADE_TERMINAL = ("succeeded", "partial", "failed")
+
+
+def _regrade_retry_blocked(db: Session, job: Any) -> bool:
+    """Whether ``job`` cannot be retried (EXAMCRAFT-265).
+
+    Only the newest job of a position may be retried, only when it ended
+    ``failed``/``partial`` and the position still carries the version it was
+    re-graded to (an enqueue failure rolled the pin back: re-pin instead).
+    """
+    if job.status not in ("failed", "partial"):
+        return True
+    eq = db.get(ExamQuestion, job.exam_question_id)
+    if eq is None or eq.question_version_id != job.to_version_id:
+        return True
+    # Same gate as the re-pin: a version withdrawn since must not be graded
+    # against again.
+    target = db.get(QuestionVersion, job.to_version_id)
+    if (
+        target is None
+        or target.question_id != eq.question_id
+        or target.review_status != QuestionVersionStatus.APPROVED.value
+    ):
+        return True
+    from models.submission import RegradeJob
+
+    newest = (
+        db.query(RegradeJob.id)
+        .filter(RegradeJob.exam_question_id == job.exam_question_id)
+        .order_by(RegradeJob.id.desc())
+        .first()
+    )
+    if newest is None or newest[0] != job.id:
+        return True
+    return False
+
+
+def _regrade_job_out(db: Session, job: Any) -> RegradeJobOut:
+    terminal = job.status in _REGRADE_TERMINAL
+    stale = False
+    # A failed job may still have changed grades before it died.
+    if terminal and (job.status != "failed" or job.regraded_count > 0):
+        try:
+            stale = _moodle_feedback_stale(db, job.exam_id)
+        except SQLAlchemyError:
+            logger.exception("Moodle stale check failed, exam %s", job.exam_id)
+            db.rollback()
+            stale = True  # conservative: tell the teacher to re-send the feedback
+    return RegradeJobOut(
+        id=job.id,
+        exam_question_id=job.exam_question_id,
+        status=job.status,
+        regraded_count=job.regraded_count,
+        answers_failed=job.answers_failed,
+        error_codes=[
+            e["code"]
+            for e in (job.error_log or [])
+            if isinstance(e, dict) and e.get("code")
+        ],
+        moodle_feedback_stale=stale,
+        retryable=not _regrade_retry_blocked(db, job),
+    )
+
+
+@router.post(
+    "/{exam_id}/questions/{eq_id}/repin-and-regrade",
+    response_model=RepinAndRegradeOut,
+    status_code=202,
+)
+def repin_and_regrade(
+    exam_id: int,
+    eq_id: int,
+    body: RepinAndRegradeRequest,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_exams")),
+    _grader: User = Depends(require_permission("submissions:grade")),
+    db: Session = Depends(get_db),
+):
+    """Re-pin one position of an exam *with submissions* and start the re-grade.
+
+    Counterpart of ``adopt-version`` for exams that already have submissions.
+    The target must be an approved version of the same question. Pin, audit
+    entry and a ``queued`` ``RegradeJob`` are committed in one transaction; the
+    re-grade itself (one LLM call per open answer) runs in a Celery task, so
+    the request returns ``202`` at once and the client polls
+    ``GET /{exam_id}/regrade-jobs/{job_id}``. ``manual_override`` grades stay,
+    all others go back to ``proposed``; an answer whose LLM call fails keeps its
+    previous grade. Unlike ``adopt-version`` the Moodle question reference is
+    left untouched and no push is triggered; the finished job flags stale Moodle
+    feedback instead. Needs both ``create_exams`` and ``submissions:grade``.
+    """
+    from models.submission import RegradeJob
+    from services.audit_service import AuditService
+    from tasks.regrade_task import regrade_exam_question
+
+    locale = get_request_locale(http_request, current_user)
+    exam = _get_exam_or_404(
+        exam_id, db, current_user, locale, allow_read_all_bypass=False
+    )
+    if not _exam_has_submissions(db, exam.id):
+        raise api_error(409, "exams_repin_no_submissions", locale)
+    eq = _get_exam_question_or_404(exam, eq_id, locale)
+
+    reason = body.reason.strip()
+    if not reason:
+        raise api_error(422, "exams_repin_reason_required", locale)
+
+    # Scoped to this position's question: a missing id and a version of another
+    # question look the same, so ids of foreign questions cannot be probed.
+    target = (
+        db.query(QuestionVersion)
+        .filter(
+            QuestionVersion.id == body.target_version_id,
+            QuestionVersion.question_id == eq.question_id,
+        )
+        .first()
+    )
+    if target is None:
+        raise api_error(404, "exams_repin_target_not_found", locale)
+    if target.review_status != QuestionVersionStatus.APPROVED.value:
+        raise api_error(400, "exams_repin_target_not_approved", locale)
+    if eq.question_version_id == target.id:
+        # Same version is only allowed as a retry: the last re-grade of this
+        # position did not finish cleanly, so some grades still belong to the
+        # old version.
+        last_job = (
+            db.query(RegradeJob)
+            .filter(RegradeJob.exam_question_id == eq.id)
+            .order_by(RegradeJob.id.desc())
+            .first()
+        )
+        is_retry = (
+            last_job is not None
+            and last_job.status in ("failed", "partial")
+            and last_job.to_version_id == target.id
+        )
+        if not is_retry:
+            raise api_error(409, "exams_repin_same_version", locale)
+    # Two runs on one position would grade against each other's pin. Lock the
+    # position first so concurrent requests queue up behind each other and the
+    # second one sees the first one's job.
+    db.query(ExamQuestion.id).filter(ExamQuestion.id == eq.id).with_for_update().first()
+    running = (
+        db.query(RegradeJob.id)
+        .filter(
+            RegradeJob.exam_question_id == eq.id,
+            RegradeJob.status.in_(("queued", "running")),
+        )
+        .first()
+    )
+    if running is not None:
+        raise api_error(409, "exams_repin_job_running", locale)
+
+    old_version_id = eq.question_version_id
+    try:
+        eq.question_version_id = target.id
+        job = RegradeJob(
+            institution_id=exam.institution_id,
+            exam_id=exam.id,
+            exam_question_id=eq.id,
+            from_version_id=old_version_id,
+            to_version_id=target.id,
+            status="queued",
+            triggered_by=current_user.id,
+        )
+        db.add(job)
+        db.flush()
+        # Audit in the same transaction as the pin: a pin change must not be
+        # committed without its audit trail. Ids and the stated reason only;
+        # never question content or student data. The outcome is audited by
+        # the task (``repin_regrade_completed``).
+        audit = AuditService.log_action(
+            db,
+            action="repin_regrade_exam_question",
+            status=AuditService.STATUS_SUCCESS,
+            user_id=current_user.id,
+            resource_type="exam",
+            resource_id=str(exam.id),
+            request=http_request,
+            additional_data={
+                "exam_question_id": eq_id,
+                "question_id": eq.question_id,
+                "from_version_id": old_version_id,
+                "to_version_id": target.id,
+                "reason": reason,
+                "regrade_job_id": job.id,
+            },
+            commit=False,
+        )
+        if audit is None:
+            db.rollback()
+            raise api_error(500, "exams_db_error", locale)
+        db.commit()
+    except AppHTTPException:
+        raise
+    except IntegrityError:
+        db.rollback()
+        logger.exception("IntegrityError in repin_and_regrade exam %s", exam_id)
+        raise api_error(409, "exams_conflict", locale)
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("Database error in repin_and_regrade exam %s", exam_id)
+        raise api_error(500, "exams_db_error", locale)
+    job_id = job.id
+
+    try:
+        regrade_exam_question.apply_async(kwargs={"regrade_job_id": job_id})
+    except Exception:
+        logger.exception(
+            "Re-grade job %s could not be enqueued, exam %s", job_id, exam_id
+        )
+        # No grade was touched yet, so undo the pin: the teacher can simply try
+        # again instead of being stuck with «same version» on a position that
+        # was never re-graded.
+        try:
+            db.rollback()
+            eq = db.get(ExamQuestion, eq_id)
+            # Only undo our own pin; a concurrent re-pin must not be clobbered.
+            if eq.question_version_id == target.id:
+                eq.question_version_id = old_version_id
+            failed_job = db.get(RegradeJob, job_id)
+            failed_job.status = "failed"
+            failed_job.error_log = [
+                {"code": "regrade_enqueue_failed", "reason": "enqueue", "params": {}}
+            ]
+            db.commit()
+        except Exception:  # noqa: BLE001 — already in the error path
+            logger.exception(
+                "Could not undo the pin after enqueue failure, exam %s", exam_id
+            )
+            db.rollback()
+        raise api_error(503, "exams_repin_enqueue_failed", locale)
+
+    # Everything below runs after the commit: the pin is persisted and the job
+    # is queued, so a failure here must not look like a failed re-pin.
+    try:
+        db.refresh(exam)
+        detail = _exam_detail_to_out(exam)
+        job = db.get(RegradeJob, job_id)
+        job_out = _regrade_job_out(db, job)
+    except Exception:
+        logger.exception(
+            "Re-pin of exam %s was committed but the response could not be built",
+            exam_id,
+        )
+        # Distinct code: the client must not read this as a failed re-pin.
+        raise api_error(500, "exams_repin_response_failed", locale)
+    return RepinAndRegradeOut(exam=detail, regrade_job=job_out)
+
+
+@router.get(
+    "/{exam_id}/regrade-jobs/{job_id}",
+    response_model=RegradeJobOut,
+)
+def get_regrade_job(
+    exam_id: int,
+    job_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_exams")),
+    _grader: User = Depends(require_permission("submissions:grade")),
+    db: Session = Depends(get_db),
+):
+    """Progress of the re-grade started by ``repin-and-regrade`` (polling)."""
+    from models.submission import RegradeJob
+
+    locale = get_request_locale(http_request, current_user)
+    exam = _get_exam_or_404(
+        exam_id, db, current_user, locale, allow_read_all_bypass=False
+    )
+    job = (
+        db.query(RegradeJob)
+        .filter(RegradeJob.id == job_id, RegradeJob.exam_id == exam.id)
+        .first()
+    )
+    if job is None:
+        raise api_error(404, "exams_regrade_job_not_found", locale)
+    return _regrade_job_out(db, job)
+
+
+@router.get(
+    "/{exam_id}/regrade-jobs",
+    response_model=list[RegradeJobOut],
+)
+def list_regrade_jobs(
+    exam_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_exams")),
+    _grader: User = Depends(require_permission("submissions:grade")),
+    db: Session = Depends(get_db),
+):
+    """Newest re-grade job per position, so the page can show it after a reload."""
+    from models.submission import RegradeJob
+
+    locale = get_request_locale(http_request, current_user)
+    exam = _get_exam_or_404(
+        exam_id, db, current_user, locale, allow_read_all_bypass=False
+    )
+    newest = (
+        db.query(sa_func.max(RegradeJob.id))
+        .filter(RegradeJob.exam_id == exam.id)
+        .group_by(RegradeJob.exam_question_id)
+    )
+    jobs = (
+        db.query(RegradeJob)
+        .filter(RegradeJob.id.in_(newest.scalar_subquery()))
+        .order_by(RegradeJob.id)
+        .all()
+    )
+    return [_regrade_job_out(db, job) for job in jobs]
+
+
+@router.post(
+    "/{exam_id}/regrade-jobs/{job_id}/retry",
+    response_model=RegradeJobOut,
+    status_code=202,
+)
+def retry_regrade_job(
+    exam_id: int,
+    job_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_exams")),
+    _grader: User = Depends(require_permission("submissions:grade")),
+    db: Session = Depends(get_db),
+):
+    """Start a new re-grade for a position whose last job failed or was partial.
+
+    The pin stays where it is; a new ``queued`` job (same versions) is created
+    and dispatched, so the teacher needs neither a new reason nor a newer
+    version. Answers that already carry the new grade are re-graded again, as
+    in the same-version retry of ``repin-and-regrade``.
+    """
+    from models.submission import RegradeJob
+    from services.audit_service import AuditService
+    from tasks.regrade_task import regrade_exam_question
+
+    locale = get_request_locale(http_request, current_user)
+    exam = _get_exam_or_404(
+        exam_id, db, current_user, locale, allow_read_all_bypass=False
+    )
+    old = (
+        db.query(RegradeJob)
+        .filter(RegradeJob.id == job_id, RegradeJob.exam_id == exam.id)
+        .first()
+    )
+    if old is None:
+        raise api_error(404, "exams_regrade_job_not_found", locale)
+    eq_id = old.exam_question_id
+    # Same lock as the re-pin: concurrent retries queue up and the second one
+    # sees the first one's job.
+    db.query(ExamQuestion.id).filter(ExamQuestion.id == eq_id).with_for_update().first()
+    running = (
+        db.query(RegradeJob.id)
+        .filter(
+            RegradeJob.exam_question_id == eq_id,
+            RegradeJob.status.in_(("queued", "running")),
+        )
+        .first()
+    )
+    if running is not None:
+        raise api_error(409, "exams_repin_job_running", locale)
+    db.refresh(old)
+    if _regrade_retry_blocked(db, old):
+        raise api_error(409, "exams_regrade_retry_not_possible", locale)
+
+    try:
+        job = RegradeJob(
+            institution_id=exam.institution_id,
+            exam_id=exam.id,
+            exam_question_id=eq_id,
+            from_version_id=old.from_version_id,
+            to_version_id=old.to_version_id,
+            status="queued",
+            triggered_by=current_user.id,
+        )
+        db.add(job)
+        db.flush()
+        audit = AuditService.log_action(
+            db,
+            action="retry_regrade_exam_question",
+            status=AuditService.STATUS_SUCCESS,
+            user_id=current_user.id,
+            resource_type="exam",
+            resource_id=str(exam.id),
+            request=http_request,
+            # Ids only; never question content or student data.
+            additional_data={
+                "exam_question_id": eq_id,
+                "retried_job_id": old.id,
+                "regrade_job_id": job.id,
+                "to_version_id": old.to_version_id,
+            },
+            commit=False,
+        )
+        if audit is None:
+            db.rollback()
+            raise api_error(500, "exams_db_error", locale)
+        db.commit()
+    except AppHTTPException:
+        raise
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("Database error in retry_regrade_job exam %s", exam_id)
+        raise api_error(500, "exams_db_error", locale)
+    new_id = job.id
+
+    try:
+        regrade_exam_question.apply_async(kwargs={"regrade_job_id": new_id})
+    except Exception:
+        logger.exception(
+            "Re-grade job %s could not be enqueued, exam %s", new_id, exam_id
+        )
+        try:
+            db.rollback()
+            failed_job = db.get(RegradeJob, new_id)
+            failed_job.status = "failed"
+            failed_job.error_log = [
+                {"code": "regrade_enqueue_failed", "reason": "enqueue", "params": {}}
+            ]
+            db.commit()
+        except Exception:  # noqa: BLE001 — already in the error path
+            logger.exception(
+                "Could not fail re-grade job %s (exam %s) after enqueue failure; "
+                "the stuck-job reaper will close it",
+                new_id,
+                exam_id,
+            )
+            db.rollback()
+        raise api_error(503, "exams_regrade_retry_enqueue_failed", locale)
+
+    return _regrade_job_out(db, db.get(RegradeJob, new_id))
 
 
 # --- Finalize / Unfinalize ---
@@ -1952,11 +2664,25 @@ async def finalize_exam(
     if not exam.questions:
         raise api_error(400, "exams_cannot_finalize_empty", locale)
 
-    # Check all questions are still approved
+    # EXAMCRAFT-198: a position is valid if its *pinned* version is approved.
+    # A withdrawn pinned version blocks finalization (error names the
+    # positions).
+    withdrawn = [
+        eq.position
+        for eq in exam.questions
+        if eq.question_version.review_status == QuestionVersionStatus.WITHDRAWN.value
+    ]
+    if withdrawn:
+        raise api_error(
+            400,
+            "exams_pinned_version_withdrawn",
+            locale,
+            positions=", ".join(str(p) for p in sorted(withdrawn)),
+        )
     non_approved = [
         eq
         for eq in exam.questions
-        if eq.question.review_status != ReviewStatus.APPROVED.value
+        if eq.question_version.review_status != ReviewStatus.APPROVED.value
     ]
     if non_approved:
         raise api_error(400, "exams_questions_not_approved", locale)
@@ -1983,13 +2709,19 @@ async def unfinalize_exam(
     current_user: User = Depends(require_permission("create_exams")),
     db: Session = Depends(get_db),
 ):
-    """Revert exam from finalized/exported to draft."""
+    """Revert exam from finalized/exported to draft.
+
+    Blocked (409) once submissions exist.
+    """
     locale = get_request_locale(request, current_user)
     exam = _get_exam_or_404(
         exam_id, db, current_user, locale, allow_read_all_bypass=False
     )
     if exam.status not in (ExamStatus.FINALIZED.value, ExamStatus.EXPORTED.value):
         raise api_error(400, "exams_already_draft", locale)
+    # With submissions the graded content must stay frozen (EXAMCRAFT-197).
+    if _exam_has_submissions(db, exam.id):
+        raise api_error(409, "exams_unfinalize_has_submissions", locale)
 
     exam.status = ExamStatus.DRAFT.value
     try:
@@ -2121,10 +2853,13 @@ async def export_exam(
         # handing the Dozent a file with nothing in it.
         raise api_error(400, "exams_export_all_questions_unscoreable", locale)
 
-    # Update status to exported if currently finalized
+    # Update status to exported if currently finalized; set the persistent
+    # marker on the first successful export (EXAMCRAFT-8, never reset).
     if exam.status == ExamStatus.FINALIZED.value:
         exam.status = ExamStatus.EXPORTED.value
-        db.commit()
+    if exam.exported_at is None:
+        exam.exported_at = datetime.utcnow()
+    db.commit()
 
     return Response(
         content=content,

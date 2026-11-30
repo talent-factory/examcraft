@@ -13,14 +13,17 @@ kaputt (das Attribut heisst ``password_hash``).
 
 from unittest.mock import patch
 
+from sqlalchemy import text
+
 import pytest
 from fastapi.testclient import TestClient
 
 from database import get_db
 from main import app
-from models.auth import Institution, User, UserStatus
+from models.auth import AuditLog, Institution, User, UserStatus
 from services.auth_service import AuthService
 from tests.conftest import login_headers as _login_headers
+from services.question_version_service import create_question
 
 client = TestClient(app)
 
@@ -162,6 +165,7 @@ def test_export_data_marks_zitadel_profile_unavailable_on_error(
         "status": "unavailable",
         "reason": "temporarily_unavailable",
     }
+    _assert_export_audit_marker(test_db, gdpr_test_user.id, ["zitadel_profile"])
 
 
 def test_request_deletion_returns_200_and_sets_schedule(test_client, gdpr_test_user):
@@ -282,20 +286,37 @@ def test_delete_account_now_returns_500_when_fail_closed_audit_log_fails(
 # ============================================================================
 
 
+def _assert_export_audit_marker(db, user_id, missing):
+    """EXAMCRAFT-253: the data_export entry marks a partial export and names
+    the missing sections (names only, no content)."""
+    import json
+
+    entry = (
+        db.query(AuditLog)
+        .filter(AuditLog.user_id == user_id, AuditLog.action == "data_export")
+        .one()
+    )
+    audit_data = json.loads(entry.additional_data)
+    assert audit_data["complete"] is False
+    assert audit_data["missing_sections"] == missing
+
+
 def test_export_data_continues_when_question_export_fails(
     test_client, gdpr_test_user, db, monkeypatch
 ):
     """Der Fragen-Export ist ein separat abgefangener Teilschritt (nicht der
     äussere 500-Handler): schlägt er fehl, liefert /export-data trotzdem 200
-    mit einer leeren `questions`-Liste statt den ganzen Export platzen zu
-    lassen."""
+    und nennt im Abschnitt `questions` den Grund (wie beim Zitadel-Teil),
+    statt den ganzen Export platzen zu lassen."""
     from models.question_review import QuestionReview
 
     real_query = db.query
 
     def failing_query(model, *args, **kwargs):
         if model is QuestionReview:
-            raise RuntimeError("question export boom")
+            # A real DB error aborts the Postgres transaction; without the
+            # rollback in the export, every following query would fail.
+            db.execute(text("SELECT 1/0"))
         return real_query(model, *args, **kwargs)
 
     monkeypatch.setattr(db, "query", failing_query)
@@ -307,13 +328,112 @@ def test_export_data_continues_when_question_export_fails(
         response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
 
     assert response.status_code == 200
-    assert response.json()["data"]["questions"] == []
+    assert response.json()["data"]["questions"] == {
+        "status": "unavailable",
+        "reason": "export_failed",
+    }
     # The failure must actually be observable (Sentry only forwards ERROR+,
     # see main.py's Sentry setup) — not silently swallowed as a warning.
     # caplog is unreliable in the full suite (propagation gets disabled by
     # another test), so patch the module logger directly instead.
     mock_error.assert_called_once()
     assert mock_error.call_args.kwargs.get("exc_info") is True
+    # The export continues after the failure and is still audited.
+    monkeypatch.undo()
+    _assert_export_audit_marker(db, gdpr_test_user.id, ["questions"])
+
+
+def test_export_data_includes_questions_and_documents(test_client, gdpr_test_user, db):
+    """Regression (EXAMCRAFT-249): der Export las `q.status` statt
+    `review_status` (AttributeError, vom breiten except verschluckt) und im
+    Dokument-Abschnitt `upload_date`/`metadata` statt `created_at`/
+    `doc_metadata`. Alle bisherigen Tests liefen ohne Fragen und Dokumente."""
+    from models.document import Document, DocumentStatus
+
+    question = create_question(
+        db,
+        content={
+            "question_text": "Was ist ein Export?",
+            "question_type": "single_choice",
+            "difficulty": "medium",
+            "topic": "DSGVO",
+        },
+        institution_id=gdpr_test_user.institution_id,
+        created_by=gdpr_test_user.id,
+        review_status="approved",
+    )
+    document = Document(
+        filename="skript.pdf",
+        original_filename="skript.pdf",
+        file_path="/tmp/skript.pdf",
+        file_size=10,
+        mime_type="application/pdf",
+        status=DocumentStatus.UPLOADED,
+        user_id=gdpr_test_user.id,
+        doc_metadata={"title": "Skript"},
+    )
+    db.add_all([question, document])
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert [q["question_text"] for q in data["questions"]] == ["Was ist ein Export?"]
+    assert data["questions"][0]["status"] == "approved"
+    assert len(data["documents"]) == 1
+    assert data["documents"][0]["status"] == DocumentStatus.UPLOADED.value
+    assert data["documents"][0]["title"] == "Skript"
+    assert data["documents"][0]["metadata"] == {"title": "Skript"}
+    assert data["documents"][0]["upload_date"] is not None
+
+
+def test_export_data_excludes_other_users_data(test_client, gdpr_test_user, db):
+    """Der Export darf keine Fragen oder Dokumente anderer Nutzer enthalten."""
+    from models.document import Document, DocumentStatus
+
+    other = User(
+        email="other@gdpr-api-test-institution.ch",
+        password_hash=AuthService.get_password_hash("testpassword123"),
+        first_name="Other",
+        last_name="User",
+        institution_id=gdpr_test_user.institution_id,
+        status=UserStatus.ACTIVE.value,
+    )
+    db.add(other)
+    db.commit()
+    db.add_all(
+        [
+            create_question(
+                db,
+                content={
+                    "question_text": "Fremde Frage",
+                    "question_type": "single_choice",
+                    "difficulty": "medium",
+                    "topic": "DSGVO",
+                },
+                institution_id=other.institution_id,
+                created_by=other.id,
+            ),
+            Document(
+                filename="fremd.pdf",
+                original_filename="fremd.pdf",
+                file_path="/tmp/fremd.pdf",
+                file_size=10,
+                mime_type="application/pdf",
+                status=DocumentStatus.UPLOADED,
+                user_id=other.id,
+            ),
+        ]
+    )
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    data = test_client.get("/api/v1/gdpr/export-data", headers=headers).json()["data"]
+
+    assert data["questions"] == []
+    assert data["documents"] == []
 
 
 def test_export_data_returns_500_on_unexpected_error(
@@ -425,7 +545,7 @@ def test_delete_account_now_zitadel_failure_keeps_user(
     assert test_db.get(User, user_id) is not None
 
 
-def test_export_data_without_sub_states_reason(test_client, gdpr_test_user):
+def test_export_data_without_sub_states_reason(test_client, gdpr_test_user, db):
     from unittest.mock import patch
 
     headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
@@ -438,6 +558,17 @@ def test_export_data_without_sub_states_reason(test_client, gdpr_test_user):
         "status": "not_available",
         "reason": "no_profile",
     }
+    # EXAMCRAFT-253: "not_available" is no failure, so the export stays complete.
+    import json
+
+    entry = (
+        db.query(AuditLog)
+        .filter(AuditLog.user_id == gdpr_test_user.id, AuditLog.action == "data_export")
+        .one()
+    )
+    audit_data = json.loads(entry.additional_data)
+    assert audit_data["complete"] is True
+    assert audit_data["missing_sections"] == []
 
 
 def test_export_data_zitadel_config_error_states_reason(
@@ -474,3 +605,284 @@ def test_export_data_zitadel_404_states_reason(test_client, test_db, gdpr_test_u
         "status": "not_available",
         "reason": "no_profile",
     }
+
+
+def test_export_data_includes_own_exams_only(test_client, gdpr_test_user, db):
+    """Regression (EXAMCRAFT-250): `exams` blieb im Export immer leer."""
+    from models.exam import Exam
+
+    other = User(
+        email="other-exams@gdpr-api-test-institution.ch",
+        password_hash=AuthService.get_password_hash("testpassword123"),
+        first_name="Other",
+        last_name="Exams",
+        institution_id=gdpr_test_user.institution_id,
+        status=UserStatus.ACTIVE.value,
+    )
+    db.add(other)
+    db.commit()
+    db.add_all(
+        [
+            Exam(
+                title="Meine Prüfung",
+                course="Datenschutz",
+                institution_id=gdpr_test_user.institution_id,
+                created_by=gdpr_test_user.id,
+            ),
+            Exam(
+                title="Fremde Prüfung",
+                institution_id=other.institution_id,
+                created_by=other.id,
+            ),
+        ]
+    )
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    data = test_client.get("/api/v1/gdpr/export-data", headers=headers).json()["data"]
+
+    assert [e["title"] for e in data["exams"]] == ["Meine Prüfung"]
+    assert data["exams"][0]["course"] == "Datenschutz"
+    assert data["exams"][0]["visibility"] == "institution"
+    assert data["exams"][0]["exam_questions"] == []
+    assert data["exams"][0]["archive_reason"] is None
+
+
+def test_export_data_audit_log_is_not_truncated(test_client, gdpr_test_user, db):
+    """Regression (EXAMCRAFT-250): der Audit-Log wurde still auf 1000 Zeilen
+    gekappt, der Export war damit unvollständig."""
+    db.add_all(
+        AuditLog(user_id=gdpr_test_user.id, action="probe", status="success")
+        for _ in range(1005)
+    )
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    data = test_client.get("/api/v1/gdpr/export-data", headers=headers).json()["data"]
+
+    assert sum(1 for log in data["activity_logs"] if log["action"] == "probe") == 1005
+
+
+def test_export_data_continues_when_exam_export_fails(
+    test_client, gdpr_test_user, db, monkeypatch
+):
+    """Der Prüfungs-Export ist wie der Fragen-Export ein separat abgefangener
+    Teilschritt: Fehler → 200, Grund im Abschnitt `exams`, Rollback, der
+    Audit-Log-Abschnitt und der `data_export`-Audit-Eintrag bleiben erhalten."""
+    from models.exam import Exam
+
+    real_query = db.query
+
+    def failing_query(model, *args, **kwargs):
+        if model is Exam:
+            # A real DB error aborts the Postgres transaction; without the
+            # rollback in the export, the following queries would fail too.
+            db.execute(text("SELECT 1/0"))
+        return real_query(model, *args, **kwargs)
+
+    monkeypatch.setattr(db, "query", failing_query)
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    import api.gdpr as gdpr_module
+
+    with patch.object(gdpr_module.logger, "error") as mock_error:
+        response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["exams"] == {"status": "unavailable", "reason": "export_failed"}
+    assert isinstance(data["activity_logs"], list)
+    mock_error.assert_called_once()
+    assert mock_error.call_args.kwargs.get("exc_info") is True
+    monkeypatch.undo()
+    _assert_export_audit_marker(db, gdpr_test_user.id, ["exams"])
+
+
+def test_export_data_documents_section_guarded(
+    test_client, gdpr_test_user, db, monkeypatch
+):
+    """EXAMCRAFT-251: ein Fehler im Dokument-Abschnitt führt nicht mehr zum 500,
+    sondern nennt den Grund im Abschnitt `documents`."""
+    from models.document import Document
+
+    real_query = db.query
+
+    def failing_query(model, *args, **kwargs):
+        if model is Document:
+            db.execute(text("SELECT 1/0"))
+        return real_query(model, *args, **kwargs)
+
+    monkeypatch.setattr(db, "query", failing_query)
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["documents"] == {"status": "unavailable", "reason": "export_failed"}
+    assert isinstance(data["activity_logs"], list)
+    monkeypatch.undo()
+    _assert_export_audit_marker(db, gdpr_test_user.id, ["documents"])
+
+
+def test_export_data_activity_logs_section_guarded(
+    test_client, gdpr_test_user, db, monkeypatch
+):
+    """EXAMCRAFT-251: auch der Audit-Log-Abschnitt hat einen eigenen Fehlerschutz;
+    der `data_export`-Eintrag wird trotzdem geschrieben."""
+    real_query = db.query
+
+    def failing_query(model, *args, **kwargs):
+        if model is AuditLog:
+            db.execute(text("SELECT 1/0"))
+        return real_query(model, *args, **kwargs)
+
+    monkeypatch.setattr(db, "query", failing_query)
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["data"]["activity_logs"] == {
+        "status": "unavailable",
+        "reason": "export_failed",
+    }
+    monkeypatch.undo()
+    _assert_export_audit_marker(db, gdpr_test_user.id, ["activity_logs"])
+
+
+def test_export_data_audit_entry_lists_all_missing_sections_sorted(
+    test_client, gdpr_test_user, db, monkeypatch
+):
+    """EXAMCRAFT-253: several failing sections are all named, sorted."""
+    from models.document import Document
+    from models.exam import Exam
+
+    real_query = db.query
+
+    def failing_query(model, *args, **kwargs):
+        if model in (Document, Exam):
+            db.execute(text("SELECT 1/0"))
+        return real_query(model, *args, **kwargs)
+
+    gdpr_test_user.zitadel_sub = "sub-export-multi"
+    db.commit()
+    monkeypatch.setattr(db, "query", failing_query)
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    with patch("api.gdpr.fetch_zitadel_profile", side_effect=ConnectionError("down")):
+        response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    monkeypatch.undo()
+    _assert_export_audit_marker(
+        db, gdpr_test_user.id, ["documents", "exams", "zitadel_profile"]
+    )
+
+
+def test_missing_sections_only_counts_unavailable_markers():
+    """EXAMCRAFT-253: only dicts with status "unavailable" count as missing."""
+    from api.gdpr import _missing_sections
+
+    assert _missing_sections(
+        {
+            "b": {"status": "unavailable", "reason": "export_failed"},
+            "a": {"status": "unavailable", "reason": "x"},
+            "ok": [],
+            "n": 3,
+            "profile": {"status": "not_available", "reason": "no_profile"},
+            "data": {"id": 1},
+        }
+    ) == ["a", "b"]
+    assert _missing_sections({}) == []
+
+
+def test_json_size_matches_json_dumps():
+    """EXAMCRAFT-251: export_size bleibt identisch zu len(json.dumps(...))."""
+    import json
+
+    from api.gdpr import _json_size
+
+    payload = {"a": [1, 2.5, None, True], "b": {"ü": "Größe €"}, "c": []}
+    assert _json_size(payload) == len(json.dumps(payload))
+
+
+def test_export_data_activity_logs_ordered_and_fields_mapped(
+    test_client, gdpr_test_user, db
+):
+    """EXAMCRAFT-251: der gestreamte Audit-Log bleibt nach created_at, id
+    sortiert (auch über die yield_per-Batchgrenze) und behält sein Feldformat."""
+    from datetime import datetime, timedelta, timezone
+
+    base = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    rows = [
+        AuditLog(
+            user_id=gdpr_test_user.id,
+            action=f"ord-{i:04d}",
+            status="success",
+            created_at=base + timedelta(seconds=i),
+            ip_address="203.0.113.7",
+            user_agent="pytest-agent",
+        )
+        for i in range(1100)
+    ]
+    # In umgekehrter Reihenfolge einfügen, damit die Sortierung nicht zufällig stimmt.
+    db.add_all(reversed(rows))
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    data = test_client.get("/api/v1/gdpr/export-data", headers=headers).json()["data"]
+
+    probes = [log for log in data["activity_logs"] if log["action"].startswith("ord-")]
+    assert [log["action"] for log in probes] == [f"ord-{i:04d}" for i in range(1100)]
+    assert probes[0] == {
+        "action": "ord-0000",
+        "timestamp": base.isoformat(),
+        "ip_address": "203.0.113.7",
+        "user_agent": "pytest-agent",
+    }
+
+
+def test_export_data_audit_entry_records_export_size(
+    test_client, gdpr_test_user, db, monkeypatch
+):
+    """EXAMCRAFT-251: der data_export-Eintrag speichert die vom Endpoint
+    berechnete export_size."""
+    import api.gdpr as gdpr_module
+
+    sizes = []
+    real = gdpr_module._json_size
+
+    def spy(data):
+        sizes.append(real(data))
+        return sizes[-1]
+
+    monkeypatch.setattr(gdpr_module, "_json_size", spy)
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    assert (
+        test_client.get("/api/v1/gdpr/export-data", headers=headers).status_code == 200
+    )
+
+    entry = (
+        db.query(AuditLog)
+        .filter(AuditLog.user_id == gdpr_test_user.id, AuditLog.action == "data_export")
+        .one()
+    )
+    assert len(sizes) == 1
+    import json
+
+    assert json.loads(entry.additional_data)["export_size"] == sizes[0] > 0
+    # EXAMCRAFT-253: a full export is marked complete, without missing sections.
+    audit_data = json.loads(entry.additional_data)
+    assert audit_data["complete"] is True
+    assert audit_data["missing_sections"] == []
+
+
+def test_json_size_rejects_nan():
+    """EXAMCRAFT-251: wie json.dumps(allow_nan=False) im Endpoint lehnt auch die
+    Grössenberechnung NaN ab, statt ungültiges JSON zu messen."""
+    from api.gdpr import _json_size
+
+    with pytest.raises(ValueError):
+        _json_size({"x": float("nan")})

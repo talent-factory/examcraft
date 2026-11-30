@@ -31,6 +31,8 @@ ALIAS_GRADING = "examcraft/grading"
 ALIAS_EMBEDDING = "tf/embedding-small"
 ALIAS_CHAT = "examcraft/chat"
 ALIAS_WIZARD = "examcraft/wizard"
+# EXAMCRAFT-229: KI-Vorschlag pro Block in der Fragen-Review (Premium).
+ALIAS_REVIEW_ASSIST = "examcraft/review-assist"
 
 # TF-941 (Epic 3, portfolio assessment): dedicated alias instead of reusing
 # ALIAS_GRADING -- classification (many small file->phase calls per
@@ -47,6 +49,10 @@ ALIAS_PORTFOLIO_CLASSIFICATION = "examcraft/portfolio-classification"
 # independently on the gateway.
 ALIAS_PORTFOLIO_GRADING = "examcraft/portfolio-grading"
 
+# EXAMCRAFT-230: LLM question check (review of exam questions, two passes).
+# Own alias so cost, model and logging settings are routable independently.
+ALIAS_REVIEW_CHECK = "examcraft/review-check"
+
 # Every alias above must be in the Virtual Key's model scope; otherwise the
 # gateway answers 403 key_model_access_denied (TF-999). Checked at startup by
 # ``log_key_alias_scope``.
@@ -56,8 +62,10 @@ REQUIRED_ALIASES = (
     ALIAS_EMBEDDING,
     ALIAS_CHAT,
     ALIAS_WIZARD,
+    ALIAS_REVIEW_ASSIST,
     ALIAS_PORTFOLIO_CLASSIFICATION,
     ALIAS_PORTFOLIO_GRADING,
+    ALIAS_REVIEW_CHECK,
 )
 
 # LiteLLM: an empty model list or this wildcard means "all models allowed".
@@ -199,6 +207,20 @@ def make_openai_client():
             transport=RedactingTransport(_network_transport())
         ),
     )
+
+
+def structured_output(output_type):
+    """Strukturierte Ausgabe ohne erzwungenen ``tool_choice`` (EXAMCRAFT-258).
+
+    PydanticAI erzwingt für ``output_type=<Modell>`` standardmässig einen
+    Tool-Aufruf (``tool_choice`` = ``tool``/``any``). Die Claude-5.5-Modelle
+    lehnen das mit HTTP 400 ab. ``PromptedOutput`` beschreibt das Schema im
+    Prompt und parst das JSON der Antwort; es sendet weder Tools noch
+    ``tool_choice``. Nur für Pydantic-Modelle verwenden, nicht für ``str``.
+    """
+    from pydantic_ai import PromptedOutput
+
+    return PromptedOutput(output_type)
 
 
 def make_pydantic_model(

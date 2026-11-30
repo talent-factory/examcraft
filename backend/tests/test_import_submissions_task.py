@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from models.auth import Institution
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.submission import ImportJob
 from tasks.import_submissions_task import (
     _TRANSIENT_ERRORS,
@@ -52,12 +52,15 @@ def institution(test_db: Session) -> Institution:
 @pytest.fixture
 def exam_simple(test_db: Session, institution: Institution) -> Exam:
     """Minimal one-MC-question exam so the import has something to grade."""
-    mc_q = QuestionReview(
-        question_text="Hauptstadt der Schweiz?",
-        question_type="single_choice",
-        correct_answer="Bern",
-        difficulty="easy",
-        topic="Geo",
+    mc_q = create_question(
+        test_db,
+        content={
+            "question_text": "Hauptstadt der Schweiz?",
+            "question_type": "single_choice",
+            "correct_answer": "Bern",
+            "difficulty": "easy",
+            "topic": "Geo",
+        },
         institution_id=institution.id,
     )
     test_db.add(mc_q)

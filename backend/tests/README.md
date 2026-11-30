@@ -113,6 +113,34 @@ TEST_DATABASE_URL=postgresql://examcraft:examcraft_dev@localhost:5432/examcraft_
 export TEST_DATABASE_URL=postgresql://user:pass@host:port/dbname
 ```
 
+### Parallel mit pytest-xdist
+
+```bash
+pytest tests/ -n 4
+just test-scratch tests/ -n 4
+```
+
+Jeder xdist-Worker erhält eine eigene Datenbank: dem Namen aus
+`TEST_DATABASE_URL` (sonst aus `DATABASE_URL`, sonst dem Standard) wird die
+Worker-ID angehängt (`examcraft_test_gw0`, `examcraft_test_gw1`, …). Die Logik
+steht in `tests/_xdist_env.py` und läuft vor dem Import von `database`;
+`DATABASE_URL` und `TEST_DATABASE_URL` zeigen unter xdist auf dieselbe
+Worker-DB. Query-Strings der URL bleiben erhalten.
+
+- Mit `-n` ist ein erreichbarer PostgreSQL mit `CREATEDB`-Recht Pflicht, auch
+  für Tests, die sonst keine DB brauchen: Jeder Worker legt seine DB beim Start
+  an und löscht sie am Ende. Nach abgebrochenen Läufen können
+  `examcraft_test_gwN` liegen bleiben; sie werden beim nächsten Lauf mit
+  derselben Worker-ID überschrieben, oder von Hand löschen
+  (`DROP DATABASE examcraft_test_gw0;`).
+- Redis ist geteilt, und `RedisService` legt die DB-Indizes fest. Damit
+  Schlüssel wie `user_sessions:{user_id}` nicht kollidieren, startet die
+  `users.id`-Sequenz jedes Workers in einem eigenen Bereich
+  (`gw0` ab 1, `gw1` ab 1'000'001, …).
+- Ohne `-n` bleiben alle Namen unverändert.
+- Tests, die eigene Datenbanken anlegen, müssen eindeutige Namen verwenden
+  (siehe `test_alembic_upgrade_from_empty.py`).
+
 ## Test-Kategorien
 
 ### Unit Tests

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from enums import GradeStatus
 from models.auth import Institution, User, UserStatus
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.student import Student
 from models.submission import (
     Attempt,
@@ -53,12 +53,15 @@ def _seed_proposed_grade(test_db: Session) -> tuple[Grade, User, Institution]:
     )
     test_db.add(user)
     test_db.flush()
-    qr = QuestionReview(
-        question_text="X?",
-        question_type="open_ended",
-        correct_answer="Y",
-        difficulty="medium",
-        topic="T",
+    qr = create_question(
+        test_db,
+        content={
+            "question_text": "X?",
+            "question_type": "open_ended",
+            "correct_answer": "Y",
+            "difficulty": "medium",
+            "topic": "T",
+        },
         institution_id=inst.id,
     )
     test_db.add(qr)

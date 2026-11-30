@@ -95,6 +95,10 @@ class LlmGradeOutcome:
     missing_aspects: list[str]
     is_correct: None = None
     status: str = "proposed"
+    # True when the model call itself failed (API error, bad schema). The 0
+    # points are then a placeholder, not an assessment: a re-grade must keep
+    # the previous grade instead of overwriting it (EXAMCRAFT-214).
+    llm_failed: bool = False
 
 
 class LlmGrader:
@@ -175,6 +179,7 @@ class LlmGrader:
                     f"Automatische Bewertung fehlgeschlagen "
                     f"({type(exc).__name__}). Bitte manuell bewerten."
                 ),
+                llm_failed=True,
             )
 
         # Clamp against model hallucinations — Pydantic only checks ge=0,
@@ -329,7 +334,9 @@ class LlmGrader:
             raise ValueError(f"Modell-Antwort verstösst gegen Schema: {exc}") from exc
 
     @staticmethod
-    def _stub(*, points_max: float, rationale: str) -> LlmGradeOutcome:
+    def _stub(
+        *, points_max: float, rationale: str, llm_failed: bool = False
+    ) -> LlmGradeOutcome:
         return LlmGradeOutcome(
             points_awarded=0.0,
             points_max=points_max,
@@ -337,4 +344,5 @@ class LlmGrader:
             rationale=rationale,
             matched_aspects=[],
             missing_aspects=[],
+            llm_failed=llm_failed,
         )

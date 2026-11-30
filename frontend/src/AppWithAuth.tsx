@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './contexts/AuthContext';
 import { GenerationTasksProvider } from './contexts/GenerationTasksContext';
@@ -63,14 +63,13 @@ export const queryClient = new QueryClient({
   },
 });
 
-export const AppWithAuth: React.FC = () => {
-  return (
-    <MuiLocaleThemeProvider>
-    <AppErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <GenerationTasksProvider>
-          <BrowserRouter>
+/**
+ * The whole route table lives in one catch-all route of a data router. Only a
+ * data router offers `useBlocker`, which the question review detail needs to
+ * warn about an unsaved draft on any in-app navigation.
+ */
+const AppRoutes: React.FC = () => (
+  <>
             <GenerationTasksBar />
             <HelpWidgetGate />
             <Routes>
@@ -416,7 +415,22 @@ export const AppWithAuth: React.FC = () => {
               {/* Redirect unknown routes to dashboard */}
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
-          </BrowserRouter>
+  </>
+);
+
+export const AppWithAuth: React.FC = () => {
+  // Created per mount (not at module level) so each render starts from the
+  // current window location.
+  const [router] = React.useState(() =>
+    createBrowserRouter([{ path: '*', element: <AppRoutes /> }])
+  );
+  return (
+    <MuiLocaleThemeProvider>
+    <AppErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <GenerationTasksProvider>
+          <RouterProvider router={router} />
           </GenerationTasksProvider>
         </AuthProvider>
       </QueryClientProvider>

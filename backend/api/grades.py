@@ -33,6 +33,8 @@ from enums import GradeStatus
 from models.auth import User
 from models.exam import Exam, ExamQuestion
 from models.question_review import QuestionReview
+from models.question_version import QuestionVersion
+from services.pinned_version import pinned_column
 from models.student import Student
 from models.submission import (
     Attempt,
@@ -254,6 +256,7 @@ async def get_review_queue(
             Student,
             ExamQuestion,
             QuestionReview,
+            QuestionVersion,
         )
         .join(AttemptAnswer, AttemptAnswer.id == Grade.attempt_answer_id)
         .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
@@ -261,11 +264,12 @@ async def get_review_queue(
         .join(Student, Student.id == Submission.student_id)
         .join(ExamQuestion, ExamQuestion.id == AttemptAnswer.exam_question_id)
         .join(QuestionReview, QuestionReview.id == ExamQuestion.question_id)
+        .join(QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id)
         .filter(
             Submission.exam_id == exam_id,
             Attempt.institution_id == current_user.institution_id,
             Grade.status == GradeStatus.PROPOSED.value,
-            QuestionReview.question_type == "open_ended",
+            pinned_column("question_type") == "open_ended",
         )
     )
 
@@ -295,9 +299,10 @@ async def get_review_queue(
             student_display_name=student.display_name,
             exam_question_id=eq.id,
             question_id=qr.id,
-            question_text=qr.question_text,
-            correct_answer=qr.correct_answer,
-            explanation=qr.explanation,
+            # EXAMCRAFT-199: content of the pinned version.
+            question_text=qv.question_text,
+            correct_answer=qv.correct_answer,
+            explanation=qv.explanation,
             given_answer=ans.given_answer,
             points_awarded=g.points_awarded,
             points_max=g.points_max,
@@ -307,7 +312,7 @@ async def get_review_queue(
             missing_aspects=list(g.llm_missing_aspects or []),
             status=GradeStatus(g.status),
         )
-        for (g, ans, _attempt, submission, student, eq, qr) in rows
+        for (g, ans, _attempt, submission, student, eq, qr, qv) in rows
     ]
     return ReviewQueueOut(items=items, total=total)
 

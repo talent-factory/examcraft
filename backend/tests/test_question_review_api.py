@@ -117,6 +117,11 @@ class TestQuestionReviewAPI:
         # cannot validate (same pattern as TF-383/TF-400 above).
         mock.visibility = QuestionReviewVisibility.INSTITUTION
         mock.org_unit_id = None
+        # EXAMCRAFT-189/207: the response reads the head version; the mock
+        # doubles as its own (open) version and carries the content above.
+        mock.version_number = 1
+        mock.versions = [mock]
+        mock.current_approved_version_id = None
         return mock
 
     # ==================== GET /api/v1/questions/review ====================
@@ -128,6 +133,7 @@ class TestQuestionReviewAPI:
         # Mock Query Chain for main query
         mock_query = MagicMock()
         mock_query.filter.return_value = mock_query
+        mock_query.options.return_value = mock_query
         mock_query.order_by.return_value = mock_query
         mock_query.limit.return_value = mock_query
         mock_query.offset.return_value = mock_query
@@ -242,6 +248,8 @@ class TestQuestionReviewAPI:
 
         mock_query = MagicMock()
         mock_query.filter.return_value = mock_query
+        mock_query.options.return_value = mock_query
+        mock_query.outerjoin.return_value = mock_query
         mock_query.order_by.return_value = mock_query
         mock_query.limit.return_value = mock_query
         mock_query.offset.return_value = mock_query
@@ -268,25 +276,6 @@ class TestQuestionReviewAPI:
         response = client.get("/api/v1/questions/999/review")
 
         assert response.status_code == 404
-
-    def test_edit_approved_question_is_locked(self, auth_client, mock_question_review):
-        """EXAMCRAFT-171: approved questions must not be editable (409)."""
-        client, mock_db = auth_client
-        mock_question_review.review_status = ReviewStatus.APPROVED.value
-
-        with patch(
-            "api.question_review._get_scoped_question",
-            return_value=mock_question_review,
-        ):
-            response = client.put(
-                "/api/v1/questions/1/edit",
-                json={"question_text": "Changed question wording"},
-            )
-
-        assert response.status_code == 409
-        assert "review_question_locked_approved" in response.text
-        assert mock_question_review.question_text == "What is a heap data structure?"
-        mock_db.commit.assert_not_called()
 
     def test_get_question_review_denies_cross_tenant(self, auth_client, mock_user):
         """TF-383 review: the by-id detail endpoint is institution-scoped — a

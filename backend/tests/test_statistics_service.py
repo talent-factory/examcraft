@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from models.auth import Institution, User, UserStatus
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.student import Student
 from models.submission import Attempt, AttemptAnswer, Grade, Submission
 from services.statistics_service import (
@@ -264,14 +264,17 @@ def _make_user(db: Session, inst_id: int) -> User:
 def _make_exam_with_one_mc_question(
     db: Session, inst_id: int
 ) -> tuple[Exam, ExamQuestion]:
-    qr = QuestionReview(
-        question_text="Hauptstadt der Schweiz?",
-        question_type="single_choice",
-        options=["Bern", "Zürich", "Genf"],
-        correct_answer="Bern",
-        difficulty="easy",
-        topic="Geo",
-        bloom_level=1,
+    qr = create_question(
+        db,
+        content={
+            "question_text": "Hauptstadt der Schweiz?",
+            "question_type": "single_choice",
+            "options": ["Bern", "Zürich", "Genf"],
+            "correct_answer": "Bern",
+            "difficulty": "easy",
+            "topic": "Geo",
+            "bloom_level": 1,
+        },
         institution_id=inst_id,
     )
     db.add(qr)

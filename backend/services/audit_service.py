@@ -45,6 +45,16 @@ class AuditService:
     ACTION_REJECT_QUESTION = "reject_question"
     ACTION_EDIT_QUESTION = "edit_question"
     ACTION_DELETE_QUESTION = "delete_question"
+    # EXAMCRAFT-189: version workflow
+    ACTION_WITHDRAW_QUESTION = "withdraw_question"
+    ACTION_CREATE_QUESTION_VERSION = "create_question_version"
+    ACTION_RESTORE_QUESTION_VERSION = "restore_question_version"
+    # EXAMCRAFT-202: bulk actions on the catalog (one entry per question)
+    ACTION_ARCHIVE_QUESTION = "archive_question"
+    ACTION_UPDATE_QUESTION_TAGS = "update_question_tags"
+    # EXAMCRAFT-227: Fragencheck (metadata only, never question content)
+    ACTION_AI_CHECK_RUN = "ai_check_run"
+    ACTION_AI_ASSIST_APPLY = "ai_assist_apply"
 
     ACTION_CREATE_USER = "create_user"
     ACTION_UPDATE_USER = "update_user"
@@ -661,11 +671,19 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             AuditService.ACTION_REJECT_QUESTION,
             AuditService.ACTION_EDIT_QUESTION,
             AuditService.ACTION_DELETE_QUESTION,
+            AuditService.ACTION_WITHDRAW_QUESTION,
+            AuditService.ACTION_CREATE_QUESTION_VERSION,
+            AuditService.ACTION_RESTORE_QUESTION_VERSION,
+            AuditService.ACTION_ARCHIVE_QUESTION,
+            AuditService.ACTION_UPDATE_QUESTION_TAGS,
+            AuditService.ACTION_AI_CHECK_RUN,
+            AuditService.ACTION_AI_ASSIST_APPLY,
             # Exam lifecycle (api/exams.py); TF-504 adds metadata + question edits
             "create_exam",
             "update_exam",
             "update_exam_grading_scheme",
             "update_exam_question",
+            "adopt_exam_question_version",
             "remove_exam_question",
             "delete_exam",
             "archive_exam",

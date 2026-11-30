@@ -16,6 +16,7 @@ from models.document import Document, DocumentStatus
 from models.rbac import TierQuota, SubscriptionTier
 from services.auth_service import AuthService
 from utils.tenant_utils import SubscriptionLimits, sync_institution_quotas
+from services.question_version_service import create_question
 
 
 # ============================================================================
@@ -472,7 +473,7 @@ class TestQuestionLimitEnforcement:
         When monthly question count reaches max_questions_per_month,
         generating more must return 403.
         """
-        from models.question_review import QuestionReview, ReviewStatus
+        from models.question_review import ReviewStatus
 
         institution.max_questions_per_month = 2
         db_with_quotas.commit()
@@ -480,11 +481,14 @@ class TestQuestionLimitEnforcement:
         # Create 2 questions this month (at limit)
         for i in range(2):
             db_with_quotas.add(
-                QuestionReview(
-                    question_text=f"Question {i}?",
-                    question_type="single_choice",
-                    difficulty="medium",
-                    topic="Test Topic",
+                create_question(
+                    db_with_quotas,
+                    content={
+                        "question_text": f"Question {i}?",
+                        "question_type": "single_choice",
+                        "difficulty": "medium",
+                        "topic": "Test Topic",
+                    },
                     institution_id=institution.id,
                     review_status=ReviewStatus.PENDING.value,
                 )

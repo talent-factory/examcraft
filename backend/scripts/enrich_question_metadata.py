@@ -103,6 +103,8 @@ def main():
 
     from database import _normalize_db_url
     from models.question_review import QuestionReview
+    from services.question_content import effective_version
+    from sqlalchemy.orm import selectinload
     from services import llm_gateway
 
     database_url = os.getenv("DATABASE_URL")
@@ -127,10 +129,19 @@ def main():
     client = llm_gateway.make_openai_client()
 
     try:
-        # Find questions missing bloom_level
-        questions_to_enrich = (
-            db.query(QuestionReview).filter(QuestionReview.bloom_level.is_(None)).all()
-        )
+        # EXAMCRAFT-217: content lives in question_versions. Enrich only the
+        # effective version of each question (the one the question row used to
+        # mirror); older versions may be pinned by exams and stay untouched.
+        questions_to_enrich = [
+            version
+            for version in (
+                effective_version(question)
+                for question in db.query(QuestionReview)
+                .options(selectinload(QuestionReview.versions))
+                .all()
+            )
+            if version is not None and version.bloom_level is None
+        ]
 
         total = len(questions_to_enrich)
         logger.info(f"Found {total} questions to enrich")

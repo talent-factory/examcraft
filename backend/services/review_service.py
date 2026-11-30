@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from datetime import datetime
 import logging
 
+from services.question_content import effective_column, join_effective_version
+
 from models.question_review import (
     QuestionReview,
     ReviewComment,
@@ -49,12 +51,18 @@ class ReviewService:
             QuestionReview.review_status == ReviewStatus.PENDING.value
         )
 
+        if difficulty or question_type or exam_id:
+            query, effective = join_effective_version(query)
         if difficulty:
-            query = query.filter(QuestionReview.difficulty == difficulty)
+            query = query.filter(
+                effective_column(effective, "difficulty") == difficulty
+            )
         if question_type:
-            query = query.filter(QuestionReview.question_type == question_type)
+            query = query.filter(
+                effective_column(effective, "question_type") == question_type
+            )
         if exam_id:
-            query = query.filter(QuestionReview.exam_id == exam_id)
+            query = query.filter(effective_column(effective, "exam_id") == exam_id)
 
         return (
             query.order_by(QuestionReview.created_at.desc())
@@ -189,65 +197,6 @@ class ReviewService:
             )
 
         logger.info(f"Rejected question {question_id} by {reviewer_id}")
-        return question
-
-    def edit_question(
-        self, question_id: int, updates: Dict[str, Any], editor_id: str
-    ) -> QuestionReview:
-        """
-        Bearbeite eine Question
-
-        Args:
-            question_id: ID der Question
-            updates: Dictionary mit Updates
-            editor_id: ID des Editors
-
-        Returns:
-            Aktualisierte QuestionReview
-
-        Raises:
-            ValueError: Wenn Question nicht gefunden
-        """
-        question = (
-            self.db.query(QuestionReview)
-            .filter(QuestionReview.id == question_id)
-            .first()
-        )
-
-        if not question:
-            raise ValueError(f"Question {question_id} not found")
-
-        old_status = question.review_status
-        changed_fields = {}
-
-        # Track and apply changes
-        for field, new_value in updates.items():
-            if hasattr(question, field):
-                old_value = getattr(question, field)
-                if old_value != new_value:
-                    changed_fields[field] = {"old": old_value, "new": new_value}
-                    setattr(question, field, new_value)
-
-        # Set status to EDITED if changes were made
-        if changed_fields:
-            question.review_status = ReviewStatus.EDITED.value
-
-        self.db.commit()
-        self.db.refresh(question)
-
-        # Create History Entry
-        if changed_fields:
-            self._create_history_entry(
-                question_id=question_id,
-                action="edited",
-                old_status=old_status,
-                new_status=question.review_status,
-                changed_by=editor_id,
-                change_reason="Question edited",
-                changed_fields=changed_fields,
-            )
-
-        logger.info(f"Edited question {question_id} by {editor_id}")
         return question
 
     def add_comment(

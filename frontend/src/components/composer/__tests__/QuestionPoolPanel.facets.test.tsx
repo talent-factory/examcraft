@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
+import { MemoryRouter } from 'react-router-dom';
 import QuestionPoolPanel from '../QuestionPoolPanel';
 import { ComposerService } from '../../../services/ComposerService';
 import type { ApprovedQuestion } from '../../../types/composer';
@@ -52,7 +53,9 @@ const createWrapper = () => {
   });
   const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider theme={theme}>{children}</ThemeProvider>
+      <ThemeProvider theme={theme}>
+        <MemoryRouter>{children}</MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>
   );
   return Wrapper;
@@ -82,6 +85,10 @@ const defaultProps = {
 const renderPanel = () =>
   render(<QuestionPoolPanel {...defaultProps} />, { wrapper: createWrapper() });
 
+// EXAMCRAFT-195: the facets live in the shared bar's "Weitere Filter" panel.
+const openMoreFilters = () =>
+  fireEvent.click(screen.getByRole('button', { name: /Weitere Filter/ }));
+
 describe('QuestionPoolPanel — TF-406 facets, sort & auto-compose entry', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -95,6 +102,7 @@ describe('QuestionPoolPanel — TF-406 facets, sort & auto-compose entry', () =>
   it('renders the new facet dropdowns, sort and both auto-compose entry buttons', async () => {
     renderPanel();
     await screen.findByText(listQuestion.question_text);
+    openMoreFilters();
 
     expect(screen.getByLabelText('Nach Anforderungsniveau filtern')).toBeInTheDocument();
     expect(screen.getByLabelText('Nach Qualitätsstufe filtern')).toBeInTheDocument();
@@ -109,6 +117,7 @@ describe('QuestionPoolPanel — TF-406 facets, sort & auto-compose entry', () =>
   it('labels every Bloom level correctly (1=Erinnern … 6=Erschaffen)', async () => {
     renderPanel();
     await screen.findByText(listQuestion.question_text);
+    openMoreFilters();
 
     // Regression guard for the BLOOM_LABELS off-by-one: the dropdown is keyed
     // 1–6, so level 1 must read "Erinnern" and level 6 "Erschaffen" — never
@@ -131,6 +140,7 @@ describe('QuestionPoolPanel — TF-406 facets, sort & auto-compose entry', () =>
   it('refetches with ln_level when the requirement-level facet changes', async () => {
     renderPanel();
     await screen.findByText(listQuestion.question_text);
+    openMoreFilters();
 
     fireEvent.change(screen.getByLabelText('Nach Anforderungsniveau filtern'), {
       target: { value: '3' },
@@ -145,13 +155,14 @@ describe('QuestionPoolPanel — TF-406 facets, sort & auto-compose entry', () =>
     // rather than counting "LN 3" occurrences, which would couple to the
     // incidental option/chip text duplication.
     expect(
-      screen.getByRole('button', { name: 'Filter entfernen' }),
+      screen.getByRole('button', { name: /Filter entfernen/ }),
     ).toBeInTheDocument();
   });
 
   it('refetches with the chosen competency once frameworks load', async () => {
     renderPanel();
     await screen.findByText(listQuestion.question_text);
+    openMoreFilters();
     // Competency option only appears after the frameworks query resolves.
     await screen.findByRole('option', { name: /B3/ });
 
@@ -169,6 +180,7 @@ describe('QuestionPoolPanel — TF-406 facets, sort & auto-compose entry', () =>
   it('refetches with sort=most_used when the sort dropdown changes', async () => {
     renderPanel();
     await screen.findByText(listQuestion.question_text);
+    openMoreFilters();
 
     fireEvent.change(screen.getByLabelText('Sortierung'), {
       target: { value: 'most_used' },
@@ -184,6 +196,7 @@ describe('QuestionPoolPanel — TF-406 facets, sort & auto-compose entry', () =>
   it('refetches with unused=true when the "never used" toggle is checked', async () => {
     renderPanel();
     await screen.findByText(listQuestion.question_text);
+    openMoreFilters();
 
     fireEvent.click(screen.getByLabelText('Nur nie verwendete'));
 
@@ -194,24 +207,25 @@ describe('QuestionPoolPanel — TF-406 facets, sort & auto-compose entry', () =>
     );
   });
 
-  it('clears every facet via "Filter zurücksetzen"', async () => {
+  it('clears every facet via "Alle zurücksetzen"', async () => {
     renderPanel();
     await screen.findByText(listQuestion.question_text);
+    openMoreFilters();
 
     fireEvent.change(screen.getByLabelText('Nach Anforderungsniveau filtern'), {
       target: { value: '2' },
     });
     // Chip present → assert on its remove button, not a text count.
     expect(
-      await screen.findByRole('button', { name: 'Filter entfernen' }),
+      await screen.findByRole('button', { name: /Filter entfernen/ }),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Filter zurücksetzen'));
+    fireEvent.click(screen.getByText('Alle zurücksetzen'));
 
     // Chip cleared → no remove-filter affordance remains.
     await waitFor(() =>
       expect(
-        screen.queryByRole('button', { name: 'Filter entfernen' }),
+        screen.queryByRole('button', { name: /Filter entfernen/ }),
       ).not.toBeInTheDocument(),
     );
     await waitFor(() =>
@@ -224,6 +238,7 @@ describe('QuestionPoolPanel — TF-406 facets, sort & auto-compose entry', () =>
   it('opens the constraint-based auto-compose dialog directly in composition mode', async () => {
     renderPanel();
     await screen.findByText(listQuestion.question_text);
+    openMoreFilters();
 
     fireEvent.click(screen.getByText('Auto-Komposition'));
 

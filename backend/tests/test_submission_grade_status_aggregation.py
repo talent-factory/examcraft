@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from enums import GradeStatus, SubmissionGradeStatus
 from models.auth import Institution, User, UserStatus
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.student import Student
 from models.submission import (
     Attempt,
@@ -53,20 +53,26 @@ def _seed_two_open_ended(test_db: Session) -> tuple[Submission, Grade, Grade, Us
     )
     test_db.add(user)
     test_db.flush()
-    qr1 = QuestionReview(
-        question_text="Q1",
-        question_type="open_ended",
-        correct_answer="A1",
-        difficulty="medium",
-        topic="T",
+    qr1 = create_question(
+        test_db,
+        content={
+            "question_text": "Q1",
+            "question_type": "open_ended",
+            "correct_answer": "A1",
+            "difficulty": "medium",
+            "topic": "T",
+        },
         institution_id=inst.id,
     )
-    qr2 = QuestionReview(
-        question_text="Q2",
-        question_type="open_ended",
-        correct_answer="A2",
-        difficulty="medium",
-        topic="T",
+    qr2 = create_question(
+        test_db,
+        content={
+            "question_text": "Q2",
+            "question_type": "open_ended",
+            "correct_answer": "A2",
+            "difficulty": "medium",
+            "topic": "T",
+        },
         institution_id=inst.id,
     )
     test_db.add_all([qr1, qr2])
@@ -179,12 +185,15 @@ def test_only_mc_answers_are_fully_reviewed_immediately(test_db: Session) -> Non
     )
     test_db.add(inst)
     test_db.flush()
-    qr = QuestionReview(
-        question_text="MC",
-        question_type="single_choice",
-        correct_answer="A",
-        difficulty="easy",
-        topic="T",
+    qr = create_question(
+        test_db,
+        content={
+            "question_text": "MC",
+            "question_type": "single_choice",
+            "correct_answer": "A",
+            "difficulty": "easy",
+            "topic": "T",
+        },
         institution_id=inst.id,
     )
     test_db.add(qr)

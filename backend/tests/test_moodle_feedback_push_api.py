@@ -10,7 +10,7 @@ from database import get_db
 from main import app
 from models.auth import Institution, Role, User, UserStatus
 from models.exam import Exam, ExamQuestion, ExamVisibility
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.submission import MoodleConnection, MoodleFeedbackPushJob
 from utils.auth_utils import get_current_active_user, get_current_user
 from utils.secret_encryption import encrypt_secret, reset_cache_for_tests
@@ -69,11 +69,14 @@ def _exam(db: Session, inst_id: int, *, with_quiz_id: bool = True) -> Exam:
     exam = Exam(title="Statistik FS26", status="finalized", institution_id=inst_id)
     db.add(exam)
     db.flush()
-    qr = QuestionReview(
-        question_text="?",
-        question_type="single_choice",
-        difficulty="easy",
-        topic="x",
+    qr = create_question(
+        db,
+        content={
+            "question_text": "?",
+            "question_type": "single_choice",
+            "difficulty": "easy",
+            "topic": "x",
+        },
         institution_id=inst_id,  # TF-642: default visibility='institution' requires this
     )
     db.add(qr)

@@ -17,6 +17,7 @@ from models.question_review import (
     ReviewStatus,
     QuestionSourceDocument,
 )
+from models.question_version import QuestionVersion, QuestionVersionStatus
 from models.auth import (
     User,
     Role,
@@ -64,6 +65,7 @@ from models.submission import (
     GradeHistory,
     ImportJob,
     MoodleConnection,
+    RegradeJob,
 )
 
 __all__ = [
@@ -74,6 +76,8 @@ __all__ = [
     "ReviewHistory",
     "ReviewStatus",
     "QuestionSourceDocument",
+    "QuestionVersion",
+    "QuestionVersionStatus",
     "User",
     "Role",
     "Institution",
@@ -127,5 +131,6 @@ __all__ = [
     "Grade",
     "GradeHistory",
     "ImportJob",
+    "RegradeJob",
     "MoodleConnection",
 ]

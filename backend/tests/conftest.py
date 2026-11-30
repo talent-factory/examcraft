@@ -10,6 +10,10 @@ import os
 # Disable rate limiting for tests before importing the app
 os.environ["RATE_LIMIT_ENABLED"] = "false"
 
+# EXAMCRAFT-244: per-xdist-worker DB URLs. Must come before ``database`` is
+# imported (see tests/_xdist_env.py); a no-op without xdist.
+from tests._xdist_env import USER_ID_OFFSET, WORKER  # noqa: E402
+
 # Disable the Claude model startup validation (TF-438) so neither the FastAPI
 # lifespan nor the celeryd_init signal makes a real Models-API call during tests.
 os.environ["CLAUDE_SKIP_MODEL_VALIDATION"] = "true"
@@ -41,12 +45,14 @@ os.environ["CLAUDE_SKIP_MODEL_VALIDATION"] = "true"
 if sys.getrecursionlimit() < 15000:
     sys.setrecursionlimit(15000)
 
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session, sessionmaker
 from fastapi.testclient import TestClient
 
-from database import Base, _normalize_db_url
+from database import Base, _normalize_db_url, get_db
 from main import app
+from models.exam import ExamQuestion
 
 # Ensure all models are registered with Base before create_all() is called.
 # Models that use lazy imports in services/api must be explicitly imported here.
@@ -97,11 +103,12 @@ def test_engine():
     The database is recreated before every test run.
     """
     # Create engine for the postgres database (to create/drop the test DB)
-    admin_url = TEST_DATABASE_URL.rsplit("/", 1)[0] + "/postgres"
+    _test_url = make_url(TEST_DATABASE_URL)
+    admin_url = _test_url.set(database="postgres")
     admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
 
     # Extract test DB name
-    test_db_name = TEST_DATABASE_URL.split("/")[-1]
+    test_db_name = _test_url.database
 
     # Drop test DB if present and recreate it
     with admin_engine.connect() as conn:
@@ -129,6 +136,18 @@ def test_engine():
     # Create all tables
     Base.metadata.create_all(bind=engine)
 
+    if USER_ID_OFFSET:
+        # Redis is shared between xdist workers and keys such as
+        # ``user_sessions:{user_id}`` derive from the user id; every worker DB
+        # would count from 1. Disjoint id ranges keep the workers apart.
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "SELECT setval(pg_get_serial_sequence('users', 'id'), :start, false)"
+                ),
+                {"start": USER_ID_OFFSET + 1},
+            )
+
     yield engine
 
     # Cleanup: drop test DB after all tests
@@ -146,6 +165,53 @@ def test_engine():
         )
         conn.execute(text(f"DROP DATABASE IF EXISTS {test_db_name}"))
     admin_engine.dispose()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _worker_database(request):
+    """Create the per-worker database up front (xdist only).
+
+    Tests that boot the app without requesting ``test_engine`` (lifespan
+    migrations via ``with TestClient(app)``) connect to ``DATABASE_URL``. In a
+    single process an earlier test has already created that database; with
+    xdist the worker's first test may be such a test, so create it eagerly.
+    """
+    if WORKER:
+        request.getfixturevalue("test_engine")
+
+
+# EXAMCRAFT-206: ``exam_questions.question_version_id`` is NOT NULL. Fixtures
+# that build positions by hand (``ExamQuestion(exam_id=..., question_id=...)``)
+# get the question's current approved (else latest) version pinned on insert,
+# like the API write paths do. Tests that assert the constraint itself opt out
+# with the ``no_autopin_version`` fixture.
+_AUTOPIN_DISABLED = {"value": False}
+
+
+@event.listens_for(ExamQuestion, "before_insert")
+def _autopin_question_version(mapper, connection, target):
+    if _AUTOPIN_DISABLED["value"] or target.question_version_id is not None:
+        return
+    from models.question_review import QuestionReview
+    from services import question_version_service as qvs
+
+    with Session(bind=connection) as helper:
+        question = helper.get(QuestionReview, target.question_id)
+        if question is None:
+            return
+        version = qvs.get_current_approved_version(question) or max(
+            question.versions, key=lambda v: v.version_number
+        )
+        target.question_version_id = version.id
+        helper.commit()
+
+
+@pytest.fixture
+def no_autopin_version():
+    """Disable the automatic version pin so the NOT NULL constraint is visible."""
+    _AUTOPIN_DISABLED["value"] = True
+    yield
+    _AUTOPIN_DISABLED["value"] = False
 
 
 @pytest.fixture(scope="function")
@@ -443,3 +509,48 @@ def login_headers(test_client, email: str, password: str | None = None) -> dict:
     user = db.query(User).filter(User.email == email).one()
     token, _row = session_service.create_session(db, user.id)
     return {"Cookie": f"{session_service.SESSION_COOKIE_NAME}={token}"}
+
+
+# ---------------------------------------------------------------------------
+# Review-workflow API fixtures (EXAMCRAFT-189/201); helpers: review_workflow_support
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def wf_db(test_engine):
+    session = sessionmaker(bind=test_engine)()
+    yield session
+    session.close()
+
+
+@pytest.fixture()
+def wf_client(wf_db: Session):
+    import api.exams as exams_module
+    import api.question_review as qr_module
+
+    app.include_router(qr_module.router)
+    app.include_router(exams_module.router)
+
+    def override_get_db():
+        yield wf_db
+
+    app.dependency_overrides[get_db] = override_get_db
+    yield TestClient(app, raise_server_exceptions=True)
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def wf_world(wf_db):
+    """Institution with an author and a reviewer who hold edit and review rights."""
+    from tests.review_workflow_support import (
+        EDIT,
+        REVIEW,
+        make_institution,
+        make_user,
+    )
+
+    inst = make_institution(wf_db)
+    author = make_user(wf_db, inst.id, [EDIT, REVIEW])
+    reviewer = make_user(wf_db, inst.id, [EDIT, REVIEW])
+    wf_db.commit()
+    return inst, author, reviewer

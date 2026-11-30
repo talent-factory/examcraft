@@ -23,6 +23,18 @@ from models.auth import User
 logger = logging.getLogger(__name__)
 
 
+def current_usage_period() -> tuple[datetime, datetime]:
+    """Start and end of the current monthly ``ResourceUsage`` period.
+
+    Single source for every reader and writer of ``resource_usage`` (quota
+    check, increment, premium AI gate): ``period_start`` is part of the unique
+    index, so all of them must compute it identically.
+    """
+    start = datetime.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    end = (start + timedelta(days=32)).replace(day=1) - timedelta(seconds=1)
+    return start, end
+
+
 class RBACService:
     """
     Service for role-based access control, feature permissions, and resource quotas.
@@ -175,12 +187,7 @@ class RBACService:
             }  # Unlimited
 
         # Determine current usage
-        current_period_start = datetime.now().replace(
-            day=1, hour=0, minute=0, second=0, microsecond=0
-        )
-        (current_period_start + timedelta(days=32)).replace(day=1) - timedelta(
-            seconds=1
-        )
+        current_period_start, _ = current_usage_period()
 
         usage = (
             self.db.query(ResourceUsage)
@@ -212,12 +219,7 @@ class RBACService:
         """
         Increases resource usage for an institution.
         """
-        current_period_start = datetime.now().replace(
-            day=1, hour=0, minute=0, second=0, microsecond=0
-        )
-        current_period_end = (current_period_start + timedelta(days=32)).replace(
-            day=1
-        ) - timedelta(seconds=1)
+        current_period_start, current_period_end = current_usage_period()
 
         usage = (
             self.db.query(ResourceUsage)

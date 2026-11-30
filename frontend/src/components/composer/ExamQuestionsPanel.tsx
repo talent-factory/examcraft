@@ -16,7 +16,7 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import type { ExamQuestion } from '../../types/composer';
+import type { ExamQuestion, RegradeJob } from '../../types/composer';
 
 interface ExamQuestionsPanelProps {
   questions: ExamQuestion[];
@@ -26,6 +26,21 @@ interface ExamQuestionsPanelProps {
   onReorder: (order: { id: number; position: number }[]) => void;
   /** TF-405: open the read-only preview modal for a question. */
   onPreview: (questionId: number) => void;
+  /** EXAMCRAFT-190: re-pin a position to the current approved version (draft exams). */
+  onAdoptVersion?: (eqId: number) => void;
+  /** False while the exam has submissions: `adopt-version` is refused then (409); see `onRepinAndRegrade`. */
+  canAdopt?: boolean;
+  adoptPending?: boolean;
+  /** EXAMCRAFT-212: open «re-pin and re-grade» for a position (exams with submissions). */
+  onRepinAndRegrade?: (eqId: number) => void;
+  repinPending?: boolean;
+  /** EXAMCRAFT-265: newest re-grade job per position (by exam question id), read from the backend. */
+  regradeJobs?: Map<number, RegradeJob>;
+  /** EXAMCRAFT-265: restart a failed/partial re-grade job. */
+  onRetryRegrade?: (jobId: number) => void;
+  retryPending?: boolean;
+  /** EXAMCRAFT-200: open the comparison for all positions with a newer version. */
+  onAdoptAll?: (eqIds: number[]) => void;
 }
 
 const DIFFICULTY_COLORS: Record<string, string> = {
@@ -41,8 +56,20 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
   onUpdatePoints,
   onReorder,
   onPreview,
+  onAdoptVersion,
+  canAdopt = true,
+  adoptPending = false,
+  onRepinAndRegrade,
+  repinPending = false,
+  regradeJobs,
+  onRetryRegrade,
+  retryPending = false,
+  onAdoptAll,
 }) => {
   const { t } = useTranslation();
+  const adoptableIds = disabled
+    ? []
+    : questions.filter((q) => !!q.newer_version).map((q) => q.id);
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor)
@@ -68,6 +95,24 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
         <h3 className="font-semibold text-gray-900">{t('composer.examQuestions.panelTitle')}</h3>
         <span className="text-sm text-gray-500">{t('composer.examQuestions.questionCount', { count: questions.length })}</span>
       </div>
+
+      {adoptableIds.length > 1 && onAdoptAll && (
+        <div className="mb-3 flex items-center gap-2 flex-wrap" data-testid="adopt-all-bar">
+          <button
+            type="button"
+            disabled={!canAdopt || adoptPending}
+            onClick={() => onAdoptAll(adoptableIds)}
+            className="text-sm px-3 py-1 rounded border border-indigo-300 text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {t('composer.examQuestions.adoptAll', { count: adoptableIds.length })}
+          </button>
+          {!canAdopt && (
+            <span className="text-xs text-gray-500">
+              {t('composer.examQuestions.adoptBlockedSubmissions')}
+            </span>
+          )}
+        </div>
+      )}
 
       {questions.length === 0 ? (
         <div className="flex-1 flex items-center justify-center border-2 border-dashed border-gray-200 rounded-lg">
@@ -100,6 +145,14 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
                   onRemove={onRemove}
                   onUpdatePoints={onUpdatePoints}
                   onPreview={onPreview}
+                  onAdoptVersion={onAdoptVersion}
+                  canAdopt={canAdopt}
+                  adoptPending={adoptPending}
+                  onRepinAndRegrade={onRepinAndRegrade}
+                  repinPending={repinPending}
+                  regradeJob={regradeJobs?.get(q.id)}
+                  onRetryRegrade={onRetryRegrade}
+                  retryPending={retryPending}
                 />
               ))}
             </div>
@@ -119,6 +172,48 @@ const ExamQuestionsPanel: React.FC<ExamQuestionsPanelProps> = ({
   );
 };
 
+/** EXAMCRAFT-265: persistent state of the newest re-grade job of a position, with «Wiederholen». */
+const RegradeJobStatus: React.FC<{
+  job: RegradeJob;
+  onRetry?: (jobId: number) => void;
+  retryPending: boolean;
+}> = ({ job, onRetry, retryPending }) => {
+  const { t } = useTranslation();
+  const active = job.status === 'queued' || job.status === 'running';
+  const problem = job.status === 'failed' || job.status === 'partial';
+  const text = active
+    ? t('composer.examQuestions.regradeRunning')
+    : job.status === 'failed'
+      ? t('composer.examQuestions.regradeFailed')
+      : job.status === 'partial'
+        ? t('composer.examQuestions.regradePartial', { count: job.answers_failed })
+        : t('composer.examQuestions.regradeDone', { count: job.regraded_count });
+  const tone = problem ? 'text-red-600' : active ? 'text-indigo-600' : 'text-green-700';
+  return (
+    <div
+      className={`flex items-center gap-2 mt-1.5 text-xs ${tone}`}
+      data-testid="regrade-job-status"
+      data-status={job.status}
+      role="status"
+    >
+      <span>{text}</span>
+      {!active && job.moodle_feedback_stale && (
+        <span className="text-amber-700">{t('composer.examBuilder.repinMoodleStale')}</span>
+      )}
+      {problem && job.retryable && onRetry && (
+        <button
+          type="button"
+          disabled={retryPending}
+          onClick={() => onRetry(job.id)}
+          className="underline text-indigo-600 hover:text-indigo-800 disabled:text-gray-400 disabled:no-underline disabled:cursor-not-allowed"
+        >
+          {t('composer.examQuestions.regradeRetry')}
+        </button>
+      )}
+    </div>
+  );
+};
+
 interface SortableExamQuestionItemProps {
   question: ExamQuestion;
   position: number;
@@ -126,6 +221,14 @@ interface SortableExamQuestionItemProps {
   onRemove: (eqId: number) => void;
   onUpdatePoints: (eqId: number, points: number) => void;
   onPreview: (questionId: number) => void;
+  onAdoptVersion?: (eqId: number) => void;
+  canAdopt: boolean;
+  adoptPending: boolean;
+  onRepinAndRegrade?: (eqId: number) => void;
+  repinPending: boolean;
+  regradeJob?: RegradeJob;
+  onRetryRegrade?: (jobId: number) => void;
+  retryPending: boolean;
 }
 
 const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
@@ -135,8 +238,21 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
   onRemove,
   onUpdatePoints,
   onPreview,
+  onAdoptVersion,
+  canAdopt,
+  adoptPending,
+  onRepinAndRegrade,
+  repinPending,
+  regradeJob,
+  onRetryRegrade,
+  retryPending,
 }) => {
   const { t } = useTranslation();
+  const repinnable = !!onRepinAndRegrade && !!question.newer_version;
+  const adoptable = !disabled && canAdopt && !!question.newer_version && !!onAdoptVersion;
+  // EXAMCRAFT-200: the hint shows in drafts only; with submissions the action
+  // stays visible but disabled, with the reason next to it.
+  const showNewerHint = !disabled && !!question.newer_version && !!onAdoptVersion;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: question.id,
     disabled,
@@ -191,10 +307,25 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
           onDoubleClick={() => onPreview(question.question_id)}
           title={t('composer.questionPool.previewHint')}
         >
-          {question.review_status !== 'approved' && (
-            <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded mb-1">
-              &#9888; {t('composer.examQuestions.notApproved')}
-            </span>
+          {question.review_status === 'withdrawn' ? (
+            <div className="mb-1" data-testid="pinned-withdrawn">
+              <span className="inline-flex items-center gap-1 text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded">
+                &#9888; {t('composer.examQuestions.versionWithdrawn')}
+              </span>
+              {!disabled && (
+                <p className="text-xs text-red-600 mt-1">
+                  {adoptable
+                    ? t('composer.examQuestions.withdrawnHintAdopt')
+                    : t('composer.examQuestions.withdrawnHintRemove')}
+                </p>
+              )}
+            </div>
+          ) : (
+            question.review_status !== 'approved' && (
+              <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded mb-1">
+                &#9888; {t('composer.examQuestions.notApproved')}
+              </span>
+            )
           )}
           <p className="text-sm text-gray-800 line-clamp-2">{question.question_text}</p>
           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
@@ -206,7 +337,55 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
               {question.difficulty}
             </span>
             <span className="text-xs text-gray-400">{question.question_type}</span>
+            {question.version_number != null && (
+              <span className="text-xs text-gray-400">
+                {t('composer.examQuestions.versionLabel', { version: question.version_number })}
+              </span>
+            )}
+            {showNewerHint && question.newer_version && (
+              <>
+                <span
+                  className="text-xs bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded"
+                  data-testid="newer-version-hint"
+                >
+                  {t('composer.examQuestions.newerVersion', {
+                    from: question.version_number,
+                    to: question.newer_version.version_number,
+                  })}
+                </span>
+                <button
+                  type="button"
+                  disabled={!canAdopt || adoptPending}
+                  onClick={() => onAdoptVersion?.(question.id)}
+                  className="text-xs text-indigo-600 hover:text-indigo-800 underline disabled:text-gray-400 disabled:no-underline disabled:cursor-not-allowed"
+                >
+                  {t('composer.examQuestions.compareAndAdopt')}
+                </button>
+                {!canAdopt && (
+                  <span className="text-xs text-gray-500" data-testid="adopt-blocked-reason">
+                    {t('composer.examQuestions.adoptBlockedSubmissions')}
+                  </span>
+                )}
+              </>
+            )}
+            {repinnable && question.newer_version && (
+              <button
+                type="button"
+                disabled={repinPending}
+                onClick={() => onRepinAndRegrade?.(question.id)}
+                className="text-xs text-indigo-600 hover:text-indigo-800 underline"
+              >
+                {t('composer.examQuestions.repinAndRegrade', { version: question.newer_version.version_number })}
+              </button>
+            )}
           </div>
+          {regradeJob && (
+            <RegradeJobStatus
+              job={regradeJob}
+              onRetry={onRetryRegrade}
+              retryPending={retryPending}
+            />
+          )}
         </div>
 
         {/* Points input */}

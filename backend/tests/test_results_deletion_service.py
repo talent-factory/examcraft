@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from models.auth import Institution
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.student import Student
 from models.submission import (
     Attempt,
@@ -50,29 +50,38 @@ def _make_institution(test_db: Session, *, slug: str) -> Institution:
 
 def _make_exam_with_questions(test_db: Session, institution: Institution) -> Exam:
     """Exam with 1 MC + 1 true/false + 1 open question (4 + 1 + 5 = 10)."""
-    mc_q = QuestionReview(
-        question_text="Hauptstadt der Schweiz?",
-        question_type="single_choice",
-        options=["A) Zürich", "B) Bern", "C) Genf", "D) Basel"],
-        correct_answer="Bern",
-        difficulty="easy",
-        topic="Geografie",
+    mc_q = create_question(
+        test_db,
+        content={
+            "question_text": "Hauptstadt der Schweiz?",
+            "question_type": "single_choice",
+            "options": ["A) Zürich", "B) Bern", "C) Genf", "D) Basel"],
+            "correct_answer": "Bern",
+            "difficulty": "easy",
+            "topic": "Geografie",
+        },
         institution_id=institution.id,
     )
-    tf_q = QuestionReview(
-        question_text="Bern ist die Hauptstadt der Schweiz.",
-        question_type="true_false",
-        correct_answer="wahr",
-        difficulty="easy",
-        topic="Geografie",
+    tf_q = create_question(
+        test_db,
+        content={
+            "question_text": "Bern ist die Hauptstadt der Schweiz.",
+            "question_type": "true_false",
+            "correct_answer": "wahr",
+            "difficulty": "easy",
+            "topic": "Geografie",
+        },
         institution_id=institution.id,
     )
-    open_q = QuestionReview(
-        question_text="Erkläre Föderalismus in 3 Sätzen.",
-        question_type="open_ended",
-        correct_answer="Drei-Ebenen-System aus Bund, Kantonen, Gemeinden …",
-        difficulty="medium",
-        topic="Politik",
+    open_q = create_question(
+        test_db,
+        content={
+            "question_text": "Erkläre Föderalismus in 3 Sätzen.",
+            "question_type": "open_ended",
+            "correct_answer": "Drei-Ebenen-System aus Bund, Kantonen, Gemeinden …",
+            "difficulty": "medium",
+            "topic": "Politik",
+        },
         institution_id=institution.id,
     )
     test_db.add_all([mc_q, tf_q, open_q])

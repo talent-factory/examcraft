@@ -60,7 +60,7 @@ describe('Legal pages', () => {
   });
 
   describe('LLM data flow section (TF-766)', () => {
-    it('renders the section heading, all four function entries, and the surrounding explanatory text', () => {
+    it('renders the section heading, all five function entries, and the surrounding explanatory text', () => {
       renderWithRouter(<PrivacyPage />);
       expect(
         screen.getByRole('heading', { name: /Übermittlung von Inhalten an KI-Modelle/i })
@@ -82,7 +82,8 @@ describe('Legal pages', () => {
       renderWithRouter(<PrivacyPage />);
       const section = screen.getByTestId('ai-data-flows-section');
       const items = within(section).getAllByRole('listitem');
-      expect(items).toHaveLength(4);
+      expect(items).toHaveLength(5);
+      expect(within(section).getByText(/KI-Bearbeitung und Fragencheck:/)).toBeInTheDocument();
     });
 
     it('anchors the section as #ai-data-flows so the footer deep link resolves to it', () => {
@@ -98,6 +99,13 @@ describe('Legal pages', () => {
   });
 
   describe('Privacy page AI section renders safely in every shipped locale', () => {
+    const AI_EDIT_LABELS: Record<string, string> = {
+      de: 'KI-Bearbeitung und Fragencheck',
+      en: 'AI editing and question check',
+      fr: 'Édition assistée par IA et contrôle de questions',
+      it: 'Modifica assistita da IA e controllo delle domande',
+    };
+
     afterEach(async () => {
       // Reset to the suite default so a later test in this file doesn't
       // inherit a non-German locale.
@@ -111,7 +119,12 @@ describe('Legal pages', () => {
         expect(() => renderWithRouter(<PrivacyPage />)).not.toThrow();
         const section = screen.getByTestId('ai-data-flows-section');
         const items = within(section).getAllByRole('listitem');
-        expect(items.length).toBeGreaterThan(0);
+        expect(items).toHaveLength(5);
+        expect(
+          within(section).getByText(
+            new RegExp(`^${AI_EDIT_LABELS[locale]}:`)
+          )
+        ).toBeInTheDocument();
         items.forEach((item) => {
           expect(item.textContent?.trim().length).toBeGreaterThan(0);
         });

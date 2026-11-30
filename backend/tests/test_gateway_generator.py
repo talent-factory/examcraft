@@ -258,3 +258,14 @@ def test_multiple_choice_answers_are_untouched():
     assert q.correct_answers == ["A", "B"]
     assert q.correct_answer == '["A", "B"]'
     assert q.explanation == "A und B sind richtig"
+
+
+def test_build_agent_uses_prompted_output_for_typed_runs(monkeypatch):
+    """EXAMCRAFT-258: typed runs must not force tool_choice (Claude 5.5 -> 400)."""
+    from pydantic_ai import PromptedOutput
+
+    monkeypatch.setattr(gg.llm_gateway, "make_pydantic_model", lambda *a, **k: "test")
+    typed = gg._build_agent(gg.GeneratedQuestions)
+    assert isinstance(typed.output_type, PromptedOutput)
+    assert typed.output_type.outputs is gg.GeneratedQuestions
+    assert gg._build_agent(str).output_type is str

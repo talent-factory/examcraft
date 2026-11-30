@@ -30,6 +30,8 @@ from sqlalchemy.orm import Session
 
 from models.exam import Exam, ExamQuestion
 from models.question_review import QuestionReview
+from models.question_version import QuestionVersion
+from services.pinned_version import pinned_column
 from models.student import Student, StudentClass, StudentClassMembership
 from models.submission import Attempt, AttemptAnswer, Grade, Submission
 from services.grading_scheme_evaluator import is_passing
@@ -266,8 +268,11 @@ class StatisticsService:
         self._get_exam_or_raise(exam_id)
 
         exam_questions = (
-            self.db.query(ExamQuestion, QuestionReview)
+            self.db.query(ExamQuestion, QuestionReview, QuestionVersion)
             .join(QuestionReview, QuestionReview.id == ExamQuestion.question_id)
+            .join(
+                QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id
+            )
             .filter(ExamQuestion.exam_id == exam_id)
             .order_by(ExamQuestion.position)
             .all()
@@ -332,12 +337,14 @@ class StatisticsService:
             ) = correct
 
         out: list[PerQuestionStat] = []
-        for eq, qr in exam_questions:
+        for eq, qr, qv in exam_questions:
+            # EXAMCRAFT-199: content of the pinned version.
+            src = qv
             ans = by_question.get(eq.id, [])
             success, difficulty = _success_and_difficulty(ans, eq.points)
             discrimination = _discrimination(ans)
             top_wrong = (
-                _top_wrong_answers(ans) if qr.question_type == "single_choice" else []
+                _top_wrong_answers(ans) if src.question_type == "single_choice" else []
             )
             learning = _learning_effect(learning_by_question.get(eq.id, {}))
 
@@ -346,8 +353,8 @@ class StatisticsService:
                     exam_question_id=eq.id,
                     question_id=qr.id,
                     position=eq.position,
-                    question_text=qr.question_text,
-                    question_type=qr.question_type,
+                    question_text=src.question_text,
+                    question_type=src.question_type,
                     points_max=float(eq.points),
                     answered_count=len(ans),
                     success_rate=success,
@@ -381,31 +388,38 @@ class StatisticsService:
 
         if graded_attempt is not None:
             answers = (
-                self.db.query(AttemptAnswer, Grade, ExamQuestion, QuestionReview)
+                self.db.query(
+                    AttemptAnswer, Grade, ExamQuestion, QuestionReview, QuestionVersion
+                )
                 .join(Grade, Grade.attempt_answer_id == AttemptAnswer.id)
                 .join(ExamQuestion, ExamQuestion.id == AttemptAnswer.exam_question_id)
                 .join(QuestionReview, QuestionReview.id == ExamQuestion.question_id)
+                .join(
+                    QuestionVersion,
+                    QuestionVersion.id == ExamQuestion.question_version_id,
+                )
                 .filter(AttemptAnswer.attempt_id == graded_attempt.id)
                 .order_by(ExamQuestion.position)
                 .all()
             )
-            for ans, grade, eq, qr in answers:
+            for ans, grade, eq, qr, qv in answers:
+                src = qv or qr
                 per_question.append(
                     {
                         "position": eq.position,
                         "question_id": qr.id,
-                        "question_text": qr.question_text,
-                        "topic": qr.topic,
-                        "bloom_level": qr.bloom_level,
+                        "question_text": src.question_text,
+                        "topic": src.topic,
+                        "bloom_level": src.bloom_level,
                         "points_awarded": float(grade.points_awarded),
                         "points_max": float(grade.points_max),
                         "status": grade.status,
                     }
                 )
-                if qr.bloom_level is not None:
-                    bloom_mix[int(qr.bloom_level)] += 1
+                if src.bloom_level is not None:
+                    bloom_mix[int(src.bloom_level)] += 1
                 bucket = topic_acc.setdefault(
-                    qr.topic, {"points_awarded": 0.0, "points_max": 0.0}
+                    src.topic, {"points_awarded": 0.0, "points_max": 0.0}
                 )
                 bucket["points_awarded"] += float(grade.points_awarded)
                 bucket["points_max"] += float(grade.points_max)
@@ -629,17 +643,22 @@ class StatisticsService:
         )
 
         # Bloom-Mix aggregated across all answered questions in graded
-        # attempts. Bloom levels live on the QuestionReview master.
+        # attempts. Bloom level of the pinned version (EXAMCRAFT-199).
+        bloom_expr = pinned_column("bloom_level")
         bloom_rows = (
-            self.db.query(QuestionReview.bloom_level)
-            .join(ExamQuestion, ExamQuestion.question_id == QuestionReview.id)
+            self.db.query(bloom_expr)
+            .select_from(ExamQuestion)
+            .join(QuestionReview, ExamQuestion.question_id == QuestionReview.id)
+            .join(
+                QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id
+            )
             .join(AttemptAnswer, AttemptAnswer.exam_question_id == ExamQuestion.id)
             .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
             .join(Submission, Submission.id == Attempt.submission_id)
             .filter(
                 Submission.student_id == student_id,
                 Submission.graded_attempt_id == Attempt.id,
-                QuestionReview.bloom_level.isnot(None),
+                bloom_expr.isnot(None),
             )
             .all()
         )
@@ -685,11 +704,15 @@ class StatisticsService:
             return []
         rows = (
             self.db.query(
-                QuestionReview.topic,
+                pinned_column("topic"),
                 Grade.points_awarded,
                 Grade.points_max,
             )
-            .join(ExamQuestion, ExamQuestion.question_id == QuestionReview.id)
+            .select_from(ExamQuestion)
+            .join(QuestionReview, ExamQuestion.question_id == QuestionReview.id)
+            .join(
+                QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id
+            )
             .join(AttemptAnswer, AttemptAnswer.exam_question_id == ExamQuestion.id)
             .join(Grade, Grade.attempt_answer_id == AttemptAnswer.id)
             .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)

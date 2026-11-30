@@ -553,6 +553,28 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             print(f"❌ Error loading Premium Chat API: {e}")
 
+        # Premium: KI-Vorschlag pro Block (EXAMCRAFT-229)
+        try:
+            from premium.api.v1 import ai_assist as ai_assist_api
+
+            app.include_router(ai_assist_api.router)
+            print("✅ Premium AI Assist API loaded")
+        except ImportError as e:
+            print(f"⚠️  Premium AI Assist API not available: {e}")
+        except Exception as e:
+            print(f"❌ Error loading Premium AI Assist API: {e}")
+
+        # Premium: LLM-Fragencheck (EXAMCRAFT-230)
+        try:
+            from premium.api.v1 import question_check_ai as question_check_ai_api
+
+            app.include_router(question_check_ai_api.router)
+            print("✅ Premium Question-Check-AI API loaded")
+        except ImportError as e:
+            print(f"⚠️  Premium Question-Check-AI API not available: {e}")
+        except Exception as e:
+            print(f"❌ Error loading Premium Question-Check-AI API: {e}")
+
         # Premium: Wizard API
         try:
             from premium.api.v1 import wizard as wizard_api
@@ -1241,8 +1263,9 @@ async def generate_questions_endpoint(
     db: Session = Depends(get_db),
 ):
     """Generate questions and optionally assign tags (TF-320 Iter2)."""
-    from models.question_review import QuestionReview, ReviewStatus
+    from models.question_review import ReviewStatus
     from models.tag import Tag, QuestionTag as _QuestionTag
+    from services.question_version_service import create_question
 
     claude_service = get_claude_service()
     try:
@@ -1258,21 +1281,23 @@ async def generate_questions_endpoint(
 
     review_ids = []
     for q_data in question_data:
-        review = QuestionReview(
-            question_text=q_data.get("question", ""),
-            question_type=q_data.get("type", "open_ended"),
-            options=q_data.get("options"),
-            correct_answer=q_data.get("correct_answer"),
-            explanation=q_data.get("explanation"),
-            difficulty=q_data.get("difficulty", request.difficulty),
-            topic=q_data.get("topic", request.topic),
-            language="de",
+        # EXAMCRAFT-217: content goes into version 1 only.
+        review = create_question(
+            db,
+            content=dict(
+                question_text=q_data.get("question", ""),
+                question_type=q_data.get("type", "open_ended"),
+                options=q_data.get("options"),
+                correct_answer=q_data.get("correct_answer"),
+                explanation=q_data.get("explanation"),
+                difficulty=q_data.get("difficulty", request.difficulty),
+                topic=q_data.get("topic", request.topic),
+                language="de",
+            ),
             review_status=ReviewStatus.PENDING.value,
             institution_id=current_user.institution_id,
             created_by=current_user.id,
         )
-        db.add(review)
-        db.flush()
         review_ids.append(review.id)
 
     if request.tag_ids and review_ids:

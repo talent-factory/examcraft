@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from tasks.question_tasks import _persist_questions
 from models.competency import CompetencyFramework, Competency
-from models.question_review import QuestionReview
+from models.question_version import QuestionVersion
 
 
 def _setup(test_db):
@@ -81,10 +81,10 @@ def test_known_code_maps_to_competency_id(test_db):
         framework_id=fw.id,
         db=test_db,
     )
-    # Scope to this test's own row via its namespaced exam_id. The shared CI
+    # EXAMCRAFT-217: content lives in version 1. Scope to this test's own row via its namespaced exam_id. The shared CI
     # test-DB may already hold question_reviews committed by other suites, so a
     # table-wide .one() raises MultipleResultsFound there (TF-400 CI fix).
-    row = test_db.query(QuestionReview).filter_by(exam_id="tf400-persist-known").one()
+    row = test_db.query(QuestionVersion).filter_by(exam_id="tf400-persist-known").one()
     comp = fw.competencies[0]
     assert row.competency_id == comp.id
     assert row.ln_level == 2
@@ -103,7 +103,9 @@ def test_unknown_code_nulls_competency_but_keeps_ln(test_db):
         framework_id=fw.id,
         db=test_db,
     )
-    row = test_db.query(QuestionReview).filter_by(exam_id="tf400-persist-unknown").one()
+    row = (
+        test_db.query(QuestionVersion).filter_by(exam_id="tf400-persist-unknown").one()
+    )
     assert row.competency_id is None
     assert row.ln_level == 4
 
@@ -123,7 +125,7 @@ def test_out_of_range_ln_level_clamped_to_none(test_db):
         framework_id=fw.id,
         db=test_db,
     )
-    row = test_db.query(QuestionReview).filter_by(exam_id="tf400-persist-ln-oor").one()
+    row = test_db.query(QuestionVersion).filter_by(exam_id="tf400-persist-ln-oor").one()
     assert row.competency_id == fw.competencies[0].id
     assert row.ln_level is None
 
@@ -207,7 +209,7 @@ def test_ln_level_check_constraint_rejects_out_of_range(test_db):
     with pytest.raises(IntegrityError):
         test_db.execute(
             text(
-                "UPDATE question_reviews SET ln_level = 9 "
+                "UPDATE question_versions SET ln_level = 9 "
                 "WHERE exam_id = 'tf400-ln-check'"
             )
         )
@@ -229,7 +231,7 @@ def test_no_framework_id_nulls_competency_but_keeps_ln(test_db):
         db=test_db,
     )
     row = (
-        test_db.query(QuestionReview)
+        test_db.query(QuestionVersion)
         .filter_by(exam_id="tf400-persist-noframework")
         .one()
     )

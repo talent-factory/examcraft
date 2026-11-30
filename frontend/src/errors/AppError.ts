@@ -1,5 +1,6 @@
 import { ACTIVITY_ERROR_CODES } from './codes/activity';
 import { ADMIN_ERROR_CODES } from './codes/admin';
+import { AI_ERROR_CODES } from './codes/ai';
 import { AUDIT_ERROR_CODES } from './codes/audit';
 import { AUTH_ERROR_CODES } from './codes/auth';
 import { BILLING_ERROR_CODES } from './codes/billing';
@@ -61,6 +62,7 @@ export const APP_ERROR_CODES = [
   ...RESERVED_ERROR_CODES,
   ...ACTIVITY_ERROR_CODES,
   ...ADMIN_ERROR_CODES,
+  ...AI_ERROR_CODES,
   ...AUDIT_ERROR_CODES,
   ...AUTH_ERROR_CODES,
   ...BILLING_ERROR_CODES,

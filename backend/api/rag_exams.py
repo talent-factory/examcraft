@@ -127,7 +127,7 @@ def resolve_framework_for_user(db, framework_id, user):
     ``resolve_competencies_text`` correctly withheld the *text* for an
     invisible/cross-tenant framework, its id still reached competency-code
     tagging, and a model-emitted ``competency_code`` colliding with one in
-    that hidden framework would set ``question_reviews.competency_id`` to a
+    that hidden framework would set ``question_versions.competency_id`` to a
     competency the requesting user was never allowed to see — surfaced back
     to them via ``CompetencyBrief``. Both callers now resolve through this
     single gate so an unresolvable/invisible id can never reach either path.

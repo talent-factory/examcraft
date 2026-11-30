@@ -259,10 +259,10 @@ const ExamListView: React.FC<ExamListViewProps> = ({ onSelectExam }) => {
                         </svg>
                       </button>
                       {(() => {
-                        // canDelete = permission ∧ not exported ∧ no submissions.
+                        // canDelete = permission ∧ never exported (exported_at marker) ∧ no submissions.
                         const deleteReason = !canHardDelete
                           ? t('composer.examList.deleteNoPermission')
-                          : exam.status === 'exported'
+                          : exam.exported_at != null || exam.status === 'exported'
                             ? t('composer.examList.deleteExported')
                             : exam.has_submissions
                               ? t('composer.examList.deleteHasSubmissions')

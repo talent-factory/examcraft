@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from models.auth import Institution, User, UserStatus
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.submission import MoodleConnection
 from services.import_drivers import (
     ImportDriverError,
@@ -69,21 +69,27 @@ def _make_user(db: Session, institution_id: int) -> User:
 def _setup_exam_with_two_questions(
     db: Session, institution_id: int
 ) -> tuple[Exam, ExamQuestion, ExamQuestion]:
-    q1 = QuestionReview(
-        question_text="Hauptstadt der Schweiz?",
-        question_type="single_choice",
-        options=["A", "B"],
-        correct_answer="Bern",
-        difficulty="easy",
-        topic="Geo",
+    q1 = create_question(
+        db,
+        content={
+            "question_text": "Hauptstadt der Schweiz?",
+            "question_type": "single_choice",
+            "options": ["A", "B"],
+            "correct_answer": "Bern",
+            "difficulty": "easy",
+            "topic": "Geo",
+        },
         institution_id=institution_id,
     )
-    q2 = QuestionReview(
-        question_text="Die Hauptstadt heisst Bern.",
-        question_type="true_false",
-        correct_answer="wahr",
-        difficulty="easy",
-        topic="Geo",
+    q2 = create_question(
+        db,
+        content={
+            "question_text": "Die Hauptstadt heisst Bern.",
+            "question_type": "true_false",
+            "correct_answer": "wahr",
+            "difficulty": "easy",
+            "topic": "Geo",
+        },
         institution_id=institution_id,
     )
     db.add_all([q1, q2])

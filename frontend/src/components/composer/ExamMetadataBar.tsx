@@ -185,7 +185,11 @@ const ExamMetadataBar: React.FC<ExamMetadataBarProps> = ({ exam, onExport, onInv
   };
 
   const isDraft = exam.status === ExamStatus.DRAFT;
-  const isFinalized = exam.status === ExamStatus.FINALIZED;
+  // EXAMCRAFT-4: the backend allows unfinalize for finalized AND exported exams.
+  const canRevertToDraft =
+    exam.status === ExamStatus.FINALIZED || exam.status === ExamStatus.EXPORTED;
+  // EXAMCRAFT-190: a withdrawn pinned version blocks finalizing (backend: 400).
+  const hasWithdrawnPin = (exam.questions ?? []).some((q) => q.review_status === 'withdrawn');
 
   return (
     <div className="card p-4 bg-white rounded-lg border border-gray-200">
@@ -243,17 +247,19 @@ const ExamMetadataBar: React.FC<ExamMetadataBarProps> = ({ exam, onExport, onInv
             {isDraft && (
               <button
                 onClick={() => { setFinalizeError(null); finalizeMutation.mutate(); }}
-                disabled={finalizeMutation.isPending}
+                disabled={finalizeMutation.isPending || hasWithdrawnPin}
+                title={hasWithdrawnPin ? t('composer.examMetadata.finalizeBlockedWithdrawn') : undefined}
                 className="px-3 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
               >
                 {finalizeMutation.isPending ? t('composer.examMetadata.finalizing') : t('composer.examMetadata.finalize')}
               </button>
             )}
 
-            {isFinalized && (
+            {canRevertToDraft && (
               <button
                 onClick={() => { setFinalizeError(null); unfinalizeMutation.mutate(); }}
-                disabled={unfinalizeMutation.isPending}
+                disabled={unfinalizeMutation.isPending || !!exam.has_submissions}
+                title={exam.has_submissions ? t('composer.examMetadata.unfinalizeBlockedSubmissions') : undefined}
                 className="px-3 py-1.5 text-sm border border-yellow-500 text-yellow-700 rounded-lg hover:bg-yellow-50 transition-colors disabled:opacity-50"
               >
                 {unfinalizeMutation.isPending ? t('composer.examMetadata.unfinalizingPending') : t('composer.examMetadata.markAsDraft')}
@@ -262,7 +268,8 @@ const ExamMetadataBar: React.FC<ExamMetadataBarProps> = ({ exam, onExport, onInv
 
             <button
               onClick={onExport}
-              disabled={exam.question_count === 0}
+              disabled={exam.question_count === 0 || isDraft}
+              title={isDraft && exam.question_count > 0 ? t('composer.examMetadata.exportBlockedDraft') : undefined}
               className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {t('composer.examMetadata.export')}

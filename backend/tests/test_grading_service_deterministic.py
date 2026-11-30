@@ -7,6 +7,7 @@ import json
 import pytest
 
 from services.grading.deterministic_grader import DeterministicGrader, GradeOutcome
+from services.question_version_service import create_question
 
 
 @pytest.fixture
@@ -584,7 +585,6 @@ def test_grade_submission_handles_unknown_question_type_as_stub(
 
     from models.auth import Institution
     from models.exam import Exam, ExamQuestion
-    from models.question_review import QuestionReview
     from models.student import Student
     from models.submission import Attempt, AttemptAnswer, Submission
     from services.grading_service import GradingService
@@ -600,12 +600,15 @@ def test_grade_submission_handles_unknown_question_type_as_stub(
     test_db.add(inst)
     test_db.flush()
 
-    weird_q = QuestionReview(
-        question_text="Berechne die Wahrscheinlichkeit.",
-        question_type="numeric",  # not handled by DeterministicGrader
-        correct_answer="0.5",
-        difficulty="medium",
-        topic="Mathe",
+    weird_q = create_question(
+        test_db,
+        content={
+            "question_text": "Berechne die Wahrscheinlichkeit.",
+            "question_type": "numeric",  # not handled by DeterministicGrader
+            "correct_answer": "0.5",
+            "difficulty": "medium",
+            "topic": "Mathe",
+        },
         institution_id=inst.id,
     )
     test_db.add(weird_q)
@@ -675,7 +678,6 @@ def test_grade_submission_multiple_choice_awards_partial_credit(test_db) -> None
 
     from models.auth import Institution
     from models.exam import Exam, ExamQuestion
-    from models.question_review import QuestionReview
     from models.student import Student
     from models.submission import Attempt, AttemptAnswer, Submission
     from services.grading_service import GradingService
@@ -691,13 +693,16 @@ def test_grade_submission_multiple_choice_awards_partial_credit(test_db) -> None
     test_db.add(inst)
     test_db.flush()
 
-    mc_q = QuestionReview(
-        question_text="Welche sind Primzahlen?",
-        question_type="multiple_choice",
-        options=["A) 2", "B) 4", "C) 3", "D) 6"],
-        correct_answer=json.dumps(["A", "C"]),
-        difficulty="medium",
-        topic="Mathe",
+    mc_q = create_question(
+        test_db,
+        content={
+            "question_text": "Welche sind Primzahlen?",
+            "question_type": "multiple_choice",
+            "options": ["A) 2", "B) 4", "C) 3", "D) 6"],
+            "correct_answer": json.dumps(["A", "C"]),
+            "difficulty": "medium",
+            "topic": "Mathe",
+        },
         institution_id=inst.id,
     )
     test_db.add(mc_q)
@@ -764,7 +769,6 @@ def test_grade_submission_misconfigured_multiple_choice_pending_review(
 
     from models.auth import Institution
     from models.exam import Exam, ExamQuestion
-    from models.question_review import QuestionReview
     from models.student import Student
     from models.submission import Attempt, AttemptAnswer, Submission
     from services.grading_service import GradingService
@@ -780,13 +784,16 @@ def test_grade_submission_misconfigured_multiple_choice_pending_review(
     test_db.add(inst)
     test_db.flush()
 
-    mc_q = QuestionReview(
-        question_text="Welche sind Primzahlen?",
-        question_type="multiple_choice",
-        options=None,  # misconfigured: no options -> num_options=0
-        correct_answer=json.dumps(["A", "C"]),
-        difficulty="medium",
-        topic="Mathe",
+    mc_q = create_question(
+        test_db,
+        content={
+            "question_text": "Welche sind Primzahlen?",
+            "question_type": "multiple_choice",
+            "options": None,  # misconfigured: no options -> num_options=0
+            "correct_answer": json.dumps(["A", "C"]),
+            "difficulty": "medium",
+            "topic": "Mathe",
+        },
         institution_id=inst.id,
     )
     test_db.add(mc_q)

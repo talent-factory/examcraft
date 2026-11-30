@@ -25,8 +25,15 @@ class _FakeSession:
         self.committed = False
         self.rolled_back = False
 
-    def query(self, _model):
-        rows = self._rows
+    def query(self, model):
+        # EXAMCRAFT-217: the rows are versions; every question has one version.
+        if model.__name__ == "QuestionVersion":
+            rows = self._rows
+        else:
+            rows = [
+                types.SimpleNamespace(id=r.question_id, review_status="pending")
+                for r in self._rows
+            ]
 
         class _Query:
             def filter(self, *_args):
@@ -55,9 +62,9 @@ class _FakeSession:
 
 def _row(id_, question_type, correct_answer, explanation=None):
     return types.SimpleNamespace(
-        id=id_,
+        question_id=id_,
+        version_number=1,
         question_type=question_type,
-        review_status="pending",
         correct_answer=correct_answer,
         explanation=explanation,
     )
@@ -98,7 +105,9 @@ def test_apply_rewrites_and_records_history(session):
     (history,) = db.added
     assert history.question_id == 1
     assert history.changed_by == script.CHANGED_BY
-    assert history.changed_fields == {"explanation": {"old": RUBRIC, "new": RENDERED}}
+    assert history.changed_fields == {
+        "v1.explanation": {"old": RUBRIC, "new": RENDERED}
+    }
 
 
 def test_multiple_choice_is_never_touched(session):

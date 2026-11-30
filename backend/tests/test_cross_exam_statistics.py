@@ -24,6 +24,7 @@ from main import app
 from models.auth import Institution, User, UserStatus
 from models.exam import Exam, ExamQuestion
 from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.student import Student, StudentClass, StudentClassMembership
 from models.submission import Attempt, AttemptAnswer, Grade, Submission
 from services.statistics_service import StatisticsService
@@ -67,14 +68,17 @@ def _make_user(db: Session, institution_id: int, *, email: str | None = None) ->
 def _make_question(
     db: Session, institution_id: int, *, topic: str, bloom_level: int = 2
 ) -> QuestionReview:
-    q = QuestionReview(
-        question_text=f"Q[{topic}]",
-        question_type="single_choice",
-        options=["A", "B"],
-        correct_answer="A",
-        difficulty="medium",
-        topic=topic,
-        bloom_level=bloom_level,
+    q = create_question(
+        db,
+        content={
+            "question_text": f"Q[{topic}]",
+            "question_type": "single_choice",
+            "options": ["A", "B"],
+            "correct_answer": "A",
+            "difficulty": "medium",
+            "topic": topic,
+            "bloom_level": bloom_level,
+        },
         institution_id=institution_id,
     )
     db.add(q)

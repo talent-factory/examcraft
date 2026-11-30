@@ -20,6 +20,21 @@ class ImportJobStatus(StrEnum):
     FAILED = "failed"
 
 
+class RegradeJobStatus(StrEnum):
+    """Lifecycle of one re-grade after a re-pin (EXAMCRAFT-214).
+
+    ``partial``: the run finished but some answers could not be graded (LLM
+    outage); their previous grades were kept. ``failed``: nothing was
+    re-graded.
+    """
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    PARTIAL = "partial"
+    FAILED = "failed"
+
+
 class ScoringStrategy(StrEnum):
     LATEST = "latest"
     BEST = "best"

@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from models.auth import AuditLog, User, UserStatus
 from models.document import Document, DocumentStatus
 from utils.tenant_utils import SubscriptionLimits
+from services.question_version_service import create_question
 
 
 def _persist_user(db, user_id, email, is_superuser, institution_id):
@@ -180,20 +181,23 @@ def test_document_limit_backwards_compat(test_db, test_institution):
     SubscriptionLimits.check_document_limit(test_institution, test_db)  # no exception
 
 
-def _create_questions(test_db, institution, count, start_id=600):
-    from models.question_review import QuestionReview, ReviewStatus
+def _create_questions(test_db, institution, count):
+    from models.question_review import ReviewStatus
 
+    # Keine festen IDs: Die Sequenz der geteilten Test-DB läuft sonst in sie hinein.
     for i in range(count):
         test_db.add(
-            QuestionReview(
-                id=start_id + i,
-                question_text=f"Q{i}",
-                question_type="single_choice",
-                options=["a", "b"],
-                correct_answer="a",
-                explanation="x",
-                difficulty="medium",
-                topic="t",
+            create_question(
+                test_db,
+                content={
+                    "question_text": f"Q{i}",
+                    "question_type": "single_choice",
+                    "options": ["a", "b"],
+                    "correct_answer": "a",
+                    "explanation": "x",
+                    "difficulty": "medium",
+                    "topic": "t",
+                },
                 institution_id=institution.id,
                 review_status=ReviewStatus.PENDING.value,
             )

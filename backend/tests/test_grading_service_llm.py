@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from models.auth import Institution
 from models.exam import Exam, ExamQuestion
-from models.question_review import QuestionReview
+from services.question_version_service import create_question
 from models.student import Student
 from models.submission import (
     Attempt,
@@ -332,13 +332,16 @@ def _seed_open_ended_submission(
     test_db.add(inst)
     test_db.flush()
 
-    open_q = QuestionReview(
-        question_text="Erkläre OOP in zwei Sätzen.",
-        question_type="open_ended",
-        correct_answer="Programmier-Paradigma, das Daten + Verhalten in Objekten kapselt.",
-        explanation="Belohne Kapselung + Vererbung; ignoriere Stilfragen.",
-        difficulty="medium",
-        topic="Informatik",
+    open_q = create_question(
+        test_db,
+        content={
+            "question_text": "Erkläre OOP in zwei Sätzen.",
+            "question_type": "open_ended",
+            "correct_answer": "Programmier-Paradigma, das Daten + Verhalten in Objekten kapselt.",
+            "explanation": "Belohne Kapselung + Vererbung; ignoriere Stilfragen.",
+            "difficulty": "medium",
+            "topic": "Informatik",
+        },
         institution_id=inst.id,
     )
     test_db.add(open_q)

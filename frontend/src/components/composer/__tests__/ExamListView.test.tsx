@@ -389,6 +389,28 @@ describe('ExamListView', () => {
       expect(screen.getByLabelText('Löschen')).toBeDisabled();
     });
 
+    it('disables Löschen for an archived DRAFT exam that was exported before (exported_at)', async () => {
+      mockComposerService.listExams.mockResolvedValue({
+        total: 1,
+        exams: [
+          archived({
+            id: 7,
+            status: ExamStatus.DRAFT,
+            exported_at: '2025-01-15T10:00:00Z',
+          }),
+        ],
+      });
+
+      render(<ExamListView onSelectExam={mockOnSelectExam} />, {
+        wrapper: createWrapper(),
+      });
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Löschen')).toBeInTheDocument();
+      });
+      expect(screen.getByLabelText('Löschen')).toBeDisabled();
+    });
+
     it('disables Löschen for an archived exam WITH submissions', async () => {
       mockComposerService.listExams.mockResolvedValue({
         total: 1,

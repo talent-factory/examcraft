@@ -24,9 +24,12 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from database import SessionLocal
 from models.auth import Institution, User
 from models.question_review import QuestionReview
+from models.question_version import QuestionVersion
+from services.question_content import content_of
 from models.exam import Exam, ExamQuestion, ExamStatus
 from models.student import Student, StudentClass, StudentClassMembership
 from models.submission import Submission, Attempt, AttemptAnswer, Grade
+from services import question_version_service as qvs
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
@@ -247,62 +250,75 @@ def seed_questions(db, institution, admin_user):
     for i, (text, options, correct, topic) in enumerate(MC_QUESTIONS, 1):
         existing = (
             db.query(QuestionReview)
-            .filter_by(institution_id=institution.id, question_text=text)
+            .join(QuestionVersion, QuestionVersion.question_id == QuestionReview.id)
+            .filter(
+                QuestionReview.institution_id == institution.id,
+                QuestionVersion.question_text == text,
+            )
             .first()
         )
         if existing:
             logger.info(f"   ✅ MC-Frage {i} bereits vorhanden")
             questions.append(existing)
             continue
-        q = QuestionReview(
-            question_text=text,
-            question_type="single_choice",
-            options=options,
-            correct_answer=correct,
-            explanation=f"Korrekte Antwort: {correct}",
-            difficulty="medium",
-            topic=topic,
-            language="de",
+        # EXAMCRAFT-217: content goes into version 1 only.
+        q = qvs.create_question(
+            db,
+            content=dict(
+                question_text=text,
+                question_type="single_choice",
+                options=options,
+                correct_answer=correct,
+                explanation=f"Korrekte Antwort: {correct}",
+                difficulty="medium",
+                topic=topic,
+                language="de",
+                confidence_score=0.92,
+                bloom_level=2,
+                quality_tier="A",
+            ),
             review_status="approved",
             institution_id=institution.id,
             created_by=admin_user.id,
             reviewed_by=admin_user.id,
             reviewed_at=datetime.now(timezone.utc),
-            confidence_score=0.92,
-            bloom_level=2,
-            quality_tier="A",
         )
-        db.add(q)
         questions.append(q)
         logger.info(f"   ✅ MC-Frage {i}: {text[:60]}…")
 
     for i, (text, model_answer, topic) in enumerate(OPEN_QUESTIONS, 1):
         existing = (
             db.query(QuestionReview)
-            .filter_by(institution_id=institution.id, question_text=text)
+            .join(QuestionVersion, QuestionVersion.question_id == QuestionReview.id)
+            .filter(
+                QuestionReview.institution_id == institution.id,
+                QuestionVersion.question_text == text,
+            )
             .first()
         )
         if existing:
             logger.info(f"   ✅ Offene Frage {i} bereits vorhanden")
             questions.append(existing)
             continue
-        q = QuestionReview(
-            question_text=text,
-            question_type="open_ended",
-            correct_answer=model_answer,
-            difficulty="hard",
-            topic=topic,
-            language="de",
+        q = qvs.create_question(
+            db,
+            content=dict(
+                question_text=text,
+                question_type="open_ended",
+                correct_answer=model_answer,
+                difficulty="hard",
+                topic=topic,
+                language="de",
+                confidence_score=0.88,
+                bloom_level=4,
+                quality_tier="A",
+            ),
             review_status="approved",
             institution_id=institution.id,
             created_by=admin_user.id,
             reviewed_by=admin_user.id,
             reviewed_at=datetime.now(timezone.utc),
-            confidence_score=0.88,
-            bloom_level=4,
-            quality_tier="A",
         )
-        db.add(q)
         questions.append(q)
         logger.info(f"   ✅ Offene Frage {i}: {text[:60]}…")
 
@@ -341,17 +357,21 @@ def seed_exam(db, institution, admin_user, questions):
     mc_pts = 1.0
     open_pts = 3.0
     for pos, q in enumerate(questions, 1):
-        pts = mc_pts if q.question_type == "single_choice" else open_pts
+        pts = mc_pts if content_of(q).question_type == "single_choice" else open_pts
+        # EXAMCRAFT-206: every position pins the question's current approved version.
+        pinned = qvs.get_current_approved_version(q)
         eq = ExamQuestion(
             exam_id=exam.id,
             question_id=q.id,
+            question_version_id=pinned.id,
             position=pos,
             points=pts,
         )
         db.add(eq)
 
     exam.total_points = sum(
-        mc_pts if q.question_type == "single_choice" else open_pts for q in questions
+        mc_pts if content_of(q).question_type == "single_choice" else open_pts
+        for q in questions
     )
     db.flush()
     logger.info(f"   ✅ Exam '{exam.title}' (ID {exam.id}, {exam.total_points} Punkte)")
@@ -423,10 +443,12 @@ def seed_submissions(db, institution, exam, students):
     # Filter by question type instead of slicing by index — robust against
     # deviating order/count. mc_correct has 5, open_pts has 3 entries per student.
     mc_questions = [
-        eq for eq in exam_questions if eq.question.question_type == "single_choice"
+        eq
+        for eq in exam_questions
+        if eq.question_version.question_type == "single_choice"
     ]
     open_questions = [
-        eq for eq in exam_questions if eq.question.question_type == "open_ended"
+        eq for eq in exam_questions if eq.question_version.question_type == "open_ended"
     ]
     if len(mc_questions) != 5 or len(open_questions) != 3:
         raise ValueError(
@@ -496,7 +518,11 @@ def seed_submissions(db, institution, exam, students):
 
         for i, eq in enumerate(mc_questions):
             is_correct = bool(mc_correct[i])
-            given = eq.question.correct_answer if is_correct else eq.question.options[0]
+            given = (
+                eq.question_version.correct_answer
+                if is_correct
+                else eq.question_version.options[0]
+            )
             aa = AttemptAnswer(
                 attempt_id=attempt.id,
                 exam_question_id=eq.id,
