@@ -3348,7 +3348,7 @@
     "ai_assist_audit_failed": "L'assistance IA n'a pas pu être journalisée. Veuillez réessayer.",
     "ai_assist_base_outdated": "Cette question a été modifiée entre-temps. Veuillez charger la nouvelle version.",
     "ai_assist_failed": "La suggestion IA n'a pas pu être créée.",
-    "ai_assist_response_invalid": "La suggestion IA était inutilisable. Veuillez réessayer.",
+    "ai_assist_response_invalid": "La suggestion IA était vide ou inutilisable. Veuillez préciser la demande (indiquer le bloc à retravailler) ou remplir d'abord le bloc, puis réessayer.",
     "ai_assist_target_invalid": "Ce bloc n'existe pas pour ce type de question.",
     "ai_assist_unavailable": "La suggestion IA n'est pas disponible pour le moment. Veuillez réessayer plus tard.",
     "ai_edit_quota_exceeded": "Le quota mensuel de requêtes IA ({{used}} sur {{limit}}) est épuisé. Il est réinitialisé au début du mois prochain.",

@@ -3348,7 +3348,7 @@
     "ai_assist_audit_failed": "The AI assistance could not be logged. Please try again.",
     "ai_assist_base_outdated": "This question has been changed in the meantime. Please load the new version.",
     "ai_assist_failed": "The AI suggestion could not be created.",
-    "ai_assist_response_invalid": "The AI suggestion was unusable. Please try again.",
+    "ai_assist_response_invalid": "The AI suggestion was empty or unusable. Please make the request more specific (name the block to revise) or fill in the block first and try again.",
     "ai_assist_target_invalid": "This block does not exist for this question type.",
     "ai_assist_unavailable": "The AI suggestion is not available at the moment. Please try again later.",
     "ai_edit_quota_exceeded": "The monthly quota for AI requests ({{used}} of {{limit}}) is used up. It resets at the start of next month.",

@@ -3348,7 +3348,7 @@
     "ai_assist_audit_failed": "Die KI-Unterstützung konnte nicht protokolliert werden. Bitte erneut versuchen.",
     "ai_assist_base_outdated": "Diese Frage wurde inzwischen geändert. Bitte die neue Version laden.",
     "ai_assist_failed": "Der KI-Vorschlag konnte nicht erstellt werden.",
-    "ai_assist_response_invalid": "Der KI-Vorschlag war unbrauchbar. Bitte erneut versuchen.",
+    "ai_assist_response_invalid": "Der KI-Vorschlag war leer oder unbrauchbar. Bitte den Wunsch konkretisieren (den Block nennen, der überarbeitet werden soll) oder den Block zuerst ausfüllen und es erneut versuchen.",
     "ai_assist_target_invalid": "Dieser Block existiert bei diesem Fragetyp nicht.",
     "ai_assist_unavailable": "Der KI-Vorschlag ist im Moment nicht verfügbar. Bitte später erneut versuchen.",
     "ai_edit_quota_exceeded": "Das Monatskontingent für KI-Anfragen ({{used}} von {{limit}}) ist ausgeschöpft. Es wird zu Beginn des nächsten Monats zurückgesetzt.",

@@ -3348,7 +3348,7 @@
     "ai_assist_audit_failed": "L'assistenza IA non ha potuto essere registrata. Riprovare.",
     "ai_assist_base_outdated": "Questa domanda è stata nel frattempo modificata. Caricare la nuova versione.",
     "ai_assist_failed": "Il suggerimento IA non ha potuto essere creato.",
-    "ai_assist_response_invalid": "Il suggerimento IA era inutilizzabile. Riprovare.",
+    "ai_assist_response_invalid": "Il suggerimento IA era vuoto o inutilizzabile. Precisare la richiesta (indicare il blocco da rielaborare) oppure compilare prima il blocco e riprovare.",
     "ai_assist_target_invalid": "Questo blocco non esiste per questo tipo di domanda.",
     "ai_assist_unavailable": "Il suggerimento IA al momento non è disponibile. Riprovare più tardi.",
     "ai_edit_quota_exceeded": "La quota mensile di richieste IA ({{used}} su {{limit}}) è esaurita. Viene reimpostata all'inizio del mese prossimo.",
