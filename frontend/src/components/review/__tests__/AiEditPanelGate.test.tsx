@@ -25,15 +25,21 @@ let mockPanelThrows = false;
 jest.mock(
   '@examcraft/premium',
   () => ({
-    AiEditPanel: () => {
+    AiEditPanel: (p: { onTargetChange?: unknown }) => {
       if (mockPanelThrows) throw new Error('panel crashed');
-      return <div>panel</div>;
+      return (
+        <div>
+          <span>panel</span>
+          {typeof p.onTargetChange === 'function' && <span>target-callback</span>}
+        </div>
+      );
     },
   }),
   { virtual: true },
 );
 
 const props = {
+  onTargetChange: jest.fn(),
   questionId: 1,
   baseVersionId: 1,
   draft: { question_text: '', correct_answer: '', explanation: '', difficulty: 'medium' },
@@ -75,6 +81,14 @@ it('shows the locked hint with upgrade action below Professional', () => {
 it('loads the premium panel from Professional', async () => {
   render(<AiEditPanelGate {...props} />);
   expect(await screen.findByText('panel')).toBeInTheDocument();
+});
+
+it('puts the loaded panel into the labelled side column (EXAMCRAFT-267)', async () => {
+  render(<AiEditPanelGate {...props} />);
+  const aside = await screen.findByRole('complementary', { name: 'components.reviewAside.label' });
+  expect(aside).toHaveTextContent('panel');
+  // The page's onTargetChange reaches the panel through the gate.
+  expect(aside).toHaveTextContent('target-callback');
 });
 
 it('keeps the page alive and logs when the panel crashes', async () => {

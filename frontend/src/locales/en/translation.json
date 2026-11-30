@@ -2275,7 +2275,15 @@
       "saved": "Metadata saved",
       "saveFailed": "Saving failed"
     },
+    "reviewAside": {
+      "label": "AI assistant",
+      "close": "Close AI assistant",
+      "expand": "Expand AI assistant",
+      "collapse": "Collapse AI assistant",
+      "targetMarker": "AI target block"
+    },
     "questionDetail": {
+      "expertMode": "Expert mode (Markdown)",
       "options": "Answer options",
       "answerMatchesNoOption": "The stored answer “{{answer}}” matches none of the options.",
       "correctOption": "Correct answer",
@@ -2288,8 +2296,6 @@
       "changesSaved": "Changes saved",
       "approved": "Question approved",
       "rejected": "Question rejected",
-      "tabEdit": "Edit",
-      "tabPreview": "Preview",
       "questionText": "Question Text",
       "correctAnswer": "Correct Answer / Model Solution",
       "explanation": "Explanation / Assessment Criteria",

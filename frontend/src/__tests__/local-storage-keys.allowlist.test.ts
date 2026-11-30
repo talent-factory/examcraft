@@ -31,7 +31,14 @@ const ALLOWED_KEYS: Record<string, string> = {
   examcraft_user_features: 'Feature-Cache (Tarif-Features plus numerische userId zur Cache-Zuordnung, keine Anmeldedaten)',
   'competencyFrameworks.filter': 'Filterauswahl',
   'tagSettings.filter': 'Filterauswahl',
+  // useStoredFlag schreibt über eine Variable (nur dort erlaubt, siehe UNRESOLVED_KEY_FILES). Der
+  // Typ StoredFlagKey erlaubt nur examcraft_review_expert_mode und examcraft_review_ai_aside_collapsed.
+  '<unaufgelöst: key>': 'useStoredFlag, Schlüssel per Typ auf true/false-UI-Flags beschränkt',
 };
+
+// Variable Schlüssel sind nur hier erlaubt: der Hook beschränkt sie per Typ
+// (StoredFlagKey) auf zwei true/false-UI-Flags. Überall sonst bleiben sie ein Fehler.
+const UNRESOLVED_KEY_FILES = new Set(['hooks/useStoredFlag.ts']);
 
 const FORBIDDEN_NAME = /token|jwt|bearer|password|passwort|secret|credential|cookie|session_id|refresh/i;
 
@@ -73,7 +80,12 @@ describe('localStorage-Schlüssel', () => {
   });
 
   it('schreibt nur freigegebene Schlüssel', () => {
-    const unknown = written.filter((w) => !(w.key in ALLOWED_KEYS));
+    const unknown = written.filter((w) => {
+      if (w.key.startsWith('<unaufgelöst:')) {
+        return !UNRESOLVED_KEY_FILES.has(w.file.split(path.sep).join('/'));
+      }
+      return !(w.key in ALLOWED_KEYS);
+    });
     expect(unknown).toEqual([]);
   });
 

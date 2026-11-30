@@ -2275,7 +2275,15 @@
       "saved": "Métadonnées enregistrées",
       "saveFailed": "Échec de l'enregistrement"
     },
+    "reviewAside": {
+      "label": "Assistant IA",
+      "close": "Fermer l'assistant IA",
+      "expand": "Déplier l'assistant IA",
+      "collapse": "Replier l'assistant IA",
+      "targetMarker": "Bloc cible de l'IA"
+    },
     "questionDetail": {
+      "expertMode": "Mode expert (Markdown)",
       "options": "Options de réponse",
       "answerMatchesNoOption": "La réponse enregistrée « {{answer}} » ne correspond à aucune option.",
       "correctOption": "Bonne réponse",
@@ -2288,8 +2296,6 @@
       "changesSaved": "Modifications enregistrées",
       "approved": "Question approuvée",
       "rejected": "Question rejetée",
-      "tabEdit": "Modifier",
-      "tabPreview": "Aperçu",
       "questionText": "Texte de la question",
       "correctAnswer": "Réponse correcte / Solution modèle",
       "explanation": "Explication / Critères d'évaluation",

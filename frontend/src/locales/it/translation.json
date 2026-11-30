@@ -2275,7 +2275,15 @@
       "saved": "Metadati salvati",
       "saveFailed": "Salvataggio non riuscito"
     },
+    "reviewAside": {
+      "label": "Assistente IA",
+      "close": "Chiudi l'assistente IA",
+      "expand": "Espandi l'assistente IA",
+      "collapse": "Comprimi l'assistente IA",
+      "targetMarker": "Blocco di destinazione dell'IA"
+    },
     "questionDetail": {
+      "expertMode": "Modalità esperto (Markdown)",
       "options": "Opzioni di risposta",
       "answerMatchesNoOption": "La risposta memorizzata «{{answer}}» non corrisponde a nessuna opzione.",
       "correctOption": "Risposta corretta",
@@ -2288,8 +2296,6 @@
       "changesSaved": "Modifiche salvate",
       "approved": "Domanda approvata",
       "rejected": "Domanda rifiutata",
-      "tabEdit": "Modifica",
-      "tabPreview": "Anteprima",
       "questionText": "Testo della domanda",
       "correctAnswer": "Risposta corretta / Soluzione modello",
       "explanation": "Spiegazione / Criteri di valutazione",

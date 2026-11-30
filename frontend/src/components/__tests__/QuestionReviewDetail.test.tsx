@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import QuestionReviewDetail from '../QuestionReviewDetail';
 import { ReviewService } from '../../services/ReviewService';
@@ -57,6 +57,8 @@ const mockUseBlocker = jest.fn((..._args: unknown[]) => mockBlocker);
 // File-wide: the blocked-state tests must not leak into later describes.
 beforeEach(() => {
   mockBlocker.state = 'unblocked';
+  mockImplicitEdit = true;
+  window.localStorage.setItem('examcraft_review_expert_mode', 'true');
 });
 afterEach(() => {
   jest.restoreAllMocks();
@@ -73,10 +75,14 @@ jest.mock('react-router-dom', () => ({
 
 const mockCurrentUser = { id: 1 };
 let mockPermissions: string[] = [];
+// EXAMCRAFT-267: editing needs edit_questions plus the expert mode. Most suites
+// below exercise the editor, so they get both by default.
+let mockImplicitEdit = true;
 jest.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
     user: mockCurrentUser,
-    hasPermission: (p: string) => mockPermissions.includes(p),
+    hasPermission: (p: string) =>
+      mockPermissions.includes(p) || (p === 'edit_questions' && mockImplicitEdit),
   }),
 }));
 
@@ -489,6 +495,7 @@ describe('QuestionReviewDetail: editing replaces the list dialog', () => {
   });
 
   it('shows no edit form to a non-reviewer without edit_questions', async () => {
+    mockImplicitEdit = false;
     render(<QuestionReviewDetail />);
     await screen.findByText('components.questionDetail.back');
     expect(screen.queryByDisplayValue('Was ist 1+1?')).not.toBeInTheDocument();
@@ -630,5 +637,79 @@ describe('QuestionReviewDetail: choice options, leaving with a draft, competency
     });
     render(<QuestionReviewDetail />);
     expect(await screen.findByText('HK1')).toBeInTheDocument();
+  });
+});
+
+describe('QuestionReviewDetail: rendered text and expert mode (EXAMCRAFT-267)', () => {
+  const open = { ...mockQuestion, version_id: 5 };
+  const KEY = 'examcraft_review_expert_mode';
+
+  beforeEach(() => {
+    window.localStorage.removeItem(KEY);
+    mockPermissions = [];
+    mockGate.mockClear();
+    (ReviewService.getComments as jest.Mock).mockResolvedValue([]);
+    (ReviewService.getVersions as jest.Mock).mockResolvedValue([]);
+    (ReviewService.checkQuestion as jest.Mock).mockResolvedValue({ hints: [] });
+    (ReviewService.getQuestionDetail as jest.Mock).mockReset();
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(open);
+  });
+
+  const switchEl = () => screen.getByRole('checkbox', { name: 'components.questionDetail.expertMode' });
+
+  it('renders the text by default, without an editor', async () => {
+    render(<QuestionReviewDetail />);
+    expect(await screen.findByText('Was ist 1+1?')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Was ist 1+1?')).not.toBeInTheDocument();
+    expect(switchEl()).not.toBeChecked();
+  });
+
+  it('shows the raw Markdown editor in expert mode and remembers the choice', async () => {
+    const { unmount } = render(<QuestionReviewDetail />);
+    await screen.findByText('Was ist 1+1?');
+    fireEvent.click(switchEl());
+    expect(await screen.findByDisplayValue('Was ist 1+1?')).toBeInTheDocument();
+    expect(window.localStorage.getItem(KEY)).toBe('true');
+    unmount();
+
+    render(<QuestionReviewDetail />);
+    expect(await screen.findByDisplayValue('Was ist 1+1?')).toBeInTheDocument();
+    expect(switchEl()).toBeChecked();
+  });
+
+  it('keeps the draft when switching modes and keeps the unsaved guard', async () => {
+    window.localStorage.setItem(KEY, 'true');
+    render(<QuestionReviewDetail />);
+    const field = await screen.findByDisplayValue('Was ist 1+1?');
+    fireEvent.change(field, { target: { value: 'Neuer Text' } });
+    expect(mockUseBlocker).toHaveBeenLastCalledWith(expect.any(Function));
+
+    fireEvent.click(switchEl());
+    expect(await screen.findByText('Neuer Text')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Neuer Text')).not.toBeInTheDocument();
+
+    fireEvent.click(switchEl());
+    expect(await screen.findByDisplayValue('Neuer Text')).toBeInTheDocument();
+    // Draft is still dirty: approving stays locked.
+    expect(screen.getByText('components.questionCard.approveBtn').closest('button')).toBeDisabled();
+  });
+
+  it('hides the switch and the editor without edit_questions', async () => {
+    mockImplicitEdit = false;
+    window.localStorage.setItem(KEY, 'true');
+    render(<QuestionReviewDetail />);
+    expect(await screen.findByText('Was ist 1+1?')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'components.questionDetail.expertMode' })).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Was ist 1+1?')).not.toBeInTheDocument();
+  });
+
+  it('marks the block the AI assistant reports as its target', async () => {
+    render(<QuestionReviewDetail />);
+    await screen.findByText('Was ist 1+1?');
+    expect(screen.getByTestId('review-block-explanation')).not.toHaveAttribute('data-ai-target');
+    const onTargetChange = (mockGate.mock.calls.pop()?.[0] as { onTargetChange: (b: string) => void }).onTargetChange;
+    act(() => onTargetChange('explanation'));
+    expect(screen.getByTestId('review-block-explanation')).toHaveAttribute('data-ai-target', 'true');
+    expect(screen.getByTestId('review-block-question_text')).not.toHaveAttribute('data-ai-target');
   });
 });

@@ -12,7 +12,8 @@
  * - Otherwise the panel gets the shared draft through `panelProps`.
  */
 import React, { Suspense, lazy, useMemo } from 'react';
-import { Box, CircularProgress } from '@mui/material';
+import { CircularProgress } from '@mui/material';
+import ReviewAssistantAside from './ReviewAssistantAside';
 import TierLockedHint from '../auswertungen/TierLockedHint';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFeatures } from '../../hooks/useFeatures';
@@ -34,6 +35,8 @@ export interface AiEditPanelProps {
    * kept suggestions in the audit trail when it rises.
    */
   savedSignal?: number;
+  /** The block the assistant currently works on (EXAMCRAFT-267); the page marks it. */
+  onTargetChange?: (block: DraftBlock) => void;
 }
 
 /** Renders nothing when the premium package has no panel (Core mirror, older build). */
@@ -66,7 +69,18 @@ const AiEditPanelGate: React.FC<AiEditPanelProps> = (props) => {
       full
         ? lazy<React.ComponentType<AiEditPanelProps>>(() =>
             import(/* webpackChunkName: "premium-ai-edit-panel" */ '@examcraft/premium')
-              .then((module) => ({ default: module.AiEditPanel ?? Missing }))
+              .then((module) => {
+                // The side column only exists together with a panel: without
+                // one (Core mirror, older build) nothing at all is rendered.
+                const Loaded = module.AiEditPanel;
+                if (!Loaded) return { default: Missing };
+                const InAside: React.FC<AiEditPanelProps> = (panelProps) => (
+                  <ReviewAssistantAside>
+                    <Loaded {...panelProps} />
+                  </ReviewAssistantAside>
+                );
+                return { default: InAside };
+              })
               .catch((error) => {
                 // Core mirror: the module is an empty stub and resolves fine. A
                 // rejection in a Full deployment is a real load failure
@@ -87,13 +101,13 @@ const AiEditPanelGate: React.FC<AiEditPanelProps> = (props) => {
     : null;
   if (rank !== null && rank < TIER_RANK[REQUIRED_TIER]) {
     return (
-      <Box sx={{ mb: 3 }}>
+      <ReviewAssistantAside>
         <TierLockedHint
           messageKey="components.questionDraft.aiTierLocked"
           requiredTier={REQUIRED_TIER}
           testId="ai-edit-tier-locked"
         />
-      </Box>
+      </ReviewAssistantAside>
     );
   }
 

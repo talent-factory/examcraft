@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useLocation, useBlocker } from 'react-router-dom';
 import {
-  Box, Typography, Paper, Button, Tabs, Tab, TextField,
+  Box, Typography, Paper, Button, TextField, Switch, FormControlLabel,
   Alert, CircularProgress, Chip, Grid, Card, CardContent,
   FormControl, InputLabel, Select, MenuItem, Divider,
 } from '@mui/material';
@@ -24,11 +24,42 @@ import QuestionMetadataBar from './QuestionMetadataBar';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import { CommentType, QuestionReview, QuestionCheckHint, ReviewStatus } from '../types/review';
 import { useActivityHeartbeat } from '../hooks/useActivityHeartbeat';
-import { useQuestionDraft, draftFromQuestion, sameDraftContent } from '../hooks/useQuestionDraft';
+import {
+  useQuestionDraft, draftFromQuestion, sameDraftContent, DraftBlock,
+} from '../hooks/useQuestionDraft';
+import { useStoredFlag } from '../hooks/useStoredFlag';
 import QuestionCheckHints from './review/QuestionCheckHints';
 import ApproveConfirmDialog from './review/ApproveConfirmDialog';
 import AiEditPanelGate from './review/AiEditPanelGate';
 import ChoiceOptionsEditor, { choiceValidationKey } from './review/ChoiceOptionsEditor';
+
+/** Expert mode (raw Markdown, editing) is remembered per browser (EXAMCRAFT-267). */
+export const EXPERT_MODE_KEY = 'examcraft_review_expert_mode';
+
+/** A text block of the question area; marked while the AI assistant targets it. */
+const TargetBlock: React.FC<{
+  block: DraftBlock;
+  target: DraftBlock | null;
+  label: string;
+  children: React.ReactNode;
+}> = ({ block, target, label, children }) => {
+  const marked = target === block;
+  return (
+    <Box
+      data-testid={`review-block-${block}`}
+      data-ai-target={marked ? 'true' : undefined}
+      sx={{
+        borderRadius: 1,
+        ...(marked && { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 4 }),
+      }}
+    >
+      {marked && (
+        <Chip size="small" color="primary" label={label} sx={{ mb: 1 }} />
+      )}
+      {children}
+    </Box>
+  );
+};
 
 /** The freshness check itself failed; nothing was saved. */
 class BaseVersionCheckError extends Error {}
@@ -56,7 +87,9 @@ const QuestionReviewDetail: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState(0);
+  const [expertMode, setExpertMode] = useStoredFlag(EXPERT_MODE_KEY, false);
+  // The block the AI assistant works on, reported by the panel; null without panel.
+  const [aiTarget, setAiTarget] = useState<DraftBlock | null>(null);
   const [commentText, setCommentText] = useState('');
   const [comments, setComments] = useState<any[]>([]);
 
@@ -81,6 +114,10 @@ const QuestionReviewDetail: React.FC = () => {
   const canEditContent = Boolean(isReviewer) || hasPermission('edit_questions');
   // EXAMCRAFT-171: approved questions are locked until versioning (EXAMCRAFT-172)
   const isEditLocked = question?.review_status === ReviewStatus.APPROVED;
+  // The raw-Markdown editor is for users with `edit_questions`; everybody else
+  // (and everybody by default) sees the rendered text.
+  const canUseExpertMode = hasPermission('edit_questions');
+  const editing = canUseExpertMode && expertMode;
   const isChoice =
     question?.question_type === 'single_choice' || question?.question_type === 'multiple_choice';
 
@@ -361,8 +398,12 @@ const QuestionReviewDetail: React.FC = () => {
     ).join(' ');
   };
 
+  const rendered = canEditContent ? editData : question;
+  const markerLabel = t('components.reviewAside.targetMarker');
+
   return (
-    <Box sx={{ p: 3 }}>
+    <Box sx={{ p: 3, display: 'flex', gap: 3, alignItems: 'flex-start' }}>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
       {/* Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -417,145 +458,149 @@ const QuestionReviewDetail: React.FC = () => {
         </Alert>
       )}
 
-      {/* Content */}
+      {/* Content: rendered by default, raw Markdown + editing in expert mode (EXAMCRAFT-267) */}
       <Paper sx={{ p: 3, mb: 3 }}>
-        {canEditContent ? (
-          <>
-            <Tabs value={activeTab} onChange={(_, v) => setActiveTab(v)} sx={{ mb: 2 }}>
-              <Tab label={t('components.questionDetail.tabEdit')} />
-              <Tab label={t('components.questionDetail.tabPreview')} />
-            </Tabs>
+        {canUseExpertMode && (
+          <FormControlLabel
+            sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end', mr: 0 }}
+            control={
+              <Switch
+                checked={expertMode}
+                onChange={(e) => setExpertMode(e.target.checked)}
+                inputProps={{ 'aria-label': t('components.questionDetail.expertMode') }}
+              />
+            }
+            label={t('components.questionDetail.expertMode')}
+          />
+        )}
 
-            {activeTab === 0 && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                {isEditLocked && (
-                  <Alert severity="info">
-                    {t('components.questionCard.editLockedApproved')}
-                  </Alert>
-                )}
+        {editing ? (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {isEditLocked && (
+              <Alert severity="info">
+                {t('components.questionCard.editLockedApproved')}
+              </Alert>
+            )}
+            <TargetBlock block="question_text" target={aiTarget} label={markerLabel}>
+              <TextField
+                label={t('components.questionDetail.questionText')}
+                multiline
+                minRows={12}
+                fullWidth
+                value={editData.question_text}
+                onChange={(e) => setField('question_text', e.target.value)}
+                InputProps={{ sx: { fontFamily: 'monospace', fontSize: '0.9rem' } }}
+                sx={{ '& textarea': { resize: 'vertical' } }}
+              />
+            </TargetBlock>
+            <TargetBlock block="correct_answer" target={aiTarget} label={markerLabel}>
+              {isChoice ? (
+                <ChoiceOptionsEditor
+                  questionType={question.question_type}
+                  options={editData.options ?? []}
+                  correctAnswer={editData.correct_answer}
+                  disabled={saving}
+                  onOptionsChange={(opts) => setField('options', opts)}
+                  onCorrectAnswerChange={(v) => setField('correct_answer', v)}
+                />
+              ) : (
                 <TextField
-                  label={t('components.questionDetail.questionText')}
+                  label={t('components.questionDetail.correctAnswer')}
                   multiline
-                  minRows={12}
+                  minRows={8}
                   fullWidth
-                  value={editData.question_text}
-                  onChange={(e) => setField('question_text', e.target.value)}
+                  value={editData.correct_answer}
+                  onChange={(e) => setField('correct_answer', e.target.value)}
                   InputProps={{ sx: { fontFamily: 'monospace', fontSize: '0.9rem' } }}
                   sx={{ '& textarea': { resize: 'vertical' } }}
                 />
-                {isChoice ? (
-                  <ChoiceOptionsEditor
-                    questionType={question.question_type}
-                    options={editData.options ?? []}
-                    correctAnswer={editData.correct_answer}
-                    disabled={saving}
-                    onOptionsChange={(opts) => setField('options', opts)}
-                    onCorrectAnswerChange={(v) => setField('correct_answer', v)}
-                  />
-                ) : (
-                  <TextField
-                    label={t('components.questionDetail.correctAnswer')}
-                    multiline
-                    minRows={8}
-                    fullWidth
-                    value={editData.correct_answer}
-                    onChange={(e) => setField('correct_answer', e.target.value)}
-                    InputProps={{ sx: { fontFamily: 'monospace', fontSize: '0.9rem' } }}
-                    sx={{ '& textarea': { resize: 'vertical' } }}
-                  />
-                )}
+              )}
+            </TargetBlock>
+            <TargetBlock block="explanation" target={aiTarget} label={markerLabel}>
+              <TextField
+                label={t('components.questionDetail.explanation')}
+                multiline
+                minRows={6}
+                fullWidth
+                value={editData.explanation}
+                onChange={(e) => setField('explanation', e.target.value)}
+                InputProps={{ sx: { fontFamily: 'monospace', fontSize: '0.9rem' } }}
+                sx={{ '& textarea': { resize: 'vertical' } }}
+              />
+            </TargetBlock>
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={4}>
+                <FormControl fullWidth size="small">
+                  <InputLabel>{t('components.questionDetail.difficulty')}</InputLabel>
+                  <Select
+                    value={editData.difficulty}
+                    onChange={(e) => setField('difficulty', e.target.value)}
+                    label={t('components.questionDetail.difficulty')}
+                  >
+                    <MenuItem value="easy">{t('components.questionReviewDetail.difficultyEasy')}</MenuItem>
+                    <MenuItem value="medium">{t('components.questionReviewDetail.difficultyMedium')}</MenuItem>
+                    <MenuItem value="hard">{t('components.questionReviewDetail.difficultyHard')}</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid item xs={12} sm={4}>
+                <FormControl fullWidth size="small">
+                  <InputLabel id="question-detail-bloom-label" shrink>
+                    {t('components.questionDetail.bloomLevel')}
+                  </InputLabel>
+                  <Select
+                    labelId="question-detail-bloom-label"
+                    displayEmpty
+                    notched
+                    value={editData.bloom_level ?? ''}
+                    onChange={(e) => setField('bloom_level', e.target.value === '' ? undefined : Number(e.target.value))}
+                    label={t('components.questionDetail.bloomLevel')}
+                  >
+                    <MenuItem value="">{t('components.questionEditor.bloomNotSpecified')}</MenuItem>
+                    <MenuItem value={1}>1 - {t('composer.questionPool.bloomRemember')}</MenuItem>
+                    <MenuItem value={2}>2 - {t('composer.questionPool.bloomUnderstand')}</MenuItem>
+                    <MenuItem value={3}>3 - {t('composer.questionPool.bloomApply')}</MenuItem>
+                    <MenuItem value={4}>4 - {t('composer.questionPool.bloomAnalyze')}</MenuItem>
+                    <MenuItem value={5}>5 - {t('composer.questionPool.bloomEvaluate')}</MenuItem>
+                    <MenuItem value={6}>6 - {t('composer.questionPool.bloomCreate')}</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid item xs={12} sm={4}>
                 <TextField
-                  label={t('components.questionDetail.explanation')}
-                  multiline
-                  minRows={6}
+                  label={t('components.questionDetail.estimatedTime')}
+                  type="number"
                   fullWidth
-                  value={editData.explanation}
-                  onChange={(e) => setField('explanation', e.target.value)}
-                  InputProps={{ sx: { fontFamily: 'monospace', fontSize: '0.9rem' } }}
-                  sx={{ '& textarea': { resize: 'vertical' } }}
+                  size="small"
+                  value={editData.estimated_time_minutes ?? ''}
+                  onChange={(e) => setField('estimated_time_minutes', e.target.value ? parseInt(e.target.value) : undefined)}
+                  inputProps={{ min: 1 }}
                 />
-                <Grid container spacing={2}>
-                  <Grid item xs={12} sm={4}>
-                    <FormControl fullWidth size="small">
-                      <InputLabel>{t('components.questionDetail.difficulty')}</InputLabel>
-                      <Select
-                        value={editData.difficulty}
-                        onChange={(e) => setField('difficulty', e.target.value)}
-                        label={t('components.questionDetail.difficulty')}
-                      >
-                        <MenuItem value="easy">{t('components.questionReviewDetail.difficultyEasy')}</MenuItem>
-                        <MenuItem value="medium">{t('components.questionReviewDetail.difficultyMedium')}</MenuItem>
-                        <MenuItem value="hard">{t('components.questionReviewDetail.difficultyHard')}</MenuItem>
-                      </Select>
-                    </FormControl>
-                  </Grid>
-                  <Grid item xs={12} sm={4}>
-                    <FormControl fullWidth size="small">
-                      <InputLabel id="question-detail-bloom-label" shrink>
-                        {t('components.questionDetail.bloomLevel')}
-                      </InputLabel>
-                      <Select
-                        labelId="question-detail-bloom-label"
-                        displayEmpty
-                        notched
-                        value={editData.bloom_level ?? ''}
-                        onChange={(e) => setField('bloom_level', e.target.value === '' ? undefined : Number(e.target.value))}
-                        label={t('components.questionDetail.bloomLevel')}
-                      >
-                        <MenuItem value="">{t('components.questionEditor.bloomNotSpecified')}</MenuItem>
-                        <MenuItem value={1}>1 - {t('composer.questionPool.bloomRemember')}</MenuItem>
-                        <MenuItem value={2}>2 - {t('composer.questionPool.bloomUnderstand')}</MenuItem>
-                        <MenuItem value={3}>3 - {t('composer.questionPool.bloomApply')}</MenuItem>
-                        <MenuItem value={4}>4 - {t('composer.questionPool.bloomAnalyze')}</MenuItem>
-                        <MenuItem value={5}>5 - {t('composer.questionPool.bloomEvaluate')}</MenuItem>
-                        <MenuItem value={6}>6 - {t('composer.questionPool.bloomCreate')}</MenuItem>
-                      </Select>
-                    </FormControl>
-                  </Grid>
-                  <Grid item xs={12} sm={4}>
-                    <TextField
-                      label={t('components.questionDetail.estimatedTime')}
-                      type="number"
-                      fullWidth
-                      size="small"
-                      value={editData.estimated_time_minutes ?? ''}
-                      onChange={(e) => setField('estimated_time_minutes', e.target.value ? parseInt(e.target.value) : undefined)}
-                      inputProps={{ min: 1 }}
-                    />
-                  </Grid>
-                </Grid>
-              </Box>
-            )}
-
-            {activeTab === 1 && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.questionText')}:</Typography>
-                <MarkdownRenderer content={editData.question_text} variant="compact" />
-                <Divider />
-                <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.correctAnswer')}:</Typography>
-                <ChoiceAnswerPreview questionType={question.question_type} options={editData.options} correctAnswer={editData.correct_answer} exact />
-                <Divider />
-                <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.explanation')}:</Typography>
-                <MarkdownRenderer content={editData.explanation} variant="compact" />
-              </Box>
-            )}
-          </>
+              </Grid>
+            </Grid>
+          </Box>
         ) : (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.questionText')}:</Typography>
-            <MarkdownRenderer content={question.question_text} variant="compact" />
-            {(question.correct_answer || isChoiceWithOptions(question.question_type, question.options)) && (
+            <TargetBlock block="question_text" target={aiTarget} label={markerLabel}>
+              <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.questionText')}:</Typography>
+              <MarkdownRenderer content={rendered.question_text} variant="compact" />
+            </TargetBlock>
+            {(rendered.correct_answer || isChoiceWithOptions(question.question_type, rendered.options)) && (
               <>
                 <Divider />
-                <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.correctAnswer')}:</Typography>
-                <ChoiceAnswerPreview questionType={question.question_type} options={question.options} correctAnswer={question.correct_answer} />
+                <TargetBlock block="correct_answer" target={aiTarget} label={markerLabel}>
+                  <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.correctAnswer')}:</Typography>
+                  <ChoiceAnswerPreview questionType={question.question_type} options={rendered.options} correctAnswer={rendered.correct_answer} exact={canEditContent} />
+                </TargetBlock>
               </>
             )}
-            {question.explanation && (
+            {rendered.explanation && (
               <>
                 <Divider />
-                <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.explanation')}:</Typography>
-                <MarkdownRenderer content={question.explanation} variant="compact" />
+                <TargetBlock block="explanation" target={aiTarget} label={markerLabel}>
+                  <Typography variant="subtitle2" color="text.secondary">{t('components.questionDetail.explanation')}:</Typography>
+                  <MarkdownRenderer content={rendered.explanation} variant="compact" />
+                </TargetBlock>
               </>
             )}
           </Box>
@@ -679,18 +724,6 @@ const QuestionReviewDetail: React.FC = () => {
         </Paper>
       )}
 
-      {/* EXAMCRAFT-231: AI panel from premium/, absent without it */}
-      {/* AI panel: assigned reviewer only (the draft is shared with the form). */}
-      {isReviewer && (
-        <AiEditPanelGate
-          questionId={question.id}
-          baseVersionId={baseVersionId}
-          draft={editData}
-          onKeepSuggestion={keepSuggestion}
-          savedSignal={savedSignal}
-        />
-      )}
-
       <ApproveConfirmDialog
         open={approveOpen}
         hints={hints}
@@ -765,6 +798,20 @@ const QuestionReviewDetail: React.FC = () => {
           </Box>
         )}
       </Paper>
+      </Box>
+
+      {/* EXAMCRAFT-231/267: AI panel from premium/ as a side column, absent without it.
+          Assigned reviewer only (the draft is shared with the form). */}
+      {isReviewer && (
+        <AiEditPanelGate
+          questionId={question.id}
+          baseVersionId={baseVersionId}
+          draft={editData}
+          onKeepSuggestion={keepSuggestion}
+          savedSignal={savedSignal}
+          onTargetChange={setAiTarget}
+        />
+      )}
     </Box>
   );
 };

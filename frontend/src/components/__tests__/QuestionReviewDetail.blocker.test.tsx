@@ -30,13 +30,16 @@ jest.mock('../../services/ReviewService', () => ({
   },
 }));
 
+// edit_questions makes the metadata bar editable, which needs a QueryClient; not under test here.
+jest.mock('../QuestionMetadataBar', () => ({ __esModule: true, default: () => null }));
+
 jest.mock('../review/AiEditPanelGate', () => ({
   __esModule: true,
   default: () => null,
 }));
 
 jest.mock('../../contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 1 }, hasPermission: () => false }),
+  useAuth: () => ({ user: { id: 1 }, hasPermission: (p: string) => p === 'edit_questions' }),
 }));
 
 jest.mock('react-i18next', () => {
@@ -81,6 +84,7 @@ describe('QuestionReviewDetail navigation guard (real router)', () => {
   let confirm: jest.SpyInstance;
 
   beforeEach(() => {
+    window.localStorage.setItem('examcraft_review_expert_mode', 'true');
     (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(question);
     (ReviewService.getComments as jest.Mock).mockResolvedValue([]);
     (ReviewService.getVersions as jest.Mock).mockResolvedValue([]);

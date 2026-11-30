@@ -2275,7 +2275,15 @@
       "saved": "Metadaten gespeichert",
       "saveFailed": "Speichern fehlgeschlagen"
     },
+    "reviewAside": {
+      "label": "KI-Assistent",
+      "close": "KI-Assistent schliessen",
+      "expand": "KI-Assistent ausklappen",
+      "collapse": "KI-Assistent einklappen",
+      "targetMarker": "KI-Zielblock"
+    },
     "questionDetail": {
+      "expertMode": "Expertenmodus (Markdown)",
       "options": "Antwortoptionen",
       "answerMatchesNoOption": "Die hinterlegte Antwort «{{answer}}» passt zu keiner Option.",
       "correctOption": "Richtige Antwort",
@@ -2288,8 +2296,6 @@
       "changesSaved": "Änderungen gespeichert",
       "approved": "Frage genehmigt",
       "rejected": "Frage abgelehnt",
-      "tabEdit": "Bearbeiten",
-      "tabPreview": "Vorschau",
       "questionText": "Fragetext",
       "correctAnswer": "Korrekte Antwort / Musterlösung",
       "explanation": "Erklärung / Bewertungskriterien",
