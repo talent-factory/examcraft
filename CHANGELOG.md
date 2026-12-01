@@ -9,6 +9,21 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- **Celery/kombu 5.7, RabbitMQ-4-Workaround entfernt (EXAMCRAFT-65,
+  ersetzt den Workaround aus #50):** Celery 5.4.0 → 5.7.0, kombu
+  5.4.0 → 5.7.0, amqp 5.2.0 → 5.4.2 und redis 5.0.1 → 7.4.0 (Minimum
+  6.4.0 über `kombu[redis]`) in `requirements.txt` und
+  `Dockerfile.flower`; `core/pyproject.toml` verlangt `celery>=5.7.0`,
+  `core/uv.lock` ist nachgezogen. kombu 5.7 legt Pidbox-, Control- und
+  Event-Queues exklusiv an; die Zeile
+  `deprecated_features.permit.transient_nonexcl_queues = true` in
+  `infra/rabbitmq/rabbitmq.conf` entfällt. Rollout: zuerst Worker, Beat
+  und Flower auf 5.7 deployen, erst danach den Broker neu starten. Alte
+  Clients ohne die Zeile scheitern sonst am RabbitMQ 4 beim Declare der
+  Queues (Restart-Loop).
+
 ## [1.18.0] - 2026-11-30
 
 ### Added

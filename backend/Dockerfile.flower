@@ -17,10 +17,11 @@ WORKDIR /app
 
 # Install only celery + flower (minimal dependencies)
 RUN pip install --no-cache-dir \
-    celery[redis]==5.4.0 \
+    celery[redis]==5.7.0 \
     flower==2.0.1 \
-    kombu==5.4.0 \
-    amqp==5.2.0
+    kombu==5.7.0 \
+    amqp==5.4.2 \
+    redis==7.4.0
 
 # Copy Flower-specific celery config (no task imports)
 COPY core/backend/celery_app_flower.py ./celery_app.py

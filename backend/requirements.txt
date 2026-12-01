@@ -18,7 +18,9 @@ alembic>=1.17.0
 psycopg2-binary>=2.9.10,<2.10
 
 # Redis
-redis==5.0.1
+# Minimum 6.4.0 (von kombu[redis] 5.7 verlangt, EXAMCRAFT-65). Gepinnt auf die
+# Version aus uv.lock, damit Prod und Tests dieselbe redis-py nutzen.
+redis==7.4.0
 
 # S3 Storage
 boto3>=1.28.0
@@ -28,10 +30,10 @@ stripe>=14.2.0
 
 
 # Message Queue & Task Processing
-celery[redis]==5.4.0                    # Celery Task Queue with Redis Backend
+celery[redis]==5.7.0                    # Celery Task Queue with Redis Backend
 flower==2.0.1                           # Celery Monitoring Dashboard
-kombu==5.4.0                            # Messaging Library for Celery
-amqp==5.2.0                             # AMQP Protocol Implementation
+kombu==5.7.0                            # Messaging Library for Celery
+amqp==5.4.2                             # AMQP Protocol Implementation
 
 # HTTP client for Claude API
 httpx>=0.28.1
