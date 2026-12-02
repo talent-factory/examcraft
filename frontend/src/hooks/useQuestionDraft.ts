@@ -18,6 +18,7 @@ export interface QuestionDraft {
   /** Answer options; only set for choice questions. */
   options?: string[];
   bloom_level?: number;
+  ln_level?: number;
   estimated_time_minutes?: number;
 }
 
@@ -34,6 +35,7 @@ export function draftFromQuestion(question: QuestionReview): QuestionDraft {
     // The API sends null; the form clears to undefined. Normalise, or a
     // cleared field would count as a change forever.
     bloom_level: question.bloom_level ?? undefined,
+    ln_level: question.ln_level ?? undefined,
     estimated_time_minutes: question.estimated_time_minutes ?? undefined,
   };
 }

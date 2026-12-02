@@ -2290,6 +2290,8 @@
       "competency": "Competenza operativa",
       "competencyModule": "Modulo {{module}}",
       "lnLevel": "Livello LN {{level}}",
+      "propertiesTitle": "Proprietà della domanda",
+      "lnLevelLabel": "Livello LN",
       "back": "Indietro",
       "backToQueue": "Torna alla coda",
       "questionNotFound": "Domanda non trovata",

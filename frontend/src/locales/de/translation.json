@@ -2290,6 +2290,8 @@
       "competency": "Handlungskompetenz",
       "competencyModule": "Modul {{module}}",
       "lnLevel": "LN-Stufe {{level}}",
+      "propertiesTitle": "Frageneigenschaften",
+      "lnLevelLabel": "LN-Stufe",
       "back": "Zurück",
       "backToQueue": "Zurück zur Queue",
       "questionNotFound": "Frage nicht gefunden",

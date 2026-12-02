@@ -757,3 +757,91 @@ describe('QuestionReviewDetail: rendered text and expert mode (EXAMCRAFT-267)', 
     expect(screen.getByTestId('review-block-question_text')).not.toHaveAttribute('data-ai-target');
   });
 });
+
+describe('QuestionReviewDetail: Frageneigenschaften ohne Expertenmodus (EXAMCRAFT-273)', () => {
+  const KEY = 'examcraft_review_expert_mode';
+  const open = {
+    ...mockQuestion,
+    version_id: 5,
+    bloom_level: 2,
+    ln_level: 1,
+    estimated_time_minutes: 10,
+  };
+
+  beforeEach(() => {
+    window.localStorage.removeItem(KEY);
+    mockPermissions = [];
+    (ReviewService.getComments as jest.Mock).mockResolvedValue([]);
+    (ReviewService.getVersions as jest.Mock).mockResolvedValue([]);
+    (ReviewService.checkQuestion as jest.Mock).mockResolvedValue({ hints: [] });
+    (ReviewService.editQuestion as jest.Mock).mockReset();
+    (ReviewService.createVersion as jest.Mock).mockReset();
+    (ReviewService.getQuestionDetail as jest.Mock).mockReset();
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(open);
+  });
+
+  it('shows all four property fields although the expert mode is off', async () => {
+    render(<QuestionReviewDetail />);
+    await screen.findByText('Was ist 1+1?');
+    expect(screen.queryByDisplayValue('Was ist 1+1?')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /difficulty/ })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /bloomLevel/ })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /lnLevelLabel/ })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: /estimatedTime/ })).toHaveValue(10);
+  });
+
+  it('hides the property fields without edit_questions', async () => {
+    mockImplicitEdit = false;
+    render(<QuestionReviewDetail />);
+    await screen.findByText('Was ist 1+1?');
+    expect(screen.queryByRole('combobox', { name: /bloomLevel/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /lnLevelLabel/ })).not.toBeInTheDocument();
+  });
+
+  it('saves a changed LN level and estimated time without the expert mode', async () => {
+    (ReviewService.editQuestion as jest.Mock).mockResolvedValue({ ...open, ln_level: 3 });
+    render(<QuestionReviewDetail />);
+    await screen.findByText('Was ist 1+1?');
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /lnLevelLabel/ }));
+    fireEvent.click(await screen.findByRole('option', { name: /3/ }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: /estimatedTime/ }), {
+      target: { value: '25' },
+    });
+    fireEvent.click(screen.getByText('components.questionDetail.save'));
+
+    await waitFor(() => expect(ReviewService.editQuestion).toHaveBeenCalled());
+    expect(ReviewService.editQuestion).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ ln_level: 3, estimated_time_minutes: 25, bloom_level: 2 }),
+    );
+  });
+
+  it('does not mark untouched properties as a dirty draft', async () => {
+    (ReviewService.editQuestion as jest.Mock).mockResolvedValue(open);
+    render(<QuestionReviewDetail />);
+    await screen.findByText('Was ist 1+1?');
+    // Unveränderte Eigenschaften zählen nicht als Entwurf (kein Dirty-Zustand).
+    expect(screen.getByText('components.questionCard.approveBtn').closest('button')).not.toBeDisabled();
+  });
+
+  it('offers "save as new version" for approved questions and sends ln_level', async () => {
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue({
+      ...open,
+      review_status: ReviewStatus.APPROVED,
+    });
+    (ReviewService.createVersion as jest.Mock).mockResolvedValue(open);
+    render(<QuestionReviewDetail />);
+    await screen.findByText('Was ist 1+1?');
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /lnLevelLabel/ }));
+    fireEvent.click(await screen.findByRole('option', { name: /4/ }));
+    fireEvent.click(screen.getByText('components.questionDraft.saveAsNewVersion'));
+
+    await waitFor(() => expect(ReviewService.createVersion).toHaveBeenCalled());
+    expect(ReviewService.createVersion).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ ln_level: 4 }),
+    );
+  });
+});

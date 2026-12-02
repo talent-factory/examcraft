@@ -2290,6 +2290,8 @@
       "competency": "Compétence opérationnelle",
       "competencyModule": "Module {{module}}",
       "lnLevel": "Niveau LN {{level}}",
+      "propertiesTitle": "Propriétés de la question",
+      "lnLevelLabel": "Niveau LN",
       "back": "Retour",
       "backToQueue": "Retour à la file",
       "questionNotFound": "Question introuvable",

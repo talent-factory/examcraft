@@ -94,6 +94,7 @@ EDITABLE_FIELDS = (
     "explanation",
     "difficulty",
     "bloom_level",
+    "ln_level",
     "estimated_time_minutes",
 )
 

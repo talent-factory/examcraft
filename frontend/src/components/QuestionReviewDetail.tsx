@@ -528,56 +528,6 @@ const QuestionReviewDetail: React.FC = () => {
                 sx={{ '& textarea': { resize: 'vertical' } }}
               />
             </TargetBlock>
-            <Grid container spacing={2}>
-              <Grid item xs={12} sm={4}>
-                <FormControl fullWidth size="small">
-                  <InputLabel>{t('components.questionDetail.difficulty')}</InputLabel>
-                  <Select
-                    value={editData.difficulty}
-                    onChange={(e) => setField('difficulty', e.target.value)}
-                    label={t('components.questionDetail.difficulty')}
-                  >
-                    <MenuItem value="easy">{t('components.questionReviewDetail.difficultyEasy')}</MenuItem>
-                    <MenuItem value="medium">{t('components.questionReviewDetail.difficultyMedium')}</MenuItem>
-                    <MenuItem value="hard">{t('components.questionReviewDetail.difficultyHard')}</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid item xs={12} sm={4}>
-                <FormControl fullWidth size="small">
-                  <InputLabel id="question-detail-bloom-label" shrink>
-                    {t('components.questionDetail.bloomLevel')}
-                  </InputLabel>
-                  <Select
-                    labelId="question-detail-bloom-label"
-                    displayEmpty
-                    notched
-                    value={editData.bloom_level ?? ''}
-                    onChange={(e) => setField('bloom_level', e.target.value === '' ? undefined : Number(e.target.value))}
-                    label={t('components.questionDetail.bloomLevel')}
-                  >
-                    <MenuItem value="">{t('components.questionEditor.bloomNotSpecified')}</MenuItem>
-                    <MenuItem value={1}>1 - {t('composer.questionPool.bloomRemember')}</MenuItem>
-                    <MenuItem value={2}>2 - {t('composer.questionPool.bloomUnderstand')}</MenuItem>
-                    <MenuItem value={3}>3 - {t('composer.questionPool.bloomApply')}</MenuItem>
-                    <MenuItem value={4}>4 - {t('composer.questionPool.bloomAnalyze')}</MenuItem>
-                    <MenuItem value={5}>5 - {t('composer.questionPool.bloomEvaluate')}</MenuItem>
-                    <MenuItem value={6}>6 - {t('composer.questionPool.bloomCreate')}</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid item xs={12} sm={4}>
-                <TextField
-                  label={t('components.questionDetail.estimatedTime')}
-                  type="number"
-                  fullWidth
-                  size="small"
-                  value={editData.estimated_time_minutes ?? ''}
-                  onChange={(e) => setField('estimated_time_minutes', e.target.value ? parseInt(e.target.value) : undefined)}
-                  inputProps={{ min: 1 }}
-                />
-              </Grid>
-            </Grid>
           </Box>
         ) : (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -603,6 +553,86 @@ const QuestionReviewDetail: React.FC = () => {
                 </TargetBlock>
               </>
             )}
+          </Box>
+        )}
+
+        {/* EXAMCRAFT-273: question properties are editable without the expert mode */}
+        {canEditContent && (
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
+              {t('components.questionDetail.propertiesTitle')}:
+            </Typography>
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={3}>
+                <FormControl fullWidth size="small">
+                  <InputLabel id="question-detail-difficulty-label">{t('components.questionDetail.difficulty')}</InputLabel>
+                  <Select
+                    labelId="question-detail-difficulty-label"
+                    value={editData.difficulty}
+                    onChange={(e) => setField('difficulty', e.target.value)}
+                    label={t('components.questionDetail.difficulty')}
+                  >
+                    <MenuItem value="easy">{t('components.questionReviewDetail.difficultyEasy')}</MenuItem>
+                    <MenuItem value="medium">{t('components.questionReviewDetail.difficultyMedium')}</MenuItem>
+                    <MenuItem value="hard">{t('components.questionReviewDetail.difficultyHard')}</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid item xs={12} sm={3}>
+                <FormControl fullWidth size="small">
+                  <InputLabel id="question-detail-bloom-label" shrink>
+                    {t('components.questionDetail.bloomLevel')}
+                  </InputLabel>
+                  <Select
+                    labelId="question-detail-bloom-label"
+                    displayEmpty
+                    notched
+                    value={editData.bloom_level ?? ''}
+                    onChange={(e) => setField('bloom_level', e.target.value === '' ? undefined : Number(e.target.value))}
+                    label={t('components.questionDetail.bloomLevel')}
+                  >
+                    <MenuItem value="">{t('components.questionEditor.bloomNotSpecified')}</MenuItem>
+                    <MenuItem value={1}>1 - {t('composer.questionPool.bloomRemember')}</MenuItem>
+                    <MenuItem value={2}>2 - {t('composer.questionPool.bloomUnderstand')}</MenuItem>
+                    <MenuItem value={3}>3 - {t('composer.questionPool.bloomApply')}</MenuItem>
+                    <MenuItem value={4}>4 - {t('composer.questionPool.bloomAnalyze')}</MenuItem>
+                    <MenuItem value={5}>5 - {t('composer.questionPool.bloomEvaluate')}</MenuItem>
+                    <MenuItem value={6}>6 - {t('composer.questionPool.bloomCreate')}</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid item xs={12} sm={3}>
+                <FormControl fullWidth size="small">
+                  <InputLabel id="question-detail-ln-label" shrink>
+                    {t('components.questionDetail.lnLevelLabel')}
+                  </InputLabel>
+                  <Select
+                    labelId="question-detail-ln-label"
+                    displayEmpty
+                    notched
+                    value={editData.ln_level ?? ''}
+                    onChange={(e) => setField('ln_level', e.target.value === '' ? undefined : Number(e.target.value))}
+                    label={t('components.questionDetail.lnLevelLabel')}
+                  >
+                    <MenuItem value="">{t('components.questionEditor.bloomNotSpecified')}</MenuItem>
+                    {[1, 2, 3, 4].map((level) => (
+                      <MenuItem key={level} value={level}>{level}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid item xs={12} sm={3}>
+                <TextField
+                  label={t('components.questionDetail.estimatedTime')}
+                  type="number"
+                  fullWidth
+                  size="small"
+                  value={editData.estimated_time_minutes ?? ''}
+                  onChange={(e) => setField('estimated_time_minutes', e.target.value ? parseInt(e.target.value) : undefined)}
+                  inputProps={{ min: 1 }}
+                />
+              </Grid>
+            </Grid>
           </Box>
         )}
 

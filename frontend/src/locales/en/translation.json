@@ -2290,6 +2290,8 @@
       "competency": "Competency",
       "competencyModule": "Module {{module}}",
       "lnLevel": "LN level {{level}}",
+      "propertiesTitle": "Question properties",
+      "lnLevelLabel": "LN level",
       "back": "Back",
       "backToQueue": "Back to Queue",
       "questionNotFound": "Question not found",

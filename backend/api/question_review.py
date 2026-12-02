@@ -256,6 +256,8 @@ class QuestionReviewUpdate(BaseModel):
     explanation: Optional[str] = None
     difficulty: Optional[str] = Field(None, pattern="^(easy|medium|hard)$")
     bloom_level: Optional[int] = Field(None, ge=1, le=6)
+    # EXAMCRAFT-273: LN level (1..4), same range as the DB constraint.
+    ln_level: Optional[int] = Field(None, ge=1, le=4)
     estimated_time_minutes: Optional[int] = Field(None, ge=1, le=180)
     # TF-642: change visibility in the question pool. org_unit_id is only
     # allowed together with visibility="team" (see
@@ -1492,6 +1494,7 @@ class QuestionVersionCreate(BaseModel):
     explanation: Optional[str] = None
     difficulty: Optional[str] = Field(None, pattern="^(easy|medium|hard)$")
     bloom_level: Optional[int] = Field(None, ge=1, le=6)
+    ln_level: Optional[int] = Field(None, ge=1, le=4)
     estimated_time_minutes: Optional[int] = Field(None, ge=1, le=180)
 
 

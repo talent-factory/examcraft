@@ -265,6 +265,7 @@ export interface QuestionReviewUpdateRequest {
   explanation?: string;
   difficulty?: string;
   bloom_level?: number;
+  ln_level?: number;
   estimated_time_minutes?: number;
   visibility?: 'private' | 'team' | 'institution';
   org_unit_id?: number | null;
