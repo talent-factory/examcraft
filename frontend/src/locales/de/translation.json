@@ -4220,6 +4220,8 @@
       "security": "Sicherheit & Zuverlässigkeit"
     },
     "entries": {
+      "v1_19_0_properties": "Review: Schwierigkeit, Bloom-Stufe, LN-Stufe und geschätzte Zeit einer Frage lassen sich jetzt ohne Expertenmodus bearbeiten.",
+      "v1_19_0_points_check": "Fragenprüfung: Der Punkte-Hinweis richtet sich nach der im Fragetext genannten Gesamtpunktzahl und zählt Abzüge nicht mehr als Kriterienpunkte.",
       "v1_18_0_ai_assist": "KI-Assistent in der Fragen-Review (Premium): Sie erhalten pro Textblock einen KI-Vorschlag als Wort-Vergleich, einen Fragencheck mit Hinweisen und einen Chat mit Schnellaktionen, alles in einer Seitenspalte. Die Nutzung zählt gegen das Kontingent «KI-Anfragen pro Monat» Ihres Tarifs.",
       "v1_18_0_versions": "Fragen-Versionen: Jede Frage führt ihre Änderungen als Versionen mit eigenem Review. Prüfungen merken sich die Version, mit der sie erstellt wurden. Neue Versionen lassen sich vergleichen und übernehmen, bei Prüfungen mit Abgaben werden die Resultate danach neu bewertet.",
       "v1_18_0_task_view": "Fragenkatalog: Die Aufgaben-Ansicht bietet Schnellfilter-Kacheln und Massenaktionen, auch für Fragen mit neuer Version.",

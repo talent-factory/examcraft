@@ -9,6 +9,30 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-02
+
+### Added
+
+- **Frageneigenschaften ohne Expertenmodus bearbeiten (EXAMCRAFT-273,
+  Teil 2):** Schwierigkeit, Bloom-Stufe, LN-Stufe und geschätzte Zeit sind
+  in der Review-Detailansicht in einem eigenen Block bearbeitbar. `ln_level`
+  (1 bis 4) ist im Edit-Request und im Request für neue Versionen
+  zugelassen (#529).
+
+### Fixed
+
+- **Punkte-Prüfung nutzt die Gesamtpunktzahl aus dem Fragetext
+  (EXAMCRAFT-273, Teil 1):** Abzüge mit vorangestelltem Minus zählen nicht
+  mehr als Kriterienpunkte, die Gesamtpunktzahl aus dem Fragetext hat
+  Vorrang vor dem Richtwert (#528).
+
+### CI
+
+- Mirror-Workflow: Benachrichtigung per E-Mail bei Fehlschlag und
+  wöchentlicher Token-Prüflauf mit Runbook zu `MIRROR_GITHUB_TOKEN`
+  (#525, #526). Release-Workflow setzt die Git-Identität vor dem
+  öffentlichen Tag (#524).
+
 ### Changed
 
 - **Celery/kombu 5.7, RabbitMQ-4-Workaround entfernt (EXAMCRAFT-65,

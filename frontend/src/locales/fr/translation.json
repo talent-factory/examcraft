@@ -4220,6 +4220,8 @@
       "security": "Sécurité et fiabilité"
     },
     "entries": {
+      "v1_19_0_properties": "Révision : la difficulté, le niveau de Bloom, le niveau LN et le temps estimé d'une question peuvent désormais être modifiés sans le mode expert.",
+      "v1_19_0_points_check": "Contrôle des questions : l'indication des points suit désormais le total indiqué dans l'énoncé et ne compte plus les déductions comme des points de critères.",
       "v1_18_0_ai_assist": "Assistant IA dans la révision des questions (Premium) : vous obtenez, par bloc de texte, une suggestion de l'IA sous forme de comparaison mot à mot, un contrôle de la question avec des remarques et un chat avec actions rapides, le tout dans une colonne latérale. L'utilisation est décomptée du quota «requêtes IA par mois» de votre abonnement.",
       "v1_18_0_versions": "Versions des questions : chaque question conserve ses modifications sous forme de versions, avec une révision propre. Les examens retiennent la version avec laquelle ils ont été créés. Les nouvelles versions peuvent être comparées et reprises ; pour les examens avec des rendus, les résultats sont ensuite réévalués.",
       "v1_18_0_task_view": "Catalogue de questions : la vue des tâches propose des tuiles de filtre rapide et des actions groupées, y compris pour les questions avec une nouvelle version.",
