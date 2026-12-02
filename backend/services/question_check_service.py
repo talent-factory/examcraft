@@ -13,7 +13,8 @@ Regeln (Entscheid EXAMCRAFT-224):
   unter den Optionen
 * ``true_false``: Antwort genau wahr/falsch
 * ``open_ended``: Bewertungskriterien vorhanden, Punktsumme der Kriterien
-  gegen den Punktevorschlag aus ``point_utils``
+  (ohne Abzüge) gegen die im Fragetext genannte Gesamtpunktzahl; nennt der
+  Fragetext keine, gegen den Richtwert aus ``point_utils``
 
 Token-Normalisierung, Buchstaben-Präfixe und Trennzeichen bei Mehrfachauswahl
 folgen dem ``DeterministicGrader``, damit der Check nur markiert, was auch die
@@ -21,9 +22,12 @@ Bewertung als falsch behandelt. Das JSON-Array bei ``multiple_choice`` liest der
 Check selbst; bei ``single_choice`` wird die Antwort nie als JSON gelesen.
 
 Bekannte Grenze der Punktsumme: Das feste Muster «N Punkt/Punkte» summiert alle
-Treffer. Eine zusätzliche Total-Zeile oder abgestufte Skalen («6 Punkte
-vollständig / 3 Punkte teilweise») zählen mit und können ein falsches
-``points_mismatch`` auslösen; das ist Folge des entschiedenen Musters.
+Treffer. Abgestufte Skalen («6 Punkte vollständig / 3 Punkte teilweise») zählen
+mit und können ein falsches ``points_mismatch`` auslösen; das ist Folge des
+entschiedenen Musters. Abschnitte «Gesamt/insgesamt/Total + Punkte» werden bei
+den Kriterien übersprungen (steht nur ein Total da, gilt es als Summe). Als Abzug
+gilt nur ein vorangestelltes Minus («-1 Punkt»); Formulierungen wie «Abzug von
+1 Punkt» zählen mit.
 
 Weitere Regeln sind bewusst nicht Teil dieses Moduls.
 """
@@ -59,8 +63,32 @@ RULE_CRITERIA_MISSING = "criteria_missing"
 RULE_POINTS_UNREADABLE = "points_unreadable"
 RULE_POINTS_MISMATCH = "points_mismatch"
 
-# «N Punkt» / «N Punkte», auch mit Dezimalstelle («0.5 Punkte», «1,5 Punkte»).
-_POINTS_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*Punkte?\b", re.IGNORECASE)
+# «N Punkt», «N Punkte», «N Punkten», «N P.», «N Pkt.», auch mit Dezimalstelle
+# («0.5 Punkte», «1,5 Punkte»). Die Kurzform «P» gilt nur gross. Ein Minus davor
+# (Gruppe «sign») markiert einen Abzug («-1 Punkt», «-1 bis -3 Punkte»); steht
+# das Minus direkt hinter einer Ziffer, ist es ein Bereich («1-3 Punkte») und
+# keine Vorzeichen.
+_POINTS_RE = re.compile(
+    r"(?<![\d.,])(?P<sign>[\-\u2013\u2212]?)(?P<num>\d+(?:[.,]\d+)?)(?:\*{1,2})?[^\S\n]*"
+    r"(?:Punkte?n?\b|Pkt\b\.?|(?-i:P)(?![\w-])\.?)",
+    re.IGNORECASE,
+)
+
+# Gesamtpunktzahl im Fragetext (siehe ``parse_explicit_total``): Stichwort, danach
+# höchstens Trennzeichen («:», «=», «(», «**»), dann direkt die Punkteangabe.
+_TOTAL_KEYWORD_RE = re.compile(
+    r"\b(?:gesamtpunktzahl|gesamtpunkte|gesamt|insgesamt|total)\b(?:[\s:=(\[*]|[\u2013\u2014]\s)*",
+    re.IGNORECASE,
+)
+_FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
+_HEADING_RE = re.compile(r"^(#{1,6})\s")
+# Teilaufgabe mit Buchstaben-Marke («a) …», «- b) …»): ein «insgesamt N Punkte»
+# darin ist eine Teilsumme, kein Total der ganzen Aufgabe. Ziffern-Marken («1. …»)
+# und Abkürzungen («z. B.») zählen nicht, sonst fielen nummerierte Kriterienlisten
+# mit Total-Zeile und Sätze wie «d. h. insgesamt 10 Punkte» heraus.
+_ITEM_RE = re.compile(r"^[\s\-*\u2022>]*[a-z]\)\s", re.IGNORECASE)
+_PER_ITEM_RE = re.compile(r"\b(?:je|pro)\b", re.IGNORECASE)
+_SCORING_HEADING_RE = re.compile(r"bewertung|punkteverteilung", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -226,19 +254,141 @@ def _check_true_false(correct_answer: str | None) -> list[Hint]:
     ]
 
 
+def _unsigned_points(text: str) -> list[float]:
+    """Alle Punkteangaben ohne Abzüge (Minus davor)."""
+    return [
+        float(m.group("num").replace(",", "."))
+        for m in _POINTS_RE.finditer(text)
+        if not m.group("sign")
+    ]
+
+
+def _keyword_total(line: str) -> float | None:
+    """Punkteangabe direkt hinter einem Gesamt-Stichwort der Zeile."""
+    for keyword in _TOTAL_KEYWORD_RE.finditer(line):
+        match = _POINTS_RE.match(line, keyword.end())
+        if match and not match.group("sign"):
+            return float(match.group("num").replace(",", "."))
+    return None
+
+
+def parse_explicit_total(question_text: str | None) -> float | None:
+    """Im Fragetext ausdrücklich genannte Gesamtpunktzahl, sonst ``None``.
+
+    Reihenfolge: (1) Zeile mit «Gesamt», «insgesamt» oder «Total», gefolgt von
+    der Punkteangabe (nennen mehrere Zeilen verschiedene Werte, gilt keine); (2) die Überschrift der Ebene 1, sofern genau eine davon
+    Punkte nennt; (3) Überschrift mit «Bewertung» oder «Punkteverteilung».
+    Überschriften von Teilaufgaben, Zeilen mit Buchstaben-Marke («a) …») und
+    Inhalte von Codeblöcken zählen nicht; ein einzelnes Total in einer Überschrift
+    ab Ebene 2 gilt nur, wenn es keine H1 gibt.
+    """
+    keyword_totals: list[float] = []
+    subheading_totals: list[float] = []
+    has_h1 = False
+    titles: list[float] = []
+    scoring_total: float | None = None
+    fence: str | None = None
+    for line in (question_text or "").splitlines():
+        stripped = line.strip()
+        fence_match = _FENCE_RE.match(stripped)
+        # Bei Backtick-Fences darf der Info-String keinen Backtick enthalten;
+        # sonst ist es Inline-Code am Zeilenanfang («```a``` und dann»).
+        if fence_match and not (
+            fence_match.group(1)[0] == "`" and "`" in fence_match.group(2)
+        ):
+            marker = fence_match.group(1)
+            if fence is None:
+                fence = marker
+            elif (
+                marker[0] == fence[0]
+                and len(marker) >= len(fence)
+                and not fence_match.group(2).strip()
+            ):
+                fence = None
+            continue
+        if fence is not None:
+            continue
+        heading = _HEADING_RE.match(stripped)
+        subheading = heading is not None and len(heading.group(1)) > 1
+        has_h1 = has_h1 or (heading is not None and not subheading)
+        if not _ITEM_RE.match(stripped):
+            line_total = _keyword_total(stripped)
+            if line_total is not None:
+                (subheading_totals if subheading else keyword_totals).append(line_total)
+        if not heading:
+            continue
+        found = _unsigned_points(stripped)
+        if not found:
+            continue
+        if len(heading.group(1)) == 1:
+            if not _PER_ITEM_RE.search(stripped) and not _ITEM_RE.match(
+                stripped.lstrip("# ")
+            ):
+                titles.append(found[0])
+        elif _SCORING_HEADING_RE.search(stripped) and scoring_total is None:
+            scoring_total = found[0]
+    # Mehrere verschiedene Totals sind Teilsummen von Abschnitten, kein Gesamttotal.
+    keyword_total = keyword_totals[0] if len(set(keyword_totals)) == 1 else None
+    # Ein einzelnes Total in einer Unterüberschrift gilt nur ohne H1 und ohne
+    # weitere solche Überschrift; sonst sind es Teilsummen von Teilaufgaben.
+    if keyword_total is None and len(subheading_totals) == 1 and not has_h1:
+        keyword_total = subheading_totals[0]
+    title_total = titles[0] if len(titles) == 1 else None
+    for total in (keyword_total, title_total, scoring_total):
+        if total is not None:
+            return total
+    return None
+
+
+def _without_total_sections(line: str) -> str:
+    """Zeile ohne «Stichwort + Punkteangabe»-Abschnitte (``Gesamt: 5 Punkte``).
+
+    Eine Zeile mit Teilaufgaben-Marke («a) insgesamt 4 Punkte») bleibt unverändert,
+    wenn der Total-Abschnitt ihre einzige Punkteangabe ist: dann ist er die
+    Teilsumme dieses Kriteriums und zählt mit.
+    """
+    out, pos = [], 0
+    for keyword in _TOTAL_KEYWORD_RE.finditer(line):
+        match = _POINTS_RE.match(line, keyword.end())
+        if match:
+            out.append(line[pos : keyword.start()])
+            pos = match.end()
+    out.append(line[pos:])
+    cut = "".join(out)
+    if _ITEM_RE.match(line) and not _unsigned_points(cut):
+        return line
+    return cut
+
+
 def parse_criteria_points(explanation: str | None) -> float | None:
-    """Summe aller «N Punkt(e)»-Angaben; ``None`` wenn keine lesbar ist."""
-    matches = _POINTS_RE.findall(explanation or "")
-    if not matches:
-        return None
-    return sum(float(m.replace(",", ".")) for m in matches)
+    """Summe aller «N Punkt(e)»-Angaben ohne Abzüge; ``None`` wenn keine lesbar ist."""
+    # Ein Total-Abschnitt («Gesamt 5 Punkte») fasst die Kriterien zusammen und
+    # würde sie sonst doppelt zählen; nur dieser Abschnitt entfällt, nicht die Zeile.
+    lines = [_without_total_sections(line) for line in (explanation or "").splitlines()]
+    points = _unsigned_points("\n".join(lines))
+    if points:
+        return sum(points)
+    # Steht im Text nur ein Total («Insgesamt 6 Punkte»), ist es die einzige
+    # lesbare Angabe und dient als Summe.
+    totals = {
+        t for line in (explanation or "").splitlines() if (t := _keyword_total(line))
+    }
+    return totals.pop() if len(totals) == 1 else None
 
 
-def _format_points(value: float) -> str:
-    return str(int(value)) if value == int(value) else str(value)
+def _format_points(value: float, *, dative: bool = False) -> str:
+    """«1 Punkt», «5 Punkte», im Dativ «5 Punkten»."""
+    number = str(int(value)) if value == int(value) else str(value)
+    if value == 1:
+        return f"{number} Punkt"
+    return f"{number} Punkten" if dative else f"{number} Punkte"
 
 
-def _check_open_ended(explanation: str | None, difficulty: str | None) -> list[Hint]:
+def _check_open_ended(
+    explanation: str | None,
+    difficulty: str | None,
+    question_text: str | None = None,
+) -> list[Hint]:
     if _blank(explanation):
         return [
             Hint(
@@ -259,6 +409,21 @@ def _check_open_ended(explanation: str | None, difficulty: str | None) -> list[H
                 "Punkte der Kriterien nicht lesbar.",
             )
         ]
+    explicit_total = parse_explicit_total(question_text)
+    if explicit_total is not None:
+        # Der Fragetext nennt die Gesamtpunktzahl: sie ist massgebend, der
+        # Richtwert nach Schwierigkeit gilt dann nicht.
+        if math.isclose(total, explicit_total, abs_tol=1e-6):
+            return []
+        return [
+            Hint(
+                "explanation",
+                SEVERITY_WARNING,
+                RULE_POINTS_MISMATCH,
+                f"Der Fragetext nennt {_format_points(explicit_total)}, "
+                f"die Bewertungskriterien ergeben aber {_format_points(total)}.",
+            )
+        ]
     suggested = POINT_SUGGESTIONS.get(("open_ended", difficulty or ""))
     if suggested is None:
         # Unbekannte Schwierigkeit: kein Referenzwert, daher kein Vergleich.
@@ -269,8 +434,10 @@ def _check_open_ended(explanation: str | None, difficulty: str | None) -> list[H
                 "explanation",
                 SEVERITY_WARNING,
                 RULE_POINTS_MISMATCH,
-                f"Die Kriterien ergeben {_format_points(total)} Punkte, "
-                f"der Punktevorschlag liegt bei {_format_points(float(suggested))}.",
+                f"Die Bewertungskriterien ergeben {_format_points(total)}. "
+                "Der Richtwert für diese Schwierigkeit liegt bei "
+                f"{_format_points(float(suggested), dative=True)}; "
+                "der Fragetext nennt keine Gesamtpunktzahl.",
             )
         ]
     return []
@@ -322,5 +489,5 @@ def check_question(
     elif question_type == "true_false" and answer_present:
         hints.extend(_check_true_false(correct_answer))
     elif question_type == "open_ended":
-        hints.extend(_check_open_ended(explanation, difficulty))
+        hints.extend(_check_open_ended(explanation, difficulty, question_text))
     return hints
