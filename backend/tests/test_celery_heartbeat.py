@@ -13,14 +13,21 @@ def _record(level, signal=None):
     return r
 
 
-def test_worker_heartbeat_task_logs_signal(caplog):
+def test_worker_heartbeat_task_logs_signal(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from tasks import maintenance_tasks
     from tasks.maintenance_tasks import worker_heartbeat
 
-    with caplog.at_level(logging.WARNING):
-        assert worker_heartbeat() == {"ok": True}
-    rec = next(r for r in caplog.records if r.message == "celery worker heartbeat")
-    assert rec.levelno == logging.WARNING
-    assert rec.specula_signal_type == "worker_heartbeat"
+    fake = MagicMock()
+    monkeypatch.setattr(maintenance_tasks, "logger", fake)
+    assert worker_heartbeat() == {"ok": True}
+    fake.warning.assert_called_once()
+    extra = fake.warning.call_args.kwargs["extra"]
+    assert extra["specula_signal_type"] == "worker_heartbeat"
+    assert _error_or_heartbeat_filter(
+        _record(logging.WARNING, extra["specula_signal_type"])
+    )
 
 
 def test_heartbeat_is_scheduled_and_routed():
@@ -45,23 +52,30 @@ def test_log_filter_passes_errors_and_heartbeats_only():
     assert not _error_or_heartbeat_filter(_record(logging.WARNING, "other"))
 
 
-def test_beat_heartbeat_loop_logs_signal(caplog):
-    from celery_app import _beat_heartbeat_loop
+def test_beat_heartbeat_loop_logs_repeatedly_until_stopped(monkeypatch):
+    from unittest.mock import MagicMock
+
+    import celery_app as module
 
     stop = threading.Event()
-    t = threading.Thread(target=_beat_heartbeat_loop, args=(0.01, stop))
-    with caplog.at_level(logging.WARNING):
-        t.start()
-        for _ in range(200):
-            if any(r.message == "celery beat heartbeat" for r in caplog.records):
-                break
-            stop.wait(0.01)
+    calls = threading.Semaphore(0)
+    fake = MagicMock()
+    fake.warning.side_effect = lambda *a, **k: calls.release()
+    monkeypatch.setattr(module, "logger", fake)
+    t = threading.Thread(target=module._beat_heartbeat_loop, args=(0.01, stop))
+    t.start()
+    try:
+        assert calls.acquire(timeout=2) and calls.acquire(timeout=2)
+    finally:
         stop.set()
         t.join(2)
     assert not t.is_alive()
-    rec = next(r for r in caplog.records if r.message == "celery beat heartbeat")
-    assert rec.specula_signal_type == "beat_heartbeat"
-    assert rec.specula_origin == "beat"
+    extra = fake.warning.call_args.kwargs["extra"]
+    assert extra["specula_signal_type"] == "beat_heartbeat"
+    assert extra["specula_origin"] == "beat"
+    assert _error_or_heartbeat_filter(
+        _record(logging.WARNING, extra["specula_signal_type"])
+    )
 
 
 def test_beat_init_signal_starts_one_daemon_thread(monkeypatch):

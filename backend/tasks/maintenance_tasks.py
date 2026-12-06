@@ -11,6 +11,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from celery_app import celery_app
+from config.observability import WORKER_HEARTBEAT_SIGNAL
 from database import SessionLocal
 from enums import ImportJobStatus, MoodleFeedbackPushStatus, RegradeJobStatus
 from models.auth import ImpersonationSession
@@ -477,7 +478,7 @@ def reap_stuck_regrade_jobs() -> dict[str, int]:
     return {"reaped": reaped}
 
 
-@celery_app.task(name="tasks.maintenance_tasks.worker_heartbeat")
+@celery_app.task(name="tasks.maintenance_tasks.worker_heartbeat", ignore_result=True)
 def worker_heartbeat() -> dict:
     """Liveness-Signal für Beat + Worker (SPECULA-29).
 
@@ -489,6 +490,9 @@ def worker_heartbeat() -> dict:
     """
     logger.warning(
         "celery worker heartbeat",
-        extra={"specula_signal_type": "worker_heartbeat", "specula_origin": "worker"},
+        extra={
+            "specula_signal_type": WORKER_HEARTBEAT_SIGNAL,
+            "specula_origin": "worker",
+        },
     )
     return {"ok": True}

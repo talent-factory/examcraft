@@ -28,10 +28,15 @@ _beat_heartbeat_thread: threading.Thread | None = None
 
 
 def _beat_heartbeat_loop(interval: float, stop: threading.Event) -> None:
+    from config.observability import BEAT_HEARTBEAT_SIGNAL
+
     while not stop.is_set():
         logger.warning(
             "celery beat heartbeat",
-            extra={"specula_signal_type": "beat_heartbeat", "specula_origin": "beat"},
+            extra={
+                "specula_signal_type": BEAT_HEARTBEAT_SIGNAL,
+                "specula_origin": "beat",
+            },
         )
         stop.wait(interval)
 
@@ -40,7 +45,8 @@ def _beat_heartbeat_loop(interval: float, stop: threading.Event) -> None:
 def _start_beat_heartbeat(**_kwargs):
     """Log periodically from the beat process itself (SPECULA-29).
 
-    Unabhängig vom Worker: beweist, dass der Scheduler lebt. Daemon-Thread,
+    Unabhängig vom Worker: beweist nur, dass der Beat-Prozess lebt, nicht dass
+    der Tick-Loop läuft -- ob Beat tatsächlich plant, zeigt ``worker_heartbeat``. Daemon-Thread,
     endet mit dem Prozess; idempotent bei mehrfachem Signal.
     """
     global _beat_heartbeat_thread
@@ -358,7 +364,7 @@ celery_app.conf.beat_schedule = {
         "schedule": WORKER_HEARTBEAT_INTERVAL_SECONDS,
         # Verfallen lassen statt stauen: nach einem Worker-Ausfall soll kein
         # Schwall alter Heartbeats die Zählung des Checks verfälschen.
-        "options": {"expires": WORKER_HEARTBEAT_INTERVAL_SECONDS},
+        "options": {"expires": 3 * WORKER_HEARTBEAT_INTERVAL_SECONDS},
     },
     "reconcile-stuck-jobs-every-5-minutes": {
         "task": "tasks.maintenance_tasks.reconcile_stuck_jobs",

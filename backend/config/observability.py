@@ -78,7 +78,9 @@ def _otel_config() -> tuple[str | None, str | None]:
     return os.getenv("OTEL_EXPORTER_ENDPOINT"), os.getenv("SPECULA_TEAM_API_KEY")
 
 
-HEARTBEAT_SIGNAL_TYPES = frozenset({"worker_heartbeat", "beat_heartbeat"})
+WORKER_HEARTBEAT_SIGNAL = "worker_heartbeat"
+BEAT_HEARTBEAT_SIGNAL = "beat_heartbeat"
+HEARTBEAT_SIGNAL_TYPES = frozenset({WORKER_HEARTBEAT_SIGNAL, BEAT_HEARTBEAT_SIGNAL})
 
 
 def _error_or_heartbeat_filter(record: logging.LogRecord) -> bool:
