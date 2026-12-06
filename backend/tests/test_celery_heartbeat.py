@@ -27,7 +27,10 @@ def test_heartbeat_is_scheduled_and_routed():
     from celery_app import WORKER_HEARTBEAT_INTERVAL_SECONDS, celery_app
 
     entry = celery_app.conf.beat_schedule["worker-heartbeat"]
-    assert entry["task"] == "tasks.maintenance_tasks.worker_heartbeat"
+    from tasks.maintenance_tasks import worker_heartbeat
+
+    assert entry["task"] == worker_heartbeat.name
+    assert worker_heartbeat.name in celery_app.tasks
     assert entry["schedule"] == WORKER_HEARTBEAT_INTERVAL_SECONDS
     assert (
         celery_app.conf.task_routes[entry["task"]]["queue"] == "maintenance_processing"
@@ -55,6 +58,32 @@ def test_beat_heartbeat_loop_logs_signal(caplog):
             stop.wait(0.01)
         stop.set()
         t.join(2)
+    assert not t.is_alive()
     rec = next(r for r in caplog.records if r.message == "celery beat heartbeat")
     assert rec.specula_signal_type == "beat_heartbeat"
     assert rec.specula_origin == "beat"
+
+
+def test_beat_init_signal_starts_one_daemon_thread(monkeypatch):
+    import celery_app as module
+    from celery.signals import beat_init
+
+    release = threading.Event()
+    calls = []
+
+    def fake_loop(interval, stop):
+        calls.append(interval)
+        release.wait(2)
+
+    monkeypatch.setattr(module, "_beat_heartbeat_loop", fake_loop)
+    monkeypatch.setattr(module, "_beat_heartbeat_thread", None)
+    try:
+        beat_init.send(sender=None)  # belegt die Signal-Registrierung
+        first = module._beat_heartbeat_thread
+        assert first is not None and first.daemon
+        module._start_beat_heartbeat()  # idempotent solange der Thread lebt
+        assert module._beat_heartbeat_thread is first
+    finally:
+        release.set()
+        first.join(2)
+    assert calls == [module.WORKER_HEARTBEAT_INTERVAL_SECONDS]

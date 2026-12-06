@@ -356,6 +356,9 @@ celery_app.conf.beat_schedule = {
     "worker-heartbeat": {
         "task": "tasks.maintenance_tasks.worker_heartbeat",
         "schedule": WORKER_HEARTBEAT_INTERVAL_SECONDS,
+        # Verfallen lassen statt stauen: nach einem Worker-Ausfall soll kein
+        # Schwall alter Heartbeats die Zählung des Checks verfälschen.
+        "options": {"expires": WORKER_HEARTBEAT_INTERVAL_SECONDS},
     },
     "reconcile-stuck-jobs-every-5-minutes": {
         "task": "tasks.maintenance_tasks.reconcile_stuck_jobs",
