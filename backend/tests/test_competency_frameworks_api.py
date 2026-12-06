@@ -38,6 +38,18 @@ def seeded_user(test_db):
     return user, inst
 
 
+@pytest.fixture(autouse=True)
+def _app_lifespan_started():
+    """Run the app lifespan so the API routers are registered.
+
+    ``_make_client`` builds a ``TestClient`` without ``with``, so on its own it
+    never triggers the lifespan that registers the routers. Those tests then
+    only passed when an earlier test in the same xdist worker had done it.
+    """
+    with TestClient(app):
+        yield
+
+
 def _make_client(test_db, user_id, institution_id, *, is_creator=True):
     """Return a TestClient bound to a mock user.
 
