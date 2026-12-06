@@ -4220,6 +4220,7 @@
       "security": "Security & Reliability"
     },
     "entries": {
+      "v1_20_0_monitoring": "Operations: background processes (workers and scheduler) now report to monitoring at regular intervals so outages are noticed sooner.",
       "v1_19_0_properties": "Review: difficulty, Bloom level, LN level and estimated time of a question can now be edited without expert mode.",
       "v1_19_0_points_check": "Question check: the points hint now follows the total score stated in the question text and no longer counts deductions as criteria points.",
       "v1_18_0_ai_assist": "AI assistant in question review (Premium): you get an AI suggestion per text block as a word diff, a question check with hints and a chat with quick actions, all in a side column. Usage counts against the «AI requests per month» quota of your plan.",

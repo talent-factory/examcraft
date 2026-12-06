@@ -4220,6 +4220,7 @@
       "security": "Sécurité et fiabilité"
     },
     "entries": {
+      "v1_20_0_monitoring": "Exploitation : les processus d'arrière-plan (workers et planificateur) se signalent régulièrement au monitoring afin de détecter plus vite les pannes.",
       "v1_19_0_properties": "Révision : la difficulté, le niveau de Bloom, le niveau LN et le temps estimé d'une question peuvent désormais être modifiés sans le mode expert.",
       "v1_19_0_points_check": "Contrôle des questions : l'indication des points suit désormais le total indiqué dans l'énoncé et ne compte plus les déductions comme des points de critères.",
       "v1_18_0_ai_assist": "Assistant IA dans la révision des questions (Premium) : vous obtenez, par bloc de texte, une suggestion de l'IA sous forme de comparaison mot à mot, un contrôle de la question avec des remarques et un chat avec actions rapides, le tout dans une colonne latérale. L'utilisation est décomptée du quota «requêtes IA par mois» de votre abonnement.",

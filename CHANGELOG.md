@@ -9,6 +9,19 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-06
+
+### Added
+
+- **Heartbeat-Logs für Celery-Worker und Beat (SPECULA-29):** Beat plant
+  alle 60 s den Task `tasks.maintenance_tasks.worker_heartbeat`, den ein
+  Worker ausführt und als `specula_signal_type=worker_heartbeat` loggt.
+  Der Beat-Prozess loggt zusätzlich `beat_heartbeat`. So lässt sich ein
+  toter Scheduler von einem toten Worker unterscheiden. Der
+  Specula-Log-Handler leitet neben ERROR+ nur noch Records mit einem
+  Heartbeat-Signaltyp weiter. Die Records enthalten keine
+  personenbezogenen Daten (#532).
+
 ## [1.19.0] - 2026-12-02
 
 ### Added

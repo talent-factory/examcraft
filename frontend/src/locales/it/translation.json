@@ -4220,6 +4220,7 @@
       "security": "Sicurezza e affidabilità"
     },
     "entries": {
+      "v1_20_0_monitoring": "Esercizio: i processi in background (worker e scheduler) si segnalano regolarmente al monitoraggio, così i guasti vengono rilevati più rapidamente.",
       "v1_19_0_properties": "Revisione: difficoltà, livello di Bloom, livello LN e tempo stimato di una domanda possono ora essere modificati senza la modalità esperto.",
       "v1_19_0_points_check": "Controllo delle domande: l'indicazione dei punti si basa ora sul punteggio totale indicato nel testo della domanda e non conta più le detrazioni come punti dei criteri.",
       "v1_18_0_ai_assist": "Assistente IA nella revisione delle domande (Premium): per ogni blocco di testo ricevete un suggerimento dell'IA come confronto parola per parola, un controllo della domanda con indicazioni e una chat con azioni rapide, il tutto in una colonna laterale. L'uso viene conteggiato nella quota «richieste IA al mese» del vostro piano.",
