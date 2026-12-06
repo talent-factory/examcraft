@@ -78,6 +78,16 @@ def _otel_config() -> tuple[str | None, str | None]:
     return os.getenv("OTEL_EXPORTER_ENDPOINT"), os.getenv("SPECULA_TEAM_API_KEY")
 
 
+HEARTBEAT_SIGNAL_TYPES = frozenset({"worker_heartbeat", "beat_heartbeat"})
+
+
+def _error_or_heartbeat_filter(record: logging.LogRecord) -> bool:
+    """Let ERROR+ pass, plus WARNING records tagged as a heartbeat signal."""
+    if record.levelno >= logging.ERROR:
+        return True
+    return getattr(record, "specula_signal_type", None) in HEARTBEAT_SIGNAL_TYPES
+
+
 def _attach_log_handler(service_name: str, environment: str, release: str) -> None:
     endpoint, team_api_key = _otel_config()
     handler = SpeculaLogHandler(
@@ -92,7 +102,13 @@ def _attach_log_handler(service_name: str, environment: str, release: str) -> No
     # there as a standalone event; INFO was attached to an event only as a
     # breadcrumb -- a concept SpeculaLogHandler doesn't have, since it
     # forwards every record individually).
-    handler.setLevel(logging.ERROR)
+    #
+    # EXAMCRAFT/SPECULA-29: ausgenommen sind die periodischen Liveness-Signale
+    # (``specula_signal_type`` in ``HEARTBEAT_SIGNAL_TYPES``), die bewusst auf
+    # WARNING geloggt werden -- ERROR wäre ein falscher Schweregrad für ein
+    # Routine-Signal. Der HyperDX-Check zählt deren Vorkommen, nicht den Level.
+    handler.setLevel(logging.WARNING)
+    handler.addFilter(_error_or_heartbeat_filter)
     root_logger = logging.getLogger()
     # Guard against double-registration: _init() can run twice in the same
     # process (e.g. main.py imported under two different module identities,

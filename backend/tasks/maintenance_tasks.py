@@ -475,3 +475,20 @@ def reap_stuck_regrade_jobs() -> dict[str, int]:
         session.close()
 
     return {"reaped": reaped}
+
+
+@celery_app.task(name="tasks.maintenance_tasks.worker_heartbeat")
+def worker_heartbeat() -> dict:
+    """Liveness-Signal für Beat + Worker (SPECULA-29).
+
+    Beat plant den Task alle ``WORKER_HEARTBEAT_INTERVAL_SECONDS``, ein Worker
+    führt ihn aus. Ein HyperDX-Check «0 Treffer in N Minuten» auf
+    ``specula_signal_type=worker_heartbeat`` schlägt daher an, sobald Beat
+    nicht mehr plant oder kein Worker die Queue konsumiert. Enthält bewusst
+    keine personenbezogenen Daten.
+    """
+    logger.warning(
+        "celery worker heartbeat",
+        extra={"specula_signal_type": "worker_heartbeat", "specula_origin": "worker"},
+    )
+    return {"ok": True}

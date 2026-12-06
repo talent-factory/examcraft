@@ -7,6 +7,7 @@ from celery import Celery
 from celery.schedules import crontab
 from celery.signals import (
     after_setup_logger,
+    beat_init,
     celeryd_init,
     task_failure,
     worker_process_init,
@@ -14,8 +15,44 @@ from celery.signals import (
 from kombu import Exchange, Queue
 import os
 import logging
+import threading
 
 logger = logging.getLogger(__name__)
+
+
+# SPECULA-29: Intervall der Heartbeats. Der HyperDX-Check (Specula-Seite) muss
+# deutlich länger als dieses Intervall sein (Empfehlung: >= 5 Minuten).
+WORKER_HEARTBEAT_INTERVAL_SECONDS = 60.0
+
+_beat_heartbeat_thread: threading.Thread | None = None
+
+
+def _beat_heartbeat_loop(interval: float, stop: threading.Event) -> None:
+    while not stop.is_set():
+        logger.warning(
+            "celery beat heartbeat",
+            extra={"specula_signal_type": "beat_heartbeat", "specula_origin": "beat"},
+        )
+        stop.wait(interval)
+
+
+@beat_init.connect
+def _start_beat_heartbeat(**_kwargs):
+    """Log periodically from the beat process itself (SPECULA-29).
+
+    Unabhängig vom Worker: beweist, dass der Scheduler lebt. Daemon-Thread,
+    endet mit dem Prozess; idempotent bei mehrfachem Signal.
+    """
+    global _beat_heartbeat_thread
+    if _beat_heartbeat_thread is not None and _beat_heartbeat_thread.is_alive():
+        return
+    _beat_heartbeat_thread = threading.Thread(
+        target=_beat_heartbeat_loop,
+        args=(WORKER_HEARTBEAT_INTERVAL_SECONDS, threading.Event()),
+        name="beat-heartbeat",
+        daemon=True,
+    )
+    _beat_heartbeat_thread.start()
 
 
 @celeryd_init.connect
@@ -315,6 +352,11 @@ celery_app.conf.update(
 # See docs/superpowers/plans/2026-04-28-tf329-watchdog-pending-jobs.md for
 # the original deployment recipe.
 celery_app.conf.beat_schedule = {
+    # SPECULA-29: Liveness-Signal (Beat plant, Worker führt aus).
+    "worker-heartbeat": {
+        "task": "tasks.maintenance_tasks.worker_heartbeat",
+        "schedule": WORKER_HEARTBEAT_INTERVAL_SECONDS,
+    },
     "reconcile-stuck-jobs-every-5-minutes": {
         "task": "tasks.maintenance_tasks.reconcile_stuck_jobs",
         "schedule": 300.0,  # 5 minutes
@@ -470,6 +512,10 @@ celery_app.conf.task_routes = {
     },
     # TF-329 watchdogs + TF-745 GDPR sweep/deletion — all beat-scheduled
     # maintenance tasks. See the ``maintenance_processing`` queue comment.
+    "tasks.maintenance_tasks.worker_heartbeat": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
     "tasks.maintenance_tasks.reconcile_stuck_jobs": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",

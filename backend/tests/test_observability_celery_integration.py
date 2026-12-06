@@ -240,11 +240,15 @@ def test_init_observability_survives_init_tracing_raising(monkeypatch, caplog):
 
 
 @requires_specula_client
-def test_attach_log_handler_registers_speculaloghandler_at_error_level(monkeypatch):
+def test_attach_log_handler_registers_speculaloghandler_error_or_heartbeat_only(
+    monkeypatch,
+):
     """Exercises _attach_log_handler() for real (not monkeypatched away, see
-    the other tests in this module) -- the ERROR-level filter is the only
-    thing standing in for the retired sentry_sdk breadcrumb/event split; a
-    regression to e.g. INFO would silently flood the collector."""
+    the other tests in this module) -- the ERROR-or-heartbeat filter is the
+    only thing standing in for the retired sentry_sdk breadcrumb/event split;
+    a regression to e.g. INFO would silently flood the collector. WARNING is
+    the handler level only so SPECULA-29 heartbeats can pass; the filter
+    still drops every untagged record below ERROR."""
     monkeypatch.setenv("OTEL_EXPORTER_ENDPOINT", _FAKE_ENDPOINT)
     monkeypatch.setenv("SPECULA_TEAM_API_KEY", _FAKE_TEAM_API_KEY)
     root_logger = logging.getLogger()
@@ -259,7 +263,9 @@ def test_attach_log_handler_registers_speculaloghandler_at_error_level(monkeypat
             if isinstance(h, observability.SpeculaLogHandler)
         ]
         assert len(new_handlers) == 1
-        assert new_handlers[0].level == logging.ERROR
+        assert new_handlers[0].level == logging.WARNING
+        untagged = logging.LogRecord("x", logging.WARNING, __file__, 1, "m", None, None)
+        assert not new_handlers[0].filter(untagged)
 
         # Calling it again must not duplicate the handler (dedup guard).
         observability._attach_log_handler(
