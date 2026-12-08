@@ -16,6 +16,7 @@ from database import SessionLocal
 from enums import ImportJobStatus, MoodleFeedbackPushStatus, RegradeJobStatus
 from models.auth import ImpersonationSession
 from models.question_generation_job import QuestionGenerationJob
+from models.git_import_job import GitImportJob
 from models.submission import ImportJob, MoodleFeedbackPushJob, RegradeJob
 from services.auth_service import AuthService, IMPERSONATION_TOKEN_EXPIRE_MINUTES
 from services.generation_job_state import Reconciliation, reconcile_stuck
@@ -61,6 +62,8 @@ _MOODLE_PUSH_STUCK_THRESHOLD = timedelta(minutes=30)
 # 30 min hard limit, so 45 min without a write only ever hits lost messages or
 # a killed worker, never a run that is still retrying (retries add up to more
 # than 45 min in total, which is why ``created_at`` would be wrong here).
+# EXAMCRAFT-275: above the import task's 30-minute hard time limit.
+_GIT_IMPORT_STUCK_THRESHOLD = timedelta(minutes=45)
 _REGRADE_STUCK_THRESHOLD = timedelta(minutes=45)
 _REGRADE_NON_TERMINAL_STATUSES = (
     RegradeJobStatus.QUEUED.value,
@@ -422,6 +425,43 @@ def reap_stuck_impersonation_sessions() -> dict[str, int]:
     finally:
         session.close()
 
+    return {"reaped": reaped}
+
+
+@celery_app.task(name="tasks.maintenance_tasks.reap_stuck_git_import_jobs")
+def reap_stuck_git_import_jobs() -> dict[str, int]:
+    """Age-fail GitImportJob rows stuck ``queued``/``running`` (EXAMCRAFT-275).
+
+    A lost task message or a worker killed by the hard time limit leaves the job
+    non-terminal and the import progress spinning for good. Idempotent; already
+    imported files stay listed in ``results``.
+    """
+    cutoff = datetime.now(timezone.utc) - _GIT_IMPORT_STUCK_THRESHOLD
+    reaped = 0
+    session = SessionLocal()
+    try:
+        stuck = (
+            session.query(GitImportJob)
+            .filter(
+                GitImportJob.status.in_(("queued", "running")),
+                GitImportJob.updated_at < cutoff,
+            )
+            .all()
+        )
+        for job in stuck:
+            job.status = "partial" if job.imported_files else "failed"
+            job.error_code = "documents_git_import_interrupted"
+            job.finished_at = datetime.now(timezone.utc)
+            reaped += 1
+        if reaped:
+            session.commit()
+            logger.warning("Reaped %s stuck git_import_jobs (age-failed)", reaped)
+    except Exception:
+        logger.exception("reap_stuck_git_import_jobs failed")
+        session.rollback()
+        reaped = 0
+    finally:
+        session.close()
     return {"reaped": reaped}
 
 

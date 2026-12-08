@@ -83,6 +83,7 @@ export const DOCUMENT_ERROR_CODES = [
   'documents_git_file_missing',
   'documents_git_file_too_large',
   'documents_git_file_unsupported',
+  'documents_git_import_interrupted',
   'documents_git_job_not_found',
   'documents_git_quota_exceeded',
   'documents_git_queue_unavailable',

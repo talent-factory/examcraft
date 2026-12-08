@@ -386,6 +386,7 @@
     "documents_git_clone_failed": "Das Repository konnte nicht geladen werden. Bitte später erneut versuchen.",
     "documents_git_unavailable": "Der Git-Import ist auf diesem Server nicht verfügbar.",
     "documents_git_busy": "Der Git-Import ist gerade ausgelastet. Bitte in einem Moment erneut versuchen.",
+    "documents_git_import_interrupted": "Der Import wurde unterbrochen (Zeitüberschreitung). Bereits importierte Dateien bleiben erhalten.",
     "documents_git_queue_unavailable": "Der Import konnte nicht gestartet werden, weil der Hintergrund-Dienst nicht erreichbar ist.",
     "documents_git_job_not_found": "Import nicht gefunden.",
     "documents_git_quota_exceeded": "Dokument- oder Speicherlimit der Institution erreicht.",

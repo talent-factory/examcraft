@@ -212,10 +212,12 @@ def test_quota_rejection_is_recorded_per_file(test_db, user):
 
 
 def test_team_visibility_sets_org_unit(test_db, user):
-    from models.org_unit import OrgUnit
+    from models.org_unit import OrgUnit, UserOrgUnit
 
     unit = OrgUnit(name="Team", unit_type="team", institution_id=user.institution_id)
     test_db.add(unit)
+    test_db.flush()
+    test_db.add(UserOrgUnit(user_id=user.id, org_unit_id=unit.id))
     test_db.commit()
     job = _job(test_db, user, ["a.md"], visibility="team", org_unit_id=unit.id)
     _run(test_db, job, _workspace([("a.md", 5)]))
@@ -386,3 +388,227 @@ def test_head_info_and_read_file_on_real_repo(tmp_path):
     assert svc.read_file(ws, files[0]) == b"# hi\n"
     with pytest.raises(GitImportError):
         svc.read_file(ws, GitFileEntry("missing.md", 1, True, False))
+
+
+def test_import_writes_audit_entry_per_document(test_db, user):
+    import json
+
+    from models.auth import AuditLog
+
+    job = _job(test_db, user, ["docs/a.md"])
+    _run(test_db, job, _workspace([("docs/a.md", 5)]))
+    doc = test_db.query(Document).one()
+    entry = (
+        test_db.query(AuditLog)
+        .filter(AuditLog.user_id == user.id, AuditLog.resource_id == str(doc.id))
+        .one()
+    )
+    data = json.loads(entry.additional_data)
+    assert data["source"] == "git" and data["path"] == "docs/a.md"
+    assert data["git_import_job_id"] == job.id
+
+
+def test_audit_failure_does_not_undo_the_import(test_db, user):
+    job = _job(test_db, user, ["a.md"])
+    with patch.object(
+        task_mod.AuditService, "log_document_action", side_effect=RuntimeError("x")
+    ):
+        _run(test_db, job, _workspace([("a.md", 5)]))
+    assert job.status == "succeeded"
+    assert test_db.query(Document).count() == 1
+
+
+def _assert_rejected(test_db, job, out, dispatch, code):
+    assert out["status"] == "failed"
+    assert job.error_code == code
+    assert test_db.query(Document).count() == 0
+    assert dispatch.call_count == 0
+
+
+def test_team_target_without_membership_is_rejected_at_run_time(test_db, user):
+    from models.org_unit import OrgUnit
+
+    unit = OrgUnit(name="Fremd", unit_type="team", institution_id=user.institution_id)
+    test_db.add(unit)
+    test_db.commit()
+    job = _job(test_db, user, ["a.md"], visibility="team", org_unit_id=unit.id)
+    out, dispatch = _run(test_db, job, _workspace([("a.md", 5)]))
+    _assert_rejected(
+        test_db, job, out, dispatch, "documents_visibility_invalid_org_unit"
+    )
+
+
+def test_inactive_user_import_is_rejected_at_run_time(test_db, user):
+    job = _job(test_db, user, ["a.md"])
+    user.status = "suspended"
+    test_db.commit()
+    out, dispatch = _run(test_db, job, _workspace([("a.md", 5)]))
+    _assert_rejected(test_db, job, out, dispatch, "documents_upload_failed")
+
+
+def test_redelivered_running_job_resumes_without_duplicates(test_db, user):
+    job = _job(test_db, user, ["a.md", "b.md"])
+    job.status = "running"
+    job.results = [{"path": "a.md", "status": "imported", "document_id": 1}]
+    test_db.commit()
+    out, dispatch = _run(test_db, job, _workspace([("a.md", 5), ("b.md", 5)]))
+
+    assert out["status"] == "succeeded"
+    assert [r["path"] for r in job.results] == ["a.md", "b.md"]
+    assert (job.imported_files, job.failed_files) == (2, 0)
+    assert dispatch.call_count == 1  # only b.md
+    assert [d.original_filename for d in test_db.query(Document).all()] == ["b.md"]
+
+
+def test_soft_time_limit_ends_job_instead_of_being_swallowed(test_db, user):
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    job = _job(test_db, user, ["a.md", "b.md"])
+    ws = _workspace([("a.md", 5), ("b.md", 5)])
+
+    @contextmanager
+    def fake_open(url, limits=None):
+        yield ws
+
+    with (
+        patch.object(task_mod, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+        patch.object(task_mod, "open_repo", fake_open),
+        patch.object(task_mod, "head_info", return_value=("main", "c" * 40)),
+        patch.object(task_mod, "read_file", side_effect=SoftTimeLimitExceeded()),
+        patch.object(task_mod, "document_service", _FakeDocService()),
+    ):
+        out = task_mod.import_git_files.run(job.id)
+    test_db.refresh(job)
+    assert out["status"] == "failed"
+    assert job.status == "failed" and job.error_code == "documents_git_timeout"
+    assert job.finished_at is not None
+
+
+def test_non_quota_limit_error_is_not_reported_as_quota(test_db, user):
+    job = _job(test_db, user, ["a.md"])
+    with patch(
+        "utils.tenant_utils.SubscriptionLimits.check_document_limit",
+        side_effect=HTTPException(status_code=500, detail="db"),
+    ):
+        _run(test_db, job, _workspace([("a.md", 5)]))
+    assert job.results[0]["error_code"] == "documents_upload_failed"
+
+
+def test_real_document_quota_limits_the_batch(test_db, user):
+    user.institution.max_documents = 1
+    test_db.commit()
+    job = _job(test_db, user, ["a.md", "b.md"])
+    _run(test_db, job, _workspace([("a.md", 5), ("b.md", 5)]))
+    by = {r["path"]: r for r in job.results}
+    assert by["a.md"]["status"] == "imported"
+    assert by["b.md"]["error_code"] == "documents_git_quota_exceeded"
+    assert job.status == "partial"
+    assert test_db.query(Document).count() == 1
+
+
+def test_unreadable_blob_keeps_its_git_error_code(test_db, user):
+    job = _job(test_db, user, ["a.md"])
+    ws = _workspace([("a.md", 5)])
+
+    @contextmanager
+    def fake_open(url, limits=None):
+        yield ws
+
+    with (
+        patch.object(task_mod, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+        patch.object(task_mod, "open_repo", fake_open),
+        patch.object(task_mod, "head_info", return_value=("main", "d" * 40)),
+        patch.object(
+            task_mod,
+            "read_file",
+            side_effect=GitImportError("documents_git_clone_failed"),
+        ),
+        patch.object(task_mod, "document_service", _FakeDocService()),
+    ):
+        task_mod.import_git_files.run(job.id)
+    test_db.refresh(job)
+    assert job.results[0]["error_code"] == "documents_git_clone_failed"
+
+
+def test_setup_failure_after_upload_marks_document_failed(test_db, user):
+    from models.document import DocumentStatus
+
+    job = _job(test_db, user, ["a.md"])
+    with patch(
+        "tasks.document_tasks.process_document.apply_async",
+        side_effect=RuntimeError("broker down"),
+    ):
+        ws = _workspace([("a.md", 5)])
+
+        @contextmanager
+        def fake_open(url, limits=None):
+            yield ws
+
+        with (
+            patch.object(task_mod, "SessionLocal", return_value=test_db),
+            patch.object(test_db, "close"),
+            patch.object(task_mod, "open_repo", fake_open),
+            patch.object(task_mod, "head_info", return_value=("main", "e" * 40)),
+            patch.object(task_mod, "read_file", return_value=b"x"),
+            patch.object(task_mod, "document_service", _FakeDocService()),
+        ):
+            task_mod.import_git_files.run(job.id)
+    test_db.refresh(job)
+    assert job.results[0]["error_code"] == "documents_upload_failed"
+    doc = test_db.query(Document).one()
+    assert doc.status == DocumentStatus.FAILED
+
+
+def test_caller_oserror_is_not_relabelled_as_clone_failure(tmp_path):
+    from services import git_import_service as svc
+
+    ws_files = []
+    with (
+        patch.object(svc, "_assert_public_host"),
+        patch.object(svc, "_clone"),
+        patch.object(svc, "_list_tree", return_value=ws_files),
+    ):
+        with pytest.raises(ConnectionError):
+            with svc.open_repo("https://github.com/o/r", LIMITS):
+                raise ConnectionError("db gone")
+
+
+def test_reaper_fails_stuck_jobs_and_keeps_partial_results(test_db, user):
+    from datetime import datetime, timedelta, timezone
+
+    from tasks import maintenance_tasks
+
+    stuck = _job(test_db, user, ["a.md"])
+    stuck.status = "running"
+    stuck.imported_files = 1
+    fresh = _job(test_db, user, ["b.md"])
+    old = datetime.now(timezone.utc) - timedelta(hours=2)
+    test_db.query(GitImportJob).filter(GitImportJob.id == stuck.id).update(
+        {"updated_at": old}, synchronize_session=False
+    )
+    test_db.commit()
+    with (
+        patch.object(maintenance_tasks, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+    ):
+        assert maintenance_tasks.reap_stuck_git_import_jobs() == {"reaped": 1}
+    test_db.refresh(stuck)
+    test_db.refresh(fresh)
+    assert stuck.status == "partial"
+    assert stuck.error_code == "documents_git_import_interrupted"
+    assert fresh.status == "queued"
+
+
+def test_deleting_org_unit_does_not_block_on_job_history(test_db, user):
+    from models.org_unit import OrgUnit
+
+    unit = OrgUnit(name="T", unit_type="team", institution_id=user.institution_id)
+    test_db.add(unit)
+    test_db.commit()
+    job = _job(test_db, user, ["a.md"], visibility="team", org_unit_id=unit.id)
+    test_db.delete(unit)
+    test_db.commit()
+    test_db.refresh(job)
+    assert job.org_unit_id is None

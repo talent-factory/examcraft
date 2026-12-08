@@ -234,6 +234,63 @@ describe('GitRepoImport', () => {
       await screen.findByText('tr:errors.documents_git_repo_unavailable');
     });
 
+    it('tolerates a single failed poll and keeps going', async () => {
+      startImport.mockResolvedValue(job({ status: 'running' }));
+      getImport
+        .mockRejectedValueOnce(new Error('blip'))
+        .mockResolvedValueOnce(job({ status: 'succeeded', processed_files: 1, imported_files: 1 }));
+      await open();
+      fireEvent.click(screen.getByRole('button', { name: 'pages.documents.git.import' }));
+      await screen.findByTestId('git-import-progress');
+
+      await act(async () => {
+        jest.advanceTimersByTime(1600);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(1600);
+      });
+      await screen.findByText(/pages\.documents\.git\.importDone/);
+      expect(screen.queryByRole('alert', { name: /pollFailed/ })).not.toBeInTheDocument();
+    });
+
+    it('gives up after repeated poll failures with a hint that the import may still run', async () => {
+      startImport.mockResolvedValue(job({ status: 'running' }));
+      getImport.mockRejectedValue(new Error('down'));
+      await open();
+      fireEvent.click(screen.getByRole('button', { name: 'pages.documents.git.import' }));
+      await screen.findByTestId('git-import-progress');
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => {
+          jest.advanceTimersByTime(1600);
+        });
+      }
+      await screen.findByText('pages.documents.git.pollFailed');
+      expect(getImport).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops polling when unmounted, even with a request in flight', async () => {
+      startImport.mockResolvedValue(job({ status: 'running' }));
+      let resolveInFlight: (v: unknown) => void = () => undefined;
+      getImport.mockReturnValue(new Promise(res => { resolveInFlight = res; }));
+      inspect.mockResolvedValue(tree);
+      const { unmount } = render(<GitRepoImport />);
+      submit('https://github.com/o/r');
+      await screen.findByTestId('git-file-tree');
+      fireEvent.click(screen.getByRole('button', { name: 'pages.documents.git.import' }));
+      await screen.findByTestId('git-import-progress');
+      await act(async () => {
+        jest.advanceTimersByTime(1600);
+      });
+      expect(getImport).toHaveBeenCalledTimes(1);
+
+      unmount();
+      await act(async () => {
+        resolveInFlight(job({ status: 'running' }));
+        jest.advanceTimersByTime(10000);
+      });
+      expect(getImport).toHaveBeenCalledTimes(1);
+    });
+
     it('shows the start error and does not poll', async () => {
       startImport.mockRejectedValue(new AppError('documents_git_queue_unavailable', 'x', 503));
       await open();

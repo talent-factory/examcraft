@@ -383,6 +383,11 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.maintenance_tasks.reap_stuck_moodle_feedback_jobs",
         "schedule": 300.0,  # 5 minutes
     },
+    # EXAMCRAFT-275: same watchdog for GitImportJob rows.
+    "reap-stuck-git-import-jobs-every-5-minutes": {
+        "task": "tasks.maintenance_tasks.reap_stuck_git_import_jobs",
+        "schedule": 300.0,  # 5 minutes
+    },
     # EXAMCRAFT-214: same watchdog for RegradeJob rows.
     "reap-stuck-regrade-jobs-every-5-minutes": {
         "task": "tasks.maintenance_tasks.reap_stuck_regrade_jobs",
@@ -542,6 +547,10 @@ celery_app.conf.task_routes = {
         "routing_key": "maintenance.process",
     },
     "tasks.maintenance_tasks.reap_stuck_import_jobs": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.maintenance_tasks.reap_stuck_git_import_jobs": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
     },

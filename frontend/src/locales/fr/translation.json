@@ -3462,6 +3462,7 @@
     "documents_git_clone_failed": "Le dépôt n'a pas pu être chargé. Réessaie plus tard.",
     "documents_git_unavailable": "L'import Git n'est pas disponible sur ce serveur.",
     "documents_git_busy": "L'import Git est actuellement saturé. Réessaie dans un instant.",
+    "documents_git_import_interrupted": "L'import a été interrompu (délai dépassé). Les fichiers déjà importés sont conservés.",
     "documents_git_queue_unavailable": "L'import n'a pas pu démarrer, car le service d'arrière-plan est inaccessible.",
     "documents_git_job_not_found": "Import introuvable.",
     "documents_git_file_missing": "Le fichier n'existe plus dans le dépôt.",

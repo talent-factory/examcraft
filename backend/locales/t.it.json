@@ -386,6 +386,7 @@
     "documents_git_clone_failed": "Impossibile caricare il repository. Riprova più tardi.",
     "documents_git_unavailable": "L'importazione Git non è disponibile su questo server.",
     "documents_git_busy": "L'importazione Git è al momento occupata. Riprova tra poco.",
+    "documents_git_import_interrupted": "L'importazione è stata interrotta (timeout). I file già importati vengono conservati.",
     "documents_git_queue_unavailable": "Impossibile avviare l'importazione perché il servizio in background non è raggiungibile.",
     "documents_git_job_not_found": "Importazione non trovata.",
     "documents_git_quota_exceeded": "Limite di documenti o di archiviazione dell'istituzione raggiunto.",

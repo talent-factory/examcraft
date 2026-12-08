@@ -38,7 +38,11 @@ class GitImportJob(Base):
 
     # Target visibility, validated by the endpoint like the upload.
     visibility = Column(String(20), nullable=False, server_default="private")
-    org_unit_id = Column(Integer, ForeignKey("org_units.id"), nullable=True)
+    # Job history must not block deleting the org unit (SET NULL, unlike the
+    # content tables, where the FK deliberately rejects the delete).
+    org_unit_id = Column(
+        Integer, ForeignKey("org_units.id", ondelete="SET NULL"), nullable=True
+    )
 
     status = Column(String(20), nullable=False, server_default="queued")
     total_files = Column(Integer, nullable=False, server_default="0")

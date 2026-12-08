@@ -11,6 +11,8 @@ import { useAuth } from '../../contexts/AuthContext';
 const formatMb = (bytes: number): string => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 const POLL_INTERVAL_MS = 1500;
+// A single failed poll (network blip) must not abandon a job that keeps running.
+const MAX_POLL_FAILURES = 3;
 const isFinished = (job: GitImportJob) => ['succeeded', 'partial', 'failed'].includes(job.status);
 
 /**
@@ -35,27 +37,43 @@ const GitRepoImport: React.FC = () => {
   const [job, setJob] = useState<GitImportJob | null>(null);
   const [starting, setStarting] = useState(false);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bumped on reset/unmount/new run: a response that arrives afterwards is stale.
+  const pollGeneration = useRef(0);
   const importing = starting || (job !== null && !isFinished(job));
   const teamIncomplete = visibility === DocumentVisibility.TEAM && orgUnitId === '';
 
   useEffect(() => {
     OrgUnitsService.mine()
       .then(res => setMyOrgUnits(res.items))
-      .catch(() => setMyOrgUnits([]));
+      .catch(err => {
+        // eslint-disable-next-line no-console
+        console.error('Failed to load Org-Unit memberships:', err);
+        setMyOrgUnits([]);
+      });
   }, []);
 
-  useEffect(() => () => {
+  const stopPolling = () => {
+    pollGeneration.current += 1;
     if (pollTimer.current) clearTimeout(pollTimer.current);
-  }, []);
+  };
 
-  const poll = (jobId: number) => {
+  useEffect(() => stopPolling, []);
+
+  const poll = (jobId: number, generation: number, failures = 0) => {
     pollTimer.current = setTimeout(async () => {
       try {
         const next = await DocumentService.getGitImport(jobId);
+        if (generation !== pollGeneration.current) return;
         setJob(next);
-        if (!isFinished(next)) poll(jobId);
+        if (!isFinished(next)) poll(jobId, generation);
       } catch (err) {
-        setError(translateError(err, t, 'errors.documents_git_clone_failed') || t('pages.documents.git.pollFailed'));
+        if (generation !== pollGeneration.current) return;
+        if (failures + 1 < MAX_POLL_FAILURES) {
+          poll(jobId, generation, failures + 1);
+          return;
+        }
+        // The import itself may still be running on the server.
+        setError(t('pages.documents.git.pollFailed'));
         setJob(null);
       }
     }, POLL_INTERVAL_MS);
@@ -63,6 +81,7 @@ const GitRepoImport: React.FC = () => {
 
   const startImport = async () => {
     if (!tree) return;
+    stopPolling();
     setStarting(true);
     setError(null);
     setJob(null);
@@ -74,7 +93,7 @@ const GitRepoImport: React.FC = () => {
         org_unit_id: visibility === DocumentVisibility.TEAM ? Number(orgUnitId) : null,
       });
       setJob(started);
-      poll(started.id);
+      poll(started.id, pollGeneration.current);
     } catch (err) {
       setError(translateError(err, t, 'errors.documents_git_clone_failed'));
     } finally {
@@ -84,6 +103,7 @@ const GitRepoImport: React.FC = () => {
 
   const check = async (e: React.FormEvent) => {
     e.preventDefault();
+    stopPolling();
     setLoading(true);
     setError(null);
     setTree(null);
@@ -108,7 +128,7 @@ const GitRepoImport: React.FC = () => {
     });
 
   const reset = () => {
-    if (pollTimer.current) clearTimeout(pollTimer.current);
+    stopPolling();
     setJob(null);
     setTree(null);
     setSelected(new Set());
@@ -238,8 +258,8 @@ const GitRepoImport: React.FC = () => {
               {isFinished(job) && job.error_code && (
                 <Alert severity="error">{translateError(new AppError(job.error_code as AppErrorCode, '', 0, job.error_params ?? undefined), t, 'errors.documents_git_clone_failed')}</Alert>
               )}
-              {isFinished(job) && !job.error_code && (
-                <Alert severity={job.failed_files === 0 ? 'success' : 'warning'}>
+              {isFinished(job) && (!job.error_code || job.imported_files > 0) && (
+                <Alert severity={job.failed_files === 0 && !job.error_code ? 'success' : 'warning'}>
                   {t('pages.documents.git.importDone', { imported: job.imported_files, failed: job.failed_files })}
                   {job.commit_sha && (
                     <div className="text-sm">{t('pages.documents.git.snapshot', { branch: job.branch, sha: job.commit_sha.slice(0, 7) })}</div>
@@ -252,7 +272,7 @@ const GitRepoImport: React.FC = () => {
                     .filter(r => r.status === 'failed')
                     .map(r => (
                       <li key={r.path}>
-                        <span className="font-mono">{r.path}</span>: {t(`errors.${r.error_code ?? 'documents_upload_failed'}`)}
+                        <span className="font-mono">{r.path}</span>: {t(`errors.${r.error_code ?? 'documents_upload_failed'}`, { defaultValue: t('errors.documents_upload_failed') })}
                       </li>
                     ))}
                 </ul>

@@ -504,23 +504,26 @@ def open_repo(
             logger.exception("git import: cannot create temp dir")
             raise GitImportError("documents_git_clone_failed")
         try:
-            dest = Path(tmp) / "repo"
-            home = Path(tmp) / "home"
-            home.mkdir()
-            started = time.monotonic()
-            _clone(owner, repo, dest, str(home), limits)
-            # One wall-clock budget for the whole request: ls-tree only gets
-            # what the clone left over.
-            remaining = limits.timeout_seconds - (time.monotonic() - started)
-            if remaining <= 0:
-                raise GitImportError(
-                    "documents_git_timeout", seconds=limits.timeout_seconds
-                )
-            files = _list_tree(dest, str(home), limits, timeout=remaining)
+            try:
+                dest = Path(tmp) / "repo"
+                home = Path(tmp) / "home"
+                home.mkdir()
+                started = time.monotonic()
+                _clone(owner, repo, dest, str(home), limits)
+                # One wall-clock budget for the whole request: ls-tree only
+                # gets what the clone left over.
+                remaining = limits.timeout_seconds - (time.monotonic() - started)
+                if remaining <= 0:
+                    raise GitImportError(
+                        "documents_git_timeout", seconds=limits.timeout_seconds
+                    )
+                files = _list_tree(dest, str(home), limits, timeout=remaining)
+            except OSError:
+                logger.exception("git import: filesystem error")
+                raise GitImportError("documents_git_clone_failed")
+            # Outside the OSError handler: errors of the caller's block (a DB or
+            # broker OSError subclass) must not be relabelled as clone failures.
             yield RepoWorkspace(owner, repo, dest, str(home), files, limits)
-        except OSError:
-            logger.exception("git import: filesystem error")
-            raise GitImportError("documents_git_clone_failed")
         finally:
             shutil.rmtree(tmp, onerror=_log_rmtree_error)
     finally:

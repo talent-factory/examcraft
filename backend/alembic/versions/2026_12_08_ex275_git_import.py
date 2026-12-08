@@ -45,7 +45,10 @@ def upgrade() -> None:
             "visibility", sa.String(20), nullable=False, server_default="private"
         ),
         sa.Column(
-            "org_unit_id", sa.Integer(), sa.ForeignKey("org_units.id"), nullable=True
+            "org_unit_id",
+            sa.Integer(),
+            sa.ForeignKey("org_units.id", ondelete="SET NULL"),
+            nullable=True,
         ),
         sa.Column("status", sa.String(20), nullable=False, server_default="queued"),
         sa.Column("total_files", sa.Integer(), nullable=False, server_default="0"),
