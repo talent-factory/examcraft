@@ -4202,7 +4202,21 @@
     "errorLoad": "Impossible de charger les référentiels de compétences.",
     "errorCreate": "Impossible de créer le référentiel.",
     "errorUpdate": "Impossible d'enregistrer le référentiel.",
-    "errorArchive": "L'action a échoué."
+    "errorArchive": "L'action a échoué.",
+    "coverage": {
+      "coverage": "Couverture des HK",
+      "title": "Couverture des HK : {{name}}",
+      "pool": "Questions approuvées (pool)",
+      "all": "Toutes les questions actives",
+      "hk": "Compétence",
+      "total": "Total",
+      "unspec": "LN ?",
+      "unassigned": "Sans attribution HK",
+      "empty": "Ce référentiel ne contient aucune compétence.",
+      "err": "La couverture n'a pas pu être chargée.",
+      "close": "Fermer",
+      "gap": "Aucune question"
+    }
   },
   "releaseNotes": {
     "dialog": {

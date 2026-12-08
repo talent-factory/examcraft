@@ -4202,7 +4202,21 @@
     "errorLoad": "Kompetenzrahmen konnten nicht geladen werden.",
     "errorCreate": "Kompetenzrahmen konnte nicht erstellt werden.",
     "errorUpdate": "Kompetenzrahmen konnte nicht gespeichert werden.",
-    "errorArchive": "Aktion fehlgeschlagen."
+    "errorArchive": "Aktion fehlgeschlagen.",
+    "coverage": {
+      "coverage": "HK-Abdeckung",
+      "title": "HK-Abdeckung: {{name}}",
+      "pool": "Freigegebene Fragen (Pool)",
+      "all": "Alle aktiven Fragen",
+      "hk": "Handlungskompetenz",
+      "total": "Total",
+      "unspec": "LN ?",
+      "unassigned": "Ohne HK-Zuordnung",
+      "empty": "Dieser Rahmen enthält keine Handlungskompetenzen.",
+      "err": "Abdeckung konnte nicht geladen werden.",
+      "close": "Schliessen",
+      "gap": "Keine Fragen"
+    }
   },
   "releaseNotes": {
     "dialog": {

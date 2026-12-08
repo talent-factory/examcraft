@@ -1,6 +1,8 @@
 import axios from 'axios';
 import type {
   CompetencyFramework,
+  CoverageStatus,
+  FrameworkCoverage,
   FrameworkCreatePayload,
   FrameworkUpdatePayload,
 } from '../types/competencyFramework';
@@ -53,6 +55,14 @@ export const competencyFrameworksApi = {
   unarchiveFramework: async (id: number): Promise<CompetencyFramework> => {
     const resp = await apiClient.post<CompetencyFramework>(
       `/api/v1/competency-frameworks/${id}/unarchive`
+    );
+    return resp.data;
+  },
+
+  getCoverage: async (id: number, status: CoverageStatus): Promise<FrameworkCoverage> => {
+    const resp = await apiClient.get<FrameworkCoverage>(
+      `/api/v1/competency-frameworks/${id}/coverage`,
+      { params: { status } }
     );
     return resp.data;
   },

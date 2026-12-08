@@ -4202,7 +4202,21 @@
     "errorLoad": "Impossibile caricare i framework di competenze.",
     "errorCreate": "Impossibile creare il framework.",
     "errorUpdate": "Impossibile salvare il framework.",
-    "errorArchive": "Azione non riuscita."
+    "errorArchive": "Azione non riuscita.",
+    "coverage": {
+      "coverage": "Copertura HK",
+      "title": "Copertura HK: {{name}}",
+      "pool": "Domande approvate (pool)",
+      "all": "Tutte le domande attive",
+      "hk": "Competenza",
+      "total": "Totale",
+      "unspec": "LN ?",
+      "unassigned": "Senza assegnazione HK",
+      "empty": "Questo framework non contiene competenze.",
+      "err": "Impossibile caricare la copertura.",
+      "close": "Chiudi",
+      "gap": "Nessuna domanda"
+    }
   },
   "releaseNotes": {
     "dialog": {

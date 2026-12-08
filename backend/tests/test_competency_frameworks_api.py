@@ -446,3 +446,114 @@ def test_private_framework_visible_to_creator_only(test_db, seeded_user):
         )
     finally:
         app.dependency_overrides.clear()
+
+
+# --- EXAMCRAFT-17: HK coverage report ---------------------------------------
+
+
+def _coverage_setup(api_client, test_db, seeded_user):
+    from models.question_review import QuestionReviewVisibility
+    from tests.review_workflow_support import make_question
+
+    user, inst = seeded_user
+    fw = api_client.post(
+        "/api/v1/competency-frameworks",
+        json={
+            "name": "Modul Coverage",
+            "rendered_text": _RENDERED_WITH_HK,
+            "language": "de",
+            "visibility": "institution",
+        },
+    ).json()
+    codes = {c["code"]: c["id"] for c in fw["competencies"]}
+    common = dict(visibility=QuestionReviewVisibility.INSTITUTION)
+
+    def q(status, comp, ln, **kw):
+        return make_question(
+            test_db,
+            inst.id,
+            user.id,
+            status=status,
+            competency_id=comp,
+            ln_level=ln,
+            **common,
+            **kw,
+        )
+
+    q("approved", codes["B1"], 2)
+    q("approved", codes["B1"], 2)
+    q("approved", codes["B1"], 1)
+    q("approved", None, 3)  # legacy question without HK
+    q("pending", codes["B2"], 3)
+    q("approved", codes["B2"], None)
+    test_db.commit()
+    return fw["id"], codes
+
+
+def test_coverage_counts_approved_by_hk_and_ln(api_client, test_db, seeded_user):
+    fw_id, _ = _coverage_setup(api_client, test_db, seeded_user)
+    r = api_client.get(f"/api/v1/competency-frameworks/{fw_id}/coverage")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    by_code = {c["code"]: c for c in body["competencies"]}
+    assert by_code["B1"]["total"] == 3
+    assert by_code["B1"]["by_ln"] == {"1": 1, "2": 2, "3": 0, "4": 0}
+    # pending B2/LN3 is not in the pool; the approved one has no LN level
+    assert by_code["B2"]["total"] == 1
+    assert by_code["B2"]["unspecified"] == 1
+    assert body["unassigned"]["total"] == 1
+    assert body["total"] == 5
+
+
+def test_coverage_status_all_includes_pending(api_client, test_db, seeded_user):
+    fw_id, _ = _coverage_setup(api_client, test_db, seeded_user)
+    r = api_client.get(
+        f"/api/v1/competency-frameworks/{fw_id}/coverage", params={"status": "all"}
+    )
+    assert r.status_code == 200, r.text
+    by_code = {c["code"]: c for c in r.json()["competencies"]}
+    assert by_code["B2"]["total"] == 2
+    assert by_code["B2"]["by_ln"]["3"] == 1
+
+
+def test_coverage_empty_framework_lists_all_hks_with_zero(api_client):
+    fw = api_client.post(
+        "/api/v1/competency-frameworks",
+        json={
+            "name": "Leer",
+            "rendered_text": _RENDERED_WITH_HK,
+            "language": "de",
+            "visibility": "institution",
+        },
+    ).json()
+    r = api_client.get(f"/api/v1/competency-frameworks/{fw['id']}/coverage")
+    assert r.status_code == 200
+    body = r.json()
+    assert [c["code"] for c in body["competencies"]] == ["B1", "B2"]
+    assert body["total"] == 0
+
+
+def test_coverage_invalid_status_422(api_client):
+    r = api_client.get(
+        "/api/v1/competency-frameworks/1/coverage", params={"status": "bogus"}
+    )
+    assert r.status_code == 422
+
+
+def test_coverage_unknown_framework_404(api_client):
+    r = api_client.get("/api/v1/competency-frameworks/999999/coverage")
+    assert r.status_code == 404
+
+
+def test_coverage_private_framework_hidden_from_other_user(test_db, seeded_user):
+    owner, _ = seeded_user
+    owner_client = _make_client(test_db, owner.id, owner.institution_id)
+    payload = _payload()
+    payload["visibility"] = "private"
+    fw_id = owner_client.post("/api/v1/competency-frameworks", json=payload).json()[
+        "id"
+    ]
+    other = _make_client(test_db, owner.id + 1000, owner.institution_id)
+    r = other.get(f"/api/v1/competency-frameworks/{fw_id}/coverage")
+    assert r.status_code == 404
+    app.dependency_overrides.clear()

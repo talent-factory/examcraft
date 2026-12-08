@@ -4179,6 +4179,20 @@
     "errorCreate": "Could not create framework.",
     "errorUpdate": "Could not save framework.",
     "errorArchive": "Action failed.",
+    "coverage": {
+      "coverage": "HK coverage",
+      "title": "HK coverage: {{name}}",
+      "pool": "Approved questions (pool)",
+      "all": "All active questions",
+      "hk": "Competency",
+      "total": "Total",
+      "unspec": "LN ?",
+      "unassigned": "Without HK assignment",
+      "empty": "This framework has no competencies.",
+      "err": "Coverage could not be loaded.",
+      "close": "Close",
+      "gap": "No questions"
+    },
     "filter": {
       "all": "All",
       "active": "Active",

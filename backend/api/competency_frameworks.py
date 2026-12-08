@@ -28,6 +28,15 @@ from utils.competency_visibility import (
     assert_framework_visible_for,
     filter_frameworks_for_user,
 )
+from models.question_review import QuestionReview
+from models.question_version import QuestionVersionStatus
+from utils.question_query import (
+    VIEW_APPROVED,
+    VIEW_HEAD,
+    ContentVersion,
+    with_content_version,
+)
+from utils.question_visibility import filter_questions_for_user
 from errors import api_error
 from services.translation_service import DEFAULT_LOCALE, get_request_locale
 
@@ -343,6 +352,117 @@ async def get_framework(
     if not fw:
         raise api_error(404, "competency_frameworks_not_found", locale)
     return fw
+
+
+class LnDistribution(BaseModel):
+    """Question counts per LN level (1-4); ``unspecified`` = no LN level set."""
+
+    total: int = 0
+    by_ln: dict[str, int] = Field(
+        default_factory=lambda: {"1": 0, "2": 0, "3": 0, "4": 0}
+    )
+    unspecified: int = 0
+
+
+class CompetencyCoverageOut(LnDistribution):
+    id: int
+    code: str
+    title: str
+    position: int
+
+
+class FrameworkCoverageOut(BaseModel):
+    framework_id: int
+    status: Literal["approved", "all"]
+    competencies: List[CompetencyCoverageOut]
+    # Visible questions without a competency (legacy data), reported
+    # explicitly instead of silently dropped. Not framework-specific.
+    unassigned: LnDistribution
+    total: int
+
+
+def _add_to(dist: LnDistribution, ln_level: Optional[int], count: int) -> None:
+    dist.total += count
+    if ln_level in (1, 2, 3, 4):
+        dist.by_ln[str(ln_level)] += count
+    else:
+        dist.unspecified += count
+
+
+@router.get("/{fw_id}/coverage", response_model=FrameworkCoverageOut)
+async def get_framework_coverage(
+    request: Request,
+    fw_id: int,
+    status: Literal["approved", "all"] = Query(
+        "approved",
+        description=(
+            "approved: current approved version only (the reusable pool). "
+            "all: head version of every question except rejected/withdrawn."
+        ),
+    ),
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """EXAMCRAFT-17: questions per competency (HK) and LN level of a framework.
+
+    Scoped like the Fragenpool: only non-archived questions the caller may see
+    (``filter_questions_for_user``), and the framework itself must be visible.
+    """
+    locale = get_request_locale(request, current_user)
+    fw = (
+        filter_frameworks_for_user(db.query(CompetencyFramework), current_user, db)
+        .filter(CompetencyFramework.id == fw_id)
+        .first()
+    )
+    if not fw:
+        raise api_error(404, "competency_frameworks_not_found", locale)
+
+    view = VIEW_APPROVED if status == "approved" else VIEW_HEAD
+    query = filter_questions_for_user(db.query(QuestionReview), current_user, db)
+    query = query.filter(QuestionReview.archived_at.is_(None))
+    query = with_content_version(query, view).filter(ContentVersion.id.isnot(None))
+    if status == "all":
+        query = query.filter(
+            ContentVersion.review_status.notin_(
+                [
+                    QuestionVersionStatus.REJECTED.value,
+                    QuestionVersionStatus.WITHDRAWN.value,
+                ]
+            )
+        )
+    rows = (
+        query.with_entities(
+            ContentVersion.competency_id,
+            ContentVersion.ln_level,
+            func.count(QuestionReview.id),
+        )
+        .group_by(ContentVersion.competency_id, ContentVersion.ln_level)
+        .all()
+    )
+
+    by_id = {
+        c.id: CompetencyCoverageOut(
+            id=c.id, code=c.code, title=c.title, position=c.position
+        )
+        for c in fw.competencies
+    }
+    unassigned = LnDistribution()
+    total = 0
+    for competency_id, ln_level, count in rows:
+        if competency_id is None:
+            _add_to(unassigned, ln_level, count)
+            total += count
+        elif competency_id in by_id:
+            _add_to(by_id[competency_id], ln_level, count)
+            total += count
+        # Questions of other frameworks are not part of this report.
+    return FrameworkCoverageOut(
+        framework_id=fw.id,
+        status=status,
+        competencies=sorted(by_id.values(), key=lambda c: (c.position, c.code)),
+        unassigned=unassigned,
+        total=total,
+    )
 
 
 def _resolve_framework_visibility_update(
