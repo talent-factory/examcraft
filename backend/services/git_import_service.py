@@ -88,6 +88,17 @@ class GitImportError(Exception):
         self.params = params
 
 
+def _env_int(name: str, default: int) -> int:
+    """Positive int from the environment; bad values fall back with a warning."""
+    raw = os.getenv(name)
+    try:
+        value = int(raw) if raw else default
+    except ValueError:
+        logger.warning("Invalid %s=%r, using %d", name, raw, default)
+        return default
+    return value if value > 0 else default
+
+
 @dataclass(frozen=True)
 class GitImportLimits:
     max_clone_bytes: int
@@ -97,20 +108,11 @@ class GitImportLimits:
 
     @classmethod
     def from_env(cls) -> "GitImportLimits":
-        def _int(name: str, default: int) -> int:
-            raw = os.getenv(name)
-            try:
-                value = int(raw) if raw else default
-            except ValueError:
-                logger.warning("Invalid %s=%r, using %d", name, raw, default)
-                return default
-            return value if value > 0 else default
-
         return cls(
-            max_clone_bytes=_int("GIT_IMPORT_MAX_CLONE_MB", 100) * 1024 * 1024,
-            max_files=_int("GIT_IMPORT_MAX_FILES", 2000),
-            max_file_bytes=_int("GIT_IMPORT_MAX_FILE_MB", 10) * 1024 * 1024,
-            timeout_seconds=_int("GIT_IMPORT_TIMEOUT_SECONDS", 60),
+            max_clone_bytes=_env_int("GIT_IMPORT_MAX_CLONE_MB", 100) * 1024 * 1024,
+            max_files=_env_int("GIT_IMPORT_MAX_FILES", 2000),
+            max_file_bytes=_env_int("GIT_IMPORT_MAX_FILE_MB", 10) * 1024 * 1024,
+            timeout_seconds=_env_int("GIT_IMPORT_TIMEOUT_SECONDS", 60),
         )
 
 
@@ -238,9 +240,7 @@ _UNAVAILABLE_MARKERS = (
 
 # Concurrent clones are bounded process-wide: each one holds a worker thread
 # and up to ``max_clone_bytes`` of disk for up to ``timeout_seconds``.
-_SLOTS = threading.BoundedSemaphore(
-    max(1, int(os.getenv("GIT_IMPORT_MAX_CONCURRENT", "2") or 2))
-)
+_SLOTS = threading.BoundedSemaphore(_env_int("GIT_IMPORT_MAX_CONCURRENT", 2))
 
 
 def _kill_group(proc: subprocess.Popen) -> None:
@@ -368,16 +368,18 @@ def _list_tree(dest: Path, home: str, limits: GitImportLimits) -> list[GitFileEn
     """
     # Stream the output: a "tree bomb" (many identical subtrees) has a tiny
     # pack but an enormous ls-tree listing, so never buffer it unbounded.
+    err_path = Path(home) / "ls-tree.stderr"
     try:
-        proc = subprocess.Popen(
-            ["git", *_GIT_SAFE_CONFIG, "ls-tree", "-r", "-l", "-z", "HEAD"],
-            cwd=dest,
-            env=_git_env(home),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        with open(err_path, "wb") as err_file:
+            proc = subprocess.Popen(
+                ["git", *_GIT_SAFE_CONFIG, "ls-tree", "-r", "-l", "-z", "HEAD"],
+                cwd=dest,
+                env=_git_env(home),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=err_file,
+                start_new_session=True,
+            )
     except OSError:
         logger.exception("git import: ls-tree could not run")
         raise GitImportError("documents_git_clone_failed")
@@ -394,11 +396,13 @@ def _list_tree(dest: Path, home: str, limits: GitImportLimits) -> list[GitFileEn
     seen = 0  # every record, also skipped ones, counts against the cap
     max_records = limits.max_files * 4
     pending = b""
+    completed = False  # reached EOF: git is exiting on its own, don't kill it
     try:
         assert proc.stdout is not None
         while True:
             chunk = proc.stdout.read(65536)
             if not chunk:
+                completed = True
                 break
             pending += chunk
             *records, pending = pending.split(b"\0")
@@ -420,19 +424,33 @@ def _list_tree(dest: Path, home: str, limits: GitImportLimits) -> list[GitFileEn
                         "documents_git_too_many_files", limit=limits.max_files
                     )
                 entries.append(entry)
+        if proc.stdout:
+            proc.stdout.close()
+        try:
+            proc.wait(timeout=10)  # EOF arrives slightly before git exits
+        except subprocess.TimeoutExpired:
+            _kill_group(proc)
+            proc.wait()
     finally:
         timer.cancel()
-        if proc.poll() is None:
+        if not completed and proc.poll() is None:
             _kill_group(proc)
-        if proc.stdout:
+        if proc.stdout and not proc.stdout.closed:
             proc.stdout.close()
         proc.wait()
     if timed_out.is_set():
         raise GitImportError("documents_git_timeout", seconds=limits.timeout_seconds)
     if proc.returncode != 0:
-        # An empty repository has no HEAD commit: treat as an empty tree.
-        logger.info("git import: ls-tree rc=%s", proc.returncode)
-        return []
+        try:
+            stderr = err_path.read_text(errors="replace")
+        except OSError:
+            stderr = ""
+        if proc.returncode == 128 and "not a valid object name" in stderr.lower():
+            return []  # empty repository: no HEAD commit
+        logger.warning(
+            "git import: ls-tree failed (rc=%s): %s", proc.returncode, stderr[:500]
+        )
+        raise GitImportError("documents_git_clone_failed")
 
     entries.sort(key=lambda e: e.path)
     return entries

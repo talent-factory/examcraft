@@ -81,8 +81,55 @@ describe('GitRepoImport', () => {
     render(<GitRepoImport />);
     submit('https://github.com/o/private');
 
-    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    await screen.findByRole('alert');
     expect(screen.getByRole('alert')).toHaveTextContent('tr:errors.documents_git_repo_unavailable');
     expect(screen.queryByTestId('git-file-tree')).not.toBeInTheDocument();
+  });
+
+  it('falls back to the generic clone error for a non-AppError failure', async () => {
+    inspect.mockRejectedValue(new Error('network down'));
+    render(<GitRepoImport />);
+    submit('https://github.com/o/r');
+
+    await screen.findByRole('alert');
+    expect(screen.getByRole('alert')).toHaveTextContent('tr:errors.documents_git_clone_failed');
+  });
+
+  it('shows a notice for an empty repository', async () => {
+    inspect.mockResolvedValue({ ...tree, files: [], total_files: 0 });
+    render(<GitRepoImport />);
+    submit('https://github.com/o/empty');
+
+    await screen.findByText('pages.documents.git.empty');
+  });
+
+  it('clears the tree on reset and on a later failed check', async () => {
+    inspect.mockResolvedValueOnce(tree);
+    render(<GitRepoImport />);
+    submit('https://github.com/o/r');
+    await screen.findByTestId('git-file-tree');
+
+    fireEvent.click(screen.getByRole('button', { name: 'pages.documents.git.clear' }));
+    expect(screen.queryByTestId('git-file-tree')).not.toBeInTheDocument();
+
+    inspect.mockResolvedValueOnce(tree);
+    submit('https://github.com/o/r');
+    await screen.findByTestId('git-file-tree');
+
+    inspect.mockRejectedValueOnce(new AppError('documents_git_repo_unavailable', 'x', 404));
+    submit('https://github.com/o/other');
+    await screen.findByRole('alert');
+    expect(screen.queryByTestId('git-file-tree')).not.toBeInTheDocument();
+  });
+
+  it('tracks the selected count', async () => {
+    inspect.mockResolvedValue(tree);
+    render(<GitRepoImport />);
+    submit('https://github.com/o/r');
+    await screen.findByTestId('git-file-tree');
+    expect(screen.getByText(/pages\.documents\.git\.selected:1/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /logo\.png/ }));
+    expect(screen.getByText(/pages\.documents\.git\.selected:2/)).toBeInTheDocument();
   });
 });

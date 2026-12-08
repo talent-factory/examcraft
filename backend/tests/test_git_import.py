@@ -430,13 +430,14 @@ def test_endpoint_requires_create_documents_permission():
 class _FakeStdout:
     def __init__(self, data: bytes):
         self._data = data
+        self.closed = False
 
     def read(self, n):
         out, self._data = self._data[:n], self._data[n:]
         return out
 
     def close(self):
-        pass
+        self.closed = True
 
 
 class _LsProc:
@@ -448,8 +449,8 @@ class _LsProc:
     def poll(self):
         return 0
 
-    def wait(self):
-        return 0
+    def wait(self, timeout=None):
+        return self.returncode
 
 
 def test_list_tree_aborts_on_tree_bomb(tmp_path):
@@ -469,3 +470,96 @@ def test_list_tree_rejects_endless_record(tmp_path):
         with pytest.raises(GitImportError) as exc:
             svc._list_tree(tmp_path, str(tmp_path), LIMITS)
     assert exc.value.code == "documents_git_too_many_files"
+
+
+def test_slots_env_invalid_does_not_crash(monkeypatch):
+    monkeypatch.setenv("GIT_IMPORT_MAX_CONCURRENT", "two")
+    assert svc._env_int("GIT_IMPORT_MAX_CONCURRENT", 2) == 2
+    monkeypatch.setenv("GIT_IMPORT_MAX_CONCURRENT", "-3")
+    assert svc._env_int("GIT_IMPORT_MAX_CONCURRENT", 2) == 2
+
+
+def test_list_tree_failure_is_not_reported_as_empty(tmp_path):
+    proc = _LsProc(b"")
+    proc.returncode = -9
+    with patch.object(svc.subprocess, "Popen", return_value=proc):
+        with pytest.raises(GitImportError) as exc:
+            svc._list_tree(tmp_path, str(tmp_path), LIMITS)
+    assert exc.value.code == "documents_git_clone_failed"
+
+
+def test_list_tree_clean_exit_is_not_killed(tmp_path):
+    record = b"100644 blob " + b"a" * 40 + b"       1\ta.md\0"
+    proc = _LsProc(record)
+    with (
+        patch.object(svc.subprocess, "Popen", return_value=proc),
+        patch.object(svc.os, "killpg") as killpg,
+    ):
+        entries = svc._list_tree(tmp_path, str(tmp_path), LIMITS)
+    assert [e.path for e in entries] == ["a.md"]
+    killpg.assert_not_called()
+
+
+def test_clone_command_is_hardened_and_url_rebuilt(tmp_path):
+    captured = {}
+
+    def popen(cmd, **kw):
+        captured["cmd"], captured["kw"] = cmd, kw
+        return _FakeProc(0)
+
+    with patch.object(svc.subprocess, "Popen", side_effect=popen):
+        svc._clone("octo", "repo", tmp_path / "repo", str(tmp_path), LIMITS)
+    cmd = captured["cmd"]
+    assert cmd[-2] == "https://github.com/octo/repo.git"
+    for flag in ("--depth=1", "--no-checkout", "--no-recurse-submodules"):
+        assert flag in cmd
+    assert "core.hooksPath=/dev/null" in cmd and "protocol.allow=never" in cmd
+    assert captured["kw"]["start_new_session"] is True
+    assert captured["kw"]["env"]["GIT_ALLOW_PROTOCOL"] == "https"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com@evil.com/a/b",
+        "https://github.com/-a/b",
+        "https://github.com/a-/b",
+        "https://github.com/a/.git",
+        "https://github.com/a/%2e%2e",
+        "https://github.com/" + "a" * 40 + "/b",
+    ],
+)
+def test_parse_more_invalid(url):
+    with pytest.raises(GitImportError):
+        parse_github_url(url)
+
+
+def test_endpoint_status_fallback_and_missing_codes():
+    from api.documents import _GIT_ERROR_STATUS
+
+    assert _GIT_ERROR_STATUS["documents_git_host_not_allowed"] == 400
+    assert _GIT_ERROR_STATUS["documents_git_too_many_files"] == 413
+    # every code the service can raise is mapped (no silent 502 fallback)
+    import re
+
+    src = Path(svc.__file__).read_text()
+    raised = set(re.findall(r'GitImportError\(\s*"(documents_git_\w+)"', src))
+    assert raised <= set(_GIT_ERROR_STATUS), raised - set(_GIT_ERROR_STATUS)
+
+
+def test_endpoint_permission_is_create_documents():
+    from fastapi.routing import APIRoute
+
+    from api.documents import router
+
+    route = next(
+        r
+        for r in router.routes
+        if isinstance(r, APIRoute) and r.path.endswith("/git/inspect")
+    )
+    perms = set()
+    for dep in route.dependant.dependencies:
+        for cell in dep.call.__closure__ or ():
+            if isinstance(cell.cell_contents, str):
+                perms.add(cell.cell_contents)
+    assert "create_documents" in perms
