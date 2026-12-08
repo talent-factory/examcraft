@@ -553,10 +553,12 @@ def test_coverage_private_framework_hidden_from_other_user(test_db, seeded_user)
     fw_id = owner_client.post("/api/v1/competency-frameworks", json=payload).json()[
         "id"
     ]
-    other = _make_client(test_db, owner.id + 1000, owner.institution_id)
-    r = other.get(f"/api/v1/competency-frameworks/{fw_id}/coverage")
-    assert r.status_code == 404
-    app.dependency_overrides.clear()
+    try:
+        other = _make_client(test_db, owner.id + 1000, owner.institution_id)
+        r = other.get(f"/api/v1/competency-frameworks/{fw_id}/coverage")
+        assert r.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
 
 
 def _mk_fw(client, name="Modul Extra"):
@@ -664,10 +666,12 @@ def test_coverage_respects_question_visibility(test_db, seeded_user):
     q(colleague.id, foreign_inst.id, QuestionReviewVisibility.INSTITUTION)  # foreign
     test_db.commit()
 
-    r = owner_client.get(f"/api/v1/competency-frameworks/{fw['id']}/coverage")
-    assert r.status_code == 200, r.text
-    assert r.json()["total"] == 2
-    app.dependency_overrides.clear()
+    try:
+        r = owner_client.get(f"/api/v1/competency-frameworks/{fw['id']}/coverage")
+        assert r.status_code == 200, r.text
+        assert r.json()["total"] == 2
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_coverage_uses_version_of_the_chosen_view(api_client, test_db, seeded_user):
