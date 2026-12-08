@@ -425,3 +425,47 @@ def test_endpoint_requires_create_documents_permission():
     )
     names = {d.call.__qualname__ for d in route.dependant.dependencies}
     assert any("require_permission" in n for n in names)
+
+
+class _FakeStdout:
+    def __init__(self, data: bytes):
+        self._data = data
+
+    def read(self, n):
+        out, self._data = self._data[:n], self._data[n:]
+        return out
+
+    def close(self):
+        pass
+
+
+class _LsProc:
+    def __init__(self, data: bytes):
+        self.stdout = _FakeStdout(data)
+        self.returncode = 0
+        self.pid = 999999999
+
+    def poll(self):
+        return 0
+
+    def wait(self):
+        return 0
+
+
+def test_list_tree_aborts_on_tree_bomb(tmp_path):
+    record = b"100644 blob " + b"a" * 40 + b"       1\tdir/f.txt\0"
+    proc = _LsProc(record * 100_000)
+    with patch.object(svc.subprocess, "Popen", return_value=proc):
+        with pytest.raises(GitImportError) as exc:
+            svc._list_tree(tmp_path, str(tmp_path), LIMITS)
+    assert exc.value.code == "documents_git_too_many_files"
+    # aborted early instead of draining the whole listing
+    assert len(proc.stdout._data) > 0
+
+
+def test_list_tree_rejects_endless_record(tmp_path):
+    proc = _LsProc(b"x" * 200_000)
+    with patch.object(svc.subprocess, "Popen", return_value=proc):
+        with pytest.raises(GitImportError) as exc:
+            svc._list_tree(tmp_path, str(tmp_path), LIMITS)
+    assert exc.value.code == "documents_git_too_many_files"

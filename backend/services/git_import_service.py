@@ -337,57 +337,103 @@ def _clone(
         )
 
 
+def _parse_record(record: bytes, limits: GitImportLimits) -> GitFileEntry | None:
+    """One ``ls-tree -l -z`` record, or None for non-files / bad entries."""
+    if not record:
+        return None
+    meta, _, raw_path = record.partition(b"\t")
+    fields = meta.split()
+    if len(fields) < 4 or fields[1] != b"blob" or fields[0] == b"120000":
+        return None
+    try:
+        path = raw_path.decode("utf-8")
+        size = int(fields[3])
+    except (UnicodeDecodeError, ValueError):
+        logger.info("git import: skipped entry with undecodable path/size")
+        return None
+    too_large = size > limits.max_file_bytes
+    ext = os.path.splitext(path)[1].lower()
+    return GitFileEntry(
+        path=path,
+        size=size,
+        selected=(ext in PRESELECT_EXTENSIONS) and not too_large,
+        too_large=too_large,
+    )
+
+
 def _list_tree(dest: Path, home: str, limits: GitImportLimits) -> list[GitFileEntry]:
     """Read regular files of ``HEAD`` via ``git ls-tree`` (no checkout).
 
     Symlinks (mode 120000) and submodules (160000) are skipped.
     """
+    # Stream the output: a "tree bomb" (many identical subtrees) has a tiny
+    # pack but an enormous ls-tree listing, so never buffer it unbounded.
     try:
-        result = subprocess.run(
+        proc = subprocess.Popen(
             ["git", *_GIT_SAFE_CONFIG, "ls-tree", "-r", "-l", "-z", "HEAD"],
             cwd=dest,
             env=_git_env(home),
             stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=limits.timeout_seconds,
-            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
-    except subprocess.TimeoutExpired:
-        raise GitImportError("documents_git_timeout", seconds=limits.timeout_seconds)
     except OSError:
         logger.exception("git import: ls-tree could not run")
         raise GitImportError("documents_git_clone_failed")
-    if result.returncode != 0:
+
+    timed_out = threading.Event()
+
+    def _on_timeout() -> None:
+        timed_out.set()
+        _kill_group(proc)
+
+    timer = threading.Timer(limits.timeout_seconds, _on_timeout)
+    timer.start()
+    entries: list[GitFileEntry] = []
+    seen = 0  # every record, also skipped ones, counts against the cap
+    max_records = limits.max_files * 4
+    pending = b""
+    try:
+        assert proc.stdout is not None
+        while True:
+            chunk = proc.stdout.read(65536)
+            if not chunk:
+                break
+            pending += chunk
+            *records, pending = pending.split(b"\0")
+            if len(pending) > 8192:  # no single record is this long
+                raise GitImportError(
+                    "documents_git_too_many_files", limit=limits.max_files
+                )
+            for record in records:
+                seen += 1
+                if seen > max_records:
+                    raise GitImportError(
+                        "documents_git_too_many_files", limit=limits.max_files
+                    )
+                entry = _parse_record(record, limits)
+                if entry is None:
+                    continue
+                if len(entries) >= limits.max_files:
+                    raise GitImportError(
+                        "documents_git_too_many_files", limit=limits.max_files
+                    )
+                entries.append(entry)
+    finally:
+        timer.cancel()
+        if proc.poll() is None:
+            _kill_group(proc)
+        if proc.stdout:
+            proc.stdout.close()
+        proc.wait()
+    if timed_out.is_set():
+        raise GitImportError("documents_git_timeout", seconds=limits.timeout_seconds)
+    if proc.returncode != 0:
         # An empty repository has no HEAD commit: treat as an empty tree.
-        logger.info("git import: ls-tree rc=%s", result.returncode)
+        logger.info("git import: ls-tree rc=%s", proc.returncode)
         return []
 
-    entries: list[GitFileEntry] = []
-    for record in result.stdout.split(b"\0"):
-        if not record:
-            continue
-        meta, _, raw_path = record.partition(b"\t")
-        fields = meta.split()
-        if len(fields) < 4 or fields[1] != b"blob" or fields[0] == b"120000":
-            continue
-        try:
-            path = raw_path.decode("utf-8")
-            size = int(fields[3])
-        except (UnicodeDecodeError, ValueError):
-            logger.info("git import: skipped entry with undecodable path/size")
-            continue
-        if len(entries) >= limits.max_files:
-            raise GitImportError("documents_git_too_many_files", limit=limits.max_files)
-        too_large = size > limits.max_file_bytes
-        ext = os.path.splitext(path)[1].lower()
-        entries.append(
-            GitFileEntry(
-                path=path,
-                size=size,
-                selected=(ext in PRESELECT_EXTENSIONS) and not too_large,
-                too_large=too_large,
-            )
-        )
     entries.sort(key=lambda e: e.path)
     return entries
 
