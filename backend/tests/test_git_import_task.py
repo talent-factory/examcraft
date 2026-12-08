@@ -50,6 +50,11 @@ def user(test_db):
     return u
 
 
+def _docs(test_db, user):
+    """Documents of this test's user only: the CI database is shared."""
+    return test_db.query(Document).filter(Document.user_id == user.id)
+
+
 def _job(test_db, user, paths, visibility="private", org_unit_id=None):
     job = GitImportJob(
         user_id=user.id,
@@ -121,7 +126,7 @@ def test_imports_files_with_provenance_and_visibility(test_db, user):
     assert out["status"] == "succeeded"
     assert (job.imported_files, job.failed_files, job.processed_files) == (2, 0, 2)
     assert job.branch == "main" and job.commit_sha == "a" * 40
-    docs = {d.original_filename: d for d in test_db.query(Document).all()}
+    docs = {d.original_filename: d for d in _docs(test_db, user).all()}
     a = docs["a.md"]
     assert a.visibility == DocumentVisibility.INSTITUTION
     assert a.institution_id == user.institution_id
@@ -207,7 +212,7 @@ def test_quota_rejection_is_recorded_per_file(test_db, user):
     ):
         _run(test_db, job, _workspace([("a.md", 5)]))
     assert job.results[0]["error_code"] == "documents_git_quota_exceeded"
-    assert test_db.query(Document).count() == 0
+    assert _docs(test_db, user).count() == 0
     assert job.status == "failed"
 
 
@@ -221,7 +226,7 @@ def test_team_visibility_sets_org_unit(test_db, user):
     test_db.commit()
     job = _job(test_db, user, ["a.md"], visibility="team", org_unit_id=unit.id)
     _run(test_db, job, _workspace([("a.md", 5)]))
-    doc = test_db.query(Document).one()
+    doc = _docs(test_db, user).one()
     assert doc.visibility == DocumentVisibility.TEAM and doc.org_unit_id == unit.id
 
 
@@ -397,7 +402,7 @@ def test_import_writes_audit_entry_per_document(test_db, user):
 
     job = _job(test_db, user, ["docs/a.md"])
     _run(test_db, job, _workspace([("docs/a.md", 5)]))
-    doc = test_db.query(Document).one()
+    doc = _docs(test_db, user).one()
     entry = (
         test_db.query(AuditLog)
         .filter(AuditLog.user_id == user.id, AuditLog.resource_id == str(doc.id))
@@ -415,13 +420,13 @@ def test_audit_failure_does_not_undo_the_import(test_db, user):
     ):
         _run(test_db, job, _workspace([("a.md", 5)]))
     assert job.status == "succeeded"
-    assert test_db.query(Document).count() == 1
+    assert _docs(test_db, user).count() == 1
 
 
-def _assert_rejected(test_db, job, out, dispatch, code):
+def _assert_rejected(test_db, user, job, out, dispatch, code):
     assert out["status"] == "failed"
     assert job.error_code == code
-    assert test_db.query(Document).count() == 0
+    assert _docs(test_db, user).count() == 0
     assert dispatch.call_count == 0
 
 
@@ -434,7 +439,7 @@ def test_team_target_without_membership_is_rejected_at_run_time(test_db, user):
     job = _job(test_db, user, ["a.md"], visibility="team", org_unit_id=unit.id)
     out, dispatch = _run(test_db, job, _workspace([("a.md", 5)]))
     _assert_rejected(
-        test_db, job, out, dispatch, "documents_visibility_invalid_org_unit"
+        test_db, user, job, out, dispatch, "documents_visibility_invalid_org_unit"
     )
 
 
@@ -443,7 +448,7 @@ def test_inactive_user_import_is_rejected_at_run_time(test_db, user):
     user.status = "suspended"
     test_db.commit()
     out, dispatch = _run(test_db, job, _workspace([("a.md", 5)]))
-    _assert_rejected(test_db, job, out, dispatch, "documents_upload_failed")
+    _assert_rejected(test_db, user, job, out, dispatch, "documents_upload_failed")
 
 
 def test_redelivered_running_job_resumes_without_duplicates(test_db, user):
@@ -457,7 +462,7 @@ def test_redelivered_running_job_resumes_without_duplicates(test_db, user):
     assert [r["path"] for r in job.results] == ["a.md", "b.md"]
     assert (job.imported_files, job.failed_files) == (2, 0)
     assert dispatch.call_count == 1  # only b.md
-    assert [d.original_filename for d in test_db.query(Document).all()] == ["b.md"]
+    assert [d.original_filename for d in _docs(test_db, user).all()] == ["b.md"]
 
 
 def test_soft_time_limit_ends_job_instead_of_being_swallowed(test_db, user):
@@ -504,7 +509,7 @@ def test_real_document_quota_limits_the_batch(test_db, user):
     assert by["a.md"]["status"] == "imported"
     assert by["b.md"]["error_code"] == "documents_git_quota_exceeded"
     assert job.status == "partial"
-    assert test_db.query(Document).count() == 1
+    assert _docs(test_db, user).count() == 1
 
 
 def test_unreadable_blob_keeps_its_git_error_code(test_db, user):
@@ -557,7 +562,7 @@ def test_setup_failure_after_upload_marks_document_failed(test_db, user):
             task_mod.import_git_files.run(job.id)
     test_db.refresh(job)
     assert job.results[0]["error_code"] == "documents_upload_failed"
-    doc = test_db.query(Document).one()
+    doc = _docs(test_db, user).one()
     assert doc.status == DocumentStatus.FAILED
 
 
