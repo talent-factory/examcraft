@@ -361,8 +361,13 @@ def _parse_record(record: bytes, limits: GitImportLimits) -> GitFileEntry | None
     )
 
 
-def _list_tree(dest: Path, home: str, limits: GitImportLimits) -> list[GitFileEntry]:
+def _list_tree(
+    dest: Path, home: str, limits: GitImportLimits, timeout: float | None = None
+) -> list[GitFileEntry]:
     """Read regular files of ``HEAD`` via ``git ls-tree`` (no checkout).
+
+    ``timeout`` is the time left of the request's shared budget; it defaults
+    to ``limits.timeout_seconds``.
 
     Symlinks (mode 120000) and submodules (160000) are skipped.
     """
@@ -390,7 +395,9 @@ def _list_tree(dest: Path, home: str, limits: GitImportLimits) -> list[GitFileEn
         timed_out.set()
         _kill_group(proc)
 
-    timer = threading.Timer(limits.timeout_seconds, _on_timeout)
+    timer = threading.Timer(
+        limits.timeout_seconds if timeout is None else timeout, _on_timeout
+    )
     timer.start()
     entries: list[GitFileEntry] = []
     seen = 0  # every record, also skipped ones, counts against the cap
@@ -481,8 +488,16 @@ def fetch_repo_tree(url: str, limits: GitImportLimits | None = None) -> GitRepoT
             dest = Path(tmp) / "repo"
             home = Path(tmp) / "home"
             home.mkdir()
+            started = time.monotonic()
             _clone(owner, repo, dest, str(home), limits)
-            files = _list_tree(dest, str(home), limits)
+            # One wall-clock budget for the whole request: ls-tree only gets
+            # what the clone left over.
+            remaining = limits.timeout_seconds - (time.monotonic() - started)
+            if remaining <= 0:
+                raise GitImportError(
+                    "documents_git_timeout", seconds=limits.timeout_seconds
+                )
+            files = _list_tree(dest, str(home), limits, timeout=remaining)
             return GitRepoTree(
                 owner=owner,
                 repo=repo,

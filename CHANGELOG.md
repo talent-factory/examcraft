@@ -18,7 +18,8 @@ and this project adheres to
   den Dateibaum mit Vorauswahl (Dokumente und Quelltext) und löscht den Klon
   wieder. Nur `https://github.com`, keine Zugangsdaten; Limits für Grösse,
   Dateianzahl, Dateigrösse und Laufzeit sowie die Zahl gleichzeitiger Klone über
-  `GIT_IMPORT_*`; der Klon läuft ohne Checkout. Der Import der
+  `GIT_IMPORT_*`; der Klon läuft ohne Checkout. Klon und Dateibaum teilen sich ein
+  Zeitbudget. Der Import der
   ausgewählten Dateien folgt separat. Die Runtime-Images brauchen `git`
   (`Dockerfile.fly`, `Dockerfile.production`).
 - **Semantische Ähnlichkeitssuche über Fragen (EXAMCRAFT-16):** Genehmigte

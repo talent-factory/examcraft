@@ -3,6 +3,7 @@
 import os
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -563,3 +564,60 @@ def test_endpoint_permission_is_create_documents():
             if isinstance(cell.cell_contents, str):
                 perms.add(cell.cell_contents)
     assert "create_documents" in perms
+
+
+def test_list_tree_timeout_kills_hanging_process(tmp_path):
+    release = svc.threading.Event()
+
+    class _BlockingStdout(_FakeStdout):
+        def read(self, n):
+            release.wait(5)
+            return b""
+
+    proc = _LsProc(b"")
+    proc.stdout = _BlockingStdout(b"")
+    proc.returncode = -9
+    proc.poll = lambda: None if not release.is_set() else -9
+
+    with (
+        patch.object(svc.subprocess, "Popen", return_value=proc),
+        patch.object(svc.os, "killpg", side_effect=lambda *a: release.set()),
+    ):
+        with pytest.raises(GitImportError) as exc:
+            svc._list_tree(tmp_path, str(tmp_path), LIMITS, timeout=0.05)
+    assert exc.value.code == "documents_git_timeout"
+    assert release.is_set()
+
+
+def test_list_tree_gets_only_the_remaining_budget():
+    seen = {}
+
+    def spy(dest, home, limits, timeout=None):
+        seen["timeout"] = timeout
+        return []
+
+    ticks = iter([100.0, 130.0])
+    with (
+        patch.object(svc, "_assert_public_host"),
+        patch.object(svc, "_clone", _fake_clone),
+        patch.object(svc, "_list_tree", spy),
+        patch.object(svc, "time", SimpleNamespace(monotonic=lambda: next(ticks))),
+    ):
+        fetch_repo_tree("https://github.com/o/r", GitImportLimits(10**6, 10, 100, 60))
+    assert seen["timeout"] == pytest.approx(30.0)
+
+
+def test_budget_exhausted_by_clone_times_out():
+    ticks = iter([100.0, 161.0])
+    with (
+        patch.object(svc, "_assert_public_host"),
+        patch.object(svc, "_clone", _fake_clone),
+        patch.object(svc, "_list_tree") as lt,
+        patch.object(svc, "time", SimpleNamespace(monotonic=lambda: next(ticks))),
+    ):
+        with pytest.raises(GitImportError) as exc:
+            fetch_repo_tree(
+                "https://github.com/o/r", GitImportLimits(10**6, 10, 100, 60)
+            )
+    assert exc.value.code == "documents_git_timeout"
+    lt.assert_not_called()
