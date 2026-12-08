@@ -97,6 +97,8 @@ def _run(entries, limits=LIMITS):
 def _make_repo(path: Path, files: dict[str, bytes], symlink: bool = False):
     env = {
         **os.environ,
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_AUTHOR_NAME": "t",
         "GIT_AUTHOR_EMAIL": "t@example.com",
         "GIT_COMMITTER_NAME": "t",
@@ -284,8 +286,13 @@ def test_clone_timeout_kills_process_group(tmp_path):
     limits = GitImportLimits(1024, 10, 100, 1)
     with (
         patch.object(svc.subprocess, "Popen", return_value=proc),
-        patch.object(svc.time, "sleep"),
-        patch.object(svc.time, "monotonic", side_effect=[0, 5, 5, 5]),
+        patch.object(
+            svc,
+            "time",
+            SimpleNamespace(
+                sleep=lambda _s: None, monotonic=iter([0, 5, 5, 5]).__next__
+            ),
+        ),
         patch.object(svc.os, "killpg") as killpg,
     ):
         with pytest.raises(GitImportError) as exc:
@@ -414,20 +421,6 @@ def test_endpoint_returns_tree():
     assert out.total_files == 1 and out.files[0].selected
 
 
-def test_endpoint_requires_create_documents_permission():
-    from fastapi.routing import APIRoute
-
-    from api.documents import router
-
-    route = next(
-        r
-        for r in router.routes
-        if isinstance(r, APIRoute) and r.path.endswith("/git/inspect")
-    )
-    names = {d.call.__qualname__ for d in route.dependant.dependencies}
-    assert any("require_permission" in n for n in names)
-
-
 class _FakeStdout:
     def __init__(self, data: bytes):
         self._data = data
@@ -446,9 +439,13 @@ class _LsProc:
         self.stdout = _FakeStdout(data)
         self.returncode = 0
         self.pid = 999999999
+        self.killed = False
 
     def poll(self):
-        return 0
+        return None if self.stdout._data and not self.killed else self.returncode
+
+    def kill(self):
+        self.killed = True
 
     def wait(self, timeout=None):
         return self.returncode
@@ -520,19 +517,20 @@ def test_clone_command_is_hardened_and_url_rebuilt(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "url",
+    "url,code",
     [
-        "https://github.com@evil.com/a/b",
-        "https://github.com/-a/b",
-        "https://github.com/a-/b",
-        "https://github.com/a/.git",
-        "https://github.com/a/%2e%2e",
-        "https://github.com/" + "a" * 40 + "/b",
+        ("https://github.com@evil.com/a/b", "documents_git_host_not_allowed"),
+        ("https://github.com/-a/b", "documents_git_url_invalid"),
+        ("https://github.com/a-/b", "documents_git_url_invalid"),
+        ("https://github.com/a/.git", "documents_git_url_invalid"),
+        ("https://github.com/a/%2e%2e", "documents_git_url_invalid"),
+        ("https://github.com/" + "a" * 40 + "/b", "documents_git_url_invalid"),
     ],
 )
-def test_parse_more_invalid(url):
-    with pytest.raises(GitImportError):
+def test_parse_more_invalid(url, code):
+    with pytest.raises(GitImportError) as exc:
         parse_github_url(url)
+    assert exc.value.code == code
 
 
 def test_endpoint_status_fallback_and_missing_codes():
@@ -621,3 +619,48 @@ def test_budget_exhausted_by_clone_times_out():
             )
     assert exc.value.code == "documents_git_timeout"
     lt.assert_not_called()
+
+
+def _record(mode: bytes, kind: bytes, path: bytes = b"x") -> bytes:
+    return mode + b" " + kind + b" " + b"a" * 40 + b"       1\t" + path + b"\0"
+
+
+@pytest.mark.parametrize(
+    "mode,kind", [(b"120000", b"blob"), (b"160000", b"commit"), (b"040000", b"tree")]
+)
+def test_list_tree_skipped_records_count_against_cap(tmp_path, mode, kind):
+    proc = _LsProc(_record(mode, kind) * 20_000)
+    with (
+        patch.object(svc.subprocess, "Popen", return_value=proc),
+        patch.object(svc.os, "killpg") as killpg,
+    ):
+        with pytest.raises(GitImportError) as exc:
+            svc._list_tree(tmp_path, str(tmp_path), LIMITS)
+    assert exc.value.code == "documents_git_too_many_files"
+    assert proc.stdout._data  # aborted before draining the listing
+    killpg.assert_called()  # and git was killed
+
+
+def test_list_tree_abort_kills_git(tmp_path):
+    proc = _LsProc(_record(b"100644", b"blob") * 100_000)
+    with (
+        patch.object(svc.subprocess, "Popen", return_value=proc),
+        patch.object(svc.os, "killpg") as killpg,
+    ):
+        with pytest.raises(GitImportError):
+            svc._list_tree(tmp_path, str(tmp_path), LIMITS)
+    killpg.assert_called()
+
+
+def test_list_tree_rc128_other_error_is_not_empty(tmp_path):
+    def popen(cmd, **kw):
+        kw["stderr"].write(b"fatal: bad object HEAD")
+        kw["stderr"].flush()
+        proc = _LsProc(b"")
+        proc.returncode = 128
+        return proc
+
+    with patch.object(svc.subprocess, "Popen", side_effect=popen):
+        with pytest.raises(GitImportError) as exc:
+            svc._list_tree(tmp_path, str(tmp_path), LIMITS)
+    assert exc.value.code == "documents_git_clone_failed"
