@@ -376,6 +376,14 @@
     "moodle_roundtrip_quiz_not_visible": "Moodle quiz %{quiz_id} is not visible to the stored token — check the token permissions or the course access.",
     "moodle_roundtrip_token_decryption_failed": "Token encryption is broken. Contact the operations team — probably a key rotation without re-encryption.",
     "stats_submission_not_found": "Submission not found",
-    "students_not_found": "Student not found"
+    "students_not_found": "Student not found",
+    "documents_git_url_invalid": "Invalid repository URL. Expected https://github.com/<owner>/<repository>.",
+    "documents_git_host_not_allowed": "Only public repositories on github.com are supported.",
+    "documents_git_repo_unavailable": "Repository not found or not public.",
+    "documents_git_repo_too_large": "The repository is too large (limit: %{limit_mb} MB).",
+    "documents_git_too_many_files": "The repository contains too many files (limit: %{limit}).",
+    "documents_git_timeout": "Loading the repository took too long (limit: %{seconds} s).",
+    "documents_git_clone_failed": "The repository could not be loaded. Please try again later.",
+    "documents_git_unavailable": "Git import is not available on this server."
   }
 }

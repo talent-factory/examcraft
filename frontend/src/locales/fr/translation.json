@@ -714,7 +714,21 @@
     "documents": {
       "subtitle": "Gère tes supports de cours et documents",
       "uploadTitle": "Télécharger un nouveau document",
-      "myDocuments": "Mes documents"
+      "myDocuments": "Mes documents",
+      "git": {
+        "title": "Importer depuis un dépôt Git",
+        "hint": "URL d'un dépôt GitHub public, p. ex. https://github.com/proprietaire/depot",
+        "urlLabel": "URL du dépôt",
+        "check": "Vérifier",
+        "checking": "Vérification du dépôt…",
+        "treeTitle": "{{owner}}/{{repo}} : {{count}} fichiers",
+        "selected": "{{count}} sélectionnés",
+        "selectAll": "Tout sélectionner",
+        "selectNone": "Tout désélectionner",
+        "tooLarge": "trop volumineux (max. {{max}})",
+        "clear": "Réinitialiser",
+        "importPending": "L'import des fichiers sélectionnés suivra dans une prochaine étape."
+      }
     },
     "review": {
       "title": "Révision des questions",
@@ -3431,6 +3445,14 @@
     "documents_download_storage_failed": "Échec du téléchargement depuis le stockage",
     "documents_file_not_found_disk": "Fichier introuvable sur le disque",
     "documents_file_not_found_storage": "Fichier introuvable dans le stockage",
+    "documents_git_url_invalid": "URL de dépôt invalide. Format attendu : https://github.com/<propriétaire>/<dépôt>.",
+    "documents_git_host_not_allowed": "Seuls les dépôts publics sur github.com sont pris en charge.",
+    "documents_git_repo_unavailable": "Dépôt introuvable ou non public.",
+    "documents_git_repo_too_large": "Le dépôt est trop volumineux (limite : %{limit_mb} Mo).",
+    "documents_git_too_many_files": "Le dépôt contient trop de fichiers (limite : %{limit}).",
+    "documents_git_timeout": "Le chargement du dépôt a pris trop de temps (limite : %{seconds} s).",
+    "documents_git_clone_failed": "Le dépôt n'a pas pu être chargé. Réessaie plus tard.",
+    "documents_git_unavailable": "L'import Git n'est pas disponible sur ce serveur.",
     "documents_invalid_filter": "Valeur de filtre invalide.",
     "documents_invalid_status": "Filtre de statut invalide",
     "documents_list_failed": "Échec du chargement de la liste des documents",

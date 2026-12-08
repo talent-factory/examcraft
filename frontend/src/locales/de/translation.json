@@ -714,7 +714,21 @@
     "documents": {
       "subtitle": "Verwalte deine Lehrmaterialien und Dokumente",
       "uploadTitle": "Neues Dokument hochladen",
-      "myDocuments": "Meine Dokumente"
+      "myDocuments": "Meine Dokumente",
+      "git": {
+        "title": "Aus Git-Repository importieren",
+        "hint": "Öffentliche GitHub-Repository-URL, z. B. https://github.com/besitzer/repository",
+        "urlLabel": "Repository-URL",
+        "check": "Prüfen",
+        "checking": "Repository wird geprüft…",
+        "treeTitle": "{{owner}}/{{repo}}: {{count}} Dateien",
+        "selected": "{{count}} ausgewählt",
+        "selectAll": "Alle auswählen",
+        "selectNone": "Keine auswählen",
+        "tooLarge": "zu gross (max. {{max}})",
+        "clear": "Zurücksetzen",
+        "importPending": "Der Import der ausgewählten Dateien folgt in einem nächsten Schritt."
+      }
     },
     "review": {
       "title": "Fragen-Review",
@@ -3431,6 +3445,14 @@
     "documents_download_storage_failed": "Download aus Speicher fehlgeschlagen",
     "documents_file_not_found_disk": "Datei auf Datenträger nicht gefunden",
     "documents_file_not_found_storage": "Datei im Speicher nicht gefunden",
+    "documents_git_url_invalid": "Ungültige Repository-URL. Erwartet wird https://github.com/<Besitzer>/<Repository>.",
+    "documents_git_host_not_allowed": "Es werden nur öffentliche Repositories auf github.com unterstützt.",
+    "documents_git_repo_unavailable": "Repository nicht gefunden oder nicht öffentlich.",
+    "documents_git_repo_too_large": "Das Repository ist zu gross (Limit: %{limit_mb} MB).",
+    "documents_git_too_many_files": "Das Repository enthält zu viele Dateien (Limit: %{limit}).",
+    "documents_git_timeout": "Das Laden des Repositories hat zu lange gedauert (Limit: %{seconds} s).",
+    "documents_git_clone_failed": "Das Repository konnte nicht geladen werden. Bitte später erneut versuchen.",
+    "documents_git_unavailable": "Der Git-Import ist auf diesem Server nicht verfügbar.",
     "documents_invalid_filter": "Ungültiger Filterwert.",
     "documents_invalid_status": "Ungültiger Statusfilter",
     "documents_list_failed": "Dokumentliste konnte nicht geladen werden",

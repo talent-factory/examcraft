@@ -376,6 +376,14 @@
     "moodle_roundtrip_quiz_not_visible": "Il quiz Moodle %{quiz_id} non è visibile per il token salvato — verifica le autorizzazioni del token o l'accesso al corso.",
     "moodle_roundtrip_token_decryption_failed": "Crittografia del token danneggiata. Contatta il team Operations — probabilmente una rotazione della chiave senza ricrittografia.",
     "stats_submission_not_found": "Consegna non trovata",
-    "students_not_found": "Studente non trovato"
+    "students_not_found": "Studente non trovato",
+    "documents_git_url_invalid": "URL del repository non valido. Formato atteso: https://github.com/<proprietario>/<repository>.",
+    "documents_git_host_not_allowed": "Sono supportati solo repository pubblici su github.com.",
+    "documents_git_repo_unavailable": "Repository non trovato o non pubblico.",
+    "documents_git_repo_too_large": "Il repository è troppo grande (limite: %{limit_mb} MB).",
+    "documents_git_too_many_files": "Il repository contiene troppi file (limite: %{limit}).",
+    "documents_git_timeout": "Il caricamento del repository ha richiesto troppo tempo (limite: %{seconds} s).",
+    "documents_git_clone_failed": "Impossibile caricare il repository. Riprova più tardi.",
+    "documents_git_unavailable": "L'importazione Git non è disponibile su questo server."
   }
 }

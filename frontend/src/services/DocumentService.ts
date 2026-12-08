@@ -7,6 +7,7 @@ import {
   DocumentListParams,
   DocumentListResponse,
   DocumentTag,
+  GitRepoTree,
 } from '../types/document';
 import { AppError, AppErrorCode, ErrorParams, appErrorFromResponse } from '../errors';
 
@@ -132,6 +133,24 @@ export class DocumentService {
 
     if (!response.ok) {
       throw await appErrorFromResponse(response, 'documents_upload_failed');
+    }
+
+    return response.json();
+  }
+
+  /**
+   * Validate a public GitHub repository URL and fetch its file tree
+   * (EXAMCRAFT-274). Nothing is stored on the server.
+   */
+  static async inspectGitRepo(url: string): Promise<GitRepoTree> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/documents/git/inspect`, {
+      method: 'POST',
+      headers: this.getAuthHeaders(),
+      body: JSON.stringify({ url }),
+    });
+
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, 'documents_git_clone_failed');
     }
 
     return response.json();

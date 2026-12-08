@@ -714,7 +714,21 @@
     "documents": {
       "subtitle": "Manage your teaching materials and documents",
       "uploadTitle": "Upload New Document",
-      "myDocuments": "My Documents"
+      "myDocuments": "My Documents",
+      "git": {
+        "title": "Import from Git repository",
+        "hint": "Public GitHub repository URL, e.g. https://github.com/owner/repository",
+        "urlLabel": "Repository URL",
+        "check": "Check",
+        "checking": "Checking repository…",
+        "treeTitle": "{{owner}}/{{repo}}: {{count}} files",
+        "selected": "{{count}} selected",
+        "selectAll": "Select all",
+        "selectNone": "Select none",
+        "tooLarge": "too large (max. {{max}})",
+        "clear": "Reset",
+        "importPending": "Importing the selected files will follow in a later step."
+      }
     },
     "review": {
       "title": "Question Review",
@@ -3431,6 +3445,14 @@
     "documents_download_storage_failed": "Download from storage failed",
     "documents_file_not_found_disk": "File not found on disk",
     "documents_file_not_found_storage": "File not found in storage",
+    "documents_git_url_invalid": "Invalid repository URL. Expected https://github.com/<owner>/<repository>.",
+    "documents_git_host_not_allowed": "Only public repositories on github.com are supported.",
+    "documents_git_repo_unavailable": "Repository not found or not public.",
+    "documents_git_repo_too_large": "The repository is too large (limit: %{limit_mb} MB).",
+    "documents_git_too_many_files": "The repository contains too many files (limit: %{limit}).",
+    "documents_git_timeout": "Loading the repository took too long (limit: %{seconds} s).",
+    "documents_git_clone_failed": "The repository could not be loaded. Please try again later.",
+    "documents_git_unavailable": "Git import is not available on this server.",
     "documents_invalid_filter": "Invalid filter value.",
     "documents_invalid_status": "Invalid status filter",
     "documents_list_failed": "Failed to load document list",

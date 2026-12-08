@@ -714,7 +714,21 @@
     "documents": {
       "subtitle": "Gestisci i tuoi materiali didattici e documenti",
       "uploadTitle": "Carica nuovo documento",
-      "myDocuments": "I miei documenti"
+      "myDocuments": "I miei documenti",
+      "git": {
+        "title": "Importa da repository Git",
+        "hint": "URL di un repository GitHub pubblico, ad es. https://github.com/proprietario/repository",
+        "urlLabel": "URL del repository",
+        "check": "Verifica",
+        "checking": "Verifica del repository…",
+        "treeTitle": "{{owner}}/{{repo}}: {{count}} file",
+        "selected": "{{count}} selezionati",
+        "selectAll": "Seleziona tutto",
+        "selectNone": "Deseleziona tutto",
+        "tooLarge": "troppo grande (max. {{max}})",
+        "clear": "Reimposta",
+        "importPending": "L'importazione dei file selezionati seguirà in un passaggio successivo."
+      }
     },
     "review": {
       "title": "Revisione domande",
@@ -3431,6 +3445,14 @@
     "documents_download_storage_failed": "Download dall'archivio fallito",
     "documents_file_not_found_disk": "File non trovato su disco",
     "documents_file_not_found_storage": "File non trovato nell'archivio",
+    "documents_git_url_invalid": "URL del repository non valido. Formato atteso: https://github.com/<proprietario>/<repository>.",
+    "documents_git_host_not_allowed": "Sono supportati solo repository pubblici su github.com.",
+    "documents_git_repo_unavailable": "Repository non trovato o non pubblico.",
+    "documents_git_repo_too_large": "Il repository è troppo grande (limite: %{limit_mb} MB).",
+    "documents_git_too_many_files": "Il repository contiene troppi file (limite: %{limit}).",
+    "documents_git_timeout": "Il caricamento del repository ha richiesto troppo tempo (limite: %{seconds} s).",
+    "documents_git_clone_failed": "Impossibile caricare il repository. Riprova più tardi.",
+    "documents_git_unavailable": "L'importazione Git non è disponibile su questo server.",
     "documents_invalid_filter": "Valore di filtro non valido.",
     "documents_invalid_status": "Filtro di stato non valido",
     "documents_list_failed": "Impossibile caricare l'elenco dei documenti",

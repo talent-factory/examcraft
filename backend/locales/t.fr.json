@@ -376,6 +376,14 @@
     "moodle_roundtrip_quiz_not_visible": "Le quiz Moodle %{quiz_id} n'est pas visible pour le jeton enregistré — vérifie les autorisations du jeton ou l'accès au cours.",
     "moodle_roundtrip_token_decryption_failed": "Chiffrement du jeton défectueux. Contacte l'équipe Operations — probablement une rotation de clé sans rechiffrement.",
     "stats_submission_not_found": "Soumission introuvable",
-    "students_not_found": "Étudiant·e introuvable"
+    "students_not_found": "Étudiant·e introuvable",
+    "documents_git_url_invalid": "URL de dépôt invalide. Format attendu : https://github.com/<propriétaire>/<dépôt>.",
+    "documents_git_host_not_allowed": "Seuls les dépôts publics sur github.com sont pris en charge.",
+    "documents_git_repo_unavailable": "Dépôt introuvable ou non public.",
+    "documents_git_repo_too_large": "Le dépôt est trop volumineux (limite : %{limit_mb} Mo).",
+    "documents_git_too_many_files": "Le dépôt contient trop de fichiers (limite : %{limit}).",
+    "documents_git_timeout": "Le chargement du dépôt a pris trop de temps (limite : %{seconds} s).",
+    "documents_git_clone_failed": "Le dépôt n'a pas pu être chargé. Réessaie plus tard.",
+    "documents_git_unavailable": "L'import Git n'est pas disponible sur ce serveur."
   }
 }

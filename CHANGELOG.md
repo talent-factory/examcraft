@@ -11,6 +11,15 @@ and this project adheres to
 
 ### Added
 
+- **Git-Import: Repository-URL prüfen und Dateibaum anzeigen (EXAMCRAFT-274):**
+  Auf der Dokumente-Seite kann eine öffentliche GitHub-URL eingegeben werden
+  (`POST /api/v1/documents/git/inspect`, Berechtigung `create_documents`).
+  Das Backend klont das Repository flach in ein temporäres Verzeichnis, liefert
+  den Dateibaum mit Vorauswahl (Dokumente und Quelltext) und löscht den Klon
+  wieder. Nur `https://github.com`, keine Zugangsdaten; Limits für Grösse,
+  Dateianzahl, Dateigrösse und Laufzeit über `GIT_IMPORT_*`. Der Import der
+  ausgewählten Dateien folgt separat. Die Runtime-Images brauchen `git`
+  (`Dockerfile.fly`, `Dockerfile.production`).
 - **Semantische Ähnlichkeitssuche über Fragen (EXAMCRAFT-16):** Genehmigte
   Fragen werden in einer eigenen Qdrant-Collection `questions` indiziert
   (nur IDs im Payload). `GET /api/v1/exams/approved-questions/{id}/similar`

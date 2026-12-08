@@ -9,12 +9,15 @@ import { useTranslation } from 'react-i18next';
 import DocumentUpload from '../components/DocumentUpload';
 import DocumentLibrary from '../components/DocumentLibrary';
 import DocumentPrivacyBanner from '../components/DocumentPrivacyBanner';
+import GitRepoImport from '../components/documents/GitRepoImport';
+import { useAuth } from '../contexts/AuthContext';
 
 export const Documents: React.FC = () => {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const libraryRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const { hasPermission } = useAuth();
 
   const handleDocumentUploaded = () => {
     // Refresh document library
@@ -59,6 +62,13 @@ export const Documents: React.FC = () => {
         </h2>
         <DocumentUpload onAllUploadsComplete={handleDocumentUploaded} />
       </div>
+
+      {/* Git import (EXAMCRAFT-274) — same permission as the file upload */}
+      {hasPermission('create_documents') && (
+        <div className="card p-6">
+          <GitRepoImport />
+        </div>
+      )}
 
       {/* Library Section */}
       <div className="card p-6" ref={libraryRef} data-testid="document-list">

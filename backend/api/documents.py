@@ -27,6 +27,10 @@ from math import ceil
 from urllib.parse import quote
 
 from services.document_service import DocumentService
+from services.git_import_service import (
+    GitImportError,
+    fetch_repo_tree,
+)
 from services.storage_service import (
     storage_service,
     StorageAccessDeniedError,
@@ -379,6 +383,66 @@ def _compute_stats(base_query) -> "DocumentStats":
         processed=processed,
         with_vectors=with_vectors,
         in_progress=in_progress,
+    )
+
+
+class GitRepoInspectRequest(BaseModel):
+    url: str = Field(..., min_length=1, max_length=500)
+
+
+class GitRepoFileOut(BaseModel):
+    path: str
+    size: int
+    selected: bool
+    too_large: bool
+
+
+class GitRepoTreeResponse(BaseModel):
+    owner: str
+    repo: str
+    files: List[GitRepoFileOut]
+    total_files: int
+    max_file_bytes: int
+
+
+_GIT_ERROR_STATUS = {
+    "documents_git_url_invalid": 400,
+    "documents_git_host_not_allowed": 400,
+    "documents_git_repo_unavailable": 404,
+    "documents_git_repo_too_large": 413,
+    "documents_git_too_many_files": 413,
+    "documents_git_timeout": 504,
+    "documents_git_clone_failed": 502,
+    "documents_git_unavailable": 503,
+}
+
+
+@router.post("/git/inspect", response_model=GitRepoTreeResponse)
+async def inspect_git_repo(
+    body: GitRepoInspectRequest,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_documents")),
+):
+    """Validate a public GitHub repo URL and return its file tree (EXAMCRAFT-274).
+
+    **Required Permission:** `create_documents` (same as the file upload).
+
+    Nothing is persisted: the repo is cloned shallowly into a temp directory,
+    the tree is read and the directory is deleted again.
+    """
+    locale = get_request_locale(http_request, current_user)
+    try:
+        tree = await run_in_threadpool(fetch_repo_tree, body.url)
+    except GitImportError as exc:
+        raise api_error(
+            _GIT_ERROR_STATUS.get(exc.code, 502), exc.code, locale, **exc.params
+        )
+    return GitRepoTreeResponse(
+        owner=tree.owner,
+        repo=tree.repo,
+        files=[GitRepoFileOut(**vars(f)) for f in tree.files],
+        total_files=tree.total_files,
+        max_file_bytes=tree.max_file_bytes,
     )
 
 

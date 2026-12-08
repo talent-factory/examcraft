@@ -423,3 +423,18 @@ export interface GenerationTasksContextType {
   dismissTask: (taskId: string) => void;
   getTask: (taskId: string) => GenerationTaskState | undefined;
 }
+
+export interface GitRepoFile {
+  path: string;
+  size: number;
+  selected: boolean;
+  too_large: boolean;
+}
+
+export interface GitRepoTree {
+  owner: string;
+  repo: string;
+  files: GitRepoFile[];
+  total_files: number;
+  max_file_bytes: number;
+}
