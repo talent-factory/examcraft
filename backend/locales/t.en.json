@@ -67,6 +67,7 @@
     "documents_tag_failed": "Could not save the document tags.",
     "exams_not_found": "Exam not found",
     "approved_question_not_found": "Question not found",
+    "approved_question_similar_unavailable": "Similar questions are currently unavailable",
     "exams_must_be_draft": "Exam must be in draft status",
     "exams_conflict": "Conflict while saving the exam",
     "exams_db_error": "Database error while processing the exam",

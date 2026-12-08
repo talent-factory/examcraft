@@ -67,6 +67,7 @@
     "documents_tag_failed": "Impossibile salvare i tag del documento.",
     "exams_not_found": "Esame non trovato",
     "approved_question_not_found": "Domanda non trovata",
+    "approved_question_similar_unavailable": "Le domande simili non sono al momento disponibili",
     "exams_must_be_draft": "L'esame deve essere in stato bozza",
     "exams_conflict": "Conflitto durante il salvataggio dell'esame",
     "exams_db_error": "Errore del database durante l'elaborazione dell'esame",

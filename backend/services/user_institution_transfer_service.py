@@ -25,7 +25,7 @@ choice the admin makes per transfer.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from sqlalchemy import func
@@ -191,6 +191,8 @@ class TransferStats:
     tags: int
     org_unit_memberships_cleared: int
     document_ids: list[int]
+    # EXAMCRAFT-16: moved questions, their index entries carry the old tenant
+    question_ids: list[int] = field(default_factory=list)
 
 
 class TransferError(Exception):
@@ -378,7 +380,15 @@ def transfer_user(
             )
 
         questions_moved = 0
+        question_ids: list[int] = []
         if flags.questions:
+            question_ids = [
+                row[0]
+                for row in db.query(QuestionReview.id).filter(
+                    QuestionReview.created_by == user_id,
+                    QuestionReview.institution_id == old_iid,
+                )
+            ]
             questions_moved = (
                 db.query(QuestionReview)
                 .filter(
@@ -470,4 +480,5 @@ def transfer_user(
         tags=tags_moved,
         org_unit_memberships_cleared=org_units_cleared,
         document_ids=document_ids,
+        question_ids=question_ids,
     )

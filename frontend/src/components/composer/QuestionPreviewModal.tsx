@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -12,7 +12,7 @@ import {
 import { appErrorFromAxios, translateError } from '../../errors';
 import { ComposerService } from '../../services/ComposerService';
 import MarkdownRenderer from '../MarkdownRenderer';
-import type { ApprovedQuestionDetail } from '../../types/composer';
+import type { ApprovedQuestionDetail, SimilarQuestion } from '../../types/composer';
 
 const DIFFICULTY_COLORS: Record<string, string> = {
   easy: 'bg-green-100 text-green-700',
@@ -30,6 +30,8 @@ interface QuestionPreviewModalProps {
   onAdd: () => void;
   onRemove: () => void;
   onClose: () => void;
+  /** Open another question in this modal (from the similar-questions list). */
+  onOpenQuestion?: (id: number) => void;
 }
 
 /**
@@ -46,6 +48,7 @@ const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
   onAdd,
   onRemove,
   onClose,
+  onOpenQuestion,
 }) => {
   const { t } = useTranslation();
   const open = questionId !== null;
@@ -54,6 +57,19 @@ const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
     queryKey: ['approvedQuestionDetail', questionId],
     queryFn: () => ComposerService.getApprovedQuestion(questionId as number),
     enabled: open,
+  });
+
+  // EXAMCRAFT-16: similar questions load on demand only (one embedding call).
+  const [showSimilar, setShowSimilar] = useState(false);
+  useEffect(() => {
+    setShowSimilar(false);
+  }, [questionId]);
+
+  const similar = useQuery<SimilarQuestion[]>({
+    queryKey: ['similarQuestions', questionId],
+    queryFn: () => ComposerService.getSimilarQuestions(questionId as number),
+    enabled: open && showSimilar,
+    retry: false, // each attempt costs an embedding call
   });
 
   const TYPE_LABELS: Record<string, string> = {
@@ -180,6 +196,58 @@ const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
                 </ul>
               </div>
             )}
+
+            <div>
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                {t('composer.questionPool.similarTitle')}
+              </p>
+              {!showSimilar && (
+                <Button size="small" onClick={() => setShowSimilar(true)}>
+                  {t('composer.questionPool.similarShow')}
+                </Button>
+              )}
+              {showSimilar && similar.isLoading && (
+                <div role="status" aria-live="polite">
+                  <CircularProgress size={18} />
+                </div>
+              )}
+              {showSimilar && similar.isError && (
+                <p className="text-sm text-red-600">
+                  {translateError(
+                    appErrorFromAxios(similar.error, 'exams_approved_questions_load_failed'),
+                    t,
+                    'composer.questionPool.previewError'
+                  )}
+                </p>
+              )}
+              {showSimilar && similar.data && similar.data.length === 0 && (
+                <p className="text-sm text-gray-500">{t('composer.questionPool.similarNone')}</p>
+              )}
+              {showSimilar && similar.data && similar.data.length > 0 && (
+                <ul className="space-y-1.5">
+                  {similar.data.map((q) => (
+                    <li
+                      key={q.id}
+                      className="flex items-start gap-2 text-sm px-2.5 py-1.5 rounded border border-gray-200"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <MarkdownRenderer content={q.question_text} variant="compact" />
+                        <span className="text-xs text-gray-500">
+                          {t('composer.questionPool.similarScore', {
+                            percent: Math.round(q.similarity_score * 100),
+                          })}
+                        </span>
+                      </div>
+                      {onOpenQuestion && (
+                        <Button size="small" onClick={() => onOpenQuestion(q.id)}>
+                          {t('composer.questionPool.similarOpen')}
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         )}
       </DialogContent>

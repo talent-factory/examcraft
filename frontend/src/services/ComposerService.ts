@@ -10,6 +10,7 @@ import type {
   UpdateExamRequest,
   ApprovedQuestionsResponse,
   ApprovedQuestionDetail,
+  SimilarQuestion,
   AutoFillRequest,
   AutoComposePreview,
   DocumentWithQuestions,
@@ -249,6 +250,13 @@ export class ComposerService {
   static async getApprovedQuestion(id: number): Promise<ApprovedQuestionDetail> {
     const response = await apiClient.get(`/api/v1/exams/approved-questions/${id}`);
     return response.data;
+  }
+
+  static async getSimilarQuestions(id: number, limit = 5): Promise<SimilarQuestion[]> {
+    const response = await apiClient.get(`/api/v1/exams/approved-questions/${id}/similar`, {
+      params: { limit },
+    });
+    return response.data.questions;
   }
 
   static async listDocumentsWithQuestions(): Promise<DocumentWithQuestions[]> {
