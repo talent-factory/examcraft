@@ -45,8 +45,9 @@ async def backfill(limit: int | None, dry_run: bool) -> int:
             .all()
         ]
         stale_ids = sorted(set(index.list_indexed_question_ids()) - set(approved_ids))
-        if limit:
+        if limit:  # caps both lists
             approved_ids = approved_ids[:limit]
+            stale_ids = stale_ids[:limit]
         logger.info(
             "%d question(s) to index, %d stale index entrie(s) to remove",
             len(approved_ids),
@@ -62,6 +63,7 @@ async def backfill(limit: int | None, dry_run: bool) -> int:
                 status = await question_index_service.sync_question(db, question_id)
                 logger.info("question %s: %s", question_id, status)
             except Exception:
+                db.rollback()  # a failed query must not poison the next question
                 failures += 1
                 logger.exception("question %s failed", question_id)
         logger.info("Backfill done, %d failure(s)", failures)
@@ -72,7 +74,9 @@ async def backfill(limit: int | None, dry_run: bool) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--limit", type=int, default=None, help="Cap indexed questions")
+    parser.add_argument(
+        "--limit", type=int, default=None, help="Cap indexed and removed entries each"
+    )
     parser.add_argument("--dry-run", action="store_true", help="Count, don't act")
     args = parser.parse_args()
     return asyncio.run(backfill(args.limit, args.dry_run))

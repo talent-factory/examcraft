@@ -14,7 +14,7 @@ from tests.review_workflow_support import (
     make_question,
     make_user,
 )
-from tests.test_ec189_review_workflow import _approve_flow
+from tests.test_ec189_review_workflow import _approve_flow, _versions
 
 COMPOSER = "create_exams"
 
@@ -235,3 +235,81 @@ def test_index_task_is_routed_to_a_consumed_queue():
     ]
     assert route["queue"] == "rag_embedding"
     assert "tasks.question_index_tasks" in celery_app.conf.include
+
+
+def test_similar_ignores_stale_hits_of_foreign_or_unapproved_questions(
+    wf_db, wf_client, wf_world, fake_index, synced
+):
+    inst, author, reviewer = wf_world
+    base = _approved(wf_db, wf_client, inst, author, reviewer)
+    own = _approved(wf_db, wf_client, inst, author, reviewer)
+    pending = make_question(wf_db, inst.id, author.id)
+    other = make_institution(wf_db)
+    other_author = make_user(wf_db, other.id, ["edit_questions"])
+    foreign = make_question(
+        wf_db, other.id, other_author.id, status="approved", visibility="institution"
+    )
+    wf_db.commit()
+    fake_index.hits = [
+        (foreign.id, 0.99),
+        (pending.id, 0.9),
+        (424242, 0.8),
+        (own.id, 0.5),
+    ]
+    user = _composer(wf_db, inst)
+
+    login(wf_client, user)
+    resp = wf_client.get(f"/api/v1/exams/approved-questions/{base.id}/similar")
+
+    assert resp.status_code == 200, resp.text
+    assert [q["id"] for q in resp.json()["questions"]] == [own.id]
+
+
+def test_withdraw_and_delete_queue_an_index_sync(wf_db, wf_client, wf_world, synced):
+    inst, author, reviewer = wf_world
+    q = _approved(wf_db, wf_client, inst, author, reviewer)
+    synced.clear()
+    version_id = _versions(wf_db, q.id)[0].id
+
+    login(wf_client, reviewer)
+    resp = wf_client.post(
+        f"{BASE}/{q.id}/versions/{version_id}/withdraw", json={"reason": "falsch"}
+    )
+    assert resp.status_code == 200, resp.text
+    assert synced == [q.id]
+
+
+def test_bulk_archive_queues_only_done_questions(wf_db, wf_client, wf_world, synced):
+    inst, author, reviewer = wf_world
+    q = _approved(wf_db, wf_client, inst, author, reviewer)
+    synced.clear()
+
+    login(wf_client, reviewer)
+    resp = wf_client.post(f"{BASE}/bulk/archive", json={"ids": [q.id, 999999]})
+
+    assert resp.status_code == 200, resp.text
+    assert synced == [q.id]
+
+
+def test_index_task_retries_when_sync_fails(monkeypatch):
+    from celery.exceptions import Retry
+
+    from tasks import question_index_tasks as tasks
+
+    async def boom(db, question_id):
+        raise RuntimeError("qdrant down")
+
+    monkeypatch.setattr(tasks.question_index_service, "sync_question", boom)
+    monkeypatch.setattr(
+        tasks,
+        "SessionLocal",
+        lambda: type("S", (), {"rollback": lambda s: None, "close": lambda s: None})(),
+    )
+    monkeypatch.setattr(
+        tasks.sync_question_index,
+        "retry",
+        lambda exc=None: (_ for _ in ()).throw(Retry()),
+    )
+
+    with pytest.raises(Retry):
+        tasks.sync_question_index.run(1)

@@ -69,6 +69,7 @@ const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
     queryKey: ['similarQuestions', questionId],
     queryFn: () => ComposerService.getSimilarQuestions(questionId as number),
     enabled: open && showSimilar,
+    retry: false, // each attempt costs an embedding call
   });
 
   const TYPE_LABELS: Record<string, string> = {

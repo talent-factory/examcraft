@@ -12,17 +12,29 @@ logger = logging.getLogger(__name__)
 
 
 @celery_app.task(
+    bind=True,
     name="tasks.question_index_tasks.sync_question_index",
     priority=3,
     max_retries=3,
     default_retry_delay=30,
 )
-def sync_question_index(question_id: int) -> Dict[str, object]:
+def sync_question_index(self, question_id: int) -> Dict[str, object]:
     """Index, re-index or remove one question according to its current state."""
     db = SessionLocal()
     try:
         status = run_async(question_index_service.sync_question(db, question_id))
+        if status == "unavailable":
+            logger.warning("Question index unavailable, %s not synced", question_id)
         return {"question_id": question_id, "status": status}
+    except Exception as exc:
+        db.rollback()
+        logger.error(
+            "Question index sync failed for %s (attempt %s)",
+            question_id,
+            self.request.retries + 1,
+            exc_info=True,
+        )
+        raise self.retry(exc=exc)
     finally:
         db.close()
 
