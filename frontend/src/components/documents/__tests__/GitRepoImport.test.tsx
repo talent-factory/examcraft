@@ -2,7 +2,7 @@
  * Tests for GitRepoImport (EXAMCRAFT-274): URL check, file tree, selection, errors.
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import GitRepoImport from '../GitRepoImport';
 import { DocumentService } from '../../../services/DocumentService';
