@@ -2,7 +2,7 @@
  * Tests for GitRepoImport (EXAMCRAFT-274): URL check, file tree, selection, errors.
  */
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import GitRepoImport from '../GitRepoImport';
 import { DocumentService } from '../../../services/DocumentService';
@@ -17,10 +17,24 @@ jest.mock('react-i18next', () => ({
 }));
 
 jest.mock('../../../services/DocumentService', () => ({
-  DocumentService: { inspectGitRepo: jest.fn() },
+  DocumentService: { inspectGitRepo: jest.fn(), startGitImport: jest.fn(), getGitImport: jest.fn() },
+}));
+
+jest.mock('../../../services/orgUnitsService', () => ({
+  OrgUnitsService: { mine: jest.fn().mockResolvedValue({ items: [{ id: 7, name: 'Team A' }] }) },
+}));
+
+let mockUser: { institution_id: number | null; institution?: { name: string } } = {
+  institution_id: 1,
+  institution: { name: 'BWZ' },
+};
+jest.mock('../../../contexts/AuthContext', () => ({
+  useAuth: () => ({ user: mockUser }),
 }));
 
 const inspect = DocumentService.inspectGitRepo as jest.Mock;
+const startImport = DocumentService.startGitImport as jest.Mock;
+const getImport = DocumentService.getGitImport as jest.Mock;
 
 const tree = {
   owner: 'o',
@@ -131,5 +145,131 @@ describe('GitRepoImport', () => {
 
     fireEvent.click(screen.getByRole('checkbox', { name: /logo\.png/ }));
     expect(screen.getByText(/pages\.documents\.git\.selected:2/)).toBeInTheDocument();
+  });
+
+  describe('import (EXAMCRAFT-275)', () => {
+    const job = (over: Record<string, unknown> = {}) => ({
+      id: 5,
+      status: 'queued',
+      repo_url: 'https://github.com/o/r',
+      total_files: 1,
+      processed_files: 0,
+      imported_files: 0,
+      failed_files: 0,
+      results: [],
+      ...over,
+    });
+
+    const open = async () => {
+      inspect.mockResolvedValue(tree);
+      render(<GitRepoImport />);
+      submit('https://github.com/o/r');
+      await screen.findByTestId('git-file-tree');
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      mockUser = { institution_id: 1, institution: { name: 'BWZ' } };
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it('starts the import with the selected paths and the default private visibility', async () => {
+      startImport.mockResolvedValue(job());
+      getImport.mockResolvedValue(job({ status: 'succeeded', processed_files: 1, imported_files: 1 }));
+      await open();
+
+      fireEvent.click(screen.getByRole('button', { name: 'pages.documents.git.import' }));
+      await screen.findByTestId('git-import-progress');
+      expect(startImport).toHaveBeenCalledWith({
+        url: 'https://github.com/o/r',
+        paths: ['README.md'],
+        visibility: 'private',
+        org_unit_id: null,
+      });
+
+      await act(async () => {
+        jest.advanceTimersByTime(1600);
+      });
+      await screen.findByText(/pages\.documents\.git\.importDone/);
+      expect(getImport).toHaveBeenCalledWith(5);
+    });
+
+    it('lists failed files with their translated reason and keeps polling until finished', async () => {
+      startImport.mockResolvedValue(job({ status: 'running' }));
+      getImport
+        .mockResolvedValueOnce(job({ status: 'running', processed_files: 1 }))
+        .mockResolvedValueOnce(
+          job({
+            status: 'partial',
+            processed_files: 1,
+            failed_files: 1,
+            results: [{ path: 'README.md', status: 'failed', error_code: 'documents_git_file_unsupported' }],
+          }),
+        );
+      await open();
+      fireEvent.click(screen.getByRole('button', { name: 'pages.documents.git.import' }));
+      await screen.findByTestId('git-import-progress');
+
+      await act(async () => {
+        jest.advanceTimersByTime(1600);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(1600);
+      });
+      const failures = await screen.findByTestId('git-import-failures');
+      expect(failures).toHaveTextContent('README.md');
+      expect(failures).toHaveTextContent('tr:errors.documents_git_file_unsupported');
+      expect(getImport).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows the translated job-level error', async () => {
+      startImport.mockResolvedValue(job({ status: 'running' }));
+      getImport.mockResolvedValue(job({ status: 'failed', error_code: 'documents_git_repo_unavailable' }));
+      await open();
+      fireEvent.click(screen.getByRole('button', { name: 'pages.documents.git.import' }));
+      await screen.findByTestId('git-import-progress');
+      await act(async () => {
+        jest.advanceTimersByTime(1600);
+      });
+      await screen.findByText('tr:errors.documents_git_repo_unavailable');
+    });
+
+    it('shows the start error and does not poll', async () => {
+      startImport.mockRejectedValue(new AppError('documents_git_queue_unavailable', 'x', 503));
+      await open();
+      fireEvent.click(screen.getByRole('button', { name: 'pages.documents.git.import' }));
+      await screen.findByRole('alert');
+      expect(screen.getByRole('alert')).toHaveTextContent('tr:errors.documents_git_queue_unavailable');
+      expect(getImport).not.toHaveBeenCalled();
+    });
+
+    it('disables the import button without a selection', async () => {
+      await open();
+      fireEvent.click(screen.getByRole('button', { name: 'pages.documents.git.selectNone' }));
+      expect(screen.getByRole('button', { name: 'pages.documents.git.import' })).toBeDisabled();
+    });
+
+    it('requires an org unit for team visibility and sends it', async () => {
+      startImport.mockResolvedValue(job());
+      getImport.mockResolvedValue(job());
+      await open();
+
+      fireEvent.mouseDown(screen.getByLabelText('pages.documents.git.visibility'));
+      fireEvent.click(await screen.findByRole('option', { name: 'components.documentUpload.visibilityTeam' }));
+      expect(screen.getByRole('button', { name: 'pages.documents.git.import' })).toBeDisabled();
+
+      fireEvent.mouseDown(screen.getByLabelText('components.documentUpload.orgUnitPickerPlaceholder'));
+      fireEvent.click(await screen.findByRole('option', { name: 'Team A' }));
+      fireEvent.click(screen.getByRole('button', { name: 'pages.documents.git.import' }));
+      await screen.findByTestId('git-import-progress');
+      expect(startImport).toHaveBeenCalledWith(expect.objectContaining({ visibility: 'team', org_unit_id: 7 }));
+    });
+
+    it('disables institution visibility without an institution', async () => {
+      mockUser = { institution_id: null };
+      await open();
+      fireEvent.mouseDown(screen.getByLabelText('pages.documents.git.visibility'));
+      expect(await screen.findByRole('option', { name: /visibilityInstitution/ })).toHaveAttribute('aria-disabled', 'true');
+    });
   });
 });

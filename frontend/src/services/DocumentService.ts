@@ -8,6 +8,8 @@ import {
   DocumentListResponse,
   DocumentTag,
   GitRepoTree,
+  GitImportJob,
+  GitImportRequest,
 } from '../types/document';
 import { AppError, AppErrorCode, ErrorParams, appErrorFromResponse } from '../errors';
 
@@ -147,6 +149,34 @@ export class DocumentService {
       method: 'POST',
       headers: this.getAuthHeaders(),
       body: JSON.stringify({ url }),
+    });
+
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, 'documents_git_clone_failed');
+    }
+
+    return response.json();
+  }
+
+  /** Start the asynchronous import of selected repo files (EXAMCRAFT-275). */
+  static async startGitImport(body: GitImportRequest): Promise<GitImportJob> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/documents/git/import`, {
+      method: 'POST',
+      headers: this.getAuthHeaders(),
+      body: JSON.stringify(body),
+    });
+
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, 'documents_git_clone_failed');
+    }
+
+    return response.json();
+  }
+
+  /** Poll the progress of a Git import (EXAMCRAFT-275). */
+  static async getGitImport(jobId: number): Promise<GitImportJob> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/documents/git/import/${jobId}`, {
+      headers: this.getAuthHeaders(),
     });
 
     if (!response.ok) {

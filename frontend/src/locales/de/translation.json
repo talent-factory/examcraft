@@ -728,7 +728,14 @@
         "tooLarge": "zu gross (max. {{max}})",
         "clear": "Zurücksetzen",
         "empty": "Das Repository enthält keine Dateien.",
-        "importPending": "Der Import der ausgewählten Dateien folgt in einem nächsten Schritt."
+        "visibility": "Sichtbarkeit",
+        "import": "Ausgewählte Dateien importieren",
+        "importing": "Import läuft…",
+        "progress": "{{done}} von {{total}} Dateien verarbeitet",
+        "importDone": "Import abgeschlossen: {{imported}} importiert, {{failed}} fehlgeschlagen.",
+        "pollFailed": "Der Importstand konnte nicht abgefragt werden.",
+        "teamRequired": "Bitte wähle eine Org-Unit für die Team-Sichtbarkeit aus.",
+        "snapshot": "Stand: Branch {{branch}}, Commit {{sha}}. Der Import ist eine einmalige Momentaufnahme."
       }
     },
     "review": {
@@ -3455,6 +3462,12 @@
     "documents_git_clone_failed": "Das Repository konnte nicht geladen werden. Bitte später erneut versuchen.",
     "documents_git_unavailable": "Der Git-Import ist auf diesem Server nicht verfügbar.",
     "documents_git_busy": "Der Git-Import ist gerade ausgelastet. Bitte in einem Moment erneut versuchen.",
+    "documents_git_queue_unavailable": "Der Import konnte nicht gestartet werden, weil der Hintergrund-Dienst nicht erreichbar ist.",
+    "documents_git_job_not_found": "Import nicht gefunden.",
+    "documents_git_file_missing": "Die Datei ist im Repository nicht mehr vorhanden.",
+    "documents_git_file_too_large": "Die Datei ist zu gross.",
+    "documents_git_file_unsupported": "Dateiformat wird nicht unterstützt (erlaubt: PDF, DOC, DOCX, TXT, MD).",
+    "documents_git_quota_exceeded": "Dokument- oder Speicherlimit der Institution erreicht.",
     "documents_invalid_filter": "Ungültiger Filterwert.",
     "documents_invalid_status": "Ungültiger Statusfilter",
     "documents_list_failed": "Dokumentliste konnte nicht geladen werden",

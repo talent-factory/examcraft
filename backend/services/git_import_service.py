@@ -34,6 +34,8 @@ import socket
 import subprocess
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -467,10 +469,27 @@ def _log_rmtree_error(func, path, exc_info) -> None:  # noqa: ANN001
     logger.warning("git import: could not remove %s: %s", path, exc_info[1])
 
 
-def fetch_repo_tree(url: str, limits: GitImportLimits | None = None) -> GitRepoTree:
-    """Validate ``url``, shallow-clone into a temp dir and return its file tree.
+@dataclass(frozen=True)
+class RepoWorkspace:
+    """A shallow clone that lives only inside :func:`open_repo`."""
 
-    Blocking (subprocess + disk): call from a worker thread.
+    owner: str
+    repo: str
+    dest: Path
+    home: str
+    files: list[GitFileEntry]
+    limits: GitImportLimits
+
+
+@contextmanager
+def open_repo(
+    url: str, limits: GitImportLimits | None = None
+) -> Iterator[RepoWorkspace]:
+    """Validate ``url``, shallow-clone into a temp dir and yield the workspace.
+
+    The temp dir is removed on exit, on success and on every failure path. The
+    concurrency slot is held for the whole block. Blocking (subprocess + disk):
+    call from a worker thread.
     """
     limits = limits or GitImportLimits.from_env()
     owner, repo = parse_github_url(url)
@@ -498,13 +517,7 @@ def fetch_repo_tree(url: str, limits: GitImportLimits | None = None) -> GitRepoT
                     "documents_git_timeout", seconds=limits.timeout_seconds
                 )
             files = _list_tree(dest, str(home), limits, timeout=remaining)
-            return GitRepoTree(
-                owner=owner,
-                repo=repo,
-                files=files,
-                total_files=len(files),
-                max_file_bytes=limits.max_file_bytes,
-            )
+            yield RepoWorkspace(owner, repo, dest, str(home), files, limits)
         except OSError:
             logger.exception("git import: filesystem error")
             raise GitImportError("documents_git_clone_failed")
@@ -512,3 +525,62 @@ def fetch_repo_tree(url: str, limits: GitImportLimits | None = None) -> GitRepoT
             shutil.rmtree(tmp, onerror=_log_rmtree_error)
     finally:
         _SLOTS.release()
+
+
+def fetch_repo_tree(url: str, limits: GitImportLimits | None = None) -> GitRepoTree:
+    """Validate ``url``, shallow-clone into a temp dir and return its file tree.
+
+    Blocking (subprocess + disk): call from a worker thread.
+    """
+    with open_repo(url, limits) as ws:
+        return GitRepoTree(
+            owner=ws.owner,
+            repo=ws.repo,
+            files=ws.files,
+            total_files=len(ws.files),
+            max_file_bytes=ws.limits.max_file_bytes,
+        )
+
+
+def _git_output(ws: RepoWorkspace, *args: str, max_bytes: int = 1024 * 1024) -> bytes:
+    """Run a read-only git command in the clone and return its stdout."""
+    try:
+        proc = subprocess.run(
+            ["git", *_GIT_SAFE_CONFIG, *args],
+            cwd=ws.dest,
+            env=_git_env(ws.home),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=30,
+            start_new_session=True,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        logger.exception("git import: git %s could not run", args[0])
+        raise GitImportError("documents_git_clone_failed")
+    if proc.returncode != 0 or len(proc.stdout) > max_bytes:
+        logger.warning(
+            "git import: git %s failed (rc=%s): %s",
+            args[0],
+            proc.returncode,
+            proc.stderr[:300],
+        )
+        raise GitImportError("documents_git_clone_failed")
+    return proc.stdout
+
+
+def head_info(ws: RepoWorkspace) -> tuple[str, str]:
+    """Return ``(branch, commit_sha)`` of the cloned ``HEAD`` (the snapshot)."""
+    sha = _git_output(ws, "rev-parse", "HEAD").decode().strip()
+    try:
+        branch = _git_output(ws, "symbolic-ref", "--short", "HEAD").decode().strip()
+    except GitImportError:
+        branch = "HEAD"  # detached; shallow single-branch clones normally have one
+    return branch, sha
+
+
+def read_file(ws: RepoWorkspace, entry: GitFileEntry) -> bytes:
+    """Content of one regular file of ``HEAD`` (size already capped by listing)."""
+    return _git_output(
+        ws, "cat-file", "blob", f"HEAD:{entry.path}", max_bytes=ws.limits.max_file_bytes
+    )

@@ -728,7 +728,14 @@
         "tooLarge": "troppo grande (max. {{max}})",
         "clear": "Reimposta",
         "empty": "Il repository non contiene file.",
-        "importPending": "L'importazione dei file selezionati seguirà in un passaggio successivo."
+        "visibility": "Visibilità",
+        "import": "Importa i file selezionati",
+        "importing": "Importazione in corso…",
+        "progress": "{{done}} di {{total}} file elaborati",
+        "importDone": "Importazione terminata: {{imported}} importati, {{failed}} non riusciti.",
+        "pollFailed": "Impossibile recuperare lo stato dell'importazione.",
+        "teamRequired": "Scegli un'unità organizzativa per la visibilità del team.",
+        "snapshot": "Stato: branch {{branch}}, commit {{sha}}. L'importazione è un'istantanea unica."
       }
     },
     "review": {
@@ -3455,6 +3462,12 @@
     "documents_git_clone_failed": "Impossibile caricare il repository. Riprova più tardi.",
     "documents_git_unavailable": "L'importazione Git non è disponibile su questo server.",
     "documents_git_busy": "L'importazione Git è al momento occupata. Riprova tra poco.",
+    "documents_git_queue_unavailable": "Impossibile avviare l'importazione perché il servizio in background non è raggiungibile.",
+    "documents_git_job_not_found": "Importazione non trovata.",
+    "documents_git_file_missing": "Il file non esiste più nel repository.",
+    "documents_git_file_too_large": "Il file è troppo grande.",
+    "documents_git_file_unsupported": "Formato file non supportato (consentiti: PDF, DOC, DOCX, TXT, MD).",
+    "documents_git_quota_exceeded": "Limite di documenti o di archiviazione dell'istituzione raggiunto.",
     "documents_invalid_filter": "Valore di filtro non valido.",
     "documents_invalid_status": "Filtro di stato non valido",
     "documents_list_failed": "Impossibile caricare l'elenco dei documenti",

@@ -11,6 +11,18 @@ and this project adheres to
 
 ### Added
 
+- **Git-Import: gewählte Repo-Dateien als Dokumente importieren (EXAMCRAFT-275):**
+  Die im Dateibaum gewählten Dateien werden mit einer Sichtbarkeit (privat, Team,
+  Institution) asynchron importiert (`POST /api/v1/documents/git/import` mit 202,
+  Fortschritt über `GET /api/v1/documents/git/import/{job_id}`). Ein Celery-Task
+  klont das Repository einmal, legt je Datei ein normales Dokument an und startet
+  die bestehende Chunk- und Embedding-Verarbeitung. Eine fehlerhafte Datei
+  (nicht unterstütztes Format, zu gross, Kontingent) bricht den Rest nicht ab und
+  erscheint pro Datei im Ergebnis. Pro Dokument werden Repo-URL, Branch,
+  Commit-SHA und Pfad gespeichert (`documents.source_info`, einmaliger Snapshot).
+  Unterstützt sind die Dokumentformate PDF, DOC, DOCX, TXT und MD; die Limits aus
+  EXAMCRAFT-274 gelten weiter. Neue Migration `ex275_git_import` (Tabelle
+  `git_import_jobs`, Spalte `documents.source_info`).
 - **Git-Import: Repository-URL prüfen und Dateibaum anzeigen (EXAMCRAFT-274):**
   Auf der Dokumente-Seite kann eine öffentliche GitHub-URL eingegeben werden
   (`POST /api/v1/documents/git/inspect`, Berechtigung `create_documents`).

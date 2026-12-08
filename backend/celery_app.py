@@ -313,6 +313,7 @@ celery_app = Celery(
         "tasks.diagnostics_tasks",  # TF-359 worker-pipeline verification
         "tasks.import_submissions_task",  # TF-412 async result import
         "tasks.regrade_task",  # EXAMCRAFT-214 re-grade after re-pin
+        "tasks.git_import_task",  # EXAMCRAFT-275 Git repo file import
         "tasks.moodle_feedback_push_task",  # TF-435 feedback push back to Moodle
         "tasks.gdpr_tasks",  # TF-745 GDPR scheduled deletion
         # TF-759 review fix: was missing entirely, so the worker never
@@ -474,6 +475,10 @@ celery_app.conf.task_queues = (
 # Task Routes
 celery_app.conf.task_routes = {
     "tasks.document_tasks.process_document": {
+        "queue": "document_processing",
+        "routing_key": "document.process",
+    },
+    "tasks.git_import_task.import_git_files": {
         "queue": "document_processing",
         "routing_key": "document.process",
     },

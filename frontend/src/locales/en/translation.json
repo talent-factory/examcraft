@@ -728,7 +728,14 @@
         "tooLarge": "too large (max. {{max}})",
         "clear": "Reset",
         "empty": "The repository contains no files.",
-        "importPending": "Importing the selected files will follow in a later step."
+        "visibility": "Visibility",
+        "import": "Import selected files",
+        "importing": "Import running…",
+        "progress": "{{done}} of {{total}} files processed",
+        "importDone": "Import finished: {{imported}} imported, {{failed}} failed.",
+        "pollFailed": "The import status could not be retrieved.",
+        "teamRequired": "Please choose an org unit for team visibility.",
+        "snapshot": "Snapshot: branch {{branch}}, commit {{sha}}. The import is a one-time snapshot."
       }
     },
     "review": {
@@ -3455,6 +3462,12 @@
     "documents_git_clone_failed": "The repository could not be loaded. Please try again later.",
     "documents_git_unavailable": "Git import is not available on this server.",
     "documents_git_busy": "Git import is busy right now. Please try again in a moment.",
+    "documents_git_queue_unavailable": "The import could not be started because the background service is unreachable.",
+    "documents_git_job_not_found": "Import not found.",
+    "documents_git_file_missing": "The file no longer exists in the repository.",
+    "documents_git_file_too_large": "The file is too large.",
+    "documents_git_file_unsupported": "File format not supported (allowed: PDF, DOC, DOCX, TXT, MD).",
+    "documents_git_quota_exceeded": "Document or storage limit of the institution reached.",
     "documents_invalid_filter": "Invalid filter value.",
     "documents_invalid_status": "Invalid status filter",
     "documents_list_failed": "Failed to load document list",

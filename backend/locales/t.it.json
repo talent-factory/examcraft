@@ -385,6 +385,12 @@
     "documents_git_timeout": "Il caricamento del repository ha richiesto troppo tempo (limite: %{seconds} s).",
     "documents_git_clone_failed": "Impossibile caricare il repository. Riprova più tardi.",
     "documents_git_unavailable": "L'importazione Git non è disponibile su questo server.",
-    "documents_git_busy": "L'importazione Git è al momento occupata. Riprova tra poco."
+    "documents_git_busy": "L'importazione Git è al momento occupata. Riprova tra poco.",
+    "documents_git_queue_unavailable": "Impossibile avviare l'importazione perché il servizio in background non è raggiungibile.",
+    "documents_git_job_not_found": "Importazione non trovata.",
+    "documents_git_quota_exceeded": "Limite di documenti o di archiviazione dell'istituzione raggiunto.",
+    "documents_git_file_unsupported": "Formato file non supportato (consentiti: PDF, DOC, DOCX, TXT, MD).",
+    "documents_git_file_too_large": "Il file è troppo grande.",
+    "documents_git_file_missing": "Il file non esiste più nel repository."
   }
 }

@@ -231,6 +231,11 @@ class Document(Base):
     # GDPR export still include them. NULL = regular user document.
     managed_by = Column(String(50), nullable=True)
 
+    # Provenance of an imported document (EXAMCRAFT-275), e.g. a Git import:
+    # {"type": "git", "repo_url", "branch", "commit_sha", "path"}. One-time
+    # snapshot, never synchronised. NULL = regular upload.
+    source_info = Column(JSON, nullable=True)
+
     # Extracted metadata from document processing
     doc_metadata = Column(JSON, nullable=True)
 
@@ -312,6 +317,7 @@ class Document(Base):
             "org_unit_id": self.org_unit_id,
             "user_id": self.user_id,
             "metadata": self.doc_metadata,
+            "source": self.source_info,
             "content_preview": self.content_preview[:200] + "..."
             if self.content_preview and len(self.content_preview) > 200
             else self.content_preview,

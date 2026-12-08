@@ -387,7 +387,7 @@ export interface TaskStatusMessage {
   error?: string | null;
   // TF-967: error code (ADR 0005) + interpolation values; never on SUCCESS.
   error_code?: string | null;
-  error_params?: Record<string, unknown> | null;
+  error_params?: Record<string, string | number> | null;
 }
 
 /**
@@ -404,7 +404,7 @@ export interface TaskResultResponse {
   error: string | null;
   // TF-967: see TaskStatusMessage.error_code.
   error_code?: string | null;
-  error_params?: Record<string, unknown> | null;
+  error_params?: Record<string, string | number> | null;
   // TF-736: read from the job row, set on SUCCESS. Same names as in
   // `quality_metrics`; `generated_question_count` is null for jobs recorded
   // before TF-736.
@@ -437,4 +437,36 @@ export interface GitRepoTree {
   files: GitRepoFile[];
   total_files: number;
   max_file_bytes: number;
+}
+
+export type GitImportStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed';
+
+export interface GitImportFileResult {
+  path: string;
+  status: 'imported' | 'failed';
+  document_id?: number | null;
+  error_code?: string | null;
+}
+
+// EXAMCRAFT-275: progress of an asynchronous Git import.
+export interface GitImportJob {
+  id: number;
+  status: GitImportStatus;
+  repo_url: string;
+  branch?: string | null;
+  commit_sha?: string | null;
+  total_files: number;
+  processed_files: number;
+  imported_files: number;
+  failed_files: number;
+  results: GitImportFileResult[];
+  error_code?: string | null;
+  error_params?: Record<string, string | number> | null;
+}
+
+export interface GitImportRequest {
+  url: string;
+  paths: string[];
+  visibility: DocumentVisibility;
+  org_unit_id?: number | null;
 }

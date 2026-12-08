@@ -1,15 +1,23 @@
-import React, { useState } from 'react';
-import { Alert, Button, Checkbox, CircularProgress, FormControlLabel, TextField, Typography } from '@mui/material';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Checkbox, CircularProgress, FormControlLabel, LinearProgress, MenuItem, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { DocumentService } from '../../services/DocumentService';
-import { translateError } from '../../errors';
-import { GitRepoTree } from '../../types/document';
+import { AppError, AppErrorCode, translateError } from '../../errors';
+import { DocumentVisibility, GitImportJob, GitRepoTree } from '../../types/document';
+import { OrgUnitsService } from '../../services/orgUnitsService';
+import { OrgUnitOut } from '../../types/orgUnit';
+import { useAuth } from '../../contexts/AuthContext';
 
 const formatMb = (bytes: number): string => `${Math.round(bytes / (1024 * 1024))} MB`;
 
+const POLL_INTERVAL_MS = 1500;
+const isFinished = (job: GitImportJob) => ['succeeded', 'partial', 'failed'].includes(job.status);
+
 /**
- * Git import, step 1 (EXAMCRAFT-274): validate a public GitHub URL and show the
- * repository's file tree with a selection. Importing the selection follows.
+ * Git import (EXAMCRAFT-274/275): validate a public GitHub URL, show the file
+ * tree with a selection, then import the selected files asynchronously as
+ * documents with the chosen visibility. Progress is polled; a failed file does
+ * not stop the others.
  */
 const GitRepoImport: React.FC = () => {
   const { t } = useTranslation();
@@ -19,11 +27,67 @@ const GitRepoImport: React.FC = () => {
   const [tree, setTree] = useState<GitRepoTree | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
+  const { user } = useAuth();
+  const hasInstitution = Boolean(user?.institution_id);
+  const [visibility, setVisibility] = useState<DocumentVisibility>(DocumentVisibility.PRIVATE);
+  const [myOrgUnits, setMyOrgUnits] = useState<OrgUnitOut[]>([]);
+  const [orgUnitId, setOrgUnitId] = useState<number | ''>('');
+  const [job, setJob] = useState<GitImportJob | null>(null);
+  const [starting, setStarting] = useState(false);
+  const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const importing = starting || (job !== null && !isFinished(job));
+  const teamIncomplete = visibility === DocumentVisibility.TEAM && orgUnitId === '';
+
+  useEffect(() => {
+    OrgUnitsService.mine()
+      .then(res => setMyOrgUnits(res.items))
+      .catch(() => setMyOrgUnits([]));
+  }, []);
+
+  useEffect(() => () => {
+    if (pollTimer.current) clearTimeout(pollTimer.current);
+  }, []);
+
+  const poll = (jobId: number) => {
+    pollTimer.current = setTimeout(async () => {
+      try {
+        const next = await DocumentService.getGitImport(jobId);
+        setJob(next);
+        if (!isFinished(next)) poll(jobId);
+      } catch (err) {
+        setError(translateError(err, t, 'errors.documents_git_clone_failed') || t('pages.documents.git.pollFailed'));
+        setJob(null);
+      }
+    }, POLL_INTERVAL_MS);
+  };
+
+  const startImport = async () => {
+    if (!tree) return;
+    setStarting(true);
+    setError(null);
+    setJob(null);
+    try {
+      const started = await DocumentService.startGitImport({
+        url,
+        paths: tree.files.filter(f => selected.has(f.path)).map(f => f.path),
+        visibility,
+        org_unit_id: visibility === DocumentVisibility.TEAM ? Number(orgUnitId) : null,
+      });
+      setJob(started);
+      poll(started.id);
+    } catch (err) {
+      setError(translateError(err, t, 'errors.documents_git_clone_failed'));
+    } finally {
+      setStarting(false);
+    }
+  };
+
   const check = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
     setTree(null);
+    setJob(null);
     try {
       const result = await DocumentService.inspectGitRepo(url.trim());
       setTree(result);
@@ -44,6 +108,8 @@ const GitRepoImport: React.FC = () => {
     });
 
   const reset = () => {
+    if (pollTimer.current) clearTimeout(pollTimer.current);
+    setJob(null);
     setTree(null);
     setSelected(new Set());
     setError(null);
@@ -115,9 +181,84 @@ const GitRepoImport: React.FC = () => {
               </li>
             ))}
           </ul>
-          <Alert severity="info" sx={{ mt: 2 }}>
-            {t('pages.documents.git.importPending')}
-          </Alert>
+          <div className="flex flex-wrap items-center gap-3 mt-3">
+            <TextField
+              select
+              size="small"
+              label={t('pages.documents.git.visibility')}
+              value={visibility}
+              onChange={ev => setVisibility(ev.target.value as DocumentVisibility)}
+              disabled={importing}
+              sx={{ minWidth: 220 }}
+            >
+              <MenuItem value={DocumentVisibility.PRIVATE}>{t('components.documentUpload.visibilityPrivate')}</MenuItem>
+              <MenuItem value={DocumentVisibility.TEAM} disabled={myOrgUnits.length === 0}>
+                {t('components.documentUpload.visibilityTeam')}
+              </MenuItem>
+              <MenuItem value={DocumentVisibility.INSTITUTION} disabled={!hasInstitution}>
+                {t('components.documentUpload.visibilityInstitution', { institution: user?.institution?.name ?? '' })}
+              </MenuItem>
+            </TextField>
+            {visibility === DocumentVisibility.TEAM && (
+              <TextField
+                select
+                size="small"
+                label={t('components.documentUpload.orgUnitPickerPlaceholder')}
+                value={orgUnitId}
+                onChange={ev => setOrgUnitId(Number(ev.target.value))}
+                disabled={importing}
+                error={teamIncomplete}
+                helperText={teamIncomplete ? t('pages.documents.git.teamRequired') : undefined}
+                sx={{ minWidth: 220 }}
+              >
+                {myOrgUnits.map(ou => (
+                  <MenuItem key={ou.id} value={ou.id}>
+                    {ou.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+            <Button variant="contained" onClick={startImport} disabled={importing || selected.size === 0 || teamIncomplete}>
+              {importing ? t('pages.documents.git.importing') : t('pages.documents.git.import')}
+            </Button>
+          </div>
+          {job && (
+            <div className="mt-3" data-testid="git-import-progress">
+              {!isFinished(job) && (
+                <>
+                  <LinearProgress
+                    variant="determinate"
+                    value={job.total_files ? (job.processed_files / job.total_files) * 100 : 0}
+                  />
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    {t('pages.documents.git.progress', { done: job.processed_files, total: job.total_files })}
+                  </Typography>
+                </>
+              )}
+              {isFinished(job) && job.error_code && (
+                <Alert severity="error">{translateError(new AppError(job.error_code as AppErrorCode, '', 0, job.error_params ?? undefined), t, 'errors.documents_git_clone_failed')}</Alert>
+              )}
+              {isFinished(job) && !job.error_code && (
+                <Alert severity={job.failed_files === 0 ? 'success' : 'warning'}>
+                  {t('pages.documents.git.importDone', { imported: job.imported_files, failed: job.failed_files })}
+                  {job.commit_sha && (
+                    <div className="text-sm">{t('pages.documents.git.snapshot', { branch: job.branch, sha: job.commit_sha.slice(0, 7) })}</div>
+                  )}
+                </Alert>
+              )}
+              {job.results.some(r => r.status === 'failed') && (
+                <ul className="mt-2 text-sm" data-testid="git-import-failures">
+                  {job.results
+                    .filter(r => r.status === 'failed')
+                    .map(r => (
+                      <li key={r.path}>
+                        <span className="font-mono">{r.path}</span>: {t(`errors.${r.error_code ?? 'documents_upload_failed'}`)}
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

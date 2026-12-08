@@ -6,6 +6,7 @@ Premium features (Chat, Prompts) are available in the Premium package.
 """
 
 from models.document import Document
+from models.git_import_job import GitImportJob
 
 # Imported for mapper/metadata registration: question_reviews.generation_job_id
 # has an FK to this table, so create_all() fails without it (TF-964).
@@ -132,5 +133,6 @@ __all__ = [
     "GradeHistory",
     "ImportJob",
     "RegradeJob",
+    "GitImportJob",
     "MoodleConnection",
 ]
