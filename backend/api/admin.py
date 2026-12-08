@@ -24,6 +24,7 @@ from utils.auth_utils import (
     require_permission,
 )
 from services.audit_service import AuditService
+from tasks.question_index_tasks import enqueue_question_sync
 from services import oidc_client, session_service
 from services.auth_service import AuthService
 from utils.permissions import (
@@ -1744,6 +1745,9 @@ async def transfer_user_to_institution(
     # If dispatch itself fails (broker outage, etc.), `documents.pending_reindex`
     # remains True as a future operational marker — there is no automatic
     # sweeper today; recovery is currently manual (TF-352 follow-up).
+    # EXAMCRAFT-16: re-tenant the semantic question index entries
+    enqueue_question_sync(*stats.question_ids)
+
     for doc_id in stats.document_ids:
         try:
             _rag_tasks.reindex_document_to_institution.delay(doc_id)
