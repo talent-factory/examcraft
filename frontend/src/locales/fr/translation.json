@@ -727,6 +727,7 @@
         "selectNone": "Tout désélectionner",
         "tooLarge": "trop volumineux (max. {{max}})",
         "clear": "Réinitialiser",
+        "empty": "Le dépôt ne contient aucun fichier.",
         "importPending": "L'import des fichiers sélectionnés suivra dans une prochaine étape."
       }
     },
@@ -3448,11 +3449,12 @@
     "documents_git_url_invalid": "URL de dépôt invalide. Format attendu : https://github.com/<propriétaire>/<dépôt>.",
     "documents_git_host_not_allowed": "Seuls les dépôts publics sur github.com sont pris en charge.",
     "documents_git_repo_unavailable": "Dépôt introuvable ou non public.",
-    "documents_git_repo_too_large": "Le dépôt est trop volumineux (limite : %{limit_mb} Mo).",
-    "documents_git_too_many_files": "Le dépôt contient trop de fichiers (limite : %{limit}).",
-    "documents_git_timeout": "Le chargement du dépôt a pris trop de temps (limite : %{seconds} s).",
+    "documents_git_repo_too_large": "Le dépôt est trop volumineux (limite : {{limit_mb}} Mo).",
+    "documents_git_too_many_files": "Le dépôt contient trop de fichiers (limite : {{limit}}).",
+    "documents_git_timeout": "Le chargement du dépôt a pris trop de temps (limite : {{seconds}} s).",
     "documents_git_clone_failed": "Le dépôt n'a pas pu être chargé. Réessaie plus tard.",
     "documents_git_unavailable": "L'import Git n'est pas disponible sur ce serveur.",
+    "documents_git_busy": "L'import Git est actuellement saturé. Réessaie dans un instant.",
     "documents_invalid_filter": "Valeur de filtre invalide.",
     "documents_invalid_status": "Filtre de statut invalide",
     "documents_list_failed": "Échec du chargement de la liste des documents",

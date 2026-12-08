@@ -9,6 +9,7 @@ import pytest
 
 from services import git_import_service as svc
 from services.git_import_service import (
+    GitFileEntry,
     GitImportError,
     GitImportLimits,
     fetch_repo_tree,
@@ -76,57 +77,88 @@ def test_public_dns_accepted():
         svc._assert_public_host()
 
 
-def _fake_clone(files: dict[str, bytes], symlink: bool = False):
-    def _clone(owner, repo, dest: Path, home, limits):
-        dest.mkdir()
-        (dest / ".git").mkdir()
-        (dest / ".git" / "config").write_text("x")
-        for rel, data in files.items():
-            p = dest / rel
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(data)
-        if symlink:
-            os.symlink("/etc/passwd", dest / "link.txt")
-            os.symlink("/etc", dest / "linkdir")
-
-    return _clone
+HAS_GIT = subprocess.run(["git", "--version"], capture_output=True).returncode == 0
 
 
-def _run(files, limits=LIMITS, **kw):
+def _fake_clone(owner, repo, dest: Path, home, limits):
+    dest.mkdir()
+
+
+def _run(entries, limits=LIMITS):
     with (
         patch.object(svc, "_assert_public_host"),
-        patch.object(svc, "_clone", _fake_clone(files, **kw)),
+        patch.object(svc, "_clone", _fake_clone),
+        patch.object(svc, "_list_tree", return_value=entries),
     ):
         return fetch_repo_tree("https://github.com/o/r", limits)
 
 
-def test_tree_lists_files_and_preselects():
-    tree = _run(
+def _make_repo(path: Path, files: dict[str, bytes], symlink: bool = False):
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+    }
+
+    def git(*a):
+        subprocess.run(["git", *a], cwd=path, env=env, check=True, capture_output=True)
+
+    path.mkdir()
+    git("init", "-q")
+    for rel, data in files.items():
+        f = path / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+    if symlink:
+        os.symlink("/etc/passwd", path / "link.txt")
+    git("add", "-A")
+    git("commit", "-q", "-m", "x")
+
+
+@pytest.mark.skipif(not HAS_GIT, reason="git not installed")
+def test_list_tree_reads_objects_and_preselects(tmp_path):
+    repo = tmp_path / "r"
+    _make_repo(
+        repo,
         {
             "README.md": b"hi",
             "src/app.py": b"print(1)",
             "img/logo.png": b"\x89PNG",
             "big.pdf": b"x" * 500,
-        }
+        },
+        symlink=True,
     )
-    by = {f.path: f for f in tree.files}
+    entries = svc._list_tree(repo, str(tmp_path), LIMITS)
+    by = {e.path: e for e in entries}
     assert set(by) == {"README.md", "src/app.py", "img/logo.png", "big.pdf"}
     assert by["README.md"].selected and by["src/app.py"].selected
     assert not by["img/logo.png"].selected
     assert by["big.pdf"].too_large and not by["big.pdf"].selected
-    assert tree.total_files == 4
+    assert by["README.md"].size == 2
 
 
-def test_git_dir_and_symlinks_skipped():
-    tree = _run({"a.txt": b"a"}, symlink=True)
-    assert [f.path for f in tree.files] == ["a.txt"]
-
-
-def test_too_many_files():
-    limits = GitImportLimits(1024 * 1024, 2, 100, 10)
+@pytest.mark.skipif(not HAS_GIT, reason="git not installed")
+def test_list_tree_too_many_files(tmp_path):
+    repo = tmp_path / "r"
+    _make_repo(repo, {"a": b"", "b": b"", "c": b""})
     with pytest.raises(GitImportError) as exc:
-        _run({"a": b"", "b": b"", "c": b""}, limits)
+        svc._list_tree(repo, str(tmp_path), GitImportLimits(1024, 2, 100, 10))
     assert exc.value.code == "documents_git_too_many_files"
+
+
+@pytest.mark.skipif(not HAS_GIT, reason="git not installed")
+def test_list_tree_empty_repo_is_empty(tmp_path):
+    repo = tmp_path / "r"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    assert svc._list_tree(repo, str(tmp_path), LIMITS) == []
+
+
+def test_fetch_returns_tree():
+    tree = _run([GitFileEntry("a.md", 1, True, False)])
+    assert tree.total_files == 1 and tree.owner == "o" and tree.repo == "r"
 
 
 def test_tempdir_removed_on_success_and_failure(tmp_path):
@@ -138,87 +170,208 @@ def test_tempdir_removed_on_success_and_failure(tmp_path):
         seen.append(d)
         return d
 
+    def boom(*a, **k):
+        raise GitImportError("documents_git_timeout", seconds=1)
+
     with patch.object(svc.tempfile, "mkdtemp", spy):
-        _run({"a.txt": b"a"})
-        with pytest.raises(GitImportError):
-            _run({"a": b"", "b": b"", "c": b""}, GitImportLimits(1024, 2, 100, 10))
+        _run([])
+        with (
+            patch.object(svc, "_assert_public_host"),
+            patch.object(svc, "_clone", boom),
+        ):
+            with pytest.raises(GitImportError):
+                fetch_repo_tree("https://github.com/o/r", LIMITS)
     assert len(seen) == 2 and not any(os.path.exists(d) for d in seen)
 
 
-def test_clone_failure_maps_to_unavailable():
-    class P:
-        returncode = 128
-
-        class stderr:
-            @staticmethod
-            def read():
-                return "fatal: could not read Username for 'https://github.com'"
-
-            @staticmethod
-            def close():
-                pass
-
-        def poll(self):
-            return 128
-
-        def wait(self):
-            return 128
-
-        def kill(self):
-            pass
-
-    with patch.object(svc.subprocess, "Popen", return_value=P()):
+def test_busy_when_no_slot_free():
+    sem = svc.threading.BoundedSemaphore(1)
+    sem.acquire()
+    with patch.object(svc, "_SLOTS", sem), patch.object(svc, "_assert_public_host"):
         with pytest.raises(GitImportError) as exc:
-            svc._clone("o", "r", Path("/nonexistent/x"), "/tmp", LIMITS)
-    assert exc.value.code == "documents_git_repo_unavailable"
+            fetch_repo_tree("https://github.com/o/r", LIMITS)
+    assert exc.value.code == "documents_git_busy"
 
 
-def test_git_missing():
+def test_slot_released_after_failure():
+    sem = svc.threading.BoundedSemaphore(1)
+    with (
+        patch.object(svc, "_SLOTS", sem),
+        patch.object(svc, "_assert_public_host"),
+        patch.object(svc, "_clone", side_effect=OSError("disk full")),
+    ):
+        with pytest.raises(GitImportError) as exc:
+            fetch_repo_tree("https://github.com/o/r", LIMITS)
+    assert exc.value.code == "documents_git_clone_failed"
+    assert sem.acquire(blocking=False)
+
+
+class _FakeProc:
+    def __init__(self, rc, stderr_text="", running_polls=0, pid=999999999):
+        self.returncode = rc
+        self.pid = pid
+        self._stderr_text = stderr_text
+        self._polls = running_polls
+        self.killed = False
+
+    def poll(self):
+        if self.killed:
+            return -9
+        if self._polls > 0:
+            self._polls -= 1
+            return None
+        return self.returncode
+
+    def kill(self):
+        self.killed = True
+
+    def wait(self):
+        return self.returncode
+
+
+def _clone_with(proc, home, limits=LIMITS):
+    with patch.object(svc.subprocess, "Popen", return_value=proc):
+        with patch.object(svc.time, "sleep"):
+            svc._clone("o", "r", Path(home) / "repo", str(home), limits)
+
+
+@pytest.mark.parametrize(
+    "stderr,code",
+    [
+        (
+            "fatal: could not read Username for 'https://github.com'",
+            "documents_git_repo_unavailable",
+        ),
+        ("remote: Repository not found.", "documents_git_repo_unavailable"),
+        ("fatal: Authentication failed", "documents_git_repo_unavailable"),
+        ("fatal: unable to access: SSL connect error", "documents_git_clone_failed"),
+        (
+            "git: 'remote-https' is not a git command (not found)",
+            "documents_git_clone_failed",
+        ),
+        ("", "documents_git_clone_failed"),
+    ],
+)
+def test_clone_failure_classification(tmp_path, stderr, code):
+    def popen(cmd, **kw):
+        kw["stderr"].write(stderr.encode())
+        kw["stderr"].flush()
+        return _FakeProc(128)
+
+    with patch.object(svc.subprocess, "Popen", side_effect=popen):
+        with pytest.raises(GitImportError) as exc:
+            svc._clone("o", "r", tmp_path / "repo", str(tmp_path), LIMITS)
+    assert exc.value.code == code
+
+
+def test_git_missing(tmp_path):
     with patch.object(svc.subprocess, "Popen", side_effect=FileNotFoundError):
         with pytest.raises(GitImportError) as exc:
-            svc._clone("o", "r", Path("/nonexistent/x"), "/tmp", LIMITS)
+            svc._clone("o", "r", tmp_path / "repo", str(tmp_path), LIMITS)
     assert exc.value.code == "documents_git_unavailable"
 
 
-def test_clone_timeout_kills_process():
-    killed = []
+def test_popen_oserror_maps_to_clone_failed(tmp_path):
+    with patch.object(svc.subprocess, "Popen", side_effect=PermissionError):
+        with pytest.raises(GitImportError) as exc:
+            svc._clone("o", "r", tmp_path / "repo", str(tmp_path), LIMITS)
+    assert exc.value.code == "documents_git_clone_failed"
 
-    class P:
-        returncode = None
-        stderr = None
 
-        def poll(self):
-            return None if not killed else -9
-
-        def kill(self):
-            killed.append(1)
-
-        def wait(self):
-            return -9
-
+def test_clone_timeout_kills_process_group(tmp_path):
+    proc = _FakeProc(0, running_polls=10**6)
     limits = GitImportLimits(1024, 10, 100, 1)
-    with patch.object(svc.subprocess, "Popen", return_value=P()):
-        with patch.object(svc.time, "sleep"):
-            with patch.object(svc.time, "monotonic", side_effect=[0, 5, 5, 5]):
-                with pytest.raises(GitImportError) as exc:
-                    svc._clone("o", "r", Path("/nonexistent/x"), "/tmp", limits)
-    assert exc.value.code == "documents_git_timeout" and killed
+    with (
+        patch.object(svc.subprocess, "Popen", return_value=proc),
+        patch.object(svc.time, "sleep"),
+        patch.object(svc.time, "monotonic", side_effect=[0, 5, 5, 5]),
+        patch.object(svc.os, "killpg") as killpg,
+    ):
+        with pytest.raises(GitImportError) as exc:
+            svc._clone("o", "r", tmp_path / "repo", str(tmp_path), limits)
+    assert exc.value.code == "documents_git_timeout"
+    assert proc.killed
+    killpg.assert_called_once()
 
 
-@pytest.mark.skipif(
-    subprocess.run(["git", "--version"], capture_output=True).returncode != 0,
-    reason="git not installed",
-)
-def test_real_git_clone_blocks_non_github_url_never_reached(tmp_path):
-    # The service only ever builds https://github.com URLs; a local path
-    # smuggled in as the URL must fail at parse time, before any git call.
+def test_clone_too_large_during_download_kills_process(tmp_path):
+    dest = tmp_path / "repo"
+    dest.mkdir()
+    (dest / "pack").write_bytes(b"x" * 5000)
+    proc = _FakeProc(0, running_polls=10**6)
+    limits = GitImportLimits(1000, 10, 100, 60)
+    with (
+        patch.object(svc.subprocess, "Popen", return_value=proc),
+        patch.object(svc.time, "sleep"),
+        patch.object(svc.os, "killpg"),
+    ):
+        with pytest.raises(GitImportError) as exc:
+            svc._clone("o", "r", dest, str(tmp_path), limits)
+    assert exc.value.code == "documents_git_repo_too_large"
+    assert proc.killed
+
+
+def test_clone_too_large_after_finish(tmp_path):
+    dest = tmp_path / "repo"
+    dest.mkdir()
+    (dest / "pack").write_bytes(b"x" * 5000)
+    with pytest.raises(GitImportError) as exc:
+        _clone_with(_FakeProc(0), tmp_path, GitImportLimits(1000, 10, 100, 60))
+    assert exc.value.code == "documents_git_repo_too_large"
+
+
+def test_limits_from_env_invalid_and_zero(monkeypatch):
+    monkeypatch.setenv("GIT_IMPORT_MAX_FILES", "abc")
+    monkeypatch.setenv("GIT_IMPORT_TIMEOUT_SECONDS", "0")
+    monkeypatch.setenv("GIT_IMPORT_MAX_FILE_MB", "3")
+    lim = GitImportLimits.from_env()
+    assert lim.max_files == 2000
+    assert lim.timeout_seconds == 60
+    assert lim.max_file_bytes == 3 * 1024 * 1024
+
+
+def test_dns_failure_and_scope_id():
+    with patch.object(svc.socket, "getaddrinfo", side_effect=svc.socket.gaierror):
+        with pytest.raises(GitImportError) as exc:
+            svc._assert_public_host()
+    assert exc.value.code == "documents_git_clone_failed"
+    with patch.object(
+        svc.socket,
+        "getaddrinfo",
+        return_value=[(10, 1, 6, "", ("fe80::1%eth0", 443, 0, 2))],
+    ):
+        with pytest.raises(GitImportError) as exc:
+            svc._assert_public_host()
+    assert exc.value.code == "documents_git_host_not_allowed"
+
+
+def test_mixed_public_private_dns_rejected():
+    infos = [(2, 1, 6, "", ("140.82.121.3", 443)), (2, 1, 6, "", ("127.0.0.1", 443))]
+    with patch.object(svc.socket, "getaddrinfo", return_value=infos):
+        with pytest.raises(GitImportError):
+            svc._assert_public_host()
+
+
+def test_non_github_url_never_reaches_git():
     with patch.object(svc.subprocess, "Popen") as popen:
         with pytest.raises(GitImportError):
-            fetch_repo_tree(f"file://{tmp_path}")
+            fetch_repo_tree("file:///tmp/x")
     popen.assert_not_called()
 
 
-def test_endpoint_maps_errors_and_requires_permission():
+@pytest.mark.parametrize(
+    "code,status",
+    [
+        ("documents_git_url_invalid", 400),
+        ("documents_git_repo_unavailable", 404),
+        ("documents_git_repo_too_large", 413),
+        ("documents_git_clone_failed", 502),
+        ("documents_git_unavailable", 503),
+        ("documents_git_busy", 503),
+        ("documents_git_timeout", 504),
+    ],
+)
+def test_endpoint_status_mapping(code, status):
     import asyncio
     from types import SimpleNamespace
 
@@ -228,16 +381,29 @@ def test_endpoint_maps_errors_and_requires_permission():
 
     user = SimpleNamespace(language="de", preferred_language="de")
     req = SimpleNamespace(headers={}, state=SimpleNamespace())
-    with pytest.raises(HTTPException) as exc:
-        asyncio.run(
-            inspect_git_repo(
-                GitRepoInspectRequest(url="https://gitlab.com/a/b"), req, user
+    params = {"limit_mb": 1, "limit": 1, "seconds": 1}
+    with patch(
+        "api.documents.fetch_repo_tree", side_effect=GitImportError(code, **params)
+    ):
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(
+                inspect_git_repo(
+                    GitRepoInspectRequest(url="https://github.com/o/r"), req, user
+                )
             )
-        )
-    assert exc.value.status_code == 400
-    assert exc.value.error_code == "documents_git_host_not_allowed"
+    assert exc.value.status_code == status
+    assert exc.value.error_code == code
 
-    tree = _run({"a.md": b"x"})
+
+def test_endpoint_returns_tree():
+    import asyncio
+    from types import SimpleNamespace
+
+    from api.documents import GitRepoInspectRequest, inspect_git_repo
+
+    user = SimpleNamespace(language="de", preferred_language="de")
+    req = SimpleNamespace(headers={}, state=SimpleNamespace())
+    tree = _run([GitFileEntry("a.md", 1, True, False)])
     with patch("api.documents.fetch_repo_tree", return_value=tree):
         out = asyncio.run(
             inspect_git_repo(
@@ -245,3 +411,17 @@ def test_endpoint_maps_errors_and_requires_permission():
             )
         )
     assert out.total_files == 1 and out.files[0].selected
+
+
+def test_endpoint_requires_create_documents_permission():
+    from fastapi.routing import APIRoute
+
+    from api.documents import router
+
+    route = next(
+        r
+        for r in router.routes
+        if isinstance(r, APIRoute) and r.path.endswith("/git/inspect")
+    )
+    names = {d.call.__qualname__ for d in route.dependant.dependencies}
+    assert any("require_permission" in n for n in names)

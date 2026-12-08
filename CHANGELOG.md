@@ -17,7 +17,8 @@ and this project adheres to
   Das Backend klont das Repository flach in ein temporäres Verzeichnis, liefert
   den Dateibaum mit Vorauswahl (Dokumente und Quelltext) und löscht den Klon
   wieder. Nur `https://github.com`, keine Zugangsdaten; Limits für Grösse,
-  Dateianzahl, Dateigrösse und Laufzeit über `GIT_IMPORT_*`. Der Import der
+  Dateianzahl, Dateigrösse und Laufzeit sowie die Zahl gleichzeitiger Klone über
+  `GIT_IMPORT_*`; der Klon läuft ohne Checkout. Der Import der
   ausgewählten Dateien folgt separat. Die Runtime-Images brauchen `git`
   (`Dockerfile.fly`, `Dockerfile.production`).
 - **Semantische Ähnlichkeitssuche über Fragen (EXAMCRAFT-16):** Genehmigte

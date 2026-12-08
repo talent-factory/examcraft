@@ -414,6 +414,7 @@ _GIT_ERROR_STATUS = {
     "documents_git_timeout": 504,
     "documents_git_clone_failed": 502,
     "documents_git_unavailable": 503,
+    "documents_git_busy": 503,
 }
 
 

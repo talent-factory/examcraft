@@ -384,6 +384,7 @@
     "documents_git_too_many_files": "Das Repository enthält zu viele Dateien (Limit: %{limit}).",
     "documents_git_timeout": "Das Laden des Repositories hat zu lange gedauert (Limit: %{seconds} s).",
     "documents_git_clone_failed": "Das Repository konnte nicht geladen werden. Bitte später erneut versuchen.",
-    "documents_git_unavailable": "Der Git-Import ist auf diesem Server nicht verfügbar."
+    "documents_git_unavailable": "Der Git-Import ist auf diesem Server nicht verfügbar.",
+    "documents_git_busy": "Der Git-Import ist gerade ausgelastet. Bitte in einem Moment erneut versuchen."
   }
 }

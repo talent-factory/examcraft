@@ -93,6 +93,11 @@ const GitRepoImport: React.FC = () => {
               </Button>
             </div>
           </div>
+          {tree.files.length === 0 && (
+            <Alert severity="warning" sx={{ mb: 1 }}>
+              {t('pages.documents.git.empty')}
+            </Alert>
+          )}
           <ul className="max-h-96 overflow-auto border rounded p-2" data-testid="git-file-tree">
             {tree.files.map(f => (
               <li key={f.path}>

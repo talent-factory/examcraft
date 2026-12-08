@@ -11,10 +11,12 @@ Security model — the clone target is attacker-controlled input, so:
   query or fragment); the clone URL is rebuilt from the parsed parts, never
   taken verbatim from the request;
 * the host is resolved before cloning and rejected unless every address is
-  public (SSRF / DNS-rebinding guard for an internal resolver override);
+  public (best-effort guard against an internal resolver override);
 * git runs with hooks disabled, symlinks off, redirects off, only the https
   protocol, no credential prompts and no system/global config;
-* the walk never follows symlinks and skips everything inside ``.git``;
+* the clone uses ``--no-checkout`` and the tree is read with ``git ls-tree``,
+  so no working tree is ever written; symlinks and submodules are skipped;
+* concurrent clones are capped process-wide;
 * clone size, file count, per-file size and wall-clock time are capped, all
   configurable via environment variables.
 """
@@ -26,8 +28,9 @@ import logging
 import os
 import re
 import shutil
+import signal
+import threading
 import socket
-import stat
 import subprocess
 import tempfile
 import time
@@ -161,13 +164,24 @@ def parse_github_url(url: str) -> tuple[str, str]:
 
 
 def _assert_public_host() -> None:
-    """Reject the clone if github.com resolves to a non-public address."""
+    """Reject the clone if github.com resolves to a non-public address.
+
+    Best-effort pre-check: git resolves the host again itself, so this is not
+    a complete DNS-rebinding defence. The URL is pinned to github.com over
+    https with redirects disabled, which is the primary control.
+    """
     try:
         infos = socket.getaddrinfo(ALLOWED_HOST, 443, proto=socket.IPPROTO_TCP)
-    except socket.gaierror:
+    except socket.gaierror as exc:
+        logger.warning("git import: cannot resolve %s: %s", ALLOWED_HOST, exc)
         raise GitImportError("documents_git_clone_failed")
     for info in infos:
-        addr = ipaddress.ip_address(info[4][0])
+        raw = str(info[4][0]).split("%", 1)[0]  # drop IPv6 scope id
+        try:
+            addr = ipaddress.ip_address(raw)
+        except ValueError:
+            logger.warning("git import: unparsable address %r", info[4][0])
+            raise GitImportError("documents_git_host_not_allowed")
         if not addr.is_global:
             logger.warning(
                 "git import: %s resolved to non-public %s", ALLOWED_HOST, addr
@@ -200,50 +214,83 @@ def _git_env(home: str) -> dict[str, str]:
     }
 
 
+_GIT_SAFE_CONFIG = [
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "core.symlinks=false",
+    "-c",
+    "http.followRedirects=false",
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "protocol.https.allow=always",
+    "-c",
+    "core.fsmonitor=false",
+]
+
+_UNAVAILABLE_MARKERS = (
+    "repository not found",
+    "could not read username",
+    "authentication failed",
+    "terminal prompts disabled",
+)
+
+# Concurrent clones are bounded process-wide: each one holds a worker thread
+# and up to ``max_clone_bytes`` of disk for up to ``timeout_seconds``.
+_SLOTS = threading.BoundedSemaphore(
+    max(1, int(os.getenv("GIT_IMPORT_MAX_CONCURRENT", "2") or 2))
+)
+
+
+def _kill_group(proc: subprocess.Popen) -> None:
+    """Kill git and its ``git-remote-https`` child (own process group)."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    try:
+        proc.kill()
+    except ProcessLookupError:
+        pass
+
+
 def _clone(
     owner: str, repo: str, dest: Path, home: str, limits: GitImportLimits
 ) -> None:
+    """Shallow clone without checkout: only the object database is written, so
+    a repo cannot expand into a huge working tree. The tree is read from the
+    objects with ``git ls-tree`` afterwards."""
     cmd = [
         "git",
-        "-c",
-        "core.hooksPath=/dev/null",
-        "-c",
-        "core.symlinks=false",
-        "-c",
-        "http.followRedirects=false",
-        "-c",
-        "protocol.allow=never",
-        "-c",
-        "protocol.https.allow=always",
-        "-c",
-        "core.fsmonitor=false",
-        "-c",
-        "filter.lfs.smudge=",
-        "-c",
-        "filter.lfs.process=",
-        "-c",
-        "filter.lfs.required=false",
+        *_GIT_SAFE_CONFIG,
         "clone",
         "--depth=1",
         "--single-branch",
         "--no-tags",
+        "--no-checkout",
         "--no-recurse-submodules",
         "--quiet",
         f"https://{ALLOWED_HOST}/{owner}/{repo}.git",
         str(dest),
     ]
+    err_path = Path(home) / "clone.stderr"
     try:
-        proc = subprocess.Popen(
-            cmd,
-            env=_git_env(home),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
+        with open(err_path, "wb") as err_file:
+            proc = subprocess.Popen(
+                cmd,
+                env=_git_env(home),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=err_file,
+                start_new_session=True,
+            )
     except FileNotFoundError:
         logger.error("git import: git executable not found")
         raise GitImportError("documents_git_unavailable")
+    except OSError:
+        logger.exception("git import: cannot start git")
+        raise GitImportError("documents_git_clone_failed")
 
     deadline = time.monotonic() + limits.timeout_seconds
     try:
@@ -260,28 +307,27 @@ def _clone(
             time.sleep(0.2)
     finally:
         if proc.poll() is None:
-            proc.kill()
+            _kill_group(proc)
         proc.wait()
 
-    stderr = ""
-    if proc.stderr:
-        stderr = proc.stderr.read() or ""
-        proc.stderr.close()
     if proc.returncode != 0:
-        # Private and non-existent repos both end in an auth prompt / 404.
-        # Don't leak git's raw output to the client; log it for operators.
-        logger.info("git import: clone of %s/%s failed: %s", owner, repo, stderr[:500])
+        try:
+            stderr = err_path.read_text(errors="replace")
+        except OSError:
+            stderr = ""
         lowered = stderr.lower()
-        if any(
-            marker in lowered
-            for marker in (
-                "not found",
-                "could not read username",
-                "authentication failed",
-                "terminal prompts disabled",
-            )
-        ):
+        if any(marker in lowered for marker in _UNAVAILABLE_MARKERS):
+            # Private and non-existent repos look the same; expected case.
+            logger.info("git import: %s/%s unavailable", owner, repo)
             raise GitImportError("documents_git_repo_unavailable")
+        # Don't leak git's raw output to the client; keep it for operators.
+        logger.warning(
+            "git import: clone of %s/%s failed (rc=%s): %s",
+            owner,
+            repo,
+            proc.returncode,
+            stderr[:500],
+        )
         raise GitImportError("documents_git_clone_failed")
 
     if _dir_size(dest) > limits.max_clone_bytes:
@@ -291,39 +337,63 @@ def _clone(
         )
 
 
-def _collect_files(root: Path, limits: GitImportLimits) -> list[GitFileEntry]:
-    entries: list[GitFileEntry] = []
-    for current, dirs, files in os.walk(root, followlinks=False):
-        # Never descend into .git or into symlinked directories.
-        dirs[:] = sorted(
-            d
-            for d in dirs
-            if d != ".git" and not os.path.islink(os.path.join(current, d))
+def _list_tree(dest: Path, home: str, limits: GitImportLimits) -> list[GitFileEntry]:
+    """Read regular files of ``HEAD`` via ``git ls-tree`` (no checkout).
+
+    Symlinks (mode 120000) and submodules (160000) are skipped.
+    """
+    try:
+        result = subprocess.run(
+            ["git", *_GIT_SAFE_CONFIG, "ls-tree", "-r", "-l", "-z", "HEAD"],
+            cwd=dest,
+            env=_git_env(home),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=limits.timeout_seconds,
+            check=False,
         )
-        for name in sorted(files):
-            full = os.path.join(current, name)
-            try:
-                st = os.lstat(full)
-            except OSError:
-                continue
-            if not stat.S_ISREG(st.st_mode):
-                continue  # symlinks, sockets, devices
-            if len(entries) >= limits.max_files:
-                raise GitImportError(
-                    "documents_git_too_many_files", limit=limits.max_files
-                )
-            rel = os.path.relpath(full, root).replace(os.sep, "/")
-            too_large = st.st_size > limits.max_file_bytes
-            ext = os.path.splitext(name)[1].lower()
-            entries.append(
-                GitFileEntry(
-                    path=rel,
-                    size=st.st_size,
-                    selected=(ext in PRESELECT_EXTENSIONS) and not too_large,
-                    too_large=too_large,
-                )
+    except subprocess.TimeoutExpired:
+        raise GitImportError("documents_git_timeout", seconds=limits.timeout_seconds)
+    except OSError:
+        logger.exception("git import: ls-tree could not run")
+        raise GitImportError("documents_git_clone_failed")
+    if result.returncode != 0:
+        # An empty repository has no HEAD commit: treat as an empty tree.
+        logger.info("git import: ls-tree rc=%s", result.returncode)
+        return []
+
+    entries: list[GitFileEntry] = []
+    for record in result.stdout.split(b"\0"):
+        if not record:
+            continue
+        meta, _, raw_path = record.partition(b"\t")
+        fields = meta.split()
+        if len(fields) < 4 or fields[1] != b"blob" or fields[0] == b"120000":
+            continue
+        try:
+            path = raw_path.decode("utf-8")
+            size = int(fields[3])
+        except (UnicodeDecodeError, ValueError):
+            logger.info("git import: skipped entry with undecodable path/size")
+            continue
+        if len(entries) >= limits.max_files:
+            raise GitImportError("documents_git_too_many_files", limit=limits.max_files)
+        too_large = size > limits.max_file_bytes
+        ext = os.path.splitext(path)[1].lower()
+        entries.append(
+            GitFileEntry(
+                path=path,
+                size=size,
+                selected=(ext in PRESELECT_EXTENSIONS) and not too_large,
+                too_large=too_large,
             )
+        )
+    entries.sort(key=lambda e: e.path)
     return entries
+
+
+def _log_rmtree_error(func, path, exc_info) -> None:  # noqa: ANN001
+    logger.warning("git import: could not remove %s: %s", path, exc_info[1])
 
 
 def fetch_repo_tree(url: str, limits: GitImportLimits | None = None) -> GitRepoTree:
@@ -335,19 +405,31 @@ def fetch_repo_tree(url: str, limits: GitImportLimits | None = None) -> GitRepoT
     owner, repo = parse_github_url(url)
     _assert_public_host()
 
-    tmp = tempfile.mkdtemp(prefix="examcraft-git-import-")
+    if not _SLOTS.acquire(blocking=False):
+        raise GitImportError("documents_git_busy")
     try:
-        dest = Path(tmp) / "repo"
-        home = Path(tmp) / "home"
-        home.mkdir()
-        _clone(owner, repo, dest, str(home), limits)
-        files = _collect_files(dest, limits)
-        return GitRepoTree(
-            owner=owner,
-            repo=repo,
-            files=files,
-            total_files=len(files),
-            max_file_bytes=limits.max_file_bytes,
-        )
+        try:
+            tmp = tempfile.mkdtemp(prefix="examcraft-git-import-")
+        except OSError:
+            logger.exception("git import: cannot create temp dir")
+            raise GitImportError("documents_git_clone_failed")
+        try:
+            dest = Path(tmp) / "repo"
+            home = Path(tmp) / "home"
+            home.mkdir()
+            _clone(owner, repo, dest, str(home), limits)
+            files = _list_tree(dest, str(home), limits)
+            return GitRepoTree(
+                owner=owner,
+                repo=repo,
+                files=files,
+                total_files=len(files),
+                max_file_bytes=limits.max_file_bytes,
+            )
+        except OSError:
+            logger.exception("git import: filesystem error")
+            raise GitImportError("documents_git_clone_failed")
+        finally:
+            shutil.rmtree(tmp, onerror=_log_rmtree_error)
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        _SLOTS.release()

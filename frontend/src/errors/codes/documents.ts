@@ -77,6 +77,7 @@ export const DOCUMENT_ERROR_CODES = [
   'documents_download_storage_failed',
   'documents_file_not_found_disk',
   'documents_file_not_found_storage',
+  'documents_git_busy',
   'documents_git_clone_failed',
   'documents_git_host_not_allowed',
   'documents_git_repo_too_large',

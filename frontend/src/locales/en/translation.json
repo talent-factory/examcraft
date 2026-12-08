@@ -727,6 +727,7 @@
         "selectNone": "Select none",
         "tooLarge": "too large (max. {{max}})",
         "clear": "Reset",
+        "empty": "The repository contains no files.",
         "importPending": "Importing the selected files will follow in a later step."
       }
     },
@@ -3448,11 +3449,12 @@
     "documents_git_url_invalid": "Invalid repository URL. Expected https://github.com/<owner>/<repository>.",
     "documents_git_host_not_allowed": "Only public repositories on github.com are supported.",
     "documents_git_repo_unavailable": "Repository not found or not public.",
-    "documents_git_repo_too_large": "The repository is too large (limit: %{limit_mb} MB).",
-    "documents_git_too_many_files": "The repository contains too many files (limit: %{limit}).",
-    "documents_git_timeout": "Loading the repository took too long (limit: %{seconds} s).",
+    "documents_git_repo_too_large": "The repository is too large (limit: {{limit_mb}} MB).",
+    "documents_git_too_many_files": "The repository contains too many files (limit: {{limit}}).",
+    "documents_git_timeout": "Loading the repository took too long (limit: {{seconds}} s).",
     "documents_git_clone_failed": "The repository could not be loaded. Please try again later.",
     "documents_git_unavailable": "Git import is not available on this server.",
+    "documents_git_busy": "Git import is busy right now. Please try again in a moment.",
     "documents_invalid_filter": "Invalid filter value.",
     "documents_invalid_status": "Invalid status filter",
     "documents_list_failed": "Failed to load document list",
