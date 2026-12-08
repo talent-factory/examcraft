@@ -4211,11 +4211,10 @@
       "hk": "Competenza",
       "total": "Totale",
       "unspec": "LN ?",
-      "unassigned": "Senza assegnazione HK",
+      "unassigned": "Senza assegnazione HK (tutti i framework)",
       "empty": "Questo framework non contiene competenze.",
       "err": "Impossibile caricare la copertura.",
-      "close": "Chiudi",
-      "gap": "Nessuna domanda"
+      "close": "Chiudi"
     }
   },
   "releaseNotes": {

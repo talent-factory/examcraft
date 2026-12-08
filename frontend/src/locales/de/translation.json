@@ -4211,11 +4211,10 @@
       "hk": "Handlungskompetenz",
       "total": "Total",
       "unspec": "LN ?",
-      "unassigned": "Ohne HK-Zuordnung",
+      "unassigned": "Ohne HK-Zuordnung (alle Rahmen)",
       "empty": "Dieser Rahmen enthält keine Handlungskompetenzen.",
       "err": "Abdeckung konnte nicht geladen werden.",
-      "close": "Schliessen",
-      "gap": "Keine Fragen"
+      "close": "Schliessen"
     }
   },
   "releaseNotes": {

@@ -376,7 +376,8 @@ class FrameworkCoverageOut(BaseModel):
     status: Literal["approved", "all"]
     competencies: List[CompetencyCoverageOut]
     # Visible questions without a competency (legacy data), reported
-    # explicitly instead of silently dropped. Not framework-specific.
+    # explicitly instead of silently dropped. Not framework-specific, hence
+    # NOT part of ``total`` (which counts this framework's HKs only).
     unassigned: LnDistribution
     total: int
 
@@ -451,7 +452,6 @@ async def get_framework_coverage(
     for competency_id, ln_level, count in rows:
         if competency_id is None:
             _add_to(unassigned, ln_level, count)
-            total += count
         elif competency_id in by_id:
             _add_to(by_id[competency_id], ln_level, count)
             total += count

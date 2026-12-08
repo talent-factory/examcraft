@@ -4187,11 +4187,10 @@
       "hk": "Competency",
       "total": "Total",
       "unspec": "LN ?",
-      "unassigned": "Without HK assignment",
+      "unassigned": "Without HK assignment (all frameworks)",
       "empty": "This framework has no competencies.",
       "err": "Coverage could not be loaded.",
-      "close": "Close",
-      "gap": "No questions"
+      "close": "Close"
     },
     "filter": {
       "all": "All",

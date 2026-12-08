@@ -502,7 +502,7 @@ def test_coverage_counts_approved_by_hk_and_ln(api_client, test_db, seeded_user)
     assert by_code["B2"]["total"] == 1
     assert by_code["B2"]["unspecified"] == 1
     assert body["unassigned"]["total"] == 1
-    assert body["total"] == 5
+    assert body["total"] == 4  # excludes the unassigned question
 
 
 def test_coverage_status_all_includes_pending(api_client, test_db, seeded_user):
@@ -557,3 +557,161 @@ def test_coverage_private_framework_hidden_from_other_user(test_db, seeded_user)
     r = other.get(f"/api/v1/competency-frameworks/{fw_id}/coverage")
     assert r.status_code == 404
     app.dependency_overrides.clear()
+
+
+def _mk_fw(client, name="Modul Extra"):
+    return client.post(
+        "/api/v1/competency-frameworks",
+        json={
+            "name": name,
+            "rendered_text": _RENDERED_WITH_HK,
+            "language": "de",
+            "visibility": "institution",
+        },
+    ).json()
+
+
+def test_coverage_excludes_archived_rejected_withdrawn_and_other_frameworks(
+    api_client, test_db, seeded_user
+):
+    from datetime import datetime
+
+    from models.question_review import QuestionReviewVisibility
+    from tests.review_workflow_support import make_question
+
+    user, inst = seeded_user
+    fw = _mk_fw(api_client)
+    other = _mk_fw(api_client, "Anderer Rahmen")
+    b1 = {c["code"]: c["id"] for c in fw["competencies"]}["B1"]
+    other_b1 = {c["code"]: c["id"] for c in other["competencies"]}["B1"]
+
+    def q(status, comp, **kw):
+        return make_question(
+            test_db,
+            inst.id,
+            user.id,
+            status=status,
+            competency_id=comp,
+            ln_level=2,
+            visibility=QuestionReviewVisibility.INSTITUTION,
+            **kw,
+        )
+
+    q("approved", b1)  # counts
+    q("approved", b1, archived_at=datetime(2026, 1, 1))  # archived
+    q("rejected", b1)
+    q("approved", other_b1)  # belongs to another framework
+    test_db.commit()
+
+    for status in ("approved", "all"):
+        r = api_client.get(
+            f"/api/v1/competency-frameworks/{fw['id']}/coverage",
+            params={"status": status},
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["total"] == 1, status
+        assert body["unassigned"]["total"] == 0, status
+        assert {c["code"]: c["total"] for c in body["competencies"]} == {
+            "B1": 1,
+            "B2": 0,
+        }
+
+
+def test_coverage_respects_question_visibility(test_db, seeded_user):
+    from models.auth import Institution, User
+    from models.question_review import QuestionReviewVisibility
+    from tests.review_workflow_support import make_question
+
+    owner, inst = seeded_user
+    owner_client = _make_client(test_db, owner.id, owner.institution_id)
+    fw = _mk_fw(owner_client)
+    b1 = fw["competencies"][0]["id"]
+
+    colleague = User(
+        email="kollege@example.com",
+        first_name="Kol",
+        last_name="Lege",
+        institution_id=inst.id,
+        status="active",
+        password_hash="dummy_hash",
+    )
+    foreign_inst = Institution(
+        name="Fremd",
+        slug="fremd-cov",
+        subscription_tier="professional",
+        max_users=10,
+        max_documents=100,
+        max_questions_per_month=1000,
+    )
+    test_db.add_all([colleague, foreign_inst])
+    test_db.flush()
+
+    def q(author_id, institution_id, visibility):
+        make_question(
+            test_db,
+            institution_id,
+            author_id,
+            status="approved",
+            competency_id=b1,
+            ln_level=1,
+            visibility=visibility,
+        )
+
+    q(owner.id, inst.id, QuestionReviewVisibility.PRIVATE)  # own private: counts
+    q(colleague.id, inst.id, QuestionReviewVisibility.PRIVATE)  # hidden
+    q(colleague.id, inst.id, QuestionReviewVisibility.INSTITUTION)  # counts
+    q(colleague.id, foreign_inst.id, QuestionReviewVisibility.INSTITUTION)  # foreign
+    test_db.commit()
+
+    r = owner_client.get(f"/api/v1/competency-frameworks/{fw['id']}/coverage")
+    assert r.status_code == 200, r.text
+    assert r.json()["total"] == 2
+    app.dependency_overrides.clear()
+
+
+def test_coverage_uses_version_of_the_chosen_view(api_client, test_db, seeded_user):
+    """approved v1 (B1/LN1) plus open v2 (B2/LN3): pool shows v1, `all` the head."""
+    from models.question_review import QuestionReviewVisibility
+    from models.question_version import QuestionVersion
+    from tests.review_workflow_support import make_question
+
+    user, inst = seeded_user
+    fw = _mk_fw(api_client)
+    ids = {c["code"]: c["id"] for c in fw["competencies"]}
+    q = make_question(
+        test_db,
+        inst.id,
+        user.id,
+        status="approved",
+        competency_id=ids["B1"],
+        ln_level=1,
+        visibility=QuestionReviewVisibility.INSTITUTION,
+    )
+    test_db.add(
+        QuestionVersion(
+            question_id=q.id,
+            version_number=2,
+            question_text="v2",
+            question_type="open_ended",
+            difficulty="easy",
+            topic="t",
+            review_status="pending",
+            competency_id=ids["B2"],
+            ln_level=3,
+        )
+    )
+    test_db.commit()
+
+    def cov(status):
+        body = api_client.get(
+            f"/api/v1/competency-frameworks/{fw['id']}/coverage",
+            params={"status": status},
+        ).json()
+        return {c["code"]: c for c in body["competencies"]}, body["total"]
+
+    pool, pool_total = cov("approved")
+    head, head_total = cov("all")
+    assert pool_total == head_total == 1
+    assert pool["B1"]["by_ln"]["1"] == 1 and pool["B2"]["total"] == 0
+    assert head["B2"]["by_ln"]["3"] == 1 and head["B1"]["total"] == 0

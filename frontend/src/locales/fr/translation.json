@@ -4211,11 +4211,10 @@
       "hk": "Compétence",
       "total": "Total",
       "unspec": "LN ?",
-      "unassigned": "Sans attribution HK",
+      "unassigned": "Sans attribution HK (tous les référentiels)",
       "empty": "Ce référentiel ne contient aucune compétence.",
       "err": "La couverture n'a pas pu être chargée.",
-      "close": "Fermer",
-      "gap": "Aucune question"
+      "close": "Fermer"
     }
   },
   "releaseNotes": {

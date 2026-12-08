@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import CompetencyCoverageDialog from '../CompetencyCoverageDialog';
@@ -45,7 +45,7 @@ it('zeigt pro HK eine Zeile und die Zeile ohne Zuordnung', async () => {
   renderDialog();
   expect(await screen.findByText('B1 kommunizieren')).toBeInTheDocument();
   expect(screen.getByText('B2 argumentieren')).toBeInTheDocument();
-  expect(screen.getByText('Ohne HK-Zuordnung')).toBeInTheDocument();
+  expect(screen.getByText('Ohne HK-Zuordnung (alle Rahmen)')).toBeInTheDocument();
   expect(competencyFrameworksApi.getCoverage).toHaveBeenCalledWith(7, 'approved');
 });
 
@@ -60,4 +60,23 @@ it('zeigt eine Fehlermeldung, wenn das Laden scheitert', async () => {
   (competencyFrameworksApi.getCoverage as jest.Mock).mockRejectedValue(new Error('x'));
   renderDialog();
   expect(await screen.findByText('Abdeckung konnte nicht geladen werden.')).toBeInTheDocument();
+});
+
+it('zeigt die Zählwerte in der richtigen LN-Spalte', async () => {
+  renderDialog();
+  const row = (await screen.findByText('B1 kommunizieren')).closest('tr') as HTMLElement;
+  const cells = within(row).getAllByRole('cell').map((c) => c.textContent);
+  // HK, LN 1..4, LN ?, Total
+  expect(cells).toEqual(['B1 kommunizieren', '2', '0', '0', '0', '0', '2']);
+});
+
+it('zeigt einen Hinweis, wenn der Rahmen keine HK enthält', async () => {
+  (competencyFrameworksApi.getCoverage as jest.Mock).mockResolvedValue({
+    ...response('approved'),
+    competencies: [],
+  });
+  renderDialog();
+  expect(
+    await screen.findByText('Dieser Rahmen enthält keine Handlungskompetenzen.')
+  ).toBeInTheDocument();
 });
