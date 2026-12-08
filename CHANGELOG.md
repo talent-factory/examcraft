@@ -9,6 +9,18 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **Semantische Ähnlichkeitssuche über Fragen (EXAMCRAFT-16):** Genehmigte
+  Fragen werden in einer eigenen Qdrant-Collection `questions` indiziert
+  (nur IDs im Payload). `GET /api/v1/exams/approved-questions/{id}/similar`
+  liefert ähnliche Fragen der eigenen Institution, Sichtbarkeit und Status
+  werden gegen die Datenbank geprüft. Die Vorschau im Prüfungskomponisten
+  zeigt sie auf Wunsch an. Der Index wird nach Genehmigung, Archivierung,
+  Rückzug und Löschung per Celery nachgeführt;
+  `scripts/backfill_question_index.py` baut ihn für Bestandsfragen auf.
+  Ohne Premium/Qdrant antwortet der Endpunkt mit 503.
+
 ## [1.20.0] - 2026-12-06
 
 ### Added

@@ -142,6 +142,16 @@ export interface ApprovedQuestionDetail {
   source_documents: ApprovedQuestionSourceDocument[];
 }
 
+export interface SimilarQuestion {
+  id: number;
+  question_text: string;
+  question_type: string;
+  difficulty: string;
+  topic: string;
+  bloom_level: number | null;
+  similarity_score: number;
+}
+
 export interface DocumentWithQuestions {
   id: number;
   title: string;

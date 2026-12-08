@@ -28,6 +28,7 @@ from utils.question_query import (
     run_list_query,
     validate_paging_and_sort,
 )
+from services import question_index_service as question_index
 from services import question_version_service as qvs
 from services.question_content import (
     content_of,
@@ -1024,6 +1025,74 @@ async def get_approved_question(
         competency=_serialize_competency(content),
         source_documents=source_documents,
     )
+
+
+class SimilarQuestionOut(BaseModel):
+    """EXAMCRAFT-16: one hit of the semantic "similar questions" search."""
+
+    id: int
+    question_text: str
+    question_type: str
+    difficulty: str
+    topic: str
+    bloom_level: Optional[int] = None
+    similarity_score: float
+
+
+class SimilarQuestionsOut(BaseModel):
+    questions: List[SimilarQuestionOut]
+
+
+@router.get(
+    "/approved-questions/{question_id}/similar",
+    response_model=SimilarQuestionsOut,
+)
+async def get_similar_questions(
+    question_id: int,
+    request: Request,
+    limit: int = Query(5, ge=1, le=20),
+    current_user: User = Depends(require_permission("create_exams")),
+    db: Session = Depends(get_db),
+):
+    """EXAMCRAFT-16: approved questions similar in meaning, best match first.
+
+    The vector search is limited to the caller's institution; visibility,
+    archive and approval state are then checked against the database like in
+    the question pool. A question of a foreign institution is a 404. 503 if
+    the semantic index is not available (Core deployment, Qdrant outage).
+    """
+    locale = get_request_locale(request, current_user)
+    tenant_context = get_tenant_context(current_user)
+    query = db.query(QuestionReview).filter(QuestionReview.id == question_id)
+    question = TenantFilter.filter_by_tenant(
+        query, QuestionReview, tenant_context
+    ).first()
+    if question is None:
+        raise api_error(404, "approved_question_not_found", locale)
+
+    try:
+        hits = await question_index.find_similar(db, current_user, question, limit)
+    except question_index.IndexUnavailableError as exc:
+        logger.warning("similar questions unavailable for %s: %s", question_id, exc)
+        raise api_error(503, "approved_question_similar_unavailable", locale)
+
+    result = []
+    for hit, score in hits:
+        content = qvs.get_current_approved_version(hit)
+        if content is None:
+            continue
+        result.append(
+            SimilarQuestionOut(
+                id=hit.id,
+                question_text=content.question_text,
+                question_type=content.question_type,
+                difficulty=content.difficulty,
+                topic=content.topic,
+                bloom_level=content.bloom_level,
+                similarity_score=round(score, 4),
+            )
+        )
+    return SimilarQuestionsOut(questions=result)
 
 
 @router.get("/{exam_id}", response_model=ExamDetailOut)

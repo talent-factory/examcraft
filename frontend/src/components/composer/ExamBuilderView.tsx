@@ -392,6 +392,7 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
       {/* TF-405: read-only preview modal, shared by both panels */}
       <QuestionPreviewModal
         questionId={previewQuestionId}
+        onOpenQuestion={setPreviewQuestionId}
         isAdded={previewQuestionId !== null && addedQuestionIds.has(previewQuestionId)}
         canEdit={isDraft}
         onAdd={() => {

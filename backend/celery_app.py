@@ -305,6 +305,7 @@ celery_app = Celery(
     include=[
         "tasks.document_tasks",
         "tasks.question_tasks",
+        "tasks.question_index_tasks",  # EXAMCRAFT-16 semantic question index
         # "tasks.rag_tasks",  # Requires Premium RAGService
         "tasks.session_cleanup",
         "tasks.feedback_tasks",
@@ -481,6 +482,12 @@ celery_app.conf.task_routes = {
         "routing_key": "document.process",
     },
     "tasks.rag_tasks.create_embeddings": {
+        "queue": "rag_embedding",
+        "routing_key": "rag.embed",
+    },
+    # EXAMCRAFT-16: reuse the consumed embedding queue (an unrouted task would
+    # land on the unconsumed default queue).
+    "tasks.question_index_tasks.sync_question_index": {
         "queue": "rag_embedding",
         "routing_key": "rag.embed",
     },
