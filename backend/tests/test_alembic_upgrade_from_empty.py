@@ -229,27 +229,74 @@ def _alembic(url: str, *args: str) -> None:
     )
 
 
-def test_head_migration_downgrades_and_upgrades_again(empty_db_url):
+def _schema_snapshot(engine) -> dict:
+    """Tables with columns, indexes, unique/foreign/check constraints (by name)."""
+    insp = inspect(engine)
+    snap = {}
+    for table in sorted(insp.get_table_names()):
+        snap[table] = {
+            "columns": sorted(
+                (c["name"], str(c["type"]), c["nullable"], str(c.get("default")))
+                for c in insp.get_columns(table)
+            ),
+            "indexes": sorted(
+                (i["name"], tuple(i["column_names"]), i["unique"])
+                for i in insp.get_indexes(table)
+            ),
+            "unique": sorted(
+                (u["name"], tuple(u["column_names"]))
+                for u in insp.get_unique_constraints(table)
+            ),
+            "foreign_keys": sorted(
+                (
+                    f["name"],
+                    tuple(f["constrained_columns"]),
+                    f["referred_table"],
+                    str(f.get("options")),
+                )
+                for f in insp.get_foreign_keys(table)
+            ),
+            "checks": sorted(
+                (c["name"], c["sqltext"]) for c in insp.get_check_constraints(table)
+            ),
+        }
+    return snap
+
+
+def test_head_migration_downgrade_restores_previous_schema(empty_db_url):
     """The newest migration must be reversible and re-appliable.
 
     ``upgrade head`` alone (test above) never runs a ``downgrade()``; a broken
-    one stays hidden until someone needs to roll back. Replays the chain, steps
-    one revision back, forward again, and requires the same schema as the models.
+    one stays hidden until someone needs to roll back. Snapshots the schema at
+    the parent revision, applies the head, steps back and requires the very same
+    schema, then applies the head again and requires the models' schema. Runs on
+    an empty database, so data-dependent downgrades are not exercised.
     """
     url = empty_db_url.render_as_string(hide_password=False)
     scripts = ScriptDirectory.from_config(Config(str(_BACKEND_DIR / "alembic.ini")))
     head = scripts.get_current_head()
     previous = scripts.get_revision(head).down_revision
+    if not isinstance(previous, str):
+        pytest.skip(
+            "head is a merge migration: `downgrade -1` is ambiguous for alembic"
+        )
 
-    _alembic(url, "upgrade", "head")
-    _alembic(url, "downgrade", "-1")
     engine = create_engine(empty_db_url)
     try:
+        _alembic(url, "upgrade", previous)
+        before = _schema_snapshot(engine)
+        _alembic(url, "upgrade", head)
+        _alembic(url, "downgrade", "-1")
         with engine.connect() as conn:
-            current = MigrationContext.configure(conn).get_current_revision()
-        if isinstance(previous, str):  # a merge migration has several parents
-            assert current == previous, "downgrade -1 did not reach the parent"
-        assert current != head
+            assert MigrationContext.configure(conn).get_current_revision() == previous
+        after = _schema_snapshot(engine)
+        changed = sorted(
+            t for t in before.keys() | after.keys() if before.get(t) != after.get(t)
+        )
+        assert not changed, (
+            f"downgrade of {head} did not restore the schema of {previous}: {changed}"
+        )
+
         _alembic(url, "upgrade", "head")
         _import_all_models()
         with engine.connect() as conn:
