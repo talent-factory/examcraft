@@ -50,7 +50,9 @@ _OWNER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 _REPO_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 
 # Pre-selected in the tree: course documents and common source files.
-DOCUMENT_EXTENSIONS = frozenset({".pdf", ".doc", ".docx", ".txt", ".md", ".rst"})
+# Every entry must be accepted by DocumentService (EXAMCRAFT-292: ".rst" is not,
+# so it stays selectable by hand but is never pre-selected).
+DOCUMENT_EXTENSIONS = frozenset({".pdf", ".doc", ".docx", ".txt", ".md"})
 # Single source: the extensions the document processors accept as code.
 CODE_EXTENSIONS = frozenset(CODE_LANGUAGES)
 PRESELECT_EXTENSIONS = DOCUMENT_EXTENSIONS | CODE_EXTENSIONS

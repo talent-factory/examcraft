@@ -57,6 +57,12 @@ def test_git_preselection_matches_processor_allowlist():
     assert CODE_EXTENSIONS <= PRESELECT_EXTENSIONS
 
 
+@pytest.mark.parametrize("ext", sorted(PRESELECT_EXTENSIONS))
+def test_every_preselected_extension_is_importable(service, ext):
+    """EXAMCRAFT-292: nothing pre-selected in the Git tree may be rejected."""
+    assert service._is_supported_format(f"docs/file{ext}")
+
+
 # --- notebooks -------------------------------------------------------------
 
 
