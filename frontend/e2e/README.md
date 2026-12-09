@@ -125,6 +125,25 @@ npx playwright install
 - **Protected Endpoints** - 401 without auth
 - **URL Configuration** - No hardcoded localhost in production
 
+### ✅ Git-Import (`git-import.spec.ts`, EXAMCRAFT-278/293)
+
+- **Happy Path (gemockt)** - URL prüfen, Dateien auswählen, importieren (die drei
+  Git-Endpunkte beantwortet `page.route`), danach ein Bibliotheksdokument für die
+  Fragengenerierung wählen. Der RAG-Schritt braucht Vektoren (Premium); die
+  Bibliotheksantwort wird dafür für das Seed-Dokument gepatcht.
+- **Echter Import (opt-in)** - mit `E2E_GIT_REAL_IMPORT=1` wird `README.md` aus
+  `octocat/Spoon-Knife` über die ungemockten Endpunkte und den Celery-Worker
+  importiert (Netzzugang zu github.com nötig).
+- Voraussetzungen: Backend mit `E2E_TEST_LOGIN=true` und
+  `RATE_LIMIT_ENABLED=false`, RabbitMQ plus Celery-Worker (Uploads und Import
+  laufen asynchron), geseedeter E2E-User.
+- Wegwerf-Stack auf anderen Ports: `E2E_BASE_URL` (Frontend) und `E2E_API_URL`
+  (Backend) setzen, Backend mit passendem `CORS_ORIGINS` starten.
+- **CI**: bewusst (noch) nicht aufgenommen. Der Job `e2e-smoke` hat weder
+  RabbitMQ noch Worker; der Test bräuchte beides. Empfehlung: bei Bedarf als
+  eigenes Ticket Broker und Worker im Job ergänzen und nur den gemockten Test
+  laufen lassen; der echte Import bleibt opt-in (Netz, Drittsystem).
+
 ### 🔜 Geplante Tests
 
 - Document Upload & Management
