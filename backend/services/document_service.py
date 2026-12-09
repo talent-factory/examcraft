@@ -340,6 +340,12 @@ class DocumentService:
             return False
 
         try:
+            # Provenance lives in the document row (``source_info``) and, for
+            # Git imports, as a copy in the job row; drop both together. Done
+            # before the irreversible file delete: if it fails, nothing is
+            # lost and the whole delete rolls back (fail-closed).
+            self._scrub_git_import_job(document, db)
+
             # Delete file from storage
             if self.use_s3 and document.file_path.startswith("uploads/"):
                 # S3 Storage: Delete from S3
@@ -356,10 +362,6 @@ class DocumentService:
                 # Local Storage: Delete from disk
                 os.remove(document.file_path)
                 logger.info(f"Deleted file from disk: {document.file_path}")
-
-            # Provenance lives in the document row (``source_info``) and, for
-            # Git imports, as a copy in the job row; drop both together.
-            self._scrub_git_import_job(document, db)
 
             # Delete from database
             db.delete(document)
@@ -382,7 +384,8 @@ class DocumentService:
         the document (the job only cascades with the *user*), so the entry is
         redacted in the caller's transaction (EXAMCRAFT-278). Jobs that have
         not finished are left alone: their task still needs ``selected_paths``
-        to stay idempotent. No commit here.
+        to stay idempotent (known gap: the task may write the entry back
+        until it finishes). The audit log keeps its own record. No commit here.
         """
         from sqlalchemy.orm.attributes import flag_modified
 
@@ -391,19 +394,34 @@ class DocumentService:
         info = document.source_info or {}
         job_id = info.get("git_import_job_id")
         path = info.get("path")
-        if info.get("type") != "git" or not isinstance(job_id, int):
+        if (
+            info.get("type") != "git"
+            or not isinstance(job_id, int)
+            or isinstance(job_id, bool)
+        ):
             return
-        job = db.get(GitImportJob, job_id)
+        # Row lock: two documents of one job deleted concurrently must not
+        # overwrite each other's redaction (lost update).
+        job = (
+            db.query(GitImportJob)
+            .filter(GitImportJob.id == job_id)
+            .with_for_update()
+            .one_or_none()
+        )
         if job is None or job.status not in ("succeeded", "partial", "failed"):
             return
-        job.results = [
-            (
-                {k: v for k, v in entry.items() if k not in ("path", "document_id")}
-                if isinstance(entry, dict) and entry.get("document_id") == document.id
-                else entry
-            )
-            for entry in (job.results or [])
-        ]
+        redacted = False
+        results = []
+        for entry in job.results or []:
+            if isinstance(entry, dict) and entry.get("document_id") == document.id:
+                entry = {
+                    k: v for k, v in entry.items() if k not in ("path", "document_id")
+                }
+                redacted = True
+            results.append(entry)
+        if not redacted:
+            return
+        job.results = results
         job.selected_paths = [p for p in (job.selected_paths or []) if p != path]
         flag_modified(job, "results")
         flag_modified(job, "selected_paths")

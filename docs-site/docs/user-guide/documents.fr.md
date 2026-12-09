@@ -74,7 +74,7 @@ Sous la zone de téléchargement se trouve le bloc **Importer depuis un dépôt 
 
 | Type | Extensions |
 |----|-------------|
-| Documents | `.pdf`, `.doc`, `.docx`, `.txt`, `.md`, `.rst` |
+| Documents | `.pdf`, `.doc`, `.docx`, `.txt`, `.md` |
 | Code source | `.py`, `.java`, `.kt`, `.js`, `.jsx`, `.ts`, `.tsx`, `.c`, `.h`, `.cpp`, `.hpp`, `.cs`, `.go`, `.rs`, `.rb`, `.php`, `.sql`, `.sh`, `.html`, `.css`, `.json`, `.yml`, `.yaml`, `.toml` |
 | Notebooks | `.ipynb` (cellules de code et de markdown) |
 
@@ -84,7 +84,7 @@ Les liens symboliques et les sous-modules sont ignorés.
 
 | Limite | Valeur par défaut |
 |----|-------|
-| Fichiers par import | 2000 |
+| Fichiers dans le dépôt | 2000 (les dépôts plus grands ne peuvent pas être vérifiés) |
 | Taille d'un fichier | 10 Mo (les fichiers plus volumineux ne sont pas sélectionnables) |
 | Taille du dépôt | 100 Mo |
 | Durée maximale de lecture | 60 secondes |
@@ -95,7 +95,7 @@ Ces valeurs sont des réglages par défaut et peuvent être adaptées par votre 
     - Seuls les dépôts **publics** sur `github.com` sont supportés. Les dépôts privés et les autres fournisseurs ne sont pas possibles.
     - L'import est un **instantané unique** : après l'import, ExamCraft affiche la branche et le commit. Les modifications ultérieures du dépôt ne sont pas reprises automatiquement ; réimportez les fichiers si nécessaire.
     - L'origine (dépôt, commit, chemin du fichier) est affichée dans la liste des documents et dans la référence de source des questions.
-    - Lorsque vous **supprimez** un document importé, ses données d'origine sont supprimées également.
+    - Lorsque vous **supprimez** un document importé, ses données d'origine sont supprimées également (pas pendant que l'import est en cours ; l'entrée du journal d'audit reste).
     - Avant l'import, vérifiez que vous avez le droit d'utiliser le contenu (licence du dépôt).
 
 ## Bibliothèque de documents

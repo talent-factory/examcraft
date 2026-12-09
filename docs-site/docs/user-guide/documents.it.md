@@ -74,7 +74,7 @@ Sotto l'area di caricamento trovi il blocco **Importa da repository Git**. Perme
 
 | Tipo | Estensioni |
 |----|-------------|
-| Documenti | `.pdf`, `.doc`, `.docx`, `.txt`, `.md`, `.rst` |
+| Documenti | `.pdf`, `.doc`, `.docx`, `.txt`, `.md` |
 | Codice sorgente | `.py`, `.java`, `.kt`, `.js`, `.jsx`, `.ts`, `.tsx`, `.c`, `.h`, `.cpp`, `.hpp`, `.cs`, `.go`, `.rs`, `.rb`, `.php`, `.sql`, `.sh`, `.html`, `.css`, `.json`, `.yml`, `.yaml`, `.toml` |
 | Notebook | `.ipynb` (celle di codice e markdown) |
 
@@ -84,7 +84,7 @@ I collegamenti simbolici e i sottomoduli vengono ignorati.
 
 | Limite | Valore predefinito |
 |----|-------|
-| File per importazione | 2000 |
+| File nel repository | 2000 (i repository più grandi non possono essere verificati) |
 | Dimensione di un file | 10 MB (i file più grandi non sono selezionabili) |
 | Dimensione del repository | 100 MB |
 | Limite di tempo per la lettura | 60 secondi |
@@ -95,7 +95,7 @@ Sono valori predefiniti e possono essere modificati dalla tua amministrazione.
     - Sono supportati solo repository **pubblici** su `github.com`. Repository privati e altri fornitori non sono possibili.
     - L'importazione è un'**istantanea unica**: dopo l'importazione ExamCraft mostra branch e commit. Le modifiche successive nel repository non vengono riprese automaticamente; reimporta i file se necessario.
     - L'origine (repository, commit, percorso del file) è mostrata nell'elenco dei documenti e nel riferimento alla fonte delle domande.
-    - Quando **elimini** un documento importato, vengono rimossi anche i suoi dati di origine.
+    - Quando **elimini** un documento importato, vengono rimossi anche i suoi dati di origine (non mentre l'importazione è ancora in corso; la voce del registro di audit rimane).
     - Prima dell'importazione verifica di poter usare i contenuti (licenza del repository).
 
 ## Libreria documenti

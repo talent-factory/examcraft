@@ -74,7 +74,7 @@ Below the upload area you will find the **Import from Git repository** block. It
 
 | Kind | Extensions |
 |----|-------------|
-| Documents | `.pdf`, `.doc`, `.docx`, `.txt`, `.md`, `.rst` |
+| Documents | `.pdf`, `.doc`, `.docx`, `.txt`, `.md` |
 | Source code | `.py`, `.java`, `.kt`, `.js`, `.jsx`, `.ts`, `.tsx`, `.c`, `.h`, `.cpp`, `.hpp`, `.cs`, `.go`, `.rs`, `.rb`, `.php`, `.sql`, `.sh`, `.html`, `.css`, `.json`, `.yml`, `.yaml`, `.toml` |
 | Notebooks | `.ipynb` (code and markdown cells) |
 
@@ -84,7 +84,7 @@ Symbolic links and submodules are skipped.
 
 | Limit | Default |
 |----|-------|
-| Files per import | 2000 |
+| Files in the repository | 2000 (larger repositories cannot be checked) |
 | Size of one file | 10 MB (larger files cannot be selected) |
 | Size of the repository | 100 MB |
 | Time limit for reading | 60 seconds |
@@ -95,7 +95,7 @@ These are default values and can be adjusted by your administration.
     - Only **public** repositories on `github.com` are supported. Private repositories and other providers are not possible.
     - The import is a **one-time snapshot**: after the import, ExamCraft shows the branch and commit. Later changes in the repository are not picked up automatically; import the files again if needed.
     - The origin (repository, commit, file path) is shown in the document list and in the source reference of questions.
-    - When you **delete** an imported document, its origin data is removed as well.
+    - When you **delete** an imported document, its origin data is removed as well (not while the import is still running; the audit log entry of the action remains).
     - Before importing, check that you are allowed to use the content (licence of the repository).
 
 ## Document Library

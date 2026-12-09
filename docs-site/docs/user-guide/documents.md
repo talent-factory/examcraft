@@ -74,7 +74,7 @@ Unterhalb des Upload-Bereichs finden Sie den Block **Aus Git-Repository importie
 
 | Art | Erweiterungen |
 |----|-------------|
-| Dokumente | `.pdf`, `.doc`, `.docx`, `.txt`, `.md`, `.rst` |
+| Dokumente | `.pdf`, `.doc`, `.docx`, `.txt`, `.md` |
 | Quellcode | `.py`, `.java`, `.kt`, `.js`, `.jsx`, `.ts`, `.tsx`, `.c`, `.h`, `.cpp`, `.hpp`, `.cs`, `.go`, `.rs`, `.rb`, `.php`, `.sql`, `.sh`, `.html`, `.css`, `.json`, `.yml`, `.yaml`, `.toml` |
 | Notebooks | `.ipynb` (Code- und Markdown-Zellen) |
 
@@ -84,7 +84,7 @@ Symbolische Links und Submodule werden übersprungen.
 
 | Limit | Standardwert |
 |----|-------|
-| Dateien pro Import | 2000 |
+| Dateien im Repository | 2000 (grössere Repositories können nicht geprüft werden) |
 | Grösse einer Datei | 10 MB (grössere Dateien sind nicht auswählbar) |
 | Grösse des Repositories | 100 MB |
 | Zeitlimit für das Auslesen | 60 Sekunden |
@@ -95,7 +95,7 @@ Die Werte sind Standardeinstellungen und können von Ihrer Administration angepa
     - Es werden nur **öffentliche** Repositories auf `github.com` unterstützt. Private Repositories und andere Anbieter sind nicht möglich.
     - Der Import ist eine **einmalige Momentaufnahme**: Nach dem Import zeigt ExamCraft Branch und Commit an. Spätere Änderungen im Repository werden nicht automatisch übernommen; importieren Sie die Dateien bei Bedarf erneut.
     - Die Herkunft (Repository, Commit, Dateipfad) wird in der Dokumentliste und bei der Quellenangabe von Fragen angezeigt.
-    - Beim **Löschen** eines importierten Dokuments werden auch dessen Herkunftsangaben entfernt.
+    - Beim **Löschen** eines importierten Dokuments werden auch dessen Herkunftsangaben entfernt (nicht während der Import noch läuft; die Protokollierung der Aktion bleibt bestehen).
     - Prüfen Sie vor dem Import, ob Sie die Inhalte verwenden dürfen (Lizenz des Repositories).
 
 ## Dokumentenbibliothek

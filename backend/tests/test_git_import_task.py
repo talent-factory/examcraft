@@ -952,3 +952,92 @@ def test_deleting_document_of_running_job_keeps_job_paths(test_db, user):
 
     test_db.refresh(job)
     assert job.selected_paths == ["docs/a.md"]
+
+
+def test_scrub_failure_aborts_delete_before_file_removal(test_db, user):
+    """Fail-closed: a failing scrub must not leave a deleted file behind."""
+    from services.document_service import DocumentService
+
+    job = _job(test_db, user, ["docs/a.md"])
+    _run(test_db, job, _workspace([("docs/a.md", 5)]))
+    doc = _docs(test_db, user).one()
+    doc_id = doc.id
+
+    svc = DocumentService()
+    with (
+        patch.object(
+            DocumentService, "_scrub_git_import_job", side_effect=RuntimeError("boom")
+        ),
+        patch("services.document_service.os.remove") as remove,
+        patch("services.document_service.os.path.exists", return_value=True),
+    ):
+        assert svc.delete_document(doc_id, test_db) is False
+
+    remove.assert_not_called()
+    assert test_db.get(Document, doc_id) is not None
+
+
+def test_scrub_keeps_failed_entries_and_other_states(test_db, user):
+    from services.document_service import DocumentService
+
+    job = _job(test_db, user, ["docs/a.md", "bad.md"])
+    _run(test_db, job, _workspace([("docs/a.md", 5), ("bad.md", 5)]))
+    job.status = "partial"
+    job.results = [
+        *job.results,
+        {"path": "bad.md", "status": "failed", "error_code": "x"},
+    ]
+    test_db.commit()
+    doc = _docs(test_db, user).filter(Document.original_filename == "a.md").one()
+
+    assert DocumentService().delete_document(doc.id, test_db) is True
+
+    test_db.refresh(job)
+    assert any(
+        r.get("path") == "bad.md" and r["status"] == "failed" for r in job.results
+    )
+    assert not any(r.get("document_id") == doc.id for r in job.results)
+
+
+@pytest.mark.parametrize(
+    "info",
+    [None, {"type": "upload"}, {"type": "git", "git_import_job_id": True}],
+)
+def test_scrub_ignores_documents_without_git_job(test_db, user, info):
+    from services.document_service import DocumentService
+
+    doc = Document(
+        filename="f.txt",
+        original_filename="f.txt",
+        file_path="x",
+        file_size=1,
+        mime_type="text/plain",
+        user_id=user.id,
+        source_info=info,
+    )
+    test_db.add(doc)
+    test_db.commit()
+
+    DocumentService._scrub_git_import_job(doc, test_db)  # must not raise
+
+
+def test_scrub_tolerates_missing_job_and_null_results(test_db, user):
+    from services.document_service import DocumentService
+
+    job = _job(test_db, user, ["a.md"])
+    job.status = "succeeded"
+    job.results = None
+    doc = Document(
+        filename="f.md",
+        original_filename="f.md",
+        file_path="x",
+        file_size=1,
+        mime_type="text/markdown",
+        user_id=user.id,
+        source_info={"type": "git", "git_import_job_id": job.id, "path": "a.md"},
+    )
+    test_db.add(doc)
+    test_db.commit()
+    DocumentService._scrub_git_import_job(doc, test_db)
+    doc.source_info = {"type": "git", "git_import_job_id": 10**9, "path": "a.md"}
+    DocumentService._scrub_git_import_job(doc, test_db)
