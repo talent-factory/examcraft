@@ -357,6 +357,10 @@ class DocumentService:
                 os.remove(document.file_path)
                 logger.info(f"Deleted file from disk: {document.file_path}")
 
+            # Provenance lives in the document row (``source_info``) and, for
+            # Git imports, as a copy in the job row; drop both together.
+            self._scrub_git_import_job(document, db)
+
             # Delete from database
             db.delete(document)
             db.commit()
@@ -368,6 +372,41 @@ class DocumentService:
             logger.error(f"Failed to delete document {document_id}: {str(e)}")
             db.rollback()
             return False
+
+    @staticmethod
+    def _scrub_git_import_job(document: Document, db: Session) -> None:
+        """Remove a deleted document's provenance from its Git import job.
+
+        ``GitImportJob.results`` and ``selected_paths`` keep the repository
+        path and the document id of every imported file. They would outlive
+        the document (the job only cascades with the *user*), so the entry is
+        redacted in the caller's transaction (EXAMCRAFT-278). Jobs that have
+        not finished are left alone: their task still needs ``selected_paths``
+        to stay idempotent. No commit here.
+        """
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from models.git_import_job import GitImportJob
+
+        info = document.source_info or {}
+        job_id = info.get("git_import_job_id")
+        path = info.get("path")
+        if info.get("type") != "git" or not isinstance(job_id, int):
+            return
+        job = db.get(GitImportJob, job_id)
+        if job is None or job.status not in ("succeeded", "partial", "failed"):
+            return
+        job.results = [
+            (
+                {k: v for k, v in entry.items() if k not in ("path", "document_id")}
+                if isinstance(entry, dict) and entry.get("document_id") == document.id
+                else entry
+            )
+            for entry in (job.results or [])
+        ]
+        job.selected_paths = [p for p in (job.selected_paths or []) if p != path]
+        flag_modified(job, "results")
+        flag_modified(job, "selected_paths")
 
     def _get_local_file_path(self, document: Document) -> str:
         """

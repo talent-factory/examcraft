@@ -225,6 +225,27 @@ def test_delete_user_and_gdpr_data_hard_deletes_question_generation_job(test_db)
     assert test_db.get(User, user_id) is None
 
 
+def test_delete_user_and_gdpr_data_hard_deletes_git_import_job(test_db):
+    """EXAMCRAFT-278: Repo-URL und Pfade eines Git-Imports verschwinden mit dem Konto."""
+    from models.git_import_job import GitImportJob
+
+    institution = _make_institution(test_db, "gdpr-del-svc-git")
+    user = _make_user(test_db, institution, "git@gdpr-del-svc-git.ch")
+    job = GitImportJob(
+        user_id=user.id,
+        repo_url="https://github.com/o/r",
+        selected_paths=["docs/a.md"],
+        results=[{"path": "docs/a.md", "status": "imported", "document_id": 1}],
+    )
+    test_db.add(job)
+    test_db.commit()
+    job_id = job.id
+
+    delete_user_and_gdpr_data(test_db, user, action="account_deleted_immediately")
+
+    assert test_db.get(GitImportJob, job_id) is None
+
+
 def test_delete_user_and_gdpr_data_anonymizes_exam(test_db):
     institution = _make_institution(test_db, "gdpr-del-svc-exam")
     user = _make_user(test_db, institution, "exam@gdpr-del-svc-exam.ch")

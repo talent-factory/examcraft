@@ -912,3 +912,43 @@ def test_real_document_service_creates_document_from_git_file(test_db, user, tmp
     assert doc.file_size == len(b"# Hello\n\nWorld\n")
     assert (tmp_path / doc.filename).read_bytes() == b"# Hello\n\nWorld\n"
     apply_async.assert_called_once()
+
+
+def test_deleting_document_removes_provenance_from_job(test_db, user):
+    """EXAMCRAFT-278: no repo path / document id survives in the job row."""
+    from services.document_service import DocumentService
+
+    job = _job(test_db, user, ["docs/a.md", "b.txt"])
+    _run(test_db, job, _workspace([("docs/a.md", 5), ("b.txt", 5)]))
+    docs = {d.original_filename: d for d in _docs(test_db, user).all()}
+    gone, kept = docs["a.md"], docs["b.txt"]
+    gone_id = gone.id
+
+    assert DocumentService().delete_document(gone_id, test_db) is True
+
+    test_db.refresh(job)
+    assert test_db.get(Document, gone_id) is None
+    assert job.selected_paths == ["b.txt"]
+    assert all(r.get("document_id") != gone_id for r in job.results)
+    assert "docs/a.md" not in str(job.results)
+    # The other file keeps its provenance, the redacted entry its status.
+    assert any(
+        r.get("path") == "b.txt" and r.get("document_id") == kept.id
+        for r in job.results
+    )
+    assert [r["status"] for r in job.results].count("imported") == 2
+
+
+def test_deleting_document_of_running_job_keeps_job_paths(test_db, user):
+    from services.document_service import DocumentService
+
+    job = _job(test_db, user, ["docs/a.md"])
+    _run(test_db, job, _workspace([("docs/a.md", 5)]))
+    doc = _docs(test_db, user).one()
+    job.status = "running"
+    test_db.commit()
+
+    assert DocumentService().delete_document(doc.id, test_db) is True
+
+    test_db.refresh(job)
+    assert job.selected_paths == ["docs/a.md"]
