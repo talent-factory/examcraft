@@ -58,6 +58,46 @@ After upload, documents are automatically:
     - Files larger than 50 MB
     - Duplicates
 
+## Import from a Git Repository
+
+Below the upload area you will find the **Import from Git repository** block. It lets you take course material and sample code from a public GitHub repository without downloading the files one by one.
+
+### Steps
+
+1. Enter the repository URL, e.g. `https://github.com/owner/repository`, and click **Check**.
+2. ExamCraft reads the repository's file list. Documents and source code are pre-selected; you can deselect single files or use **Select all** / **Select none**.
+3. Choose the **visibility** (private, team or institution), just like for an upload.
+4. Click **Import selected files**. The import runs in the background; a progress bar shows how many files are done. Failed files are listed with the reason, the others are imported anyway.
+5. Each file appears as a regular document in the library and can be used for question generation like an uploaded document.
+
+### Supported file types
+
+| Kind | Extensions |
+|----|-------------|
+| Documents | `.pdf`, `.doc`, `.docx`, `.txt`, `.md`, `.rst` |
+| Source code | `.py`, `.java`, `.kt`, `.js`, `.jsx`, `.ts`, `.tsx`, `.c`, `.h`, `.cpp`, `.hpp`, `.cs`, `.go`, `.rs`, `.rb`, `.php`, `.sql`, `.sh`, `.html`, `.css`, `.json`, `.yml`, `.yaml`, `.toml` |
+| Notebooks | `.ipynb` (code and markdown cells) |
+
+Symbolic links and submodules are skipped.
+
+### Limits
+
+| Limit | Default |
+|----|-------|
+| Files per import | 2000 |
+| Size of one file | 10 MB (larger files cannot be selected) |
+| Size of the repository | 100 MB |
+| Time limit for reading | 60 seconds |
+
+These are default values and can be adjusted by your administration.
+
+!!! info "Good to know"
+    - Only **public** repositories on `github.com` are supported. Private repositories and other providers are not possible.
+    - The import is a **one-time snapshot**: after the import, ExamCraft shows the branch and commit. Later changes in the repository are not picked up automatically; import the files again if needed.
+    - The origin (repository, commit, file path) is shown in the document list and in the source reference of questions.
+    - When you **delete** an imported document, its origin data is removed as well.
+    - Before importing, check that you are allowed to use the content (licence of the repository).
+
 ## Document Library
 
 The document library displays all uploaded documents in a clear list with filename, upload date, file size, page count, and processing status.

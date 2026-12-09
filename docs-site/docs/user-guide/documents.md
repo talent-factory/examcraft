@@ -58,6 +58,46 @@ Nach dem Upload werden die Dokumente automatisch:
     - Dateien grösser als 50 MB
     - Duplikate
 
+## Aus einem Git-Repository importieren
+
+Unterhalb des Upload-Bereichs finden Sie den Block **Aus Git-Repository importieren**. Damit übernehmen Sie Kursmaterial und Beispielcode aus einem öffentlichen GitHub-Repository, ohne die Dateien einzeln herunterzuladen.
+
+### Ablauf
+
+1. Geben Sie die Repository-URL ein, z. B. `https://github.com/besitzer/repository`, und klicken Sie auf **Prüfen**.
+2. ExamCraft liest die Dateiliste des Repositories. Dokumente und Quellcode sind vorausgewählt; Sie können einzelne Dateien abwählen oder mit **Alle auswählen** / **Keine auswählen** arbeiten.
+3. Wählen Sie die **Sichtbarkeit** (privat, Team oder Institution), genau wie beim Upload.
+4. Klicken Sie auf **Ausgewählte Dateien importieren**. Der Import läuft im Hintergrund; ein Fortschrittsbalken zeigt, wie viele Dateien verarbeitet sind. Fehlgeschlagene Dateien werden mit Grund aufgelistet, die übrigen werden trotzdem importiert.
+5. Jede Datei erscheint als normales Dokument in der Bibliothek und kann wie ein hochgeladenes Dokument für die Fragengenerierung verwendet werden.
+
+### Unterstützte Dateitypen
+
+| Art | Erweiterungen |
+|----|-------------|
+| Dokumente | `.pdf`, `.doc`, `.docx`, `.txt`, `.md`, `.rst` |
+| Quellcode | `.py`, `.java`, `.kt`, `.js`, `.jsx`, `.ts`, `.tsx`, `.c`, `.h`, `.cpp`, `.hpp`, `.cs`, `.go`, `.rs`, `.rb`, `.php`, `.sql`, `.sh`, `.html`, `.css`, `.json`, `.yml`, `.yaml`, `.toml` |
+| Notebooks | `.ipynb` (Code- und Markdown-Zellen) |
+
+Symbolische Links und Submodule werden übersprungen.
+
+### Limits
+
+| Limit | Standardwert |
+|----|-------|
+| Dateien pro Import | 2000 |
+| Grösse einer Datei | 10 MB (grössere Dateien sind nicht auswählbar) |
+| Grösse des Repositories | 100 MB |
+| Zeitlimit für das Auslesen | 60 Sekunden |
+
+Die Werte sind Standardeinstellungen und können von Ihrer Administration angepasst werden.
+
+!!! info "Gut zu wissen"
+    - Es werden nur **öffentliche** Repositories auf `github.com` unterstützt. Private Repositories und andere Anbieter sind nicht möglich.
+    - Der Import ist eine **einmalige Momentaufnahme**: Nach dem Import zeigt ExamCraft Branch und Commit an. Spätere Änderungen im Repository werden nicht automatisch übernommen; importieren Sie die Dateien bei Bedarf erneut.
+    - Die Herkunft (Repository, Commit, Dateipfad) wird in der Dokumentliste und bei der Quellenangabe von Fragen angezeigt.
+    - Beim **Löschen** eines importierten Dokuments werden auch dessen Herkunftsangaben entfernt.
+    - Prüfen Sie vor dem Import, ob Sie die Inhalte verwenden dürfen (Lizenz des Repositories).
+
 ## Dokumentenbibliothek
 
 Die Dokumentenbibliothek zeigt alle hochgeladenen Dokumente in einer übersichtlichen Liste mit Dateiname, Upload-Datum, Dateigrösse, Seitenanzahl und Verarbeitungsstatus.

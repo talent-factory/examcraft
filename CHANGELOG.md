@@ -11,6 +11,14 @@ and this project adheres to
 
 ### Added
 
+- **Git-Import: Datenschutz-Review, Benutzerdoku und E2E-Test (EXAMCRAFT-278):**
+  Das Löschen eines importierten Dokuments entfernt dessen Herkunftsangaben
+  (Dateipfad, Dokument-ID) jetzt auch aus dem zugehörigen Import-Job
+  (`results`, `selected_paths`); Jobs, die noch laufen, bleiben unverändert.
+  Die Benutzerdokumentation (de/en/fr/it) beschreibt Ablauf, Dateitypen und
+  Limits, ein Playwright-Test deckt den Happy Path ab (GitHub-Endpunkte
+  gemockt). Keine Migration.
+
 - **Code-Dateien und Notebooks als Text verarbeiten (EXAMCRAFT-276):** Neben
   Dokumenten werden Quelltexte (`.py`, `.java`, `.kt`, `.js`, `.jsx`, `.ts`,
   `.tsx`, `.c`, `.h`, `.cpp`, `.hpp`, `.cs`, `.go`, `.rs`, `.rb`, `.php`, `.sql`,

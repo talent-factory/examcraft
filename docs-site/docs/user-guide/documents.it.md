@@ -58,6 +58,46 @@ Dopo il caricamento i documenti vengono automaticamente:
     - File più grandi di 50 MB
     - Duplicati
 
+## Importare da un repository Git
+
+Sotto l'area di caricamento trovi il blocco **Importa da repository Git**. Permette di prendere materiale didattico e codice di esempio da un repository GitHub pubblico, senza scaricare i file uno per uno.
+
+### Procedura
+
+1. Inserisci l'URL del repository, ad es. `https://github.com/proprietario/repository`, e clicca su **Verifica**.
+2. ExamCraft legge l'elenco dei file del repository. Documenti e codice sorgente sono preselezionati; puoi deselezionare singoli file o usare **Seleziona tutto** / **Deseleziona tutto**.
+3. Scegli la **visibilità** (privata, team o istituzione), come per un caricamento.
+4. Clicca su **Importa i file selezionati**. L'importazione viene eseguita in background; una barra di avanzamento mostra quanti file sono stati elaborati. I file non riusciti sono elencati con il motivo, gli altri vengono comunque importati.
+5. Ogni file compare come normale documento nella libreria e può essere usato per la generazione di domande come un documento caricato.
+
+### Tipi di file supportati
+
+| Tipo | Estensioni |
+|----|-------------|
+| Documenti | `.pdf`, `.doc`, `.docx`, `.txt`, `.md`, `.rst` |
+| Codice sorgente | `.py`, `.java`, `.kt`, `.js`, `.jsx`, `.ts`, `.tsx`, `.c`, `.h`, `.cpp`, `.hpp`, `.cs`, `.go`, `.rs`, `.rb`, `.php`, `.sql`, `.sh`, `.html`, `.css`, `.json`, `.yml`, `.yaml`, `.toml` |
+| Notebook | `.ipynb` (celle di codice e markdown) |
+
+I collegamenti simbolici e i sottomoduli vengono ignorati.
+
+### Limiti
+
+| Limite | Valore predefinito |
+|----|-------|
+| File per importazione | 2000 |
+| Dimensione di un file | 10 MB (i file più grandi non sono selezionabili) |
+| Dimensione del repository | 100 MB |
+| Limite di tempo per la lettura | 60 secondi |
+
+Sono valori predefiniti e possono essere modificati dalla tua amministrazione.
+
+!!! info "Da sapere"
+    - Sono supportati solo repository **pubblici** su `github.com`. Repository privati e altri fornitori non sono possibili.
+    - L'importazione è un'**istantanea unica**: dopo l'importazione ExamCraft mostra branch e commit. Le modifiche successive nel repository non vengono riprese automaticamente; reimporta i file se necessario.
+    - L'origine (repository, commit, percorso del file) è mostrata nell'elenco dei documenti e nel riferimento alla fonte delle domande.
+    - Quando **elimini** un documento importato, vengono rimossi anche i suoi dati di origine.
+    - Prima dell'importazione verifica di poter usare i contenuti (licenza del repository).
+
 ## Libreria documenti
 
 La libreria documenti mostra tutti i documenti caricati in un elenco ordinato con nome file, data di caricamento, dimensione file, numero di pagine e stato di elaborazione.

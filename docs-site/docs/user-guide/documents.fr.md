@@ -58,6 +58,46 @@ Après le téléchargement, les documents sont automatiquement:
     - Fichiers plus grands que 50 MB
     - Doublons
 
+## Importer depuis un dépôt Git
+
+Sous la zone de téléchargement se trouve le bloc **Importer depuis un dépôt Git**. Il permet de reprendre des supports de cours et du code d'exemple d'un dépôt GitHub public, sans télécharger les fichiers un par un.
+
+### Déroulement
+
+1. Saisissez l'URL du dépôt, p. ex. `https://github.com/proprietaire/depot`, puis cliquez sur **Vérifier**.
+2. ExamCraft lit la liste des fichiers du dépôt. Les documents et le code source sont présélectionnés ; vous pouvez désélectionner des fichiers ou utiliser **Tout sélectionner** / **Tout désélectionner**.
+3. Choisissez la **visibilité** (privée, équipe ou institution), comme pour un téléchargement.
+4. Cliquez sur **Importer les fichiers sélectionnés**. L'import s'exécute en arrière-plan ; une barre de progression indique combien de fichiers sont traités. Les fichiers en échec sont listés avec le motif, les autres sont importés malgré tout.
+5. Chaque fichier apparaît comme un document normal dans la bibliothèque et peut être utilisé pour la génération de questions comme un document téléchargé.
+
+### Types de fichiers supportés
+
+| Type | Extensions |
+|----|-------------|
+| Documents | `.pdf`, `.doc`, `.docx`, `.txt`, `.md`, `.rst` |
+| Code source | `.py`, `.java`, `.kt`, `.js`, `.jsx`, `.ts`, `.tsx`, `.c`, `.h`, `.cpp`, `.hpp`, `.cs`, `.go`, `.rs`, `.rb`, `.php`, `.sql`, `.sh`, `.html`, `.css`, `.json`, `.yml`, `.yaml`, `.toml` |
+| Notebooks | `.ipynb` (cellules de code et de markdown) |
+
+Les liens symboliques et les sous-modules sont ignorés.
+
+### Limites
+
+| Limite | Valeur par défaut |
+|----|-------|
+| Fichiers par import | 2000 |
+| Taille d'un fichier | 10 Mo (les fichiers plus volumineux ne sont pas sélectionnables) |
+| Taille du dépôt | 100 Mo |
+| Durée maximale de lecture | 60 secondes |
+
+Ces valeurs sont des réglages par défaut et peuvent être adaptées par votre administration.
+
+!!! info "Bon à savoir"
+    - Seuls les dépôts **publics** sur `github.com` sont supportés. Les dépôts privés et les autres fournisseurs ne sont pas possibles.
+    - L'import est un **instantané unique** : après l'import, ExamCraft affiche la branche et le commit. Les modifications ultérieures du dépôt ne sont pas reprises automatiquement ; réimportez les fichiers si nécessaire.
+    - L'origine (dépôt, commit, chemin du fichier) est affichée dans la liste des documents et dans la référence de source des questions.
+    - Lorsque vous **supprimez** un document importé, ses données d'origine sont supprimées également.
+    - Avant l'import, vérifiez que vous avez le droit d'utiliser le contenu (licence du dépôt).
+
 ## Bibliothèque de documents
 
 La bibliothèque de documents montre tous les documents téléchargés dans une liste claire avec le nom du fichier, la date de téléchargement, la taille du fichier, le nombre de pages et le statut du traitement.
