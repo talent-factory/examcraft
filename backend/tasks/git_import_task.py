@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import logging
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -195,10 +196,16 @@ def _import_one(db, job: GitImportJob, ws: RepoWorkspace, path, entries, meta) -
                 "task_id": task.id,
             },
         )
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:  # the document exists; a lost audit row must not undo it
         db.rollback()
         logger.exception("git import %s: audit log failed for %s", job.id, path)
     return {"path": path, "status": "imported", "document_id": document.id}
+
+
+# Soft limit is 1500 s; stop starting new files a bit earlier.
+_OWN_TIME_BUDGET_SECONDS = 1400
 
 
 @celery_app.task(
@@ -233,9 +240,14 @@ def import_git_files(self, job_id: int) -> dict[str, Any]:  # type: ignore[no-un
                 job.repo_url = f"https://github.com/{ws.owner}/{ws.repo}"
                 db.commit()
                 entries = {f.path: f for f in ws.files}
+                started = time.monotonic()
                 for path in job.selected_paths:
                     if path in done:
                         continue
+                    # Upload code converts SoftTimeLimitExceeded into a plain
+                    # error, so also stop on our own clock before the hard limit.
+                    if time.monotonic() - started > _OWN_TIME_BUDGET_SECONDS:
+                        raise SoftTimeLimitExceeded()
                     try:
                         result = _import_one(db, job, ws, path, entries, meta)
                     except SoftTimeLimitExceeded:

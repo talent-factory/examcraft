@@ -305,7 +305,9 @@ def test_start_dispatch_failure_marks_job_failed(test_db, user):
                 )
             )
     assert exc.value.status_code == 503
-    assert test_db.query(GitImportJob).one().status == "failed"
+    failed = test_db.query(GitImportJob).filter_by(user_id=user.id).one()
+    assert failed.status == "failed"
+    assert failed.finished_at is not None
 
 
 @pytest.mark.parametrize(
@@ -488,6 +490,29 @@ def test_soft_time_limit_ends_job_instead_of_being_swallowed(test_db, user):
     assert out["status"] == "failed"
     assert job.status == "failed" and job.error_code == "documents_git_timeout"
     assert job.finished_at is not None
+
+
+def test_own_time_budget_stops_before_hard_limit(test_db, user):
+    job = _job(test_db, user, ["a.md", "b.md"])
+    ws = _workspace([("a.md", 5), ("b.md", 5)])
+
+    @contextmanager
+    def fake_open(url, limits=None):
+        yield ws
+
+    with (
+        patch.object(task_mod, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+        patch.object(task_mod, "open_repo", fake_open),
+        patch.object(task_mod, "head_info", return_value=("main", "c" * 40)),
+        patch.object(task_mod, "_OWN_TIME_BUDGET_SECONDS", -1),
+        patch.object(task_mod, "document_service", _FakeDocService()),
+    ):
+        out = task_mod.import_git_files.run(job.id)
+    test_db.refresh(job)
+    assert out["status"] == "failed"
+    assert job.error_code == "documents_git_timeout"
+    assert _docs(test_db, user).count() == 0
 
 
 def test_non_quota_limit_error_is_not_reported_as_quota(test_db, user):

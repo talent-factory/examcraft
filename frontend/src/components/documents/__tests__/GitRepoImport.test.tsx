@@ -250,7 +250,7 @@ describe('GitRepoImport', () => {
         jest.advanceTimersByTime(1600);
       });
       await screen.findByText(/pages\.documents\.git\.importDone/);
-      expect(screen.queryByRole('alert', { name: /pollFailed/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/pages\.documents\.git\.pollFailed/)).not.toBeInTheDocument();
     });
 
     it('gives up after repeated poll failures with a hint that the import may still run', async () => {

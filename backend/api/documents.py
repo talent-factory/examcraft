@@ -16,6 +16,7 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse, FileResponse, Response
 from fastapi.concurrency import run_in_threadpool
+from datetime import datetime, timezone
 from typing import Annotated, List, Literal, Optional
 from sqlalchemy import func, or_, and_, select, union_all
 from sqlalchemy.exc import SQLAlchemyError
@@ -569,6 +570,7 @@ async def start_git_import(
         logger.exception("git import %s: dispatch failed", job.id)
         job.status = "failed"
         job.error_code = "documents_git_queue_unavailable"
+        job.finished_at = datetime.now(timezone.utc)
         db.commit()
         raise api_error(503, "documents_git_queue_unavailable", locale)
     return _git_job_out(job)

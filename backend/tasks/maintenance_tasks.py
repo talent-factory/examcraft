@@ -57,13 +57,14 @@ _IMPORT_NON_TERMINAL_STATUSES = (
 # Same created_at age basis as ImportJob (``queued`` rows have started_at = NULL).
 _MOODLE_PUSH_STUCK_THRESHOLD = timedelta(minutes=30)
 
+# EXAMCRAFT-275: Git import jobs; above the task's 30-minute hard time limit.
+_GIT_IMPORT_STUCK_THRESHOLD = timedelta(minutes=45)
+
 # EXAMCRAFT-214: same age-fail watchdog for the re-grade after a re-pin. Based
 # on ``updated_at``, which every task attempt refreshes: one attempt has a
 # 30 min hard limit, so 45 min without a write only ever hits lost messages or
 # a killed worker, never a run that is still retrying (retries add up to more
 # than 45 min in total, which is why ``created_at`` would be wrong here).
-# EXAMCRAFT-275: above the import task's 30-minute hard time limit.
-_GIT_IMPORT_STUCK_THRESHOLD = timedelta(minutes=45)
 _REGRADE_STUCK_THRESHOLD = timedelta(minutes=45)
 _REGRADE_NON_TERMINAL_STATUSES = (
     RegradeJobStatus.QUEUED.value,
