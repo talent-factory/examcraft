@@ -33,6 +33,7 @@ const GitRepoImport: React.FC = () => {
   const hasInstitution = Boolean(user?.institution_id);
   const [visibility, setVisibility] = useState<DocumentVisibility>(DocumentVisibility.PRIVATE);
   const [myOrgUnits, setMyOrgUnits] = useState<OrgUnitOut[]>([]);
+  const [orgUnitsLoadFailed, setOrgUnitsLoadFailed] = useState(false);
   const [orgUnitId, setOrgUnitId] = useState<number | ''>('');
   const [job, setJob] = useState<GitImportJob | null>(null);
   const [starting, setStarting] = useState(false);
@@ -43,14 +44,22 @@ const GitRepoImport: React.FC = () => {
   const teamIncomplete = visibility === DocumentVisibility.TEAM && orgUnitId === '';
 
   useEffect(() => {
+    let cancelled = false;
     OrgUnitsService.mine()
-      .then(res => setMyOrgUnits(res.items))
+      .then(res => {
+        if (!cancelled) setMyOrgUnits(res.items);
+      })
       .catch(err => {
         // eslint-disable-next-line no-console
         console.error('Failed to load Org-Unit memberships:', err);
-        setMyOrgUnits([]);
-        setError(t('components.questionMetadata.orgUnitsLoadFailed'));
+        if (!cancelled) {
+          setMyOrgUnits([]);
+          setOrgUnitsLoadFailed(true);
+        }
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const stopPolling = () => {
@@ -210,6 +219,8 @@ const GitRepoImport: React.FC = () => {
               value={visibility}
               onChange={ev => setVisibility(ev.target.value as DocumentVisibility)}
               disabled={importing}
+              error={orgUnitsLoadFailed}
+              helperText={orgUnitsLoadFailed ? t('components.questionMetadata.orgUnitsLoadFailed') : undefined}
               sx={{ minWidth: 220 }}
             >
               <MenuItem value={DocumentVisibility.PRIVATE}>{t('components.documentUpload.visibilityPrivate')}</MenuItem>

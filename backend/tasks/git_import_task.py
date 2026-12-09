@@ -89,15 +89,15 @@ def _claim(db, job: GitImportJob) -> tuple[bool, bool]:
     return True, resumed
 
 
-def _existing_document(db, job: GitImportJob, path: str, sha: str) -> Document | None:
-    """Document a crashed earlier delivery already created for this file."""
+def _existing_document(db, job: GitImportJob, path: str) -> Document | None:
+    """Document a crashed earlier delivery of *this job* already created."""
     for doc in (
         db.query(Document)
         .filter(Document.user_id == job.user_id, Document.display_name == path[-255:])
         .all()
     ):
         info = doc.source_info or {}
-        if info.get("path") == path and info.get("commit_sha") == sha:
+        if info.get("path") == path and info.get("git_import_job_id") == job.id:
             return doc
     return None
 
@@ -151,8 +151,15 @@ def _import_one(
     if resumed:
         # A crash between creating the document and recording the result must
         # not import the file a second time on redelivery.
-        existing = _existing_document(db, job, path, meta[1])
+        existing = _existing_document(db, job, path)
         if existing is not None:
+            if existing.task_id is None and existing.status == DocumentStatus.QUEUED:
+                # The crash hit between setup and dispatch: queue processing now.
+                task = process_document.apply_async(
+                    args=[str(existing.id), str(job.user_id)]
+                )
+                existing.task_id = task.id
+                db.commit()
             return {"path": path, "status": "imported", "document_id": existing.id}
 
     user = db.get(User, job.user_id)
@@ -224,6 +231,7 @@ def _import_one(
             "branch": meta[0],
             "commit_sha": meta[1],
             "path": path,
+            "git_import_job_id": job.id,
         }
         document.status = DocumentStatus.QUEUED
         db.commit()
@@ -274,15 +282,12 @@ _OWN_TIME_BUDGET_SECONDS = 1400
     time_limit=1800,
 )
 def import_git_files(self, job_id: int) -> dict[str, Any]:  # type: ignore[no-untyped-def]
+    started = time.monotonic()  # the soft limit counts from task start
     db = SessionLocal()
     try:
         job = db.get(GitImportJob, job_id)
         if job is None or job.status in _TERMINAL:
             return {"job_id": job_id, "status": job.status if job else "missing"}
-        error = _target_error(db, db.get(User, job.user_id), job)
-        if error:
-            _fail_job(db, job, error)
-            return {"job_id": job_id, "status": "failed"}
         claimed, resumed = _claim(db, job)
         if not claimed:
             # Another delivery is (or may still be) working on this job.
@@ -290,6 +295,12 @@ def import_git_files(self, job_id: int) -> dict[str, Any]:  # type: ignore[no-un
             raise self.retry(
                 countdown=_BUSY_RETRY_SECONDS, max_retries=_BUSY_MAX_RETRIES
             )
+        # Authorised only after the claim, so a second delivery can never fail
+        # a job that another worker is currently running.
+        error = _target_error(db, db.get(User, job.user_id), job)
+        if error:
+            _fail_job(db, job, error)
+            return {"job_id": job_id, "status": "failed"}
 
         # Redelivery (acks_late) of a job that already made progress resumes
         # after the recorded files instead of importing them a second time.
@@ -302,7 +313,6 @@ def import_git_files(self, job_id: int) -> dict[str, Any]:  # type: ignore[no-un
                 job.repo_url = f"https://github.com/{ws.owner}/{ws.repo}"
                 db.commit()
                 entries = {f.path: f for f in ws.files}
-                started = time.monotonic()
                 for path in job.selected_paths:
                     if path in done:
                         continue

@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from models.auth import Institution, User, UserStatus
-from models.document import Document, DocumentVisibility
+from models.document import Document, DocumentStatus, DocumentVisibility
 from models.git_import_job import GitImportJob
 from services.git_import_service import (
     GitFileEntry,
@@ -137,6 +137,7 @@ def test_imports_files_with_provenance_and_visibility(test_db, user):
         "branch": "main",
         "commit_sha": "a" * 40,
         "path": "docs/a.md",
+        "git_import_job_id": job.id,
     }
     assert a.task_id == "celery-1"
     assert dispatch.call_count == 2
@@ -495,7 +496,7 @@ def test_redelivery_after_crash_does_not_duplicate_created_document(test_db, use
             file_size=5,
             mime_type="text/markdown",
             user_id=user.id,
-            source_info={"type": "git", "path": "a.md", "commit_sha": "a" * 40},
+            source_info={"type": "git", "path": "a.md", "git_import_job_id": job.id},
         )
     )
     test_db.commit()
@@ -506,6 +507,57 @@ def test_redelivery_after_crash_does_not_duplicate_created_document(test_db, use
     assert dispatch.call_count == 0
     assert _docs(test_db, user).count() == 1
     assert job.results[0]["status"] == "imported"
+
+
+def test_resume_ignores_documents_of_other_jobs_and_requeues_undispatched(
+    test_db, user
+):
+    job = _job(test_db, user, ["a.md", "b.md"])
+    job.status = "running"
+    test_db.commit()
+    test_db.add_all(
+        [
+            Document(  # same file, same commit, but imported by another job
+                filename="s1",
+                original_filename="a.md",
+                display_name="a.md",
+                file_path="x",
+                file_size=5,
+                mime_type="text/markdown",
+                user_id=user.id,
+                source_info={
+                    "type": "git",
+                    "path": "a.md",
+                    "commit_sha": "a" * 40,
+                    "git_import_job_id": job.id + 1000,
+                },
+            ),
+            Document(  # this job's file, set up but never dispatched
+                filename="s2",
+                original_filename="b.md",
+                display_name="b.md",
+                file_path="x",
+                file_size=5,
+                mime_type="text/markdown",
+                user_id=user.id,
+                status=DocumentStatus.QUEUED,
+                source_info={
+                    "type": "git",
+                    "path": "b.md",
+                    "git_import_job_id": job.id,
+                },
+            ),
+        ]
+    )
+    test_db.commit()
+    _age(test_db, job, 10)
+    out, dispatch = _run(test_db, job, _workspace([("a.md", 5), ("b.md", 5)]))
+
+    assert out["status"] == "succeeded"
+    assert _docs(test_db, user).count() == 3  # a.md imported anew, b.md reused
+    assert dispatch.call_count == 2  # new a.md + re-queued b.md
+    reused = _docs(test_db, user).filter(Document.filename == "s2").one()
+    assert reused.task_id == "celery-1"
 
 
 def test_redelivered_running_job_resumes_without_duplicates(test_db, user):
