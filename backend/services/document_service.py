@@ -14,6 +14,11 @@ from fastapi import UploadFile, HTTPException
 from sqlalchemy.orm import Session
 from models.document import Document, DocumentStatus
 from services.docling_service import DoclingService, ProcessedDocument
+from services.document_processors.code_text import (
+    CODE_MIME_BY_EXTENSION,
+    is_code_mime,
+    language_for,
+)
 from services.document_errors import (
     EMPTY_DOCUMENT,
     VECTORIZATION_FAILED,
@@ -38,6 +43,8 @@ class DocumentService:
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
             "text/plain": ".txt",
             "text/markdown": ".md",
+            # Code files and notebooks as text (EXAMCRAFT-276)
+            **{mime: ext for ext, mime in CODE_MIME_BY_EXTENSION.items()},
         }
 
         # Check if S3 storage is configured
@@ -171,6 +178,25 @@ class DocumentService:
             logger.warning(
                 f"Content-Type mismatch: {file.content_type} for {file.filename}"
             )
+
+    @staticmethod
+    def _tag_code_chunks(document: Document, processed_doc: ProcessedDocument) -> None:
+        """Put file path and language into the chunks of a code file.
+
+        The path comes from the git import (``source_info['path']``), else the
+        file name; it lands in the vector payload and so reaches retrieval and
+        the generation prompt (EXAMCRAFT-276).
+        """
+        if not is_code_mime(document.mime_type or ""):
+            return
+        info = document.source_info or {}
+        path = info.get("path") if isinstance(info, dict) else None
+        path = path if isinstance(path, str) and path else document.original_filename
+        language = processed_doc.metadata.get("language") or language_for(path)
+        for chunk in processed_doc.chunks:
+            chunk.metadata["file_path"] = path
+            if language:
+                chunk.metadata.setdefault("language", language)
 
     def _is_supported_format(self, filename: str) -> bool:
         """Check whether the file format is supported"""
@@ -451,6 +477,8 @@ class DocumentService:
                     f"No extractable text in document '{document.original_filename}'.",
                     filename=document.original_filename,
                 )
+
+            self._tag_code_chunks(document, processed_doc)
 
             first_chunk = processed_doc.chunks[0].content
             # Strip NUL characters, which PostgreSQL doesn't support

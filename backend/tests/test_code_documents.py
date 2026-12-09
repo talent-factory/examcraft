@@ -1,0 +1,258 @@
+"""Code files and Jupyter notebooks as text (EXAMCRAFT-276)."""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from services.docling_service import DocumentChunk, ProcessedDocument
+from services.document_errors import FILE_CORRUPT, DocumentProcessingError
+from services.document_processors.code_text import (
+    CODE_LANGUAGES,
+    CODE_MIME_BY_EXTENSION,
+    NOTEBOOK_MIME,
+    create_code_chunks,
+    notebook_to_text,
+)
+from services.document_processors.legacy_processor import LegacyProcessor
+from services.document_processors.pymupdf_processor import PyMuPDFProcessor
+from services.document_service import DocumentService
+from services.git_import_service import CODE_EXTENSIONS, PRESELECT_EXTENSIONS
+
+PY = "def add(a, b):\n    if a:\n        return a + b\n    return b\n"
+
+
+def _notebook(cells, **meta):
+    return json.dumps({"cells": cells, "metadata": meta, "nbformat": 4})
+
+
+# --- allowlist -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("ext", sorted(CODE_LANGUAGES))
+def test_code_extensions_are_supported(ext):
+    service = DocumentService.__new__(DocumentService)
+    service.supported_formats = {m: e for e, m in CODE_MIME_BY_EXTENSION.items()}
+    assert service._is_supported_format(f"src/main{ext}")
+
+
+def test_binary_and_foreign_files_still_rejected():
+    service = DocumentService.__new__(DocumentService)
+    service.supported_formats = {m: e for e, m in CODE_MIME_BY_EXTENSION.items()}
+    for name in ("a.exe", "a.png", "a.zip", "a.class", "a.pyc", "a.so", "Makefile"):
+        assert not service._is_supported_format(name)
+
+
+def test_git_preselection_matches_processor_allowlist():
+    assert CODE_EXTENSIONS == frozenset(CODE_LANGUAGES)
+    assert CODE_EXTENSIONS <= PRESELECT_EXTENSIONS
+
+
+# --- notebooks -------------------------------------------------------------
+
+
+def test_notebook_keeps_markdown_and_code_drops_outputs():
+    raw = _notebook(
+        [
+            {"cell_type": "markdown", "source": ["# Titel\n", "Text"]},
+            {
+                "cell_type": "code",
+                "source": "x = 1\nprint(x)",
+                "outputs": [{"data": {"image/png": "QUJD" * 50}}],
+            },
+            {"cell_type": "raw", "source": "ignored"},
+            {"cell_type": "code", "source": "   \n"},
+        ],
+        language_info={"name": "Python"},
+    )
+    text, language = notebook_to_text(raw, "n.ipynb")
+    assert language == "python"
+    assert "# Titel\nText" in text
+    assert "```python\nx = 1\nprint(x)\n```" in text
+    assert "QUJD" not in text and "ignored" not in text
+
+
+def test_notebook_language_from_kernelspec():
+    raw = _notebook(
+        [{"cell_type": "code", "source": "1+1"}], kernelspec={"language": "julia"}
+    )
+    assert notebook_to_text(raw)[1] == "julia"
+
+
+@pytest.mark.parametrize(
+    "raw", ["", "{not json", "[]", '{"cells": "x"}', "null", "[" * 100000]
+)
+def test_broken_notebook_raises_file_corrupt(raw):
+    with pytest.raises(DocumentProcessingError) as exc:
+        notebook_to_text(raw, "bad.ipynb")
+    assert exc.value.code == FILE_CORRUPT
+
+
+def test_notebook_with_odd_cells_does_not_crash():
+    raw = _notebook(["str", None, {"cell_type": "code", "source": 5}, {"source": "x"}])
+    assert notebook_to_text(raw) == ("", "python")
+
+
+# --- chunking --------------------------------------------------------------
+
+
+def test_chunks_keep_indentation_and_carry_language():
+    chunks = create_code_chunks(PY, "python")
+    assert len(chunks) == 1
+    assert chunks[0].content == PY.strip("\n")
+    assert chunks[0].metadata["language"] == "python"
+    assert (chunks[0].metadata["line_start"], chunks[0].metadata["line_end"]) == (1, 5)
+
+
+def test_empty_and_whitespace_file_yield_no_chunks():
+    assert create_code_chunks("", "python") == []
+    assert create_code_chunks("  \n\n\t\n", "python") == []
+
+
+def test_long_file_is_split_with_overlap_and_contiguous_indices():
+    text = "\n".join(f"    line_{i} = {i}" for i in range(400))
+    chunks = create_code_chunks(text, "python", target_chars=500, overlap_chars=100)
+    assert len(chunks) > 5
+    assert [c.chunk_index for c in chunks] == list(range(len(chunks)))
+    assert all(len(c.content) <= 500 for c in chunks)
+    assert chunks[0].content.startswith("    line_0")  # indentation intact
+    for prev, nxt in zip(chunks, chunks[1:]):
+        assert nxt.metadata["line_start"] <= prev.metadata["line_end"]  # overlap
+        assert nxt.metadata["line_start"] > prev.metadata["line_start"]  # progress
+    assert chunks[-1].metadata["line_end"] == 400
+
+
+def test_very_long_line_is_cut_and_nothing_is_lost():
+    blob = "x" * 10_000
+    chunks = create_code_chunks(f"a = 1\n{blob}\nb = 2", "javascript", max_chars=1000)
+    assert all(len(c.content) <= 1000 for c in chunks)
+    joined = "".join(c.content.replace("\n", "") for c in chunks)
+    assert joined.count("x") >= 10_000
+    assert "b = 2" in chunks[-1].content
+
+
+def test_crlf_is_normalised():
+    chunks = create_code_chunks("a\r\nb\r\n", "c")
+    assert "\r" not in chunks[0].content
+
+
+# --- processors ------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("processor_cls", [PyMuPDFProcessor, LegacyProcessor])
+async def test_processor_handles_code(tmp_path, processor_cls):
+    f = tmp_path / "x.py"
+    f.write_text(PY, encoding="utf-8")
+    doc = await processor_cls().process_document(
+        1, str(f), "x.py", CODE_MIME_BY_EXTENSION[".py"]
+    )
+    assert doc.metadata["language"] == "python"
+    assert doc.chunks[0].content == PY.strip("\n")
+    assert doc.chunks[0].metadata["language"] == "python"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("processor_cls", [PyMuPDFProcessor, LegacyProcessor])
+async def test_processor_invalid_utf8_falls_back_to_latin1(tmp_path, processor_cls):
+    f = tmp_path / "x.java"
+    f.write_bytes("// Grüsse\nclass A {}\n".encode("latin-1"))
+    doc = await processor_cls().process_document(
+        1, str(f), "x.java", CODE_MIME_BY_EXTENSION[".java"]
+    )
+    assert doc.metadata["encoding"] == "latin-1"
+    assert "Grüsse" in doc.chunks[0].content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("processor_cls", [PyMuPDFProcessor, LegacyProcessor])
+async def test_processor_rejects_binary_renamed_to_code(tmp_path, processor_cls):
+    f = tmp_path / "x.py"
+    f.write_bytes(bytes(range(256)) * 20)
+    with pytest.raises(DocumentProcessingError):
+        await processor_cls().process_document(
+            1, str(f), "x.py", CODE_MIME_BY_EXTENSION[".py"]
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("processor_cls", [PyMuPDFProcessor, LegacyProcessor])
+async def test_processor_empty_code_file_has_no_chunks(tmp_path, processor_cls):
+    f = tmp_path / "empty.py"
+    f.write_text("")
+    doc = await processor_cls().process_document(
+        1, str(f), "empty.py", CODE_MIME_BY_EXTENSION[".py"]
+    )
+    assert doc.chunks == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("processor_cls", [PyMuPDFProcessor, LegacyProcessor])
+async def test_processor_notebook_and_broken_notebook(tmp_path, processor_cls):
+    good = tmp_path / "n.ipynb"
+    good.write_text(
+        _notebook(
+            [
+                {"cell_type": "markdown", "source": "Einführung"},
+                {"cell_type": "code", "source": "print('hi')"},
+            ]
+        )
+    )
+    doc = await processor_cls().process_document(1, str(good), "n.ipynb", NOTEBOOK_MIME)
+    assert doc.metadata["language"] == "python"
+    assert "Einführung" in doc.chunks[0].content
+    assert "print('hi')" in doc.chunks[0].content
+
+    bad = tmp_path / "b.ipynb"
+    bad.write_text("{oops")
+    with pytest.raises(DocumentProcessingError) as exc:
+        await processor_cls().process_document(1, str(bad), "b.ipynb", NOTEBOOK_MIME)
+    assert exc.value.code == FILE_CORRUPT
+
+
+# --- chunk context (path + language) --------------------------------------
+
+
+def _processed(language="python"):
+    return ProcessedDocument(
+        document_id=1,
+        filename="x.py",
+        mime_type=CODE_MIME_BY_EXTENSION[".py"],
+        total_pages=None,
+        total_chunks=1,
+        chunks=[DocumentChunk(content="x", metadata={})],
+        metadata={"language": language},
+        processing_time=0.0,
+    )
+
+
+def test_chunks_get_git_path_and_language():
+    doc = SimpleNamespace(
+        mime_type=CODE_MIME_BY_EXTENSION[".py"],
+        source_info={"type": "git", "path": "kurs/uebung1/x.py"},
+        original_filename="x.py",
+    )
+    processed = _processed()
+    DocumentService._tag_code_chunks(doc, processed)
+    assert processed.chunks[0].metadata["file_path"] == "kurs/uebung1/x.py"
+    assert processed.chunks[0].metadata["language"] == "python"
+
+
+def test_chunks_fall_back_to_filename_without_git_source():
+    doc = SimpleNamespace(
+        mime_type=CODE_MIME_BY_EXTENSION[".py"],
+        source_info=None,
+        original_filename="x.py",
+    )
+    processed = _processed()
+    DocumentService._tag_code_chunks(doc, processed)
+    assert processed.chunks[0].metadata["file_path"] == "x.py"
+
+
+def test_prose_documents_are_not_tagged():
+    doc = SimpleNamespace(
+        mime_type="text/plain", source_info={"path": "a.txt"}, original_filename="a.txt"
+    )
+    processed = _processed()
+    DocumentService._tag_code_chunks(doc, processed)
+    assert "file_path" not in processed.chunks[0].metadata

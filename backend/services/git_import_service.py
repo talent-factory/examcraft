@@ -40,6 +40,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from services.document_processors.code_text import CODE_LANGUAGES
+
 logger = logging.getLogger(__name__)
 
 ALLOWED_HOST = "github.com"
@@ -49,35 +51,8 @@ _REPO_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 
 # Pre-selected in the tree: course documents and common source files.
 DOCUMENT_EXTENSIONS = frozenset({".pdf", ".doc", ".docx", ".txt", ".md", ".rst"})
-CODE_EXTENSIONS = frozenset(
-    {
-        ".py",
-        ".ipynb",
-        ".java",
-        ".kt",
-        ".js",
-        ".jsx",
-        ".ts",
-        ".tsx",
-        ".c",
-        ".h",
-        ".cpp",
-        ".hpp",
-        ".cs",
-        ".go",
-        ".rs",
-        ".rb",
-        ".php",
-        ".sql",
-        ".sh",
-        ".html",
-        ".css",
-        ".json",
-        ".yml",
-        ".yaml",
-        ".toml",
-    }
-)
+# Single source: the extensions the document processors accept as code.
+CODE_EXTENSIONS = frozenset(CODE_LANGUAGES)
 PRESELECT_EXTENSIONS = DOCUMENT_EXTENSIONS | CODE_EXTENSIONS
 
 

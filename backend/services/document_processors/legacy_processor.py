@@ -13,6 +13,14 @@ import re
 
 from services.docling_service import DocumentChunk, ProcessedDocument
 from .chunking import DEFAULT_MAX_CHARS_PER_CHUNK, create_chunks
+from .code_text import (
+    CODE_MIME_TYPES,
+    NOTEBOOK_MIME,
+    create_code_chunks,
+    is_code_mime,
+    language_for,
+    notebook_to_text,
+)
 from services.document_errors import (
     EMPTY_DOCUMENT,
     UNSUPPORTED_FORMAT,
@@ -58,6 +66,9 @@ class LegacyProcessor:
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document": self._process_docx,
             "text/plain": self._process_text,
             "text/markdown": self._process_markdown,
+            # Code and notebooks need the filename (language), see process_document.
+            **{mime: self._process_code for mime in CODE_MIME_TYPES},
+            NOTEBOOK_MIME: self._process_notebook,
         }
 
         logger.info("LegacyProcessor initialized")
@@ -92,10 +103,16 @@ class LegacyProcessor:
 
             # Process document based on MIME type
             processor = self.supported_types[mime_type]
-            raw_text, doc_metadata = await processor(file_path)
-
-            # Create text chunks
-            chunks = self._create_chunks(raw_text)
+            if is_code_mime(mime_type):
+                raw_text, doc_metadata = await processor(file_path, filename)
+                chunks = create_code_chunks(
+                    raw_text,
+                    doc_metadata.get("language", "text"),
+                    max_chars=self.max_chars_per_chunk,
+                )
+            else:
+                raw_text, doc_metadata = await processor(file_path)
+                chunks = self._create_chunks(raw_text)
 
             # Calculate processing time
             processing_time = time.time() - start_time
@@ -242,6 +259,32 @@ class LegacyProcessor:
             "encoding": encoding,
         }
         return content, metadata
+
+    async def _process_code(
+        self, file_path: str, filename: str
+    ) -> Tuple[str, Dict[str, Any]]:
+        """Source file as text; whitespace stays untouched (EXAMCRAFT-276)."""
+        content, encoding = self._read_text_with_fallback(file_path)
+        return content, {
+            "format": "Code",
+            "language": language_for(filename) or "text",
+            "lines": len(content.split("\n")),
+            "characters": len(content),
+            "encoding": encoding,
+        }
+
+    async def _process_notebook(
+        self, file_path: str, filename: str
+    ) -> Tuple[str, Dict[str, Any]]:
+        """Jupyter notebook as text of its Markdown and code cells."""
+        raw, encoding = self._read_text_with_fallback(file_path)
+        text, language = notebook_to_text(raw, filename)
+        return text, {
+            "format": "Jupyter Notebook",
+            "language": language,
+            "characters": len(text),
+            "encoding": encoding,
+        }
 
     async def _process_markdown(self, file_path: str) -> Tuple[str, Dict[str, Any]]:
         """Process Markdown file with encoding fallback (UTF-8 → Latin-1)."""

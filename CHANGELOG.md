@@ -11,6 +11,15 @@ and this project adheres to
 
 ### Added
 
+- **Code-Dateien und Notebooks als Text verarbeiten (EXAMCRAFT-276):** Neben
+  Dokumenten werden Quelltexte (`.py`, `.java`, `.kt`, `.js`, `.jsx`, `.ts`,
+  `.tsx`, `.c`, `.h`, `.cpp`, `.hpp`, `.cs`, `.go`, `.rs`, `.rb`, `.php`, `.sql`,
+  `.sh`, `.html`, `.css`, `.json`, `.yml`, `.yaml`, `.toml`) und Jupyter-Notebooks
+  (`.ipynb`) akzeptiert; es gibt keinen Code-Parser. Code wird zeilenweise mit
+  erhaltener Einrückung gechunkt, Notebooks werden zu Text aus Markdown- und
+  Code-Zellen (ohne Ausgaben und Binärdaten). Jeder Chunk trägt Dateipfad,
+  Sprache und Zeilenbereich; die Fragengenerierung nennt sie im Quellenkontext.
+  Binär- und Fremddateien werden weiterhin abgelehnt. Keine Migration.
 - **Git-Import: gewählte Repo-Dateien als Dokumente importieren (EXAMCRAFT-275):**
   Die im Dateibaum gewählten Dateien werden mit einer Sichtbarkeit (privat, Team,
   Institution) asynchron importiert (`POST /api/v1/documents/git/import` mit 202,
