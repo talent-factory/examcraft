@@ -1,3 +1,4 @@
+import type { DocumentGitSource } from './document';
 import type { Tag } from '../api/tagsApi';
 import type { QuestionListSort } from '../utils/questionListParams';
 export type { Tag };
@@ -122,7 +123,7 @@ export interface ApprovedQuestionsResponse { total: number; questions: ApprovedQ
 
 // TF-405: read-only detail for the preview modal in the exam composer.
 export interface ApprovedQuestionOption { text: string; is_correct: boolean; }
-export interface ApprovedQuestionSourceDocument { id: number; title: string; }
+export interface ApprovedQuestionSourceDocument { id: number; title: string; source?: DocumentGitSource | null; }
 export interface ApprovedQuestionCompetency { id: number; code: string; title: string; framework_id: number; module_code?: string | null; }
 export interface ApprovedQuestionDetail {
   id: number;

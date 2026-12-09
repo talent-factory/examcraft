@@ -701,6 +701,8 @@ class ApprovedQuestionOptionOut(BaseModel):
 class ApprovedQuestionSourceDocumentOut(BaseModel):
     id: int
     title: str
+    # Git import provenance (EXAMCRAFT-277); None for uploaded documents.
+    source: Optional[dict] = None
 
 
 class ApprovedQuestionCompetencyOut(BaseModel):
@@ -1006,7 +1008,10 @@ async def get_approved_question(
                 question.id,
                 tenant_context.institution_id,
             )
-        source_documents = [{"id": doc.id, "title": doc.title} for doc in docs]
+        source_documents = [
+            {"id": doc.id, "title": doc.title, "source": doc.source_info}
+            for doc in docs
+        ]
 
     return ApprovedQuestionDetailOut(
         id=question.id,

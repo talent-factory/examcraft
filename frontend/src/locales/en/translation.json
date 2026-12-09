@@ -2112,7 +2112,14 @@
         "tagsSummary": "Tags updated for {{changed}} documents, {{skipped}} skipped",
         "tagsSummaryWithErrors": "Tags updated for {{changed}} documents, {{skipped}} skipped, {{failed}} errors"
       },
-      "chatExportChip": "Chat"
+      "chatExportChip": "Chat",
+      "gitSource": {
+        "chip": "Git",
+        "repo": "Repository",
+        "commit": "Commit",
+        "file": "File",
+        "openOnGithub": "Open {{path}} on GitHub"
+      }
     },
     "documentChatPage": {
       "title": "Document Chat - Premium Feature",

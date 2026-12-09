@@ -92,6 +92,33 @@ describe('QuestionPreviewModal — TF-405', () => {
     expect(screen.getByText('Heapsort garantiert O(n log n) im Worst Case.')).toBeInTheDocument();
   });
 
+  it('shows the file path of a Git-imported source document (EXAMCRAFT-277)', async () => {
+    mockComposerService.getApprovedQuestion.mockResolvedValue({
+      ...detail,
+      source_documents: [
+        {
+          id: 7,
+          title: 'intro.md',
+          source: {
+            type: 'git',
+            repo_url: 'https://github.com/acme/course',
+            commit_sha: 'abcdef1234567890',
+            path: 'docs/intro.md',
+          },
+        },
+        { id: 8, title: 'upload.pdf', source: null },
+      ],
+    });
+    renderModal();
+    const link = await screen.findByRole('link', { name: /docs\/intro\.md/ });
+    expect(link).toHaveAttribute(
+      'href',
+      'https://github.com/acme/course/blob/abcdef1234567890/docs/intro.md',
+    );
+    expect(screen.getByText('upload.pdf')).toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
   it('does not fetch while closed (questionId null)', () => {
     renderModal({ questionId: null });
     expect(mockComposerService.getApprovedQuestion).not.toHaveBeenCalled();
