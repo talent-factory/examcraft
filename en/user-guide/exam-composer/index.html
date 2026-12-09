@@ -1011,6 +1011,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#exam-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exam Lifecycle
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#manage-existing-exams" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2042,6 +2053,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#exam-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exam Lifecycle
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#manage-existing-exams" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2215,6 +2237,15 @@
 </ul>
 <p>The sheet is rendered in the <strong>exam's language</strong>, not in your display language — it is the candidates who receive it. Only the labels are translated (course, question, points, sample solution …); question texts and answers stay exactly as they were written. The same applies to the filename: depending on the exam language the answer key is called <code>…_Lösungen.pdf</code>, <code>…_solutions.pdf</code>, <code>…_corrigé.pdf</code> or <code>…_soluzioni.pdf</code>.</p>
 <p>A question is kept together with its answer area as long as that area fits on one page: if the whole block no longer fits on the current page, it starts on the next one. Only an unusually large answer area — e.g. a high-point open-ended question — can itself run past a single page. With <strong>Include solutions</strong> enabled, each question is followed by a set-off box containing the sample solution and explanation — suitable as a marking guide.</p>
+<h2 id="exam-lifecycle">Exam Lifecycle</h2>
+<p>An exam moves through the statuses <strong>Draft → Finalized → Exported</strong>. In draft you edit metadata and questions. <strong>Finalize</strong> locks the exam against changes; <strong>Export</strong> sets the status to <em>Exported</em>.</p>
+<p>If a finalized or already exported exam needs changes (for example to remove questions), choose <strong>Mark as Draft</strong>. You can then edit it, finalize it again and export it again.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Exporting is only possible after finalizing. Reverting is not possible once submissions exist; the button is then disabled.
+After a new export the file is a new version. Exams already imported into the LMS are not updated automatically.
+An exam that has been exported once can no longer be deleted, even after it has been set back to <em>Draft</em>. Archiving remains possible.</p>
+</div>
 <h2 id="manage-existing-exams">Manage Existing Exams</h2>
 <p><img alt="Exam Composer — Exam Overview" src="../../../screenshots/exam-composer/exam-composer-builder.png" /></p>
 <p>All created exams appear in the overview list. There you can:</p>

@@ -849,6 +849,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#importare-da-un-repository-git" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Importare da un repository Git
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Importare da un repository Git">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#procedura" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Procedura
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tipi-di-file-supportati" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tipi di file supportati
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limiti" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limiti
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#libreria-documenti" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2065,6 +2115,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#importare-da-un-repository-git" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Importare da un repository Git
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Importare da un repository Git">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#procedura" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Procedura
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tipi-di-file-supportati" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tipi di file supportati
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limiti" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limiti
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#libreria-documenti" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2278,6 +2378,78 @@
 <li>File protetti da password</li>
 <li>File più grandi di 50 MB</li>
 <li>Duplicati</li>
+</ul>
+</div>
+<h2 id="importare-da-un-repository-git">Importare da un repository Git</h2>
+<p>Sotto l'area di caricamento trovi il blocco <strong>Importa da repository Git</strong>. Permette di prendere materiale didattico e codice di esempio da un repository GitHub pubblico, senza scaricare i file uno per uno.</p>
+<h3 id="procedura">Procedura</h3>
+<ol>
+<li>Inserisci l'URL del repository, ad es. <code>https://github.com/proprietario/repository</code>, e clicca su <strong>Verifica</strong>.</li>
+<li>ExamCraft legge l'elenco dei file del repository. Documenti e codice sorgente sono preselezionati; puoi deselezionare singoli file o usare <strong>Seleziona tutto</strong> / <strong>Deseleziona tutto</strong>.</li>
+<li>Scegli la <strong>visibilità</strong> (privata, team o istituzione), come per un caricamento.</li>
+<li>Clicca su <strong>Importa i file selezionati</strong>. L'importazione viene eseguita in background; una barra di avanzamento mostra quanti file sono stati elaborati. I file non riusciti sono elencati con il motivo, gli altri vengono comunque importati.</li>
+<li>Ogni file compare come normale documento nella libreria e può essere usato per la generazione di domande come un documento caricato.</li>
+</ol>
+<h3 id="tipi-di-file-supportati">Tipi di file supportati</h3>
+<table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Estensioni</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Documenti</td>
+<td><code>.pdf</code>, <code>.doc</code>, <code>.docx</code>, <code>.txt</code>, <code>.md</code></td>
+</tr>
+<tr>
+<td>Codice sorgente</td>
+<td><code>.py</code>, <code>.java</code>, <code>.kt</code>, <code>.js</code>, <code>.jsx</code>, <code>.ts</code>, <code>.tsx</code>, <code>.c</code>, <code>.h</code>, <code>.cpp</code>, <code>.hpp</code>, <code>.cs</code>, <code>.go</code>, <code>.rs</code>, <code>.rb</code>, <code>.php</code>, <code>.sql</code>, <code>.sh</code>, <code>.html</code>, <code>.css</code>, <code>.json</code>, <code>.yml</code>, <code>.yaml</code>, <code>.toml</code></td>
+</tr>
+<tr>
+<td>Notebook</td>
+<td><code>.ipynb</code> (celle di codice e markdown)</td>
+</tr>
+</tbody>
+</table>
+<p>I collegamenti simbolici e i sottomoduli vengono ignorati.</p>
+<h3 id="limiti">Limiti</h3>
+<table>
+<thead>
+<tr>
+<th>Limite</th>
+<th>Valore predefinito</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File nel repository</td>
+<td>2000 (i repository più grandi non possono essere verificati)</td>
+</tr>
+<tr>
+<td>Dimensione di un file</td>
+<td>10 MB (i file più grandi non sono selezionabili)</td>
+</tr>
+<tr>
+<td>Dimensione del repository</td>
+<td>100 MB</td>
+</tr>
+<tr>
+<td>Limite di tempo per la lettura</td>
+<td>60 secondi</td>
+</tr>
+</tbody>
+</table>
+<p>Sono valori predefiniti e possono essere modificati dalla tua amministrazione.</p>
+<div class="admonition info">
+<p class="admonition-title">Da sapere</p>
+<ul>
+<li>Sono supportati solo repository <strong>pubblici</strong> su <code>github.com</code>. Repository privati e altri fornitori non sono possibili.</li>
+<li>L'importazione è un'<strong>istantanea unica</strong>: dopo l'importazione ExamCraft mostra branch e commit. Le modifiche successive nel repository non vengono riprese automaticamente; reimporta i file se necessario.</li>
+<li>L'origine (repository, commit, percorso del file) è mostrata nell'elenco dei documenti e nel riferimento alla fonte delle domande.</li>
+<li>Quando <strong>elimini</strong> un documento importato, viene rimosso anche il suo percorso file dalla cronologia di importazione (non mentre l'importazione è ancora in corso; la voce del registro di audit rimane).</li>
+<li>Prima dell'importazione verifica di poter usare i contenuti (licenza del repository).</li>
 </ul>
 </div>
 <h2 id="libreria-documenti">Libreria documenti</h2>

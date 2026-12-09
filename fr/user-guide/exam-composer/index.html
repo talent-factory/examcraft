@@ -1011,6 +1011,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#cycle-de-vie-dun-examen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cycle de vie d'un examen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gerer-les-examens-existants" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2042,6 +2053,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#cycle-de-vie-dun-examen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cycle de vie d'un examen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gerer-les-examens-existants" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2211,6 +2233,15 @@
 </ul>
 <p>La feuille est générée dans la <strong>langue de l'examen</strong>, et non dans votre langue d'affichage — ce sont les candidats qui la reçoivent. Seuls les libellés sont traduits (cours, question, points, corrigé …) ; les énoncés et les réponses restent tels qu'ils ont été rédigés. Il en va de même pour le nom du fichier : selon la langue de l'examen, le corrigé s'appelle <code>…_Lösungen.pdf</code>, <code>…_solutions.pdf</code>, <code>…_corrigé.pdf</code> ou <code>…_soluzioni.pdf</code>.</p>
 <p>Une question reste groupée avec sa zone de réponse tant que celle-ci tient sur une page : si le bloc entier ne tient plus sur la page en cours, il commence sur la suivante. Seule une zone de réponse exceptionnellement grande — par exemple une question ouverte à très haute pondération — peut elle-même dépasser une page. Avec <strong>Inclure les solutions</strong>, chaque question est suivie d'un encadré contenant la solution type et l'explication — utile comme corrigé.</p>
+<h2 id="cycle-de-vie-dun-examen">Cycle de vie d'un examen</h2>
+<p>Un examen passe par les statuts <strong>Brouillon → Finalisé → Exporté</strong>. En brouillon, vous modifiez les métadonnées et les questions. <strong>Finaliser</strong> verrouille l'examen ; <strong>Exporter</strong> passe le statut à <em>Exporté</em>.</p>
+<p>Si un examen finalisé ou déjà exporté doit être modifié (par exemple pour retirer des questions), choisissez <strong>Marquer comme brouillon</strong>. Vous pouvez ensuite le modifier, le finaliser de nouveau et l'exporter à nouveau.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>L'export n'est possible qu'après la finalisation. L'annulation n'est plus possible dès que des remises existent ; le bouton est alors désactivé.
+Après un nouvel export, le fichier constitue une nouvelle version. Les examens déjà importés dans le LMS ne sont pas mis à jour automatiquement.
+Un examen exporté une fois ne peut plus être supprimé, même après avoir été remis à l'état <em>Brouillon</em>. L'archivage reste possible.</p>
+</div>
 <h2 id="gerer-les-examens-existants">Gérer les examens existants</h2>
 <p><img alt="Exam Composer — Vue d'ensemble des examens" src="../../../screenshots/exam-composer/exam-composer-builder.png" /></p>
 <p>Tous les examens créés apparaissent dans une liste de présentation. Vous pouvez:</p>

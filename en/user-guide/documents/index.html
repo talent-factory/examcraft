@@ -849,6 +849,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#import-from-a-git-repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Import from a Git Repository
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Import from a Git Repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#supported-file-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported file types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#document-library" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2065,6 +2115,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#import-from-a-git-repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Import from a Git Repository
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Import from a Git Repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#supported-file-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported file types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#document-library" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2278,6 +2378,78 @@
 <li>Password-protected files</li>
 <li>Files larger than 50 MB</li>
 <li>Duplicates</li>
+</ul>
+</div>
+<h2 id="import-from-a-git-repository">Import from a Git Repository</h2>
+<p>Below the upload area you will find the <strong>Import from Git repository</strong> block. It lets you take course material and sample code from a public GitHub repository without downloading the files one by one.</p>
+<h3 id="steps">Steps</h3>
+<ol>
+<li>Enter the repository URL, e.g. <code>https://github.com/owner/repository</code>, and click <strong>Check</strong>.</li>
+<li>ExamCraft reads the repository's file list. Documents and source code are pre-selected; you can deselect single files or use <strong>Select all</strong> / <strong>Select none</strong>.</li>
+<li>Choose the <strong>visibility</strong> (private, team or institution), just like for an upload.</li>
+<li>Click <strong>Import selected files</strong>. The import runs in the background; a progress bar shows how many files are done. Failed files are listed with the reason, the others are imported anyway.</li>
+<li>Each file appears as a regular document in the library and can be used for question generation like an uploaded document.</li>
+</ol>
+<h3 id="supported-file-types">Supported file types</h3>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Extensions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Documents</td>
+<td><code>.pdf</code>, <code>.doc</code>, <code>.docx</code>, <code>.txt</code>, <code>.md</code></td>
+</tr>
+<tr>
+<td>Source code</td>
+<td><code>.py</code>, <code>.java</code>, <code>.kt</code>, <code>.js</code>, <code>.jsx</code>, <code>.ts</code>, <code>.tsx</code>, <code>.c</code>, <code>.h</code>, <code>.cpp</code>, <code>.hpp</code>, <code>.cs</code>, <code>.go</code>, <code>.rs</code>, <code>.rb</code>, <code>.php</code>, <code>.sql</code>, <code>.sh</code>, <code>.html</code>, <code>.css</code>, <code>.json</code>, <code>.yml</code>, <code>.yaml</code>, <code>.toml</code></td>
+</tr>
+<tr>
+<td>Notebooks</td>
+<td><code>.ipynb</code> (code and markdown cells)</td>
+</tr>
+</tbody>
+</table>
+<p>Symbolic links and submodules are skipped.</p>
+<h3 id="limits">Limits</h3>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Files in the repository</td>
+<td>2000 (larger repositories cannot be checked)</td>
+</tr>
+<tr>
+<td>Size of one file</td>
+<td>10 MB (larger files cannot be selected)</td>
+</tr>
+<tr>
+<td>Size of the repository</td>
+<td>100 MB</td>
+</tr>
+<tr>
+<td>Time limit for reading</td>
+<td>60 seconds</td>
+</tr>
+</tbody>
+</table>
+<p>These are default values and can be adjusted by your administration.</p>
+<div class="admonition info">
+<p class="admonition-title">Good to know</p>
+<ul>
+<li>Only <strong>public</strong> repositories on <code>github.com</code> are supported. Private repositories and other providers are not possible.</li>
+<li>The import is a <strong>one-time snapshot</strong>: after the import, ExamCraft shows the branch and commit. Later changes in the repository are not picked up automatically; import the files again if needed.</li>
+<li>The origin (repository, commit, file path) is shown in the document list and in the source reference of questions.</li>
+<li>When you <strong>delete</strong> an imported document, its file path is also removed from the import history (not while the import is still running; the audit log entry of the action remains).</li>
+<li>Before importing, check that you are allowed to use the content (licence of the repository).</li>
 </ul>
 </div>
 <h2 id="document-library">Document Library</h2>

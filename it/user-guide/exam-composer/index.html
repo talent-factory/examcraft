@@ -1011,6 +1011,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ciclo-di-vita-di-un-esame" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ciclo di vita di un esame
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gestione-esami-esistenti" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2042,6 +2053,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ciclo-di-vita-di-un-esame" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ciclo di vita di un esame
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gestione-esami-esistenti" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2215,6 +2237,15 @@
 </ul>
 <p>Il foglio viene generato nella <strong>lingua dell'esame</strong>, non nella vostra lingua di visualizzazione — sono i candidati a riceverlo. Vengono tradotte solo le diciture (corso, domanda, punti, soluzione …); i testi delle domande e le risposte restano come sono stati redatti. Lo stesso vale per il nome del file: a seconda della lingua dell'esame la griglia di correzione si chiama <code>…_Lösungen.pdf</code>, <code>…_solutions.pdf</code>, <code>…_corrigé.pdf</code> o <code>…_soluzioni.pdf</code>.</p>
 <p>Una domanda resta unita alla sua area di risposta finché quest'area entra in una pagina: se l'intero blocco non entra più nella pagina corrente, inizia su quella successiva. Solo un'area di risposta eccezionalmente ampia — ad esempio una domanda aperta con moltissimi punti — può a sua volta superare una pagina. Con <strong>Includi soluzioni</strong> attivo, ogni domanda è seguita da un riquadro con la soluzione tipo e la spiegazione — utile come griglia di correzione.</p>
+<h2 id="ciclo-di-vita-di-un-esame">Ciclo di vita di un esame</h2>
+<p>Un esame passa attraverso gli stati <strong>Bozza → Finalizzato → Esportato</strong>. In bozza si modificano metadati e domande. <strong>Finalizza</strong> blocca l'esame alle modifiche; <strong>Esporta</strong> imposta lo stato su <em>Esportato</em>.</p>
+<p>Se un esame finalizzato o già esportato deve essere modificato (ad esempio per rimuovere domande), scegliere <strong>Segna come bozza</strong>. Poi lo si può modificare, finalizzare di nuovo ed esportare di nuovo.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>L'esportazione è possibile solo dopo la finalizzazione. Il ripristino non è più possibile quando esistono consegne; il pulsante è quindi disattivato.
+Dopo una nuova esportazione il file è una nuova versione. Gli esami già importati nel LMS non vengono aggiornati automaticamente.
+Un esame esportato almeno una volta non può più essere eliminato, nemmeno dopo essere stato riportato a <em>Bozza</em>. L'archiviazione resta possibile.</p>
+</div>
 <h2 id="gestione-esami-esistenti">Gestione esami esistenti</h2>
 <p><img alt="Exam Composer — Panoramica esami" src="../../../screenshots/exam-composer/exam-composer-builder.png" /></p>
 <p>Tutti gli esami creati appaiono nell'elenco di panoramica. Lì potete:</p>

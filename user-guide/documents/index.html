@@ -849,6 +849,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#aus-einem-git-repository-importieren" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aus einem Git-Repository importieren
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Aus einem Git-Repository importieren">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ablauf" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ablauf
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#unterstutzte-dateitypen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unterstützte Dateitypen
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#dokumentenbibliothek" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2065,6 +2115,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#aus-einem-git-repository-importieren" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aus einem Git-Repository importieren
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Aus einem Git-Repository importieren">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ablauf" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ablauf
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#unterstutzte-dateitypen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unterstützte Dateitypen
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#dokumentenbibliothek" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2278,6 +2378,78 @@
 <li>Passwortgeschützte Dateien</li>
 <li>Dateien grösser als 50 MB</li>
 <li>Duplikate</li>
+</ul>
+</div>
+<h2 id="aus-einem-git-repository-importieren">Aus einem Git-Repository importieren</h2>
+<p>Unterhalb des Upload-Bereichs finden Sie den Block <strong>Aus Git-Repository importieren</strong>. Damit übernehmen Sie Kursmaterial und Beispielcode aus einem öffentlichen GitHub-Repository, ohne die Dateien einzeln herunterzuladen.</p>
+<h3 id="ablauf">Ablauf</h3>
+<ol>
+<li>Geben Sie die Repository-URL ein, z. B. <code>https://github.com/besitzer/repository</code>, und klicken Sie auf <strong>Prüfen</strong>.</li>
+<li>ExamCraft liest die Dateiliste des Repositories. Dokumente und Quellcode sind vorausgewählt; Sie können einzelne Dateien abwählen oder mit <strong>Alle auswählen</strong> / <strong>Keine auswählen</strong> arbeiten.</li>
+<li>Wählen Sie die <strong>Sichtbarkeit</strong> (privat, Team oder Institution), genau wie beim Upload.</li>
+<li>Klicken Sie auf <strong>Ausgewählte Dateien importieren</strong>. Der Import läuft im Hintergrund; ein Fortschrittsbalken zeigt, wie viele Dateien verarbeitet sind. Fehlgeschlagene Dateien werden mit Grund aufgelistet, die übrigen werden trotzdem importiert.</li>
+<li>Jede Datei erscheint als normales Dokument in der Bibliothek und kann wie ein hochgeladenes Dokument für die Fragengenerierung verwendet werden.</li>
+</ol>
+<h3 id="unterstutzte-dateitypen">Unterstützte Dateitypen</h3>
+<table>
+<thead>
+<tr>
+<th>Art</th>
+<th>Erweiterungen</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dokumente</td>
+<td><code>.pdf</code>, <code>.doc</code>, <code>.docx</code>, <code>.txt</code>, <code>.md</code></td>
+</tr>
+<tr>
+<td>Quellcode</td>
+<td><code>.py</code>, <code>.java</code>, <code>.kt</code>, <code>.js</code>, <code>.jsx</code>, <code>.ts</code>, <code>.tsx</code>, <code>.c</code>, <code>.h</code>, <code>.cpp</code>, <code>.hpp</code>, <code>.cs</code>, <code>.go</code>, <code>.rs</code>, <code>.rb</code>, <code>.php</code>, <code>.sql</code>, <code>.sh</code>, <code>.html</code>, <code>.css</code>, <code>.json</code>, <code>.yml</code>, <code>.yaml</code>, <code>.toml</code></td>
+</tr>
+<tr>
+<td>Notebooks</td>
+<td><code>.ipynb</code> (Code- und Markdown-Zellen)</td>
+</tr>
+</tbody>
+</table>
+<p>Symbolische Links und Submodule werden übersprungen.</p>
+<h3 id="limits">Limits</h3>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Standardwert</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dateien im Repository</td>
+<td>2000 (grössere Repositories können nicht geprüft werden)</td>
+</tr>
+<tr>
+<td>Grösse einer Datei</td>
+<td>10 MB (grössere Dateien sind nicht auswählbar)</td>
+</tr>
+<tr>
+<td>Grösse des Repositories</td>
+<td>100 MB</td>
+</tr>
+<tr>
+<td>Zeitlimit für das Auslesen</td>
+<td>60 Sekunden</td>
+</tr>
+</tbody>
+</table>
+<p>Die Werte sind Standardeinstellungen und können von Ihrer Administration angepasst werden.</p>
+<div class="admonition info">
+<p class="admonition-title">Gut zu wissen</p>
+<ul>
+<li>Es werden nur <strong>öffentliche</strong> Repositories auf <code>github.com</code> unterstützt. Private Repositories und andere Anbieter sind nicht möglich.</li>
+<li>Der Import ist eine <strong>einmalige Momentaufnahme</strong>: Nach dem Import zeigt ExamCraft Branch und Commit an. Spätere Änderungen im Repository werden nicht automatisch übernommen; importieren Sie die Dateien bei Bedarf erneut.</li>
+<li>Die Herkunft (Repository, Commit, Dateipfad) wird in der Dokumentliste und bei der Quellenangabe von Fragen angezeigt.</li>
+<li>Beim <strong>Löschen</strong> eines importierten Dokuments wird auch der Dateipfad aus dem Import-Verlauf entfernt (nicht während der Import noch läuft; die Protokollierung der Aktion bleibt bestehen).</li>
+<li>Prüfen Sie vor dem Import, ob Sie die Inhalte verwenden dürfen (Lizenz des Repositories).</li>
 </ul>
 </div>
 <h2 id="dokumentenbibliothek">Dokumentenbibliothek</h2>

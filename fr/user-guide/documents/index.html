@@ -849,6 +849,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#importer-depuis-un-depot-git" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Importer depuis un dépôt Git
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Importer depuis un dépôt Git">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#deroulement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Déroulement
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#types-de-fichiers-supportes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Types de fichiers supportés
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limites
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#bibliotheque-de-documents" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2065,6 +2115,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#importer-depuis-un-depot-git" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Importer depuis un dépôt Git
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Importer depuis un dépôt Git">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#deroulement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Déroulement
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#types-de-fichiers-supportes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Types de fichiers supportés
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limites
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#bibliotheque-de-documents" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2278,6 +2378,78 @@
 <li>Fichiers protégés par mot de passe</li>
 <li>Fichiers plus grands que 50 MB</li>
 <li>Doublons</li>
+</ul>
+</div>
+<h2 id="importer-depuis-un-depot-git">Importer depuis un dépôt Git</h2>
+<p>Sous la zone de téléchargement se trouve le bloc <strong>Importer depuis un dépôt Git</strong>. Il permet de reprendre des supports de cours et du code d'exemple d'un dépôt GitHub public, sans télécharger les fichiers un par un.</p>
+<h3 id="deroulement">Déroulement</h3>
+<ol>
+<li>Saisissez l'URL du dépôt, p. ex. <code>https://github.com/proprietaire/depot</code>, puis cliquez sur <strong>Vérifier</strong>.</li>
+<li>ExamCraft lit la liste des fichiers du dépôt. Les documents et le code source sont présélectionnés ; vous pouvez désélectionner des fichiers ou utiliser <strong>Tout sélectionner</strong> / <strong>Tout désélectionner</strong>.</li>
+<li>Choisissez la <strong>visibilité</strong> (privée, équipe ou institution), comme pour un téléchargement.</li>
+<li>Cliquez sur <strong>Importer les fichiers sélectionnés</strong>. L'import s'exécute en arrière-plan ; une barre de progression indique combien de fichiers sont traités. Les fichiers en échec sont listés avec le motif, les autres sont importés malgré tout.</li>
+<li>Chaque fichier apparaît comme un document normal dans la bibliothèque et peut être utilisé pour la génération de questions comme un document téléchargé.</li>
+</ol>
+<h3 id="types-de-fichiers-supportes">Types de fichiers supportés</h3>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Extensions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Documents</td>
+<td><code>.pdf</code>, <code>.doc</code>, <code>.docx</code>, <code>.txt</code>, <code>.md</code></td>
+</tr>
+<tr>
+<td>Code source</td>
+<td><code>.py</code>, <code>.java</code>, <code>.kt</code>, <code>.js</code>, <code>.jsx</code>, <code>.ts</code>, <code>.tsx</code>, <code>.c</code>, <code>.h</code>, <code>.cpp</code>, <code>.hpp</code>, <code>.cs</code>, <code>.go</code>, <code>.rs</code>, <code>.rb</code>, <code>.php</code>, <code>.sql</code>, <code>.sh</code>, <code>.html</code>, <code>.css</code>, <code>.json</code>, <code>.yml</code>, <code>.yaml</code>, <code>.toml</code></td>
+</tr>
+<tr>
+<td>Notebooks</td>
+<td><code>.ipynb</code> (cellules de code et de markdown)</td>
+</tr>
+</tbody>
+</table>
+<p>Les liens symboliques et les sous-modules sont ignorés.</p>
+<h3 id="limites">Limites</h3>
+<table>
+<thead>
+<tr>
+<th>Limite</th>
+<th>Valeur par défaut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fichiers dans le dépôt</td>
+<td>2000 (les dépôts plus grands ne peuvent pas être vérifiés)</td>
+</tr>
+<tr>
+<td>Taille d'un fichier</td>
+<td>10 Mo (les fichiers plus volumineux ne sont pas sélectionnables)</td>
+</tr>
+<tr>
+<td>Taille du dépôt</td>
+<td>100 Mo</td>
+</tr>
+<tr>
+<td>Durée maximale de lecture</td>
+<td>60 secondes</td>
+</tr>
+</tbody>
+</table>
+<p>Ces valeurs sont des réglages par défaut et peuvent être adaptées par votre administration.</p>
+<div class="admonition info">
+<p class="admonition-title">Bon à savoir</p>
+<ul>
+<li>Seuls les dépôts <strong>publics</strong> sur <code>github.com</code> sont supportés. Les dépôts privés et les autres fournisseurs ne sont pas possibles.</li>
+<li>L'import est un <strong>instantané unique</strong> : après l'import, ExamCraft affiche la branche et le commit. Les modifications ultérieures du dépôt ne sont pas reprises automatiquement ; réimportez les fichiers si nécessaire.</li>
+<li>L'origine (dépôt, commit, chemin du fichier) est affichée dans la liste des documents et dans la référence de source des questions.</li>
+<li>Lorsque vous <strong>supprimez</strong> un document importé, son chemin de fichier est également supprimé de l'historique d'import (pas pendant que l'import est en cours ; l'entrée du journal d'audit reste).</li>
+<li>Avant l'import, vérifiez que vous avez le droit d'utiliser le contenu (licence du dépôt).</li>
 </ul>
 </div>
 <h2 id="bibliotheque-de-documents">Bibliothèque de documents</h2>
