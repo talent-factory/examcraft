@@ -4030,6 +4030,51 @@ class TestApprovedQuestionDetail(
         docs = response.json()["source_documents"]
         assert any(d["id"] == doc.id for d in docs)
 
+    def test_detail_source_documents_carry_git_provenance(
+        self, exam_client, exam_db, exam_institution, exam_user
+    ):
+        """Git-imported source documents expose their provenance (path), uploads None."""
+        from models.document import Document
+        from models.question_review import QuestionSourceDocument
+
+        q = self._make_question(exam_db, exam_institution.id, exam_user.id)
+        git_info = {
+            "type": "git",
+            "repo_url": "https://github.com/acme/course",
+            "branch": "main",
+            "commit_sha": "abcdef1234567890",
+            "path": "docs/intro.md",
+            "git_import_job_id": 99,
+        }
+        ids = {}
+        for name, info in (("intro.md", git_info), ("upload.pdf", None)):
+            doc = Document(
+                filename=name,
+                original_filename=name,
+                file_path=f"/tmp/{name}",
+                file_size=10,
+                mime_type="application/pdf",
+                institution_id=exam_institution.id,
+                user_id=exam_user.id,
+                source_info=info,
+            )
+            exam_db.add(doc)
+            exam_db.flush()
+            exam_db.add(QuestionSourceDocument(question_id=q.id, document_id=doc.id))
+            ids[name] = doc.id
+        exam_db.commit()
+
+        response = exam_client.get(f"/api/v1/exams/approved-questions/{q.id}")
+        assert response.status_code == 200
+        by_id = {d["id"]: d for d in response.json()["source_documents"]}
+        expected = {
+            k: v
+            for k, v in git_info.items()
+            if k not in ("branch", "git_import_job_id")
+        }
+        assert by_id[ids["intro.md"]]["source"] == expected
+        assert by_id[ids["upload.pdf"]]["source"] is None
+
     def test_detail_404_for_missing(self, exam_client):
         """Unknown id → 404."""
         response = exam_client.get("/api/v1/exams/approved-questions/999999")

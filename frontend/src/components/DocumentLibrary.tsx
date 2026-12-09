@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import GitSourceInfo from './documents/GitSourceInfo';
 import {
   Box,
   Typography,
@@ -1312,6 +1313,14 @@ const DocumentLibrary: React.FC<DocumentLibraryProps> = ({
                           <Timeline color="success" fontSize="small" />
                         </Tooltip>
                       )}
+                      {document.source?.type === 'git' && (
+                        <Chip
+                          label={t('components.documentLibrary.gitSource.chip')}
+                          size="small"
+                          color="info"
+                          sx={{ height: 20, fontSize: '0.7rem' }}
+                        />
+                      )}
                       {document.metadata?.source === 'chat_export' && (
                         <Chip
                           label={t('components.documentLibrary.chatExportChip')}
@@ -1413,6 +1422,8 @@ const DocumentLibrary: React.FC<DocumentLibraryProps> = ({
                       )}
                     </Stack>
                   )}
+
+                  <GitSourceInfo source={document.source} />
 
                   {/* Status + OCR/quality badges (TF-361) */}
                   <Box sx={{ mb: 2, display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>

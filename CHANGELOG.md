@@ -20,6 +20,14 @@ and this project adheres to
   Code-Zellen (ohne Ausgaben und Binärdaten). Jeder Chunk trägt Dateipfad,
   Sprache und Zeilenbereich; die Fragengenerierung nennt sie im Quellenkontext.
   Binär- und Fremddateien werden weiterhin abgelehnt. Keine Migration.
+
+- **Git-Import: Repo-Herkunft in Dokumentliste und Quellenbezug (EXAMCRAFT-277):**
+  Git-Dokumente zeigen in Karten- und Tabellenansicht Repository, Commit und
+  Dateipfad als Link auf GitHub (an den Commit gebunden); hochgeladene Dokumente
+  bleiben unverändert. Der Quellenbezug einer Frage in der Vorschau nennt zusätzlich
+  den Dateipfad (`source_documents[].source` im Detail-Endpunkt der freigegebenen
+  Fragen). Links werden nur für `https://github.com/<owner>/<repo>` erzeugt.
+  Texte in de/en/fr/it.
 - **Git-Import: gewählte Repo-Dateien als Dokumente importieren (EXAMCRAFT-275):**
   Die im Dateibaum gewählten Dateien werden mit einer Sichtbarkeit (privat, Team,
   Institution) asynchron importiert (`POST /api/v1/documents/git/import` mit 202,

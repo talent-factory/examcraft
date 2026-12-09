@@ -66,6 +66,15 @@ export type DocumentEscalation =
   | 'not_needed'
   | 'no_verdict';
 
+// Provenance of a Git-imported document (EXAMCRAFT-275/277).
+export interface DocumentGitSource {
+  type: 'git';
+  repo_url: string;
+  branch?: string;
+  commit_sha?: string;
+  path?: string;
+}
+
 export interface Document {
   id: number;
   filename: string;
@@ -85,6 +94,8 @@ export interface Document {
   has_vectors: boolean;
   // Owner user id. Backend returns an int (DocumentResponse.user_id: Optional[int]).
   user_id?: number;
+  // Set only for documents imported from a Git repository; null for uploads.
+  source?: DocumentGitSource | null;
   content_preview?: string;
   vector_collection?: string;
   updated_at?: string;

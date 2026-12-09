@@ -698,9 +698,37 @@ class ApprovedQuestionOptionOut(BaseModel):
     is_correct: bool
 
 
+class ApprovedQuestionGitSourceOut(BaseModel):
+    """Allowlisted Git provenance of a source document (EXAMCRAFT-277).
+
+    Deliberately omits internal fields of ``documents.source_info`` such as
+    ``git_import_job_id``.
+    """
+
+    type: str
+    repo_url: str
+    commit_sha: Optional[str] = None
+    path: Optional[str] = None
+
+
 class ApprovedQuestionSourceDocumentOut(BaseModel):
     id: int
     title: str
+    # None for uploaded documents.
+    source: Optional[ApprovedQuestionGitSourceOut] = None
+
+
+def _git_source_out(info: Optional[dict]) -> Optional[ApprovedQuestionGitSourceOut]:
+    if not isinstance(info, dict) or info.get("type") != "git":
+        return None
+    if not isinstance(info.get("repo_url"), str):
+        return None
+    return ApprovedQuestionGitSourceOut(
+        type="git",
+        repo_url=info["repo_url"],
+        commit_sha=info.get("commit_sha"),
+        path=info.get("path"),
+    )
 
 
 class ApprovedQuestionCompetencyOut(BaseModel):
@@ -1006,7 +1034,14 @@ async def get_approved_question(
                 question.id,
                 tenant_context.institution_id,
             )
-        source_documents = [{"id": doc.id, "title": doc.title} for doc in docs]
+        source_documents = [
+            {
+                "id": doc.id,
+                "title": doc.title,
+                "source": _git_source_out(doc.source_info),
+            }
+            for doc in docs
+        ]
 
     return ApprovedQuestionDetailOut(
         id=question.id,

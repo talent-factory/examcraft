@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import GitSourceInfo from '../documents/GitSourceInfo';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -191,7 +192,10 @@ const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
                 </p>
                 <ul className="text-sm text-gray-700 list-disc list-inside">
                   {data.source_documents.map((doc) => (
-                    <li key={doc.id}>{doc.title}</li>
+                    <li key={doc.id}>
+                      {doc.title}
+                      <GitSourceInfo source={doc.source} pathOnly />
+                    </li>
                   ))}
                 </ul>
               </div>
