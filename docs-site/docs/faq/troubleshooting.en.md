@@ -70,5 +70,5 @@ This feature is not included in the Free plan.
 
 If the issue persists:
 
-- Email: support@examcraft.ai
+- Email: support@talent-factory.ch
 - Response time: within 24 hours (business days)
