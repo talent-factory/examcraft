@@ -85,6 +85,23 @@ def _diff_key(diff) -> tuple[str, str, str]:
     )
 
 
+def _model_diffs(conn) -> set[tuple[str, str, str]]:
+    """Deviations of the live schema from the models, as ``_diff_key`` tuples."""
+    model_tables = set(Base.metadata.tables)
+    ctx = MigrationContext.configure(
+        conn,
+        opts={
+            "compare_type": True,
+            # Core-only: premium/enterprise tables exist in the DB
+            # (migrations create them) but not in the metadata.
+            "include_object": lambda obj, name, type_, reflected, _: (
+                type_ != "table" or name in model_tables
+            ),
+        },
+    )
+    return {_diff_key(d) for d in compare_metadata(ctx, Base.metadata)}
+
+
 def _insert_prompt(conn, institution_id: int, name: str) -> None:
     conn.execute(
         text(
@@ -173,18 +190,7 @@ def test_upgrade_head_from_empty_database(empty_db_url):
             assert seeded == len(SYSTEM_GRADING_SCHEMES)
 
             model_tables = set(Base.metadata.tables)
-            ctx = MigrationContext.configure(
-                conn,
-                opts={
-                    "compare_type": True,
-                    # Core-only: premium/enterprise tables exist in the DB
-                    # (migrations create them) but not in the metadata.
-                    "include_object": lambda obj, name, type_, reflected, _: (
-                        type_ != "table" or name in model_tables
-                    ),
-                },
-            )
-            actual = {_diff_key(d) for d in compare_metadata(ctx, Base.metadata)}
+            actual = _model_diffs(conn)
             replayed_names = db_constraint_names(conn, model_tables)
 
         # prompts is created by the baseline, so it exists even core-only.
@@ -207,3 +213,50 @@ def test_upgrade_head_from_empty_database(empty_db_url):
         f"New deviations (add a migration or fix the model): {unexpected}\n"
         f"Known deviations that disappeared (remove from EXPECTED_DIFFS): {vanished}"
     )
+
+
+def _alembic(url: str, *args: str) -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", *args],
+        cwd=_BACKEND_DIR,
+        env={**os.environ, "DATABASE_URL": url},
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert result.returncode == 0, (
+        f"alembic {' '.join(args)} failed:\n{result.stderr[-4000:]}"
+    )
+
+
+def test_head_migration_downgrades_and_upgrades_again(empty_db_url):
+    """The newest migration must be reversible and re-appliable.
+
+    ``upgrade head`` alone (test above) never runs a ``downgrade()``; a broken
+    one stays hidden until someone needs to roll back. Replays the chain, steps
+    one revision back, forward again, and requires the same schema as the models.
+    """
+    url = empty_db_url.render_as_string(hide_password=False)
+    scripts = ScriptDirectory.from_config(Config(str(_BACKEND_DIR / "alembic.ini")))
+    head = scripts.get_current_head()
+    previous = scripts.get_revision(head).down_revision
+
+    _alembic(url, "upgrade", "head")
+    _alembic(url, "downgrade", "-1")
+    engine = create_engine(empty_db_url)
+    try:
+        with engine.connect() as conn:
+            current = MigrationContext.configure(conn).get_current_revision()
+        if isinstance(previous, str):  # a merge migration has several parents
+            assert current == previous, "downgrade -1 did not reach the parent"
+        assert current != head
+        _alembic(url, "upgrade", "head")
+        _import_all_models()
+        with engine.connect() as conn:
+            assert MigrationContext.configure(conn).get_current_revision() == head
+            model_tables = set(Base.metadata.tables)
+            actual = _model_diffs(conn)
+    finally:
+        engine.dispose()
+    expected = {key for key in EXPECTED_DIFFS if key[1] in model_tables}
+    assert actual == expected, f"schema after downgrade/upgrade deviates: {actual}"
