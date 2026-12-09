@@ -4044,6 +4044,7 @@ class TestApprovedQuestionDetail(
             "branch": "main",
             "commit_sha": "abcdef1234567890",
             "path": "docs/intro.md",
+            "git_import_job_id": 99,
         }
         ids = {}
         for name, info in (("intro.md", git_info), ("upload.pdf", None)):
@@ -4066,7 +4067,12 @@ class TestApprovedQuestionDetail(
         response = exam_client.get(f"/api/v1/exams/approved-questions/{q.id}")
         assert response.status_code == 200
         by_id = {d["id"]: d for d in response.json()["source_documents"]}
-        assert by_id[ids["intro.md"]]["source"] == git_info
+        expected = {
+            k: v
+            for k, v in git_info.items()
+            if k not in ("branch", "git_import_job_id")
+        }
+        assert by_id[ids["intro.md"]]["source"] == expected
         assert by_id[ids["upload.pdf"]]["source"] is None
 
     def test_detail_404_for_missing(self, exam_client):

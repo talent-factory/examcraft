@@ -219,4 +219,24 @@ describe('DocumentLibrary visibility (TF-354)', () => {
       expect(radios[1]).toBeDisabled();
     });
   });
+
+  it('marks Git-imported cards with a chip and provenance, uploads stay plain (EXAMCRAFT-277)', async () => {
+    mockDocumentService.listDocuments.mockResolvedValue(paged([
+      makeDoc({
+        id: 1,
+        title: 'Imported',
+        source: {
+          type: 'git',
+          repo_url: 'https://github.com/acme/course',
+          commit_sha: 'abcdef1234567890',
+          path: 'docs/intro.md',
+        },
+      }),
+      makeDoc({ id: 2, title: 'Uploaded' }),
+    ]));
+    render(wrap(<DocumentLibrary />));
+    await screen.findByText('Imported');
+    expect(screen.getAllByText('components.documentLibrary.gitSource.chip')).toHaveLength(1);
+    expect(screen.getAllByTestId('git-source-info')).toHaveLength(1);
+  });
 });
