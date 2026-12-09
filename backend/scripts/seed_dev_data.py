@@ -3,6 +3,7 @@ Development Seed Script für ExamCraft AI
 Erstellt Test-Daten für lokale Entwicklung:
 - Talent Factory Institution (Premium Tier)
 - Admin User mit allen Rollen
+- Standardrollen und Standard-Prompt-Vorlagen
 - RBAC System-Daten (falls noch nicht vorhanden)
 """
 
@@ -176,22 +177,30 @@ def seed_rbac_data_if_needed(db):
         raise
 
 
+_SEED_ROLE_NAMES = ("admin", "dozent", "assistant", "viewer")
+
+
 def seed_default_roles_if_needed(db):
     """
-    Seeded Default Roles (auth.Role) falls noch nicht vorhanden
+    Seeded die Standardrollen (auth.Role), sobald eine davon fehlt.
+
+    Geprüft wird auf die vier Seed-Rollen selbst, nicht auf «irgendeine Rolle
+    vorhanden»: Auf einer frischen DB legt schon die Migration ec127 die Rolle
+    ``mcp_user`` an, der Zähler war dann > 0 und admin/dozent/assistant/viewer
+    fehlten (EXAMCRAFT-286). Sind alle vier da, bleibt die DB unberührt, damit
+    ``just seed`` angepasste Bezeichnungen und Berechtigungen nicht überschreibt.
     """
     logger.info("🎭 Checking default roles...")
 
-    # Check if roles exist
-    role_count = db.query(Role).count()
-
-    if role_count > 0:
-        logger.info(f"   ✅ Default roles already seeded ({role_count} roles)")
+    present = {
+        name for (name,) in db.query(Role.name).filter(Role.name.in_(_SEED_ROLE_NAMES))
+    }
+    if present == set(_SEED_ROLE_NAMES):
+        logger.info("   ✅ Default roles already seeded")
         return
 
     logger.info("   🌱 Seeding default roles...")
 
-    # Import and run role seed script
     try:
         from utils.seed_roles import seed_default_roles
 
@@ -200,6 +209,22 @@ def seed_default_roles_if_needed(db):
     except Exception as e:
         logger.error(f"   ❌ Error seeding default roles: {e}")
         raise
+
+
+def seed_default_prompts_if_needed(institution_id=None):
+    """
+    Seeded die Standard-Prompt-Vorlagen; idempotent (Abgleich pro Institution).
+
+    Beim App-Start gibt es auf einer frischen DB noch keine Institution, der
+    Start-Seed überspringt die Prompts dann (TF-346). Deshalb läuft er hier
+    nach dem Anlegen der Institution nochmals (EXAMCRAFT-295). Ohne
+    Premium-Paket tut ``seed_prompts`` nichts.
+    """
+    logger.info("📝 Seeding default prompts...")
+
+    from utils.seed_prompts import seed_prompts
+
+    seed_prompts(institution_id=institution_id)
 
 
 def main():
@@ -215,7 +240,7 @@ def main():
         # 1. Seed RBAC data (if needed)
         seed_rbac_data_if_needed(db)
 
-        # 2. Seed default roles (if needed)
+        # 2. Seed default roles (if one of the four is missing)
         seed_default_roles_if_needed(db)
 
         # 3. Seed Talent Factory Institution
@@ -224,6 +249,9 @@ def main():
         # 4. Seed Admin User
         if institution:
             seed_admin_user(db, institution)
+
+            # 5. Seed default prompts for this institution (EXAMCRAFT-295)
+            seed_default_prompts_if_needed(institution.id)
 
         print("\n" + "=" * 60)
         print("✅ Development Data Seeding Complete!")
