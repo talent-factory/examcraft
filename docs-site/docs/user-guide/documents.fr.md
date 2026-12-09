@@ -95,7 +95,7 @@ Ces valeurs sont des réglages par défaut et peuvent être adaptées par votre 
     - Seuls les dépôts **publics** sur `github.com` sont supportés. Les dépôts privés et les autres fournisseurs ne sont pas possibles.
     - L'import est un **instantané unique** : après l'import, ExamCraft affiche la branche et le commit. Les modifications ultérieures du dépôt ne sont pas reprises automatiquement ; réimportez les fichiers si nécessaire.
     - L'origine (dépôt, commit, chemin du fichier) est affichée dans la liste des documents et dans la référence de source des questions.
-    - Lorsque vous **supprimez** un document importé, ses données d'origine sont supprimées également (pas pendant que l'import est en cours ; l'entrée du journal d'audit reste).
+    - Lorsque vous **supprimez** un document importé, son chemin de fichier est également supprimé de l'historique d'import (pas pendant que l'import est en cours ; l'entrée du journal d'audit reste).
     - Avant l'import, vérifiez que vous avez le droit d'utiliser le contenu (licence du dépôt).
 
 ## Bibliothèque de documents

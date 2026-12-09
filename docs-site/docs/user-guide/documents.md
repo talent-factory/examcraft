@@ -95,7 +95,7 @@ Die Werte sind Standardeinstellungen und können von Ihrer Administration angepa
     - Es werden nur **öffentliche** Repositories auf `github.com` unterstützt. Private Repositories und andere Anbieter sind nicht möglich.
     - Der Import ist eine **einmalige Momentaufnahme**: Nach dem Import zeigt ExamCraft Branch und Commit an. Spätere Änderungen im Repository werden nicht automatisch übernommen; importieren Sie die Dateien bei Bedarf erneut.
     - Die Herkunft (Repository, Commit, Dateipfad) wird in der Dokumentliste und bei der Quellenangabe von Fragen angezeigt.
-    - Beim **Löschen** eines importierten Dokuments werden auch dessen Herkunftsangaben entfernt (nicht während der Import noch läuft; die Protokollierung der Aktion bleibt bestehen).
+    - Beim **Löschen** eines importierten Dokuments wird auch der Dateipfad aus dem Import-Verlauf entfernt (nicht während der Import noch läuft; die Protokollierung der Aktion bleibt bestehen).
     - Prüfen Sie vor dem Import, ob Sie die Inhalte verwenden dürfen (Lizenz des Repositories).
 
 ## Dokumentenbibliothek

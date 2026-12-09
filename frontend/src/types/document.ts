@@ -453,7 +453,7 @@ export interface GitRepoTree {
 export type GitImportStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed';
 
 export interface GitImportFileResult {
-  path: string;
+  path?: string | null;
   status: 'imported' | 'failed';
   document_id?: number | null;
   error_code?: string | null;

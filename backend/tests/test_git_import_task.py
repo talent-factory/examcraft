@@ -938,6 +938,12 @@ def test_deleting_document_removes_provenance_from_job(test_db, user):
     )
     assert [r["status"] for r in job.results].count("imported") == 2
 
+    # The status endpoint must still serialise the redacted entry.
+    from api.documents import get_git_import
+
+    out = asyncio.run(get_git_import(job.id, _req(), user, test_db))
+    assert any(r.path is None and r.status == "imported" for r in out.results)
+
 
 def test_deleting_document_of_running_job_keeps_job_paths(test_db, user):
     from services.document_service import DocumentService

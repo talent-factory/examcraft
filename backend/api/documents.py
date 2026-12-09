@@ -442,7 +442,8 @@ class GitImportRequest(BaseModel):
 
 
 class GitImportFileResult(BaseModel):
-    path: str
+    # None once the imported document was deleted (provenance redacted).
+    path: Optional[str] = None
     status: Literal["imported", "failed"]
     document_id: Optional[int] = None
     error_code: Optional[str] = None
