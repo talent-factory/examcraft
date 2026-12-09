@@ -50,6 +50,10 @@ OCR_ENGINE_FAILURE = "ocr_engine_failure"
 misconfigured, language pack absent, version mismatch). Distinct from
 ``empty_document`` so the operator sees the real cause (TF-360)."""
 
+CONTENT_TOO_LARGE = "content_too_large"
+"""Text/code file or notebook exceeds the structural limits (lines, cells,
+size) the text pipeline accepts (EXAMCRAFT-276)."""
+
 UNKNOWN_ERROR = "unknown_error"
 """Catch-all fallback when no other code applies. The frontend renders the
 raw error string for these so the user still sees *something*."""

@@ -20,6 +20,7 @@ from .code_text import (
     is_code_mime,
     language_for,
     notebook_to_text,
+    reject_nul_bytes,
 )
 from services.document_errors import (
     EMPTY_DOCUMENT,
@@ -109,6 +110,7 @@ class LegacyProcessor:
                     raw_text,
                     doc_metadata.get("language", "text"),
                     max_chars=self.max_chars_per_chunk,
+                    line_numbers=mime_type != NOTEBOOK_MIME,
                 )
             else:
                 raw_text, doc_metadata = await processor(file_path)
@@ -265,6 +267,7 @@ class LegacyProcessor:
     ) -> Tuple[str, Dict[str, Any]]:
         """Source file as text; whitespace stays untouched (EXAMCRAFT-276)."""
         content, encoding = self._read_text_with_fallback(file_path)
+        reject_nul_bytes(content, filename)
         return content, {
             "format": "Code",
             "language": language_for(filename) or "text",

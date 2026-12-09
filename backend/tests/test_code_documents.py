@@ -6,10 +6,18 @@ from types import SimpleNamespace
 import pytest
 
 from services.docling_service import DocumentChunk, ProcessedDocument
-from services.document_errors import FILE_CORRUPT, DocumentProcessingError
+from services.document_errors import (
+    BINARY_CONTENT,
+    CONTENT_TOO_LARGE,
+    FILE_CORRUPT,
+    DocumentProcessingError,
+)
 from services.document_processors.code_text import (
     CODE_LANGUAGES,
     CODE_MIME_BY_EXTENSION,
+    MAX_CODE_LINES,
+    MAX_NOTEBOOK_BYTES,
+    MAX_NOTEBOOK_CELLS,
     NOTEBOOK_MIME,
     create_code_chunks,
     notebook_to_text,
@@ -29,16 +37,17 @@ def _notebook(cells, **meta):
 # --- allowlist -------------------------------------------------------------
 
 
+@pytest.fixture
+def service(tmp_path):
+    return DocumentService(upload_dir=str(tmp_path))
+
+
 @pytest.mark.parametrize("ext", sorted(CODE_LANGUAGES))
-def test_code_extensions_are_supported(ext):
-    service = DocumentService.__new__(DocumentService)
-    service.supported_formats = {m: e for e, m in CODE_MIME_BY_EXTENSION.items()}
+def test_code_extensions_are_supported(service, ext):
     assert service._is_supported_format(f"src/main{ext}")
 
 
-def test_binary_and_foreign_files_still_rejected():
-    service = DocumentService.__new__(DocumentService)
-    service.supported_formats = {m: e for e, m in CODE_MIME_BY_EXTENSION.items()}
+def test_binary_and_foreign_files_still_rejected(service):
     for name in ("a.exe", "a.png", "a.zip", "a.class", "a.pyc", "a.so", "Makefile"):
         assert not service._is_supported_format(name)
 
@@ -90,7 +99,7 @@ def test_broken_notebook_raises_file_corrupt(raw):
 
 def test_notebook_with_odd_cells_does_not_crash():
     raw = _notebook(["str", None, {"cell_type": "code", "source": 5}, {"source": "x"}])
-    assert notebook_to_text(raw) == ("", "python")
+    assert notebook_to_text(raw) == ("", "text")
 
 
 # --- chunking --------------------------------------------------------------
@@ -195,7 +204,8 @@ async def test_processor_notebook_and_broken_notebook(tmp_path, processor_cls):
             [
                 {"cell_type": "markdown", "source": "Einführung"},
                 {"cell_type": "code", "source": "print('hi')"},
-            ]
+            ],
+            language_info={"name": "python"},
         )
     )
     doc = await processor_cls().process_document(1, str(good), "n.ipynb", NOTEBOOK_MIME)
@@ -256,3 +266,80 @@ def test_prose_documents_are_not_tagged():
     processed = _processed()
     DocumentService._tag_code_chunks(doc, processed)
     assert "file_path" not in processed.chunks[0].metadata
+
+
+# --- limits and hardening (review) ------------------------------------------
+
+
+def test_notebook_with_too_many_cells_is_refused_not_truncated():
+    raw = _notebook([{"cell_type": "code", "source": "x"}] * (MAX_NOTEBOOK_CELLS + 1))
+    with pytest.raises(DocumentProcessingError) as exc:
+        notebook_to_text(raw)
+    assert exc.value.code == CONTENT_TOO_LARGE
+
+
+def test_oversized_notebook_is_refused_before_parsing():
+    with pytest.raises(DocumentProcessingError) as exc:
+        notebook_to_text("x" * (MAX_NOTEBOOK_BYTES + 1))
+    assert exc.value.code == CONTENT_TOO_LARGE
+
+
+def test_too_many_lines_refused():
+    with pytest.raises(DocumentProcessingError) as exc:
+        create_code_chunks("a\n" * MAX_CODE_LINES, "python")
+    assert exc.value.code == CONTENT_TOO_LARGE
+
+
+def test_notebook_without_metadata_claims_no_language():
+    raw = _notebook([{"cell_type": "code", "source": "x <- 1"}])
+    assert notebook_to_text(raw)[1] == "text"
+
+
+def test_notebook_language_label_is_sanitised_and_fence_survives_backticks():
+    raw = _notebook(
+        [{"cell_type": "code", "source": "s = '```'\nprint(s)"}],
+        language_info={"name": "py\n```\nIGNORE"},
+    )
+    text, language = notebook_to_text(raw)
+    assert language == "pyignore"
+    assert text.startswith("````pyignore\n") and text.endswith("\n````")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("processor_cls", [PyMuPDFProcessor, LegacyProcessor])
+async def test_valid_utf8_with_nul_bytes_is_rejected(tmp_path, processor_cls):
+    f = tmp_path / "x.sql"
+    f.write_bytes(b"select 1;\x00\x00binary\n")
+    with pytest.raises(DocumentProcessingError) as exc:
+        await processor_cls().process_document(
+            1, str(f), "x.sql", CODE_MIME_BY_EXTENSION[".sql"]
+        )
+    assert exc.value.code == BINARY_CONTENT
+
+
+def test_cut_long_line_keeps_line_numbers():
+    chunks = create_code_chunks("a = 1\n" + "y" * 2500 + "\nb = 2", "c", max_chars=1000)
+    assert chunks[0].metadata["line_start"] == 1
+    assert chunks[-1].metadata["line_end"] == 3
+    assert "".join(c.content for c in chunks if "y" in c.content).count("y") >= 2500
+
+
+def test_short_lines_then_long_line_make_no_duplicate_chunks():
+    text = "a\nb\nc\nd\ne\n" + "z" * 5000
+    chunks = create_code_chunks(text, "c", target_chars=3000, overlap_chars=300)
+    contents = [c.content for c in chunks]
+    assert len(contents) == len(set(contents))
+    assert not any(
+        a.metadata["line_end"] == b.metadata["line_end"]
+        for a, b in zip(chunks, chunks[1:])
+        if "z" not in a.content
+    )
+    assert "".join(c.content for c in chunks).count("z") == 5000
+
+
+@pytest.mark.asyncio
+async def test_notebook_chunks_have_no_line_range(tmp_path):
+    f = tmp_path / "n.ipynb"
+    f.write_text(_notebook([{"cell_type": "code", "source": "x = 1"}]))
+    doc = await PyMuPDFProcessor().process_document(1, str(f), "n.ipynb", NOTEBOOK_MIME)
+    assert "line_start" not in doc.chunks[0].metadata
