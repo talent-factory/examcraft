@@ -11,6 +11,12 @@ and this project adheres to
 
 ### Added
 
+- **Git-Import: Compliance-Texte nach DPO-Entscheid (EXAMCRAFT-290):**
+  GitHub wird für den Git-Import nicht als Subprozessor geführt (Datenquelle,
+  ausschliesslich lesend). Die TOM-Anlage nennt die Schutzmassnahmen, die
+  Datenschutzerklärung (de/en/fr/it) hat einen Abschnitt «Git-Import»; Stand
+  Dezember 2026.
+
 - **Git-Import: Datenschutz-Review, Benutzerdoku und E2E-Test (EXAMCRAFT-278):**
   Das Löschen eines importierten Dokuments entfernt dessen Herkunftsangaben
   (Dateipfad, Dokument-ID) jetzt auch aus dem zugehörigen Import-Job

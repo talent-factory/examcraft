@@ -107,6 +107,23 @@ def test_subprocessor_list_includes_every_required_service() -> None:
         )
 
 
+def test_git_import_safeguards_are_documented_in_the_tom() -> None:
+    """EXAMCRAFT-290: GitHub is the source of the Git import, not a subprocessor
+    (the "not listed" check lives in the TF-926 test). The TOM names the
+    safeguards of the import instead.
+    """
+    content = get_compliance_content()
+
+    tom_text = " ".join(
+        paragraph
+        for section in content.tom.sections
+        for paragraph in section.paragraphs
+    )
+    assert "Git-Import" in tom_text
+    assert "Hooks" in tom_text
+    assert "Redirects" in tom_text
+
+
 def test_sentry_is_no_longer_referenced_anywhere_in_the_compliance_content() -> None:
     """Regression test (TF-873): Sentry was replaced by the self-hosted
     Specula stack (TF-847 epic) and must no longer appear anywhere in the

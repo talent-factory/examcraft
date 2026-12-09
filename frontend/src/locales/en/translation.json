@@ -456,7 +456,7 @@
     "backToLogin": "Back to login",
     "privacy": {
       "title": "Privacy Policy",
-      "lastUpdated": "Last updated: September 2026",
+      "lastUpdated": "Last updated: December 2026",
       "controller": {
         "title": "Controller",
         "email": "Email"
@@ -476,6 +476,10 @@
       "hosting": {
         "title": "Hosting and data location",
         "text": "The platform is operated in the Fly.io region Frankfurt (Germany). Databases, vector DB and message queue run in the same region. Error tracking is handled via the self-hosted error-tracking system Specula (operated in the Frankfurt region, DE), with masked data."
+      },
+      "gitImport": {
+        "title": "Git import",
+        "text": "Teachers can select a public GitHub repository containing course materials and import its files as documents. The repository is provided by the teacher; ExamCraft AI accesses it read-only. During retrieval, GitHub learns the IP address of our server and the repository path (which may contain a GitHub username); no credentials and no other user data are transmitted. GitHub is not our processor here but the source of the materials. We store the repository URL, branch, commit and file path as provenance, as well as the import job with your user ID; this data is deleted with the imported document or, at the latest, with your user account. The audit log is excluded: it retains the import event (repository URL, commit, file path) for its own retention period. The legal basis is Art. 6(1)(b) GDPR (performance of a contract). The same rules apply to third-party content in imported files as for uploads."
       },
       "subprocessors": {
         "title": "Processors and subprocessors",

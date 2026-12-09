@@ -456,7 +456,7 @@
     "backToLogin": "Zurück zur Anmeldung",
     "privacy": {
       "title": "Datenschutzerklärung",
-      "lastUpdated": "Stand: September 2026",
+      "lastUpdated": "Stand: Dezember 2026",
       "controller": {
         "title": "Verantwortlicher",
         "email": "E-Mail"
@@ -476,6 +476,10 @@
       "hosting": {
         "title": "Hosting und Speicherort",
         "text": "Die Plattform wird in der Fly.io-Region Frankfurt (Deutschland) betrieben. Datenbanken, Vektor-DB und Message-Queue laufen in derselben Region. Fehleranalysen werden über das selbst betriebene Error-Tracking-System Specula (Betrieb in der Region Frankfurt, DE) mit maskierten Daten verarbeitet."
+      },
+      "gitImport": {
+        "title": "Git-Import",
+        "text": "Lehrpersonen können ein öffentliches GitHub-Repository mit Kursunterlagen auswählen und dessen Dateien als Dokumente importieren. Das Repository stellt die Lehrperson zur Verfügung; ExamCraft AI greift ausschliesslich lesend darauf zu. Beim Abruf werden GitHub die IP-Adresse unseres Servers und der Repository-Pfad bekannt (dieser kann einen GitHub-Benutzernamen enthalten); es werden keine Zugangsdaten und keine weiteren Nutzerdaten übermittelt. GitHub ist dabei nicht unser Auftragsverarbeiter, sondern die Quelle der Unterlagen. Wir speichern als Herkunftsangabe Repository-URL, Branch, Commit und Dateipfad sowie den Importvorgang mit Ihrer Benutzerkennung; diese Angaben werden mit dem importierten Dokument bzw. spätestens mit Ihrem Benutzerkonto gelöscht. Ausgenommen ist das Audit-Protokoll, das den Importvorgang (Repository-URL, Commit, Dateipfad) nach dessen eigener Aufbewahrungsfrist weiterführt. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung). Für Inhalte Dritter in importierten Dateien gelten dieselben Regeln wie beim Hochladen."
       },
       "subprocessors": {
         "title": "Auftragsverarbeiter und Subprozessoren",
