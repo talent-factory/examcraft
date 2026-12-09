@@ -79,7 +79,9 @@ def upgrade() -> None:
             name="check_git_import_job_status",
         ),
         sa.CheckConstraint(
-            "processed_files >= 0 AND imported_files >= 0 AND failed_files >= 0",
+            "processed_files >= 0 AND imported_files >= 0 AND failed_files >= 0 "
+            "AND processed_files = imported_files + failed_files "
+            "AND processed_files <= total_files",
             name="check_git_import_job_counters",
         ),
     )

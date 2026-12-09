@@ -443,14 +443,14 @@ class GitImportRequest(BaseModel):
 
 class GitImportFileResult(BaseModel):
     path: str
-    status: str
+    status: Literal["imported", "failed"]
     document_id: Optional[int] = None
     error_code: Optional[str] = None
 
 
 class GitImportJobOut(BaseModel):
     id: int
-    status: str
+    status: Literal["queued", "running", "succeeded", "partial", "failed"]
     repo_url: str
     branch: Optional[str] = None
     commit_sha: Optional[str] = None

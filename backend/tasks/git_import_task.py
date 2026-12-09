@@ -13,10 +13,11 @@ from __future__ import annotations
 import io
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException
+from sqlalchemy import update
 from starlette.datastructures import UploadFile
 
 from celery.exceptions import SoftTimeLimitExceeded
@@ -39,6 +40,12 @@ from services.git_import_service import (
 logger = logging.getLogger(__name__)
 
 _TERMINAL = ("succeeded", "partial", "failed")
+# A ``running`` job is only taken over once it has not been written for this
+# long: an acks_late redelivery while the first worker is alive must not import
+# the same files twice. Every imported file refreshes ``updated_at``.
+_TAKEOVER_AFTER = timedelta(minutes=5)
+_BUSY_RETRY_SECONDS = 90
+_BUSY_MAX_RETRIES = 6
 
 
 def _now() -> datetime:
@@ -51,6 +58,48 @@ def _fail_job(db, job: GitImportJob, code: str, params: dict | None = None) -> N
     job.error_params = params or {}
     job.finished_at = _now()
     db.commit()
+
+
+def _claim(db, job: GitImportJob) -> tuple[bool, bool]:
+    """Atomically move the job to ``running``; return ``(claimed, resumed)``.
+
+    The update is conditional on the ``updated_at`` that was read, so of two
+    concurrent deliveries only one wins.
+    """
+    resumed = job.status == "running"
+    seen = job.updated_at
+    if resumed and (seen is None or _now() - seen < _TAKEOVER_AFTER):
+        return False, resumed
+    values: dict[str, Any] = {"status": "running"}
+    if not resumed:
+        values["started_at"] = _now()
+    won = db.execute(
+        update(GitImportJob)
+        .where(
+            GitImportJob.id == job.id,
+            GitImportJob.status == job.status,
+            GitImportJob.updated_at == seen,
+        )
+        .values(**values)
+    )
+    db.commit()
+    if won.rowcount != 1:
+        return False, resumed
+    db.refresh(job)
+    return True, resumed
+
+
+def _existing_document(db, job: GitImportJob, path: str, sha: str) -> Document | None:
+    """Document a crashed earlier delivery already created for this file."""
+    for doc in (
+        db.query(Document)
+        .filter(Document.user_id == job.user_id, Document.display_name == path[-255:])
+        .all()
+    ):
+        info = doc.source_info or {}
+        if info.get("path") == path and info.get("commit_sha") == sha:
+            return doc
+    return None
 
 
 def _target_error(db, user, job: GitImportJob) -> str | None:
@@ -78,7 +127,9 @@ def _target_error(db, user, job: GitImportJob) -> str | None:
     return None
 
 
-def _import_one(db, job: GitImportJob, ws: RepoWorkspace, path, entries, meta) -> dict:
+def _import_one(
+    db, job: GitImportJob, ws: RepoWorkspace, path, entries, meta, resumed=False
+) -> dict:
     """Create one document for ``path``; returns its result entry."""
     from tasks.document_tasks import process_document, run_async
     from utils.tenant_utils import SubscriptionLimits
@@ -96,6 +147,13 @@ def _import_one(db, job: GitImportJob, ws: RepoWorkspace, path, entries, meta) -
             "status": "failed",
             "error_code": "documents_git_file_too_large",
         }
+
+    if resumed:
+        # A crash between creating the document and recording the result must
+        # not import the file a second time on redelivery.
+        existing = _existing_document(db, job, path, meta[1])
+        if existing is not None:
+            return {"path": path, "status": "imported", "document_id": existing.id}
 
     user = db.get(User, job.user_id)
     if user is None:
@@ -225,9 +283,13 @@ def import_git_files(self, job_id: int) -> dict[str, Any]:  # type: ignore[no-un
         if error:
             _fail_job(db, job, error)
             return {"job_id": job_id, "status": "failed"}
-        job.status = "running"
-        job.started_at = _now()
-        db.commit()
+        claimed, resumed = _claim(db, job)
+        if not claimed:
+            # Another delivery is (or may still be) working on this job.
+            db.rollback()
+            raise self.retry(
+                countdown=_BUSY_RETRY_SECONDS, max_retries=_BUSY_MAX_RETRIES
+            )
 
         # Redelivery (acks_late) of a job that already made progress resumes
         # after the recorded files instead of importing them a second time.
@@ -249,7 +311,7 @@ def import_git_files(self, job_id: int) -> dict[str, Any]:  # type: ignore[no-un
                     if time.monotonic() - started > _OWN_TIME_BUDGET_SECONDS:
                         raise SoftTimeLimitExceeded()
                     try:
-                        result = _import_one(db, job, ws, path, entries, meta)
+                        result = _import_one(db, job, ws, path, entries, meta, resumed)
                     except SoftTimeLimitExceeded:
                         raise
                     except Exception:  # one bad file must not stop the rest
@@ -278,7 +340,7 @@ def import_git_files(self, job_id: int) -> dict[str, Any]:  # type: ignore[no-un
         except Exception:
             db.rollback()
             logger.exception("git import %s failed", job_id)
-            _fail_job(db, job, "documents_git_clone_failed")
+            _fail_job(db, job, "documents_git_internal_error")
             return {"job_id": job_id, "status": "failed"}
 
         job.status = (

@@ -545,7 +545,12 @@ def fetch_repo_tree(url: str, limits: GitImportLimits | None = None) -> GitRepoT
         )
 
 
-def _git_output(ws: RepoWorkspace, *args: str, max_bytes: int = 1024 * 1024) -> bytes:
+def _git_output(
+    ws: RepoWorkspace,
+    *args: str,
+    max_bytes: int = 1024 * 1024,
+    error_code: str = "documents_git_clone_failed",
+) -> bytes:
     """Run a read-only git command in the clone and return its stdout."""
     try:
         proc = subprocess.run(
@@ -560,7 +565,7 @@ def _git_output(ws: RepoWorkspace, *args: str, max_bytes: int = 1024 * 1024) -> 
         )
     except (OSError, subprocess.TimeoutExpired):
         logger.exception("git import: git %s could not run", args[0])
-        raise GitImportError("documents_git_clone_failed")
+        raise GitImportError(error_code)
     if proc.returncode != 0 or len(proc.stdout) > max_bytes:
         logger.warning(
             "git import: git %s failed (rc=%s): %s",
@@ -568,7 +573,7 @@ def _git_output(ws: RepoWorkspace, *args: str, max_bytes: int = 1024 * 1024) -> 
             proc.returncode,
             proc.stderr[:300],
         )
-        raise GitImportError("documents_git_clone_failed")
+        raise GitImportError(error_code)
     return proc.stdout
 
 
@@ -585,5 +590,10 @@ def head_info(ws: RepoWorkspace) -> tuple[str, str]:
 def read_file(ws: RepoWorkspace, entry: GitFileEntry) -> bytes:
     """Content of one regular file of ``HEAD`` (size already capped by listing)."""
     return _git_output(
-        ws, "cat-file", "blob", f"HEAD:{entry.path}", max_bytes=ws.limits.max_file_bytes
+        ws,
+        "cat-file",
+        "blob",
+        f"HEAD:{entry.path}",
+        max_bytes=ws.limits.max_file_bytes,
+        error_code="documents_git_file_unreadable",
     )

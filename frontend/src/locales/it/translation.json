@@ -3465,6 +3465,8 @@
     "documents_git_import_interrupted": "L'importazione è stata interrotta (timeout). I file già importati vengono conservati.",
     "documents_git_queue_unavailable": "Impossibile avviare l'importazione perché il servizio in background non è raggiungibile.",
     "documents_git_job_not_found": "Importazione non trovata.",
+    "documents_git_file_unreadable": "Impossibile leggere il file dal repository.",
+    "documents_git_internal_error": "Si è verificato un errore interno durante l'importazione. I file già importati vengono mantenuti.",
     "documents_git_file_missing": "Il file non esiste più nel repository.",
     "documents_git_file_too_large": "Il file è troppo grande.",
     "documents_git_file_unsupported": "Formato file non supportato (consentiti: PDF, DOC, DOCX, TXT, MD).",

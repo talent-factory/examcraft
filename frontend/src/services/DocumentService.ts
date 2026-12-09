@@ -167,7 +167,7 @@ export class DocumentService {
     });
 
     if (!response.ok) {
-      throw await appErrorFromResponse(response, 'documents_git_clone_failed');
+      throw await appErrorFromResponse(response, 'documents_git_internal_error');
     }
 
     return response.json();
@@ -180,7 +180,7 @@ export class DocumentService {
     });
 
     if (!response.ok) {
-      throw await appErrorFromResponse(response, 'documents_git_clone_failed');
+      throw await appErrorFromResponse(response, 'documents_git_internal_error');
     }
 
     return response.json();

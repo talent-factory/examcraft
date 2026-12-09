@@ -453,11 +453,67 @@ def test_inactive_user_import_is_rejected_at_run_time(test_db, user):
     _assert_rejected(test_db, user, job, out, dispatch, "documents_upload_failed")
 
 
+def _age(test_db, job, minutes):
+    from datetime import datetime, timedelta, timezone
+
+    test_db.query(GitImportJob).filter(GitImportJob.id == job.id).update(
+        {"updated_at": datetime.now(timezone.utc) - timedelta(minutes=minutes)},
+        synchronize_session=False,
+    )
+    test_db.commit()
+    test_db.refresh(job)
+
+
+def test_fresh_running_job_is_not_taken_over_by_a_second_delivery(test_db, user):
+    from celery.exceptions import Retry
+
+    job = _job(test_db, user, ["a.md"])
+    job.status = "running"
+    test_db.commit()
+    with (
+        patch.object(task_mod, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+        patch.object(task_mod, "open_repo") as opened,
+        pytest.raises(Retry),
+    ):
+        task_mod.import_git_files.run(job.id)
+    opened.assert_not_called()
+    assert _docs(test_db, user).count() == 0
+
+
+def test_redelivery_after_crash_does_not_duplicate_created_document(test_db, user):
+    # A previous delivery created the document but died before recording it.
+    job = _job(test_db, user, ["a.md"])
+    job.status = "running"
+    test_db.commit()
+    test_db.add(
+        Document(
+            filename="stored-a.md",
+            original_filename="a.md",
+            display_name="a.md",
+            file_path="x",
+            file_size=5,
+            mime_type="text/markdown",
+            user_id=user.id,
+            source_info={"type": "git", "path": "a.md", "commit_sha": "a" * 40},
+        )
+    )
+    test_db.commit()
+    _age(test_db, job, 10)
+    out, dispatch = _run(test_db, job, _workspace([("a.md", 5)]))
+
+    assert out["status"] == "succeeded"
+    assert dispatch.call_count == 0
+    assert _docs(test_db, user).count() == 1
+    assert job.results[0]["status"] == "imported"
+
+
 def test_redelivered_running_job_resumes_without_duplicates(test_db, user):
     job = _job(test_db, user, ["a.md", "b.md"])
     job.status = "running"
     job.results = [{"path": "a.md", "status": "imported", "document_id": 1}]
     test_db.commit()
+    _age(test_db, job, 10)
     out, dispatch = _run(test_db, job, _workspace([("a.md", 5), ("b.md", 5)]))
 
     assert out["status"] == "succeeded"
@@ -613,6 +669,7 @@ def test_reaper_fails_stuck_jobs_and_keeps_partial_results(test_db, user):
     stuck = _job(test_db, user, ["a.md"])
     stuck.status = "running"
     stuck.imported_files = 1
+    stuck.processed_files = 1
     fresh = _job(test_db, user, ["b.md"])
     old = datetime.now(timezone.utc) - timedelta(hours=2)
     test_db.query(GitImportJob).filter(GitImportJob.id == stuck.id).update(
@@ -642,3 +699,164 @@ def test_deleting_org_unit_does_not_block_on_job_history(test_db, user):
     test_db.commit()
     test_db.refresh(job)
     assert job.org_unit_id is None
+
+
+def test_reaper_keeps_waiting_queued_jobs_but_fails_lost_ones(test_db, user):
+    from tasks import maintenance_tasks
+
+    waiting = _job(test_db, user, ["a.md"])
+    lost = _job(test_db, user, ["b.md"])
+    _age(test_db, waiting, 120)  # a busy worker may legitimately take this long
+    _age(test_db, lost, 60 * 4)
+    with (
+        patch.object(maintenance_tasks, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+    ):
+        maintenance_tasks.reap_stuck_git_import_jobs()
+    test_db.refresh(waiting)
+    test_db.refresh(lost)
+    assert waiting.status == "queued"
+    assert lost.status == "failed"
+
+
+def test_reaper_beat_entry_and_routing():
+    from celery_app import celery_app
+
+    entry = celery_app.conf.beat_schedule["reap-stuck-git-import-jobs-every-5-minutes"]
+    assert entry["task"] == "tasks.maintenance_tasks.reap_stuck_git_import_jobs"
+    assert entry["schedule"] == 300
+    routes = celery_app.conf.task_routes
+    assert routes["tasks.maintenance_tasks.reap_stuck_git_import_jobs"]["queue"]
+
+
+def test_counter_constraint_rejects_inconsistent_totals(test_db, user):
+    from sqlalchemy.exc import IntegrityError
+
+    job = _job(test_db, user, ["a.md"])
+    job.processed_files = 2  # more than total_files and != imported + failed
+    with pytest.raises(IntegrityError):
+        test_db.commit()
+    test_db.rollback()
+
+
+def test_document_to_dict_exposes_git_source(test_db, user):
+    doc = Document(
+        filename="s",
+        original_filename="a.md",
+        file_path="x",
+        file_size=1,
+        mime_type="text/markdown",
+        user_id=user.id,
+        source_info={"type": "git", "path": "a.md"},
+    )
+    plain = Document(
+        filename="s2",
+        original_filename="b.md",
+        file_path="x",
+        file_size=1,
+        mime_type="text/markdown",
+        user_id=user.id,
+    )
+    test_db.add_all([doc, plain])
+    test_db.commit()
+    assert doc.to_dict()["source"] == {"type": "git", "path": "a.md"}
+    assert plain.to_dict()["source"] is None
+
+
+@pytest.fixture
+def api_client(test_db, user):
+    """TestClient over the documents router acting as ``user`` (HTTP + schema)."""
+    from fastapi import FastAPI
+    from fastapi.routing import APIRoute
+    from fastapi.testclient import TestClient
+
+    from api.documents import router
+    from database import get_db
+
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_db] = lambda: test_db
+    for route in router.routes:
+        if isinstance(route, APIRoute) and "/git/import" in route.path:
+            for dep in route.dependant.dependencies:
+                if dep.call is not get_db:
+                    app.dependency_overrides[dep.call] = lambda: user
+    return TestClient(app)
+
+
+def test_http_start_and_poll_roundtrip(api_client, test_db, user):
+    with patch("api.documents.import_git_files.apply_async") as dispatch:
+        res = api_client.post(
+            "/api/v1/documents/git/import",
+            json={
+                "url": "https://github.com/o/r",
+                "paths": ["a.md", "a.md", "b.md"],
+                "visibility": "institution",
+            },
+        )
+    assert res.status_code == 202
+    body = res.json()
+    assert body["status"] == "queued" and body["total_files"] == 2
+    assert body["results"] == []
+    dispatch.assert_called_once()
+
+    polled = api_client.get(f"/api/v1/documents/git/import/{body['id']}")
+    assert polled.status_code == 200
+    assert polled.json()["id"] == body["id"]
+
+
+def test_http_poll_of_foreign_job_is_404(api_client, test_db, user):
+    other = User(
+        email="git-import-other@example.ch",
+        first_name="O",
+        last_name="T",
+        password_hash="x",
+        institution_id=user.institution_id,
+        status=UserStatus.ACTIVE.value,
+    )
+    test_db.add(other)
+    test_db.commit()
+    foreign = _job(test_db, other, ["a.md"])
+    res = api_client.get(f"/api/v1/documents/git/import/{foreign.id}")
+    assert res.status_code == 404
+
+
+def test_http_rejects_unknown_status_shape_and_bad_path(api_client):
+    res = api_client.post(
+        "/api/v1/documents/git/import",
+        json={"url": "https://github.com/o/r", "paths": ["../etc/passwd"]},
+    )
+    assert res.status_code == 422
+
+
+def test_real_document_service_creates_document_from_git_file(test_db, user, tmp_path):
+    """The task works with the real upload pipeline, not just the fake."""
+    from services.document_service import DocumentService
+
+    service = DocumentService(upload_dir=str(tmp_path))
+    service.use_s3 = False
+    job = _job(test_db, user, ["docs/readme.md"])
+
+    @contextmanager
+    def fake_open(url, limits=None):
+        yield _workspace([("docs/readme.md", 9)])
+
+    apply_async = MagicMock(return_value=SimpleNamespace(id="celery-1"))
+    with (
+        patch.object(task_mod, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+        patch.object(task_mod, "open_repo", fake_open),
+        patch.object(task_mod, "head_info", return_value=("main", "a" * 40)),
+        patch.object(task_mod, "read_file", return_value=b"# Hello\n\nWorld\n"),
+        patch.object(task_mod, "document_service", service),
+        patch("tasks.document_tasks.process_document.apply_async", apply_async),
+    ):
+        out = task_mod.import_git_files.run(job.id)
+
+    assert out["status"] == "succeeded"
+    doc = _docs(test_db, user).one()
+    assert doc.original_filename == "readme.md"
+    assert doc.display_name == "docs/readme.md"
+    assert doc.file_size == len(b"# Hello\n\nWorld\n")
+    assert (tmp_path / doc.filename).read_bytes() == b"# Hello\n\nWorld\n"
+    apply_async.assert_called_once()

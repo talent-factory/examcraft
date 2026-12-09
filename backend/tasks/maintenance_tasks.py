@@ -10,6 +10,8 @@ incident on 2026-04-28 as a third line of defense after TF-325
 import logging
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import and_, or_
+
 from celery_app import celery_app
 from config.observability import WORKER_HEARTBEAT_SIGNAL
 from database import SessionLocal
@@ -59,6 +61,9 @@ _MOODLE_PUSH_STUCK_THRESHOLD = timedelta(minutes=30)
 
 # EXAMCRAFT-275: Git import jobs; above the task's 30-minute hard time limit.
 _GIT_IMPORT_STUCK_THRESHOLD = timedelta(minutes=45)
+# A queued job may legitimately wait behind other document tasks on a busy
+# worker; only a really long wait means the message was lost.
+_GIT_IMPORT_QUEUED_THRESHOLD = timedelta(hours=3)
 
 # EXAMCRAFT-214: same age-fail watchdog for the re-grade after a re-pin. Based
 # on ``updated_at``, which every task attempt refreshes: one attempt has a
@@ -437,15 +442,23 @@ def reap_stuck_git_import_jobs() -> dict[str, int]:
     non-terminal and the import progress spinning for good. Idempotent; already
     imported files stay listed in ``results``.
     """
-    cutoff = datetime.now(timezone.utc) - _GIT_IMPORT_STUCK_THRESHOLD
+    now = datetime.now(timezone.utc)
     reaped = 0
     session = SessionLocal()
     try:
         stuck = (
             session.query(GitImportJob)
             .filter(
-                GitImportJob.status.in_(("queued", "running")),
-                GitImportJob.updated_at < cutoff,
+                or_(
+                    and_(
+                        GitImportJob.status == "running",
+                        GitImportJob.updated_at < now - _GIT_IMPORT_STUCK_THRESHOLD,
+                    ),
+                    and_(
+                        GitImportJob.status == "queued",
+                        GitImportJob.updated_at < now - _GIT_IMPORT_QUEUED_THRESHOLD,
+                    ),
+                )
             )
             .all()
         )

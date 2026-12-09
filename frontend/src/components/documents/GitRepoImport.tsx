@@ -49,6 +49,7 @@ const GitRepoImport: React.FC = () => {
         // eslint-disable-next-line no-console
         console.error('Failed to load Org-Unit memberships:', err);
         setMyOrgUnits([]);
+        setError(t('components.questionMetadata.orgUnitsLoadFailed'));
       });
   }, []);
 
@@ -95,7 +96,7 @@ const GitRepoImport: React.FC = () => {
       setJob(started);
       poll(started.id, pollGeneration.current);
     } catch (err) {
-      setError(translateError(err, t, 'errors.documents_git_clone_failed'));
+      setError(translateError(err, t, 'errors.documents_git_internal_error'));
     } finally {
       setStarting(false);
     }
@@ -256,7 +257,7 @@ const GitRepoImport: React.FC = () => {
                 </>
               )}
               {isFinished(job) && job.error_code && (
-                <Alert severity="error">{translateError(new AppError(job.error_code as AppErrorCode, '', 0, job.error_params ?? undefined), t, 'errors.documents_git_clone_failed')}</Alert>
+                <Alert severity="error">{translateError(new AppError(job.error_code as AppErrorCode, '', 0, job.error_params ?? undefined), t, 'errors.documents_git_internal_error')}</Alert>
               )}
               {isFinished(job) && (!job.error_code || job.imported_files > 0) && (
                 <Alert severity={job.failed_files === 0 && !job.error_code ? 'success' : 'warning'}>

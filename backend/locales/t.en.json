@@ -392,6 +392,8 @@
     "documents_git_quota_exceeded": "Document or storage limit of the institution reached.",
     "documents_git_file_unsupported": "File format not supported (allowed: PDF, DOC, DOCX, TXT, MD).",
     "documents_git_file_too_large": "The file is too large.",
+    "documents_git_file_unreadable": "The file could not be read from the repository.",
+    "documents_git_internal_error": "An internal error occurred during the import. Files already imported are kept.",
     "documents_git_file_missing": "The file no longer exists in the repository."
   }
 }
