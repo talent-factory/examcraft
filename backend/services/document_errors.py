@@ -101,6 +101,7 @@ def known_codes() -> tuple[str, ...]:
         VECTORIZATION_FAILED,
         FILE_CORRUPT,
         OCR_ENGINE_FAILURE,
+        CONTENT_TOO_LARGE,
         UNKNOWN_ERROR,
     )
 

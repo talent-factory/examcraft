@@ -121,6 +121,7 @@ def notebook_to_text(raw: str, filename: str = "") -> Tuple[str, str]:
     and code survives the chunking. A notebook that is not valid JSON or has
     no cell list raises ``DocumentProcessingError(FILE_CORRUPT)``.
     """
+    raw = raw.lstrip("\ufeff")  # some Windows editors write a BOM
     if len(raw) > MAX_NOTEBOOK_BYTES:
         raise DocumentProcessingError(
             CONTENT_TOO_LARGE,

@@ -338,8 +338,72 @@ def test_short_lines_then_long_line_make_no_duplicate_chunks():
 
 
 @pytest.mark.asyncio
-async def test_notebook_chunks_have_no_line_range(tmp_path):
+@pytest.mark.parametrize("processor_cls", [PyMuPDFProcessor, LegacyProcessor])
+async def test_notebook_chunks_have_no_line_range(tmp_path, processor_cls):
     f = tmp_path / "n.ipynb"
     f.write_text(_notebook([{"cell_type": "code", "source": "x = 1"}]))
-    doc = await PyMuPDFProcessor().process_document(1, str(f), "n.ipynb", NOTEBOOK_MIME)
+    doc = await processor_cls().process_document(1, str(f), "n.ipynb", NOTEBOOK_MIME)
     assert "line_start" not in doc.chunks[0].metadata
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("processor_cls", [PyMuPDFProcessor, LegacyProcessor])
+async def test_code_chunks_have_line_range(tmp_path, processor_cls):
+    f = tmp_path / "x.py"
+    f.write_text(PY)
+    doc = await processor_cls().process_document(
+        1, str(f), "x.py", CODE_MIME_BY_EXTENSION[".py"]
+    )
+    assert doc.chunks[0].metadata["line_start"] == 1
+
+
+def test_notebook_with_bom_is_parsed():
+    raw = "\ufeff" + _notebook([{"cell_type": "markdown", "source": "hi"}])
+    assert notebook_to_text(raw)[0] == "hi"
+
+
+def test_extension_to_mime_mapping_is_fixed():
+    assert CODE_MIME_BY_EXTENSION[".py"] == "text/x-code.py"
+    assert CODE_MIME_BY_EXTENSION[".ipynb"] == NOTEBOOK_MIME
+    assert len(set(CODE_MIME_BY_EXTENSION.values())) == len(CODE_MIME_BY_EXTENSION)
+    assert {".java", ".ts", ".yml", ".yaml", ".h", ".hpp", ".sql", ".toml"} <= set(
+        CODE_LANGUAGES
+    )
+
+
+def test_mime_detection_routes_code_by_extension(service):
+    assert (
+        service._detect_mime_type_from_bytes(b"def f(): pass", "x.py")
+        == "text/x-code.py"
+    )
+    assert (
+        service._detect_mime_type_from_bytes(b'{"cells": []}', "n.ipynb")
+        == NOTEBOOK_MIME
+    )
+
+
+@pytest.mark.asyncio
+async def test_process_document_content_tags_git_code_chunks(tmp_path, service):
+    from unittest.mock import MagicMock
+
+    from models.document import Document, DocumentStatus
+
+    f = tmp_path / "stored.py"
+    f.write_text(PY)
+    document = Document(
+        filename="stored.py",
+        original_filename="main.py",
+        file_path=str(f),
+        file_size=f.stat().st_size,
+        mime_type=CODE_MIME_BY_EXTENSION[".py"],
+        status=DocumentStatus.UPLOADED,
+        user_id=1,
+        vector_collection="doc_test",
+        source_info={"type": "git", "path": "kurs/uebung1/main.py"},
+    )
+    service.get_document_by_id = MagicMock(return_value=document)
+    processed = await service.process_document_content(document_id=1, db=MagicMock())
+    assert processed.chunks
+    for chunk in processed.chunks:
+        assert chunk.metadata["file_path"] == "kurs/uebung1/main.py"
+        assert chunk.metadata["language"] == "python"
