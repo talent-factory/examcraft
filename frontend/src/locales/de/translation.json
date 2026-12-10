@@ -1934,7 +1934,9 @@
         "legacy_doc_format": "Altes Word-Format (.doc) erkannt — bitte als .docx speichern und erneut hochladen.",
         "empty_document": "Keine extrahierbaren Inhalte gefunden. Möglicherweise nur Bilder oder ein leeres Dokument.",
         "binary_content": "Datei scheint kein Text zu sein. Bitte das Dateiformat überprüfen.",
-        "unsupported_format": "Format wird nicht unterstützt. Erlaubt: .pdf, .doc, .docx, .txt, .md.",
+        "unsupported_format": "Format wird nicht unterstützt. Erlaubt: .pdf, .doc, .docx, .txt, .md, Code-Dateien (z. B. .py, .java, .ts) und .ipynb.",
+        "content_too_large": "Die Datei ist zu gross (zu viele Zeilen, Zellen oder zu grosse Datei). Bitte in kleinere Dateien aufteilen.",
+        "ocr_engine_failure": "Die Texterkennung (OCR) ist fehlgeschlagen. Bitte später erneut versuchen oder Support kontaktieren.",
         "vectorization_failed": "Vektorisierung fehlgeschlagen. Bitte später erneut versuchen oder Support kontaktieren.",
         "file_corrupt": "Datei konnte nicht geöffnet werden — möglicherweise beschädigt.",
         "unknown_error": "Unerwarteter Fehler bei der Verarbeitung. Details siehe Vorschau."
@@ -2058,6 +2060,7 @@
           "word": "Word",
           "markdown": "Markdown",
           "text": "Text",
+          "code": "Code",
           "chat": "Chat"
         }
       },
@@ -2137,6 +2140,7 @@
       "dropTitle": "Dokumente hochladen",
       "dropHint": "Zieh Dateien hierher oder klicke zum Auswählen",
       "dropFormats": "Unterstützte Formate: {{formats}} • Max. {{max}} Dateien",
+      "dropFormatsCode": "Code-Dateien (z. B. .py, .java, .ts)",
       "queueTitle": "Upload-Warteschlange ({{count}})",
       "uploading": "Uploading...",
       "startUpload": "Upload starten",

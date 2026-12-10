@@ -1934,7 +1934,9 @@
         "legacy_doc_format": "Ancien format Word (.doc) détecté — enregistre en .docx et téléverse à nouveau.",
         "empty_document": "Aucun contenu extractible trouvé. Le fichier peut ne contenir que des images ou être vide.",
         "binary_content": "Le fichier ne semble pas être du texte. Vérifie le format.",
-        "unsupported_format": "Format non pris en charge. Autorisés : .pdf, .doc, .docx, .txt, .md.",
+        "unsupported_format": "Format non pris en charge. Autorisés : .pdf, .doc, .docx, .txt, .md, fichiers de code (p. ex. .py, .java, .ts) et .ipynb.",
+        "content_too_large": "Le fichier est trop volumineux (trop de lignes ou de cellules, ou taille excessive). Veuillez le diviser en fichiers plus petits.",
+        "ocr_engine_failure": "La reconnaissance de texte (OCR) a échoué. Veuillez réessayer plus tard ou contacter le support.",
         "vectorization_failed": "Échec de la vectorisation. Réessaie plus tard ou contacte le support.",
         "file_corrupt": "Impossible d'ouvrir le fichier — il est peut-être corrompu.",
         "unknown_error": "Erreur de traitement inattendue. Voir l'aperçu pour les détails."
@@ -2058,6 +2060,7 @@
           "word": "Word",
           "markdown": "Markdown",
           "text": "Texte",
+          "code": "Code",
           "chat": "Chat"
         }
       },
@@ -2137,6 +2140,7 @@
       "dropTitle": "Télécharger des documents",
       "dropHint": "Fais glisser des fichiers ici ou clique pour sélectionner",
       "dropFormats": "Formats pris en charge : {{formats}} • Max. {{max}} fichiers",
+      "dropFormatsCode": "fichiers de code (p. ex. .py, .java, .ts)",
       "queueTitle": "File d'attente de téléchargement ({{count}})",
       "uploading": "Téléchargement...",
       "startUpload": "Démarrer le téléchargement",

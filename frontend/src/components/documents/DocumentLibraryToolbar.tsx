@@ -231,7 +231,7 @@ export default function DocumentLibraryToolbar({
             onChange={handleMimeFamilyChange}
             input={<OutlinedInput label={t('components.documentLibrary.toolbar.type', 'Typ')} />}
           >
-            {(['pdf', 'word', 'markdown', 'text', 'chat'] as MimeFamily[]).map((m) => (
+            {(['pdf', 'word', 'markdown', 'text', 'code', 'chat'] as MimeFamily[]).map((m) => (
               <MenuItem key={m} value={m}>
                 {t(`components.documentLibrary.toolbar.mimeFamilies.${m}`, m)}
               </MenuItem>

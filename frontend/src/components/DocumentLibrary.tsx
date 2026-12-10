@@ -119,6 +119,11 @@ interface OriginalDocumentContentProps {
   doc: Document;
 }
 
+// Source files (`text/x-code.<ext>`) and Jupyter notebooks. Their stored MIME
+// type is a routing label of the text pipeline; the content is plain text/JSON.
+const isCodeMime = (mime: string): boolean =>
+  mime.startsWith('text/x-code.') || mime === 'application/x-ipynb+json';
+
 const OriginalDocumentContent: React.FC<OriginalDocumentContentProps> = ({ doc }) => {
   const { t } = useTranslation();
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
@@ -135,7 +140,7 @@ const OriginalDocumentContent: React.FC<OriginalDocumentContentProps> = ({ doc }
   const isPdf = mime === 'application/pdf';
   const isMarkdown =
     mime === 'text/markdown' || mime === 'text/x-markdown' || isChatExport;
-  const isPlainText = mime === 'text/plain';
+  const isPlainText = mime === 'text/plain' || isCodeMime(mime);
   // Match all Word-family MIMEs: classic .doc, .docx, .docm (macro-enabled),
   // .dotx (template). Anything containing 'wordprocessingml' is a Word doc.
   const isDocx = mime.includes('wordprocessingml') || mime === 'application/msword';
@@ -517,6 +522,7 @@ const DocumentLibrary: React.FC<DocumentLibraryProps> = ({
 
   const getFileIcon = (mimeType: string) => {
     if (mimeType.includes('pdf')) return <PictureAsPdf color="error" />;
+    if (isCodeMime(mimeType)) return <Code color="secondary" />;
     if (mimeType.includes('text')) return <TextSnippet color="info" />;
     if (mimeType.includes('word') || mimeType.includes('document')) return <Description color="primary" />;
     if (mimeType.includes('markdown')) return <Code color="success" />;

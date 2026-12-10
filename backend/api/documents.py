@@ -27,6 +27,7 @@ import os
 from math import ceil
 from urllib.parse import quote
 
+from services.document_processors.code_text import NOTEBOOK_MIME, is_code_mime
 from services.document_service import DocumentService
 from services.git_import_service import (
     GitImportError,
@@ -604,7 +605,7 @@ async def list_documents(
         List[Literal["uploaded", "processing", "processed", "error"]], Query()
     ] = None,
     mime_family: Annotated[
-        List[Literal["pdf", "word", "markdown", "text", "chat"]], Query()
+        List[Literal["pdf", "word", "markdown", "text", "code", "chat"]], Query()
     ] = None,
     tag_ids: Annotated[List[int], Query()] = None,
     sort: Literal[
@@ -1469,6 +1470,14 @@ def _resolve_media_type(document) -> str:
             "Document %s has no mime_type; falling back to %s",
             document.id,
             media_type,
+        )
+    # Code files carry a synthetic routing MIME type (text/x-code.<ext>); the
+    # bytes are plain text, notebooks are JSON.
+    if is_code_mime(media_type):
+        media_type = (
+            "application/json"
+            if media_type == NOTEBOOK_MIME
+            else "text/plain; charset=utf-8"
         )
     if media_type.startswith("text/") and "charset" not in media_type.lower():
         media_type = f"{media_type}; charset=utf-8"

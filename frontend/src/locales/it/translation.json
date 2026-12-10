@@ -1934,7 +1934,9 @@
         "legacy_doc_format": "Formato Word legacy (.doc) rilevato — salva come .docx e ricarica.",
         "empty_document": "Nessun contenuto estraibile trovato. Il file potrebbe contenere solo immagini o essere vuoto.",
         "binary_content": "Il file non sembra essere di testo. Verifica il formato del file.",
-        "unsupported_format": "Formato non supportato. Consentiti: .pdf, .doc, .docx, .txt, .md.",
+        "unsupported_format": "Formato non supportato. Consentiti: .pdf, .doc, .docx, .txt, .md, file di codice (ad es. .py, .java, .ts) e .ipynb.",
+        "content_too_large": "Il file è troppo grande (troppe righe o celle, oppure dimensione eccessiva). Suddividerlo in file più piccoli.",
+        "ocr_engine_failure": "Il riconoscimento del testo (OCR) non è riuscito. Riprovare più tardi o contattare il supporto.",
         "vectorization_failed": "Vettorizzazione fallita. Riprova più tardi o contatta il supporto.",
         "file_corrupt": "Impossibile aprire il file — potrebbe essere danneggiato.",
         "unknown_error": "Errore di elaborazione imprevisto. Consulta l'anteprima per i dettagli."
@@ -2058,6 +2060,7 @@
           "word": "Word",
           "markdown": "Markdown",
           "text": "Testo",
+          "code": "Codice",
           "chat": "Chat"
         }
       },
@@ -2137,6 +2140,7 @@
       "dropTitle": "Carica documenti",
       "dropHint": "Trascina i file qui o clicca per selezionare",
       "dropFormats": "Formati supportati: {{formats}} • Max. {{max}} file",
+      "dropFormatsCode": "file di codice (ad es. .py, .java, .ts)",
       "queueTitle": "Coda di caricamento ({{count}})",
       "uploading": "Caricamento...",
       "startUpload": "Avvia caricamento",

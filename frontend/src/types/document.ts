@@ -143,7 +143,7 @@ export type DocumentSort =
   | 'title_asc' | 'title_desc'
   | 'size_desc' | 'size_asc';
 
-export type MimeFamily = 'pdf' | 'word' | 'markdown' | 'text' | 'chat';
+export type MimeFamily = 'pdf' | 'word' | 'markdown' | 'text' | 'code' | 'chat';
 export type StatusGroup = 'uploaded' | 'processing' | 'processed' | 'error';
 export type VisibilityFilter = 'own' | 'shared';
 export type ViewMode = 'cards' | 'list';

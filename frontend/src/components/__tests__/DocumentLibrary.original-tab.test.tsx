@@ -220,6 +220,18 @@ describe('OriginalDocumentContent (TF-332)', () => {
     // root cause). The MIME-dispatch routing is what we care about here.
   });
 
+  it('renders code documents and notebooks as text instead of "unsupported" (EXAMCRAFT-283)', async () => {
+    const doc = baseDoc({ mime_type: 'text/x-code.py' });
+    mockDocumentService.getDocumentRaw.mockResolvedValue({
+      ok: true,
+      text: jest.fn().mockResolvedValue('print("hello-code")'),
+    } as unknown as Response);
+
+    await openPreview(doc);
+
+    expect(await screen.findByText('print("hello-code")')).toBeInTheDocument();
+  });
+
   it('maps DocumentFetchError(401) to the auth-error i18n key', async () => {
     const doc = baseDoc();
     mockDocumentService.getDocumentRaw.mockRejectedValue(

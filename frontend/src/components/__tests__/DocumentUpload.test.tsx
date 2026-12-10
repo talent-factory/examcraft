@@ -98,6 +98,32 @@ describe('DocumentUpload', () => {
       expect(mockUseDropzone).toHaveBeenCalledWith(expect.objectContaining({ maxFiles: 5, multiple: true }));
     });
 
+    it('lists document, code and notebook formats by default (EXAMCRAFT-283)', () => {
+      render(wrap(<DocumentUpload />));
+
+      expect(
+        screen.getByText(/^Unterstützte Formate: \.pdf, \.doc, \.docx, \.txt, \.md, Code-Dateien .*, \.ipynb • Max\. 10 Dateien$/),
+      ).toBeInTheDocument();
+    });
+
+    it('accepts code and notebook extensions in the dropzone (EXAMCRAFT-283)', () => {
+      render(wrap(<DocumentUpload />));
+
+      const accept = mockUseDropzone.mock.calls[0][0]!.accept as Record<string, string[]>;
+      expect(accept['text/x-code']).toEqual(expect.arrayContaining(['.py', '.ipynb', '.java', '.tsx']));
+      expect(accept['application/pdf']).toEqual(['.pdf']);
+      expect(accept['text/markdown']).toEqual(['.md']);
+    });
+
+    it('restricts the dropzone to an explicit acceptedFileTypes list', () => {
+      render(wrap(<DocumentUpload acceptedFileTypes={['.pdf']} />));
+
+      const accept = mockUseDropzone.mock.calls[0][0]!.accept as Record<string, string[]>;
+      expect(Object.values(accept).flat()).toEqual(['.pdf']);
+      // No generic wildcard type such as application/octet-stream.
+      expect(Object.keys(accept)).toEqual(['application/x-examcraft-upload']);
+    });
+
     it('switches the title while files are dragged over it', () => {
       mockUseDropzone.mockReturnValue(dropzoneState(true));
 
