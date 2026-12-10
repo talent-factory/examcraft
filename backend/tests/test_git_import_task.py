@@ -412,7 +412,8 @@ def test_import_writes_audit_entry_per_document(test_db, user):
         .one()
     )
     data = json.loads(entry.additional_data)
-    assert data["source"] == "git" and data["path"] == "docs/a.md"
+    assert data["source"] == "git"
+    assert "path" not in data  # EXAMCRAFT-291: audit log outlives the job
     assert data["git_import_job_id"] == job.id
 
 
@@ -1047,3 +1048,175 @@ def test_scrub_tolerates_missing_job_and_null_results(test_db, user):
     DocumentService._scrub_git_import_job(doc, test_db)
     doc.source_info = {"type": "git", "git_import_job_id": 10**9, "path": "a.md"}
     DocumentService._scrub_git_import_job(doc, test_db)
+
+
+def _finish(test_db, job, status, days, field="finished_at"):
+    from datetime import datetime, timedelta, timezone
+
+    job.status = status
+    if status in ("succeeded", "partial", "failed"):
+        job.processed_files = job.total_files
+        job.imported_files = job.total_files if status != "failed" else 0
+        job.failed_files = job.total_files - job.imported_files
+    test_db.commit()
+    test_db.query(GitImportJob).filter(GitImportJob.id == job.id).update(
+        {field: datetime.now(timezone.utc) - timedelta(days=days)},
+        synchronize_session=False,
+    )
+    test_db.commit()
+
+
+def test_purge_deletes_finished_jobs_past_retention_only(test_db, user):
+    from tasks import maintenance_tasks
+
+    old = [_job(test_db, user, ["a.md"]) for _ in range(3)]
+    for job, status in zip(old, ("succeeded", "partial", "failed")):
+        _finish(test_db, job, status, 91)
+    young = _job(test_db, user, ["b.md"])
+    _finish(test_db, young, "succeeded", 89)
+    running = _job(test_db, user, ["c.md"])
+    _finish(test_db, running, "running", 200)
+    queued = _job(test_db, user, ["d.md"])
+    _age(test_db, queued, 60 * 24 * 200)
+    keep = {young.id, running.id, queued.id}
+    with (
+        patch.object(maintenance_tasks, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+    ):
+        assert maintenance_tasks.purge_finished_git_import_jobs() == {"deleted": 3}
+        assert maintenance_tasks.purge_finished_git_import_jobs() == {"deleted": 0}
+    left = {j.id for j in test_db.query(GitImportJob).all()}
+    assert left == keep
+
+
+def test_purge_falls_back_to_updated_at_without_finished_at(test_db, user):
+    from tasks import maintenance_tasks
+
+    job = _job(test_db, user, ["a.md"])
+    _finish(test_db, job, "failed", 120, field="updated_at")
+    assert job.finished_at is None
+    with (
+        patch.object(maintenance_tasks, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+    ):
+        assert maintenance_tasks.purge_finished_git_import_jobs() == {"deleted": 1}
+
+
+def test_purge_batches_through_all_expired_jobs(test_db, user):
+    from tasks import maintenance_tasks
+
+    for _ in range(5):
+        _finish(test_db, _job(test_db, user, ["a.md"]), "succeeded", 100)
+    with (
+        patch.object(maintenance_tasks, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+        patch.object(maintenance_tasks, "_GIT_IMPORT_PURGE_BATCH", 2),
+    ):
+        assert maintenance_tasks.purge_finished_git_import_jobs() == {"deleted": 5}
+
+
+def test_purge_beat_entry_and_routing():
+    from celery.schedules import crontab
+
+    from celery_app import celery_app
+
+    entry = celery_app.conf.beat_schedule["purge-finished-git-import-jobs-daily"]
+    assert entry["task"] == "tasks.maintenance_tasks.purge_finished_git_import_jobs"
+    assert entry["schedule"] == crontab(hour=3, minute=30)
+    routes = celery_app.conf.task_routes
+    route = routes["tasks.maintenance_tasks.purge_finished_git_import_jobs"]
+    assert route["queue"] == "maintenance_processing"
+
+
+def test_purge_retention_is_90_days_and_boundary_is_exact(test_db, user):
+    from datetime import timedelta
+
+    from tasks import maintenance_tasks
+
+    assert maintenance_tasks.GIT_IMPORT_JOB_RETENTION == timedelta(days=90)
+    just_inside = _job(test_db, user, ["a.md"])
+    just_outside = _job(test_db, user, ["b.md"])
+    margin = timedelta(minutes=5)
+    retention = maintenance_tasks.GIT_IMPORT_JOB_RETENTION
+    _finish(
+        test_db, just_inside, "succeeded", (retention - margin).total_seconds() / 86400
+    )
+    _finish(
+        test_db, just_outside, "succeeded", (retention + margin).total_seconds() / 86400
+    )
+    with (
+        patch.object(maintenance_tasks, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+    ):
+        assert maintenance_tasks.purge_finished_git_import_jobs() == {"deleted": 1}
+    assert {j.id for j in test_db.query(GitImportJob).all()} == {just_inside.id}
+
+
+def test_purge_prefers_finished_at_over_updated_at(test_db, user):
+    from datetime import datetime, timedelta, timezone
+
+    from tasks import maintenance_tasks
+
+    recent_finish_old_update = _job(test_db, user, ["a.md"])
+    _finish(test_db, recent_finish_old_update, "succeeded", 10)
+    test_db.query(GitImportJob).filter(
+        GitImportJob.id == recent_finish_old_update.id
+    ).update(
+        {"updated_at": datetime.now(timezone.utc) - timedelta(days=200)},
+        synchronize_session=False,
+    )
+    no_finish_recent_update = _job(test_db, user, ["b.md"])
+    _finish(test_db, no_finish_recent_update, "failed", 1, field="updated_at")
+    stuck_running = _job(test_db, user, ["c.md"])
+    stuck_running.status = "running"
+    test_db.commit()
+    _age(test_db, stuck_running, 60 * 24 * 200)  # reaper's job, not the purge's
+    test_db.commit()
+    with (
+        patch.object(maintenance_tasks, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+    ):
+        assert maintenance_tasks.purge_finished_git_import_jobs() == {"deleted": 0}
+    assert test_db.query(GitImportJob).count() == 3
+
+
+def test_purge_keeps_document_provenance(test_db, user):
+    from tasks import maintenance_tasks
+
+    job = _job(test_db, user, ["a.md"])
+    _run(test_db, job, _workspace([("a.md", 5)]))
+    doc = _docs(test_db, user).one()
+    _finish(test_db, job, "succeeded", 100)
+    with (
+        patch.object(maintenance_tasks, "SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+    ):
+        assert maintenance_tasks.purge_finished_git_import_jobs() == {"deleted": 1}
+    test_db.refresh(doc)
+    assert doc.source_info["path"] == "a.md"
+
+
+def test_purge_failure_rolls_back_and_reraises(test_db, user):
+    from tasks import maintenance_tasks
+
+    for _ in range(3):
+        _finish(test_db, _job(test_db, user, ["a.md"]), "succeeded", 100)
+    real_commit = test_db.commit
+    calls = {"n": 0}
+
+    def flaky_commit():
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("db gone")
+        real_commit()
+
+    with (
+        patch.object(maintenance_tasks, "SessionLocal", return_value=test_db),
+        patch.object(maintenance_tasks, "_GIT_IMPORT_PURGE_BATCH", 2),
+        patch.object(test_db, "commit", side_effect=flaky_commit),
+        patch.object(test_db, "close") as close,
+    ):
+        with pytest.raises(RuntimeError, match="db gone"):
+            maintenance_tasks.purge_finished_git_import_jobs()
+    close.assert_called_once()
+    assert test_db.query(GitImportJob).count() == 1

@@ -122,6 +122,10 @@ def test_git_import_safeguards_are_documented_in_the_tom() -> None:
     assert "Git-Import" in tom_text
     assert "Hooks" in tom_text
     assert "Redirects" in tom_text
+    # EXAMCRAFT-291: retention of finished jobs is stated, the audit log is not
+    # given a period it does not have.
+    assert "90 Tage nach Abschluss" in tom_text
+    assert "noch nicht festgelegt" in tom_text
 
 
 def test_sentry_is_no_longer_referenced_anywhere_in_the_compliance_content() -> None:

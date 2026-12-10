@@ -257,7 +257,7 @@ def _import_one(
                 "source": "git",
                 "repo_url": document.source_info["repo_url"],
                 "commit_sha": meta[1],
-                "path": path,
+                # No ``path``: the audit log outlives the job (EXAMCRAFT-291).
                 "git_import_job_id": job.id,
                 "task_id": task.id,
             },

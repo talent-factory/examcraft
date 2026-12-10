@@ -407,6 +407,15 @@ def _build_tom() -> ComplianceDocument:
                 "Identitätsdienstes werden 30 Tage aufbewahrt; nach einer "
                 "Wiederherstellung werden Löschlauf und Feldlöschung erneut "
                 "ausgeführt.",
+                "Git-Import: Beendete Importaufträge (Repository-URL, "
+                "Branch, Commit, ausgewählte Dateipfade, Ergebnisse) werden "
+                "90 Tage nach Abschluss durch einen täglichen, geplanten "
+                "Systemlauf gelöscht; laufende Aufträge bleiben unberührt. "
+                "Die Herkunftsangabe am importierten Dokument folgt dem "
+                "Dokument. Der Audit-Protokolleintrag des Imports enthält "
+                "keinen Dateipfad; eine allgemeine Aufbewahrungsfrist für "
+                "das Audit-Protokoll ist noch nicht festgelegt und wird "
+                "separat geklärt (EXAMCRAFT-297).",
                 "Über die Kontolöschung hinausgehende, generelle "
                 "Aufbewahrungsfristen für einzelne Datenkategorien während "
                 "der laufenden Vertragslaufzeit sind derzeit nicht separat "
