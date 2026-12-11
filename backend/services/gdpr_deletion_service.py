@@ -28,6 +28,12 @@ Retention-Policy:
   Core-Modelle ab (Premium-Modelle sind in der Standard-Core-Testsuite
   nicht registriert). Diese Aufzählung bleibt also Handarbeit.
 
+Qdrant-Vektoren (EXAMCRAFT-205): Die Chunks der Dokumente enthalten
+Dokumenttext und sind damit personenbezogen. Die FK-Cascade erreicht Qdrant
+nicht; ``_delete_document_vectors`` entfernt sie pro Dokument nach dem Commit
+(best-effort wie die Dateien). Im Core-Paket ohne Premium gibt es keine
+Vektoren, der Platzhalter wird übersprungen.
+
 Hochgeladene Dateien (S3 oder lokale Disk) werden explizit entfernt
 (``_delete_document_files``) — die FK-Cascade löscht nur die
 ``documents``-Zeilen, nicht die zugehörigen Objekte im Storage. Die Pfade
@@ -41,8 +47,10 @@ Siehe docs/superpowers/specs/2026-08-27-tf745-gdpr-scheduled-deletion-design.md
 für die vollständige Analyse der FK-Policy und die Design-Entscheidungen.
 """
 
+import asyncio
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -51,6 +59,7 @@ from models.auth import User
 from models.document import Document
 from services.audit_service import AuditService
 from services.storage_service import storage_service
+from services.vector_service_factory import get_vector_service
 from services.zitadel_user_service import delete_zitadel_user
 
 logger = logging.getLogger(__name__)
@@ -65,6 +74,77 @@ def _document_file_paths(db: Session, user_id: int) -> list[str]:
         .filter(Document.user_id == user_id)
         .all()
     ]
+
+
+def _document_ids(db: Session, user_id: int) -> list[int]:
+    """Sammelt die IDs aller Documents des Users — VOR dem DB-Löschen."""
+    return [
+        doc_id
+        for (doc_id,) in db.query(Document.id).filter(Document.user_id == user_id).all()
+    ]
+
+
+def _run_coroutine_sync(coro):
+    """Führt ``coro`` aus, auch wenn der Aufrufer in einer laufenden Event-Loop
+    steht (``api/gdpr.py`` ruft synchron aus einem async-Endpoint auf)."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
+
+
+def _delete_document_vectors(document_ids: list[int], user_id: int) -> None:
+    """Entfernt die Qdrant-Chunks der gegebenen Documents (Art. 17 DSGVO).
+
+    Läuft wie ``_delete_document_files`` erst NACH dem Commit und ist
+    best-effort: ein Fehler (Qdrant nicht erreichbar) lässt die Löschung des
+    Users gültig. Er wird aber auf ERROR-Level mit User- und Dokument-IDs
+    geloggt, weil dann Dokumenttext in Qdrant verbleibt und manuell
+    nachgezogen werden muss (kein automatischer Retry, siehe
+    docs/internal/tf745-datenloeschfristen-avv.md). Ohne Premium-Vektordienst
+    (Platzhalter, ``NotImplementedError``) gibt es nichts zu löschen. Alle
+    Dokumente gehen in EINEM Filter-Delete an Qdrant (kein Timeout pro Dokument).
+    """
+    if not document_ids:
+        return
+    try:
+        vector_service = get_vector_service()
+    except Exception:
+        logger.error(
+            "GDPR-Löschung: Vektordienst nicht verfügbar, Qdrant-Chunks der "
+            "Dokumente %s (User %s) wurden NICHT entfernt",
+            document_ids,
+            user_id,
+            exc_info=True,
+        )
+        return
+
+    if getattr(vector_service, "is_mock", False) is True:
+        logger.error(
+            "GDPR-Löschung: Mock-Vektordienst aktiv (Fallback oder "
+            "VECTOR_SERVICE_TYPE=mock), echtes Qdrant wurde für User %s NICHT "
+            "bereinigt: Dokumente %s",
+            user_id,
+            document_ids,
+        )
+
+    async def _delete_all() -> None:
+        await vector_service.delete_documents_chunks(document_ids, raise_on_error=True)
+
+    try:
+        _run_coroutine_sync(_delete_all())
+    except NotImplementedError:
+        logger.debug("GDPR-Löschung: kein Vektordienst installiert, übersprungen")
+    except Exception:
+        logger.error(
+            "GDPR-Löschung: Qdrant-Chunks der Dokumente %s (User %s) verbleiben "
+            "und müssen manuell entfernt werden — User war bereits gelöscht",
+            document_ids,
+            user_id,
+            exc_info=True,
+        )
 
 
 def _delete_document_files(file_paths: list[str], user_id: int) -> None:
@@ -225,6 +305,7 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
         # — sonst bliebe der zuvor geflushte (aber uncommittete) Audit-Log-
         # Eintrag ungerollbackt in der Session zurück.
         document_file_paths = _document_file_paths(db, user_id)
+        document_ids = _document_ids(db, user_id)
         db.delete(user)
         db.commit()
     except Exception:
@@ -238,6 +319,7 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
         raise
 
     _delete_document_files(document_file_paths, user_id)
+    _delete_document_vectors(document_ids, user_id)
 
     logger.info("GDPR-Löschung abgeschlossen für User %s (%s)", user_id, email)
     return {"user_id": user_id, "email": email, "zitadel": zitadel_result}

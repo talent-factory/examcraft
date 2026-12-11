@@ -5,7 +5,7 @@ Siehe docs/superpowers/specs/2026-08-27-tf745-gdpr-scheduled-deletion-design.md.
 
 import os
 import tempfile
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -549,3 +549,157 @@ def test_existing_deletion_request_timestamps_are_not_overwritten(test_db):
 
     refreshed = test_db.get(User, user_id)
     assert refreshed.deletion_requested_at == requested
+
+
+def _make_document(db, user, name: str) -> Document:
+    document = Document(
+        filename=name,
+        original_filename=name,
+        file_path=f"/tmp/{name}",
+        file_size=1,
+        mime_type="application/pdf",
+        user_id=user.id,
+    )
+    db.add(document)
+    db.commit()
+    return document
+
+
+@pytest.fixture(autouse=True)
+def _no_real_vector_service():
+    """Nie ein echtes Qdrant erreichen (Premium-Venv)."""
+    with patch("services.gdpr_deletion_service.get_vector_service") as m:
+        m.return_value = MagicMock(delete_documents_chunks=AsyncMock(return_value=0))
+        yield m
+
+
+def _service(**kw) -> MagicMock:
+    return MagicMock(delete_documents_chunks=AsyncMock(**kw))
+
+
+def test_delete_user_removes_qdrant_chunks_in_one_call(
+    test_db, _no_real_vector_service
+):
+    institution = _make_institution(test_db, "gdpr-del-svc-vec")
+    user = _make_user(test_db, institution, "vec@gdpr-del-svc-vec.ch")
+    ids = [_make_document(test_db, user, f"v{i}.pdf").id for i in range(3)]
+    svc = _service(return_value=3)
+    _no_real_vector_service.return_value = svc
+
+    delete_user_and_gdpr_data(test_db, user, action="account_deleted_immediately")
+
+    svc.delete_documents_chunks.assert_awaited_once()
+    call = svc.delete_documents_chunks.await_args
+    assert sorted(call.args[0]) == sorted(ids)
+    assert call.kwargs == {"raise_on_error": True}
+
+
+def test_qdrant_failure_is_logged_with_document_ids_and_user_survives_deletion(
+    test_db, _no_real_vector_service
+):
+    institution = _make_institution(test_db, "gdpr-del-svc-vecfail")
+    user = _make_user(test_db, institution, "vf@gdpr-del-svc-vecfail.ch")
+    ids = [_make_document(test_db, user, f"vf{i}.pdf").id for i in range(3)]
+    user_id = user.id
+    _no_real_vector_service.return_value = _service(side_effect=RuntimeError("down"))
+
+    with patch("services.gdpr_deletion_service.logger") as log:
+        result = delete_user_and_gdpr_data(
+            test_db, user, action="account_deleted_immediately"
+        )
+
+    assert result["user_id"] == user_id
+    assert test_db.get(User, user_id) is None
+    assert log.error.called
+    assert sorted(log.error.call_args.args[1]) == sorted(ids)
+
+
+def test_mock_vector_service_logs_error(test_db, _no_real_vector_service):
+    institution = _make_institution(test_db, "gdpr-del-svc-vecmock")
+    user = _make_user(test_db, institution, "mk@gdpr-del-svc-vecmock.ch")
+    _make_document(test_db, user, "mk.pdf")
+    svc = _service(return_value=0)
+    svc.is_mock = True
+    _no_real_vector_service.return_value = svc
+
+    with patch("services.gdpr_deletion_service.logger") as log:
+        delete_user_and_gdpr_data(test_db, user, action="account_deleted_immediately")
+
+    assert log.error.called
+
+
+def test_vector_service_unavailable_still_deletes_user(
+    test_db, _no_real_vector_service
+):
+    institution = _make_institution(test_db, "gdpr-del-svc-vecna")
+    user = _make_user(test_db, institution, "na@gdpr-del-svc-vecna.ch")
+    _make_document(test_db, user, "na.pdf")
+    user_id = user.id
+    _no_real_vector_service.side_effect = RuntimeError("no qdrant")
+
+    with patch("services.gdpr_deletion_service.logger") as log:
+        delete_user_and_gdpr_data(test_db, user, action="account_deleted_immediately")
+
+    assert test_db.get(User, user_id) is None
+    assert log.error.called
+
+
+def test_user_without_documents_does_not_touch_vector_service(
+    test_db, _no_real_vector_service
+):
+    institution = _make_institution(test_db, "gdpr-del-svc-vecnodoc")
+    user = _make_user(test_db, institution, "nd@gdpr-del-svc-vecnodoc.ch")
+    test_db.commit()
+
+    delete_user_and_gdpr_data(test_db, user, action="account_deleted_immediately")
+
+    _no_real_vector_service.assert_not_called()
+
+
+def test_placeholder_service_is_skipped_silently(test_db, _no_real_vector_service):
+    institution = _make_institution(test_db, "gdpr-del-svc-vecph")
+    user = _make_user(test_db, institution, "ph@gdpr-del-svc-vecph.ch")
+    _make_document(test_db, user, "ph1.pdf")
+    user_id = user.id
+    _no_real_vector_service.return_value = _service(side_effect=NotImplementedError)
+
+    with patch("services.gdpr_deletion_service.logger") as log:
+        delete_user_and_gdpr_data(test_db, user, action="account_deleted_immediately")
+
+    assert test_db.get(User, user_id) is None
+    assert not log.error.called
+
+
+def test_qdrant_chunks_are_kept_when_commit_fails(test_db, _no_real_vector_service):
+    institution = _make_institution(test_db, "gdpr-del-svc-veccommit")
+    user = _make_user(test_db, institution, "vc@gdpr-del-svc-veccommit.ch")
+    _make_document(test_db, user, "vc.pdf")
+    svc = _service(return_value=1)
+    _no_real_vector_service.return_value = svc
+
+    with patch.object(test_db, "commit", side_effect=IntegrityError("x", {}, None)):
+        with pytest.raises(IntegrityError):
+            delete_user_and_gdpr_data(
+                test_db, user, action="account_deleted_immediately"
+            )
+
+    svc.delete_documents_chunks.assert_not_called()
+
+
+def test_delete_user_removes_qdrant_chunks_inside_running_event_loop(
+    test_db, _no_real_vector_service
+):
+    import asyncio
+
+    institution = _make_institution(test_db, "gdpr-del-svc-vecloop")
+    user = _make_user(test_db, institution, "vl@gdpr-del-svc-vecloop.ch")
+    doc_id = _make_document(test_db, user, "vl.pdf").id
+    svc = _service(return_value=1)
+    _no_real_vector_service.return_value = svc
+
+    async def run():
+        delete_user_and_gdpr_data(test_db, user, action="account_deleted_immediately")
+
+    asyncio.run(run())
+
+    svc.delete_documents_chunks.assert_awaited_once_with([doc_id], raise_on_error=True)
