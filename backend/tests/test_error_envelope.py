@@ -38,53 +38,25 @@ pytestmark = pytest.mark.usefixtures("test_engine")
 # ---------------------------------------------------------------------------
 
 
-#: Präfix für alles, was diese Datei anlegt — die Teardown-Bedingung hängt
-#: daran, deshalb an einer Stelle definiert.
+#: Präfix für alles, was diese Datei anlegt (Slugs und E-Mail-Adressen),
+#: an einer Stelle definiert.
 _PREFIX = "envelope-"
 
-#: Eigener, hoch liegender ID-Bereich. Zwei Gründe, die IDs explizit zu setzen
-#: statt sie der Sequenz zu überlassen:
-#:
-#: 1. Ein expliziter Wert verbraucht **keinen** Sequenzwert. Andere Dateien
-#:    (``test_list_documents_filters.py``: ``id=900``, ``test_exam_api.py``,
-#:    ``test_document_tags.py``: ``id=800``, inzwischen alle auf Autoincrement
-#:    umgestellt, EXAMCRAFT-83) legten Zeilen mit festen IDs an und
-#:    kollidieren, sobald die Sequenz bis in deren Bereich gelaufen ist. Weil
-#:    diese Datei echte Commits braucht (der TestClient ruft die Endpunkte über
-#:    HTTP auf, savepoint-isolierte Zeilen sind für ihn unsichtbar), würde sie
-#:    die Sequenz sonst weiterschieben und die Kollision anderswo auslösen —
-#:    als 22 Fehler in einer Datei, an der nichts falsch ist.
-#: 2. Der Bereich liegt weit über allem, was die Suite sonst fest vergibt.
+#: Eigener, hoch liegender ID-Bereich mit explizit gesetzten IDs. Die Zeilen
+#: werden am Testende zurückgerollt (``isolated_session``), der Bereich liegt
+#: weit über allem, was andere Dateien fest vergeben (``id=900``, ``id=800``),
+#: und die Sequenz wird nicht berührt.
 _ID_BASE = 990_000
 _id_counter = itertools.count(_ID_BASE)
 
 
 @pytest.fixture()
 def envelope_db(test_engine):
-    """Committende Session mit eigenem Aufräumen.
+    """Committable session, rolled back after the test."""
+    from tests.db_isolation import isolated_session
 
-    Die Endpunkte laufen über einen echten TestClient, die Zeilen müssen also
-    *committet* sein — die savepoint-isolierte ``test_db``-Fixture aus
-    conftest.py geht dafür nicht. Was committet ist, überlebt aber den Test:
-    ohne dieses Teardown quittiert ``test_exam_api.py`` (läuft alphabetisch
-    direkt danach) mit ``duplicate key value violates unique constraint
-    "institutions_pkey"``.
-    """
-    from sqlalchemy.orm import sessionmaker
-
-    session = sessionmaker(bind=test_engine)()
-    yield session
-    try:
-        session.rollback()
-        session.query(User).filter(User.email.like(f"{_PREFIX}%")).delete(
-            synchronize_session=False
-        )
-        session.query(Institution).filter(Institution.slug.like(f"{_PREFIX}%")).delete(
-            synchronize_session=False
-        )
-        session.commit()
-    finally:
-        session.close()
+    with isolated_session(test_engine) as session:
+        yield session
 
 
 def _uid() -> str:

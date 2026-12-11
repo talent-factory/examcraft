@@ -23,13 +23,11 @@ from database import get_db
 
 @pytest.fixture()
 def tags_db(test_engine):
-    """Plain committable session (no wrapping transaction)."""
-    from sqlalchemy.orm import sessionmaker
+    """Committable session, rolled back after the test (EXAMCRAFT-282)."""
+    from tests.db_isolation import isolated_session
 
-    TestSession = sessionmaker(bind=test_engine)
-    session = TestSession()
-    yield session
-    session.close()
+    with isolated_session(test_engine) as session:
+        yield session
 
 
 @pytest.fixture()

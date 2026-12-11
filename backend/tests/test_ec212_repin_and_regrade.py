@@ -712,6 +712,7 @@ def test_repin_answers_a_foreign_version_like_a_missing_one(wf_db, wf_client, wo
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.real_commit
 def test_regrade_lock_blocks_a_second_connection_on_the_grade_row(
     wf_db, wf_client, world, monkeypatch
 ):
@@ -761,6 +762,7 @@ def test_regrade_lock_blocks_a_second_connection_on_the_grade_row(
     assert probes == ["55P03"]
 
 
+@pytest.mark.real_commit
 def test_regrade_sees_a_manual_override_committed_by_another_session(
     wf_db, wf_client, world
 ):

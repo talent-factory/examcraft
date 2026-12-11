@@ -280,6 +280,7 @@ def regular_user(test_db):
     return user
 
 
+@pytest.mark.leak_audit_exempt  # the first app lifespan seeds RBAC reference data
 def test_list_permissions_returns_manage_org_units(test_db, superuser):
     """Test that GET /api/admin/permissions returns manage_org_units."""
     # Setup dependency overrides

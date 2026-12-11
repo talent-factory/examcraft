@@ -10,7 +10,6 @@ Covers:
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 from unittest.mock import Mock
 
@@ -96,24 +95,15 @@ def make_tag(
 
 @pytest.fixture()
 def tags_db(test_engine):
-    """Committable session that cleans up every Tag row it created.
+    """Committable session whose global tags are rolled back after the test.
 
-    These tests intentionally create *global* tags (committed), which are
-    visible across institutions. Without cleanup they would leak into the
-    shared session-scoped engine and break other test modules' invariants
-    (e.g. "new institution sees no tags"). We snapshot the max tag id at
-    setup and delete anything created during the test on teardown.
+    These tests create *global* tags that are visible across institutions
+    (EXAMCRAFT-282: rolled back instead of deleted by hand on teardown).
     """
-    from sqlalchemy.orm import sessionmaker
+    from tests.db_isolation import isolated_session
 
-    TestSession = sessionmaker(bind=test_engine)
-    session = TestSession()
-    max_id_before = session.query(func.max(Tag.id)).scalar() or 0
-    yield session
-    session.rollback()
-    session.query(Tag).filter(Tag.id > max_id_before).delete(synchronize_session=False)
-    session.commit()
-    session.close()
+    with isolated_session(test_engine) as session:
+        yield session
 
 
 @pytest.fixture()

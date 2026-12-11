@@ -9,14 +9,13 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from database import get_db
 from main import app
 from models.auth import Institution, Role, User, UserStatus
 from models.exam import Exam, ExamQuestion
 from models.question_review import (
-    QuestionReview,
     QuestionReviewVisibility,
     ReviewStatus,
 )
@@ -35,57 +34,15 @@ CATALOG = "/api/v1/questions/review"
 
 @pytest.fixture()
 def db(test_engine):
-    """Session that removes everything the test committed.
+    """Committable session, rolled back after the test.
 
-    The test DB is session-scoped and other modules insert fixed IDs, so rows
-    left behind here would collide with them.
+    The test DB is session scoped and other modules insert fixed IDs, so
+    committed leftovers would collide with them (EXAMCRAFT-282).
     """
-    session = sessionmaker(bind=test_engine)()
-    yield session
-    session.rollback()
-    institution_ids = [
-        i
-        for (i,) in session.query(Institution.id).filter(
-            Institution.slug.like("ec194-uni-%")
-        )
-    ]
-    if institution_ids:
-        exam_ids = [
-            i
-            for (i,) in session.query(Exam.id).filter(
-                Exam.institution_id.in_(institution_ids)
-            )
-        ]
-        question_ids = [
-            i
-            for (i,) in session.query(QuestionReview.id).filter(
-                QuestionReview.institution_id.in_(institution_ids)
-            )
-        ]
-        if exam_ids:
-            session.query(ExamQuestion).filter(
-                ExamQuestion.exam_id.in_(exam_ids)
-            ).delete(synchronize_session=False)
-            session.query(Exam).filter(Exam.id.in_(exam_ids)).delete(
-                synchronize_session=False
-            )
-        if question_ids:
-            session.query(QuestionReview).filter(
-                QuestionReview.id.in_(question_ids)
-            ).delete(synchronize_session=False)
-        users = session.query(User).filter(User.institution_id.in_(institution_ids))
-        for user in users.all():
-            user.roles.clear()
-        session.flush()
-        session.query(Role).filter(Role.name.like("ec194-role-%")).delete(
-            synchronize_session=False
-        )
-        users.delete(synchronize_session=False)
-        session.query(Institution).filter(Institution.id.in_(institution_ids)).delete(
-            synchronize_session=False
-        )
-        session.commit()
-    session.close()
+    from tests.db_isolation import isolated_session
+
+    with isolated_session(test_engine) as session:
+        yield session
 
 
 @pytest.fixture()

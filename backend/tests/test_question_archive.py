@@ -15,7 +15,7 @@ from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from main import app
 from models.auth import Institution, User, UserStatus, Role
@@ -40,10 +40,10 @@ from database import get_db
 
 @pytest.fixture()
 def qa_db(test_engine):
-    Session_ = sessionmaker(bind=test_engine)
-    session = Session_()
-    yield session
-    session.close()
+    from tests.db_isolation import isolated_session
+
+    with isolated_session(test_engine) as session:
+        yield session
 
 
 @pytest.fixture()

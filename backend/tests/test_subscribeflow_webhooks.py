@@ -23,6 +23,8 @@ import json
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
+from sqlalchemy import delete, func, select
+
 import pytest
 
 
@@ -63,6 +65,20 @@ class TestVerifySubscribeflowSignature:
 class TestWebhookEndpoint:
     """Tests für Webhook Endpoint -- Signatur-/Fehlerpfade (Analogie zu
     test_email_webhooks.py::TestWebhookEndpoint, Header-Namen angepasst)."""
+
+    @pytest.fixture(autouse=True)
+    def _delete_committed_email_events(self, test_engine):
+        """The handler opens its own session and commits for real (EXAMCRAFT-282).
+
+        Delete every EmailEvent that appeared during the test, whatever its id.
+        """
+        from models.email_event import EmailEvent
+
+        with test_engine.connect() as conn:
+            max_id = conn.execute(select(func.max(EmailEvent.id))).scalar() or 0
+        yield
+        with test_engine.begin() as conn:
+            conn.execute(delete(EmailEvent).where(EmailEvent.id > max_id))
 
     def test_webhook_without_secret_development_mode(self, client):
         """Webhook processes without secret in development mode.
