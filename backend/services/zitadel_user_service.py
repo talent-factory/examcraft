@@ -16,6 +16,9 @@ Fehlerklassen:
     fehler, Timeout, 5xx/429. Der Celery-Task retried diese automatisch.
   - ``ZitadelError``: Konfiguration fehlt,
     Auth abgelehnt, andere 4xx. Nicht retry-fähig, sichtbar als Fehlschlag.
+  - ``ZitadelMissingSubError`` (Unterklasse von ``ZitadelError``): ein einzelnes
+    Konto hat keine ``zitadel_sub``. Kein Konfigurationsproblem; Handler, die
+    ``ZitadelError`` als «Secrets prüfen» deuten, müssen es vorher abfangen.
 """
 
 import logging
@@ -47,6 +50,13 @@ class ZitadelConfigError(ZitadelError):
 
 class ZitadelAuthError(ZitadelError):
     """Zitadel lehnt die Credentials ab (HTTP 401/403)."""
+
+
+class ZitadelMissingSubError(ZitadelError):
+    """Konto hat keine ``zitadel_sub``: die Zitadel-Löschung ist nicht möglich.
+
+    Betrifft nur das einzelne Konto, nicht die Zitadel-Konfiguration.
+    """
 
 
 class ZitadelTransientError(ConnectionError):

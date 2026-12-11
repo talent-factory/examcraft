@@ -47,12 +47,20 @@ def _make_user(
         last_name="User",
         institution_id=institution.id,
         status=UserStatus.ACTIVE.value,
+        zitadel_sub=f"sub-{email}",
         deletion_requested_at=deletion_requested_at,
         scheduled_deletion_date=scheduled_deletion_date,
     )
     db.add(user)
     db.flush()
     return user
+
+
+@pytest.fixture(autouse=True)
+def _zitadel_delete_mocked():
+    """Zitadel-Löschung mocken: Konten der Tests haben eine ``zitadel_sub``."""
+    with patch("services.gdpr_deletion_service.delete_zitadel_user", return_value=True):
+        yield
 
 
 def test_gdpr_tasks_importable():
@@ -514,6 +522,38 @@ def test_execute_deletion_permanent_zitadel_error_audits_immediately(test_db):
             gdpr_tasks.execute_gdpr_deletion.run(user.id)
 
     assert any("ZITADEL" in str(c.args[0]) for c in critical.call_args_list)
+    kept = test_db.get(User, user.id)
+    assert kept is not None
+    assert kept.deletion_requested_at is not None
+    assert (
+        test_db.query(AuditLog)
+        .filter(AuditLog.action == "gdpr_scheduled_deletion_failed")
+        .count()
+        == 1
+    )
+
+
+def test_execute_deletion_without_zitadel_sub_audits_and_flags_user(test_db):
+    from services.zitadel_user_service import ZitadelMissingSubError
+    from tasks import gdpr_tasks
+
+    user = _due_user(test_db, "gdpr-tasks-zit-nosub")
+    user.zitadel_sub = None
+    test_db.commit()
+
+    with (
+        patch("tasks.gdpr_tasks.SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+    ):
+        with (
+            patch.object(gdpr_tasks.logger, "critical") as critical,
+            pytest.raises(ZitadelMissingSubError),
+        ):
+            gdpr_tasks.execute_gdpr_deletion.run(user.id)
+
+    messages = [str(c.args[0]) for c in critical.call_args_list]
+    assert any("ohne zitadel_sub" in m for m in messages)
+    assert not any("Fly-Secrets" in m for m in messages)
     kept = test_db.get(User, user.id)
     assert kept is not None
     assert kept.deletion_requested_at is not None

@@ -47,10 +47,18 @@ def _make_user(db, institution: Institution, email: str) -> User:
         last_name="User",
         institution_id=institution.id,
         status=UserStatus.ACTIVE.value,
+        zitadel_sub=f"sub-{email}",
     )
     db.add(user)
     db.flush()
     return user
+
+
+@pytest.fixture(autouse=True)
+def _zitadel_delete_mocked():
+    """Zitadel-Löschung mocken: Konten der Tests haben eine ``zitadel_sub``."""
+    with patch("services.gdpr_deletion_service.delete_zitadel_user", return_value=True):
+        yield
 
 
 def test_deleting_user_anonymizes_audit_log_instead_of_deleting_it(test_db):
@@ -354,7 +362,7 @@ def test_delete_user_and_gdpr_data_writes_audit_entry_with_given_action(test_db)
     assert result == {
         "user_id": user_id,
         "email": "action@gdpr-del-svc-action.ch",
-        "zitadel": "no_sub",
+        "zitadel": "deleted",
         "vectors": "none",
         "prompt_vectors": "none",
     }
@@ -428,19 +436,26 @@ def test_delete_user_treats_absent_zitadel_user_as_success(test_db):
     assert test_db.get(User, user_id) is None
 
 
-def test_delete_user_skips_zitadel_without_sub(test_db):
+def test_delete_user_aborts_without_zitadel_sub(test_db):
     institution = _make_institution(test_db, "gdpr-del-svc-zit-nosub")
     user = _make_user(test_db, institution, "nosub@gdpr-del-svc-zit-nosub.ch")
+    user.zitadel_sub = None
     user_id = user.id
 
     with patch("services.gdpr_deletion_service.delete_zitadel_user") as zitadel:
-        result = delete_user_and_gdpr_data(
-            test_db, user, action="account_deleted_immediately"
-        )
+        with pytest.raises(zitadel_user_service.ZitadelMissingSubError):
+            delete_user_and_gdpr_data(
+                test_db, user, action="account_deleted_immediately"
+            )
 
     zitadel.assert_not_called()
-    assert result["zitadel"] == "no_sub"
-    assert test_db.get(User, user_id) is None
+    assert test_db.get(User, user_id) is not None
+    assert (
+        test_db.query(AuditLog)
+        .filter(AuditLog.action == "account_deleted_immediately")
+        .count()
+        == 0
+    )
 
 
 @pytest.mark.parametrize("error_cls", ["ZitadelError", "ZitadelTransientError"])

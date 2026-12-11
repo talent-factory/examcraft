@@ -25,7 +25,7 @@ from services.gdpr_deletion_service import (
     purge_document_vectors,
     purge_prompt_vectors,
 )
-from services.zitadel_user_service import ZitadelError
+from services.zitadel_user_service import ZitadelError, ZitadelMissingSubError
 
 logger = logging.getLogger(__name__)
 
@@ -213,7 +213,16 @@ def execute_gdpr_deletion(self, user_id: int) -> dict:
             exc,
             exc_info=True,
         )
-        if isinstance(exc, ZitadelError):
+        if isinstance(exc, ZitadelMissingSubError):
+            # Einzelnes Konto ohne ``zitadel_sub``: schlägt bei jedem täglichen
+            # Sweep erneut fehl und braucht manuelle Klärung (Import nachholen
+            # oder Konto bewusst entfernen), die Art.-17-Frist läuft weiter.
+            logger.critical(
+                "GDPR-Löschung: User %s ohne zitadel_sub, manuell klären "
+                "(Runbook EXAMCRAFT-154)",
+                user_id,
+            )
+        elif isinstance(exc, ZitadelError):
             # Dauerhafter Zitadel-Fehler (Konfiguration, Secret, Berechtigung):
             # betrifft in der Regel ALLE Löschungen, nicht nur diesen User.
             # Eigene kritische Zeile, damit es nicht im Strom einzelner

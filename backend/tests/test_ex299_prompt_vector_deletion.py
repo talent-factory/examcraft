@@ -41,10 +41,18 @@ def _user(db) -> User:
         last_name="U",
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
+        zitadel_sub=f"sub-{slug}",
     )
     db.add(user)
     db.commit()
     return user
+
+
+@pytest.fixture(autouse=True)
+def _zitadel_delete_mocked():
+    """Zitadel-Löschung mocken: die Test-User haben eine ``zitadel_sub``."""
+    with patch("services.gdpr_deletion_service.delete_zitadel_user", return_value=True):
+        yield
 
 
 def _delete(db, user, *, prompt_ids, purge):

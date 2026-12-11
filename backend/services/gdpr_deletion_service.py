@@ -72,7 +72,10 @@ from models.pending_vector_deletion import PendingVectorDeletion
 from services.audit_service import AuditService
 from services.storage_service import storage_service
 from services.vector_service_factory import get_vector_service
-from services.zitadel_user_service import delete_zitadel_user
+from services.zitadel_user_service import (
+    ZitadelMissingSubError,
+    delete_zitadel_user,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -540,14 +543,16 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
             unterscheiden.
 
     Returns:
-        dict mit ``user_id``, ``email``, ``zitadel`` (``deleted``,
-        ``already_absent`` oder ``no_sub``) und ``vectors`` (Qdrant-Status:
+        dict mit ``user_id``, ``email``, ``zitadel`` (``deleted``
+        oder ``already_absent``) und ``vectors`` (Qdrant-Status:
         ``none``, ``deleted``, ``skipped`` oder ``pending``, siehe
         ``_delete_document_vectors``) des gelöschten Users (für Logging
         und Tests — nach dem Löschen sind diese Werte am ORM-Objekt nicht
         mehr zuverlässig abrufbar).
 
     Raises:
+        ZitadelMissingSubError: wenn der User keine ``zitadel_sub`` hat; lokal
+            wurde nichts verändert.
         ZitadelError / ZitadelTransientError: wenn der Zitadel-User nicht
             gelöscht werden konnte — lokal wurde dann nichts verändert.
             Scheitert dagegen der lokale Teil NACH erfolgreicher Zitadel-
@@ -570,20 +575,17 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
     # der lokale User unverändert und die Löschung wird später wiederholt
     # (idempotent, 404 zählt als Erfolg). Umgekehrt würde ein lokal gelöschter
     # User sein Zitadel-Profil dauerhaft verwaisen lassen.
-    # Ohne ``zitadel_sub`` (Konto noch nicht migriert, vor dem Cutover) gibt es
-    # nichts zu löschen: der Schritt entfällt, die lokale Löschung läuft.
+    # Nach dem Cutover (EXAMCRAFT-154) hat jedes Konto eine ``zitadel_sub``.
+    # Fehlt sie, bricht die Löschung ab, statt lokal zu löschen und ein
+    # Zitadel-Profil zu verwaisen. Lokal bleibt alles unverändert.
     zitadel_sub = user.zitadel_sub
-    if zitadel_sub:
-        _ensure_due_for_sweep(db, user)
-        zitadel_result = (
-            "deleted" if delete_zitadel_user(zitadel_sub) else "already_absent"
+    if not zitadel_sub:
+        logger.error(
+            "GDPR-Löschung abgebrochen: User %s hat keine zitadel_sub", user_id
         )
-    else:
-        zitadel_result = "no_sub"
-        logger.warning(
-            "GDPR-Löschung: User %s hat keine zitadel_sub, Zitadel-Schritt entfällt",
-            user_id,
-        )
+        raise ZitadelMissingSubError(f"User {user_id} hat keine zitadel_sub")
+    _ensure_due_for_sweep(db, user)
+    zitadel_result = "deleted" if delete_zitadel_user(zitadel_sub) else "already_absent"
 
     audit_entry = AuditService.log_action(
         db=db,

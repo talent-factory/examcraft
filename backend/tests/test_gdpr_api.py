@@ -123,6 +123,13 @@ def gdpr_test_user(db):
     return user
 
 
+@pytest.fixture(autouse=True)
+def _zitadel_delete_mocked():
+    """Zitadel-Löschung mocken: das Test-Konto hat eine ``zitadel_sub``."""
+    with patch("services.gdpr_deletion_service.delete_zitadel_user", return_value=True):
+        yield
+
+
 def test_export_data_returns_200(test_client, gdpr_test_user):
     headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
 
@@ -222,6 +229,8 @@ def test_delete_account_now_wrong_password_returns_401(test_client, gdpr_test_us
 
 
 def test_delete_account_now_success(test_client, gdpr_test_user, db):
+    gdpr_test_user.zitadel_sub = "sub-gdpr-flow"
+    db.commit()
     headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
     user_id = gdpr_test_user.id
 
@@ -237,6 +246,28 @@ def test_delete_account_now_success(test_client, gdpr_test_user, db):
 
     db.expire_all()
     assert db.get(User, user_id) is None
+
+
+def test_delete_account_now_returns_500_without_zitadel_sub(
+    test_client, gdpr_test_user, db
+):
+    """Ohne ``zitadel_sub`` bricht die Löschung ab, das Konto bleibt bestehen."""
+    gdpr_test_user.zitadel_sub = None
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+    user_id = gdpr_test_user.id
+
+    response = test_client.request(
+        "DELETE",
+        "/api/v1/gdpr/delete-account-now",
+        params={"password": "testpassword123"},
+        headers=headers,
+    )
+
+    assert response.status_code == 500
+    assert response.json()["error_code"] == "gdpr_deletion_failed"
+    db.expire_all()
+    assert db.get(User, user_id) is not None
 
 
 def test_delete_account_now_returns_500_when_fail_closed_audit_log_fails(
@@ -258,6 +289,8 @@ def test_delete_account_now_returns_500_when_fail_closed_audit_log_fails(
     Instanz. Der Patch bleibt trotzdem auf dem Service: er trifft den echten
     Fail-Closed-Pfad statt ihn wegzumocken, und der Preis eines Fehlgriffs
     wäre hier besonders hoch."""
+    gdpr_test_user.zitadel_sub = "sub-gdpr-failclosed"
+    db.commit()
     headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
     user_id = gdpr_test_user.id
 
