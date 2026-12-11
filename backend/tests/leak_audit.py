@@ -17,6 +17,9 @@ fixture drops the database first; not usable with ``-n`` (xdist).
 
 Run it through ``just test-scratch --leak-audit tests`` so that it never
 touches the dev database.
+
+The private monorepo CI runs it serially (no ``-n``) with
+``--leak-audit-strict`` as its own job (EXAMCRAFT-300).
 """
 
 from __future__ import annotations
