@@ -137,13 +137,13 @@ test-frontend:
 # Example: just test-file backend/tests/test_auth_service.py
 [group('Testing')]
 test-file path:
-    uv run pytest {{path}} -v
+    uv run pytest --no-cov {{path}} -v
 
 # Run a single pytest test function via uv.
 # Example: just test-one backend/tests/test_auth_service.py::test_login
 [group('Testing')]
 test-one target:
-    uv run pytest {{target}} -v
+    uv run pytest --no-cov {{target}} -v
 
 # ──────────────────────── E2E (Playwright) ────────────────────────
 
