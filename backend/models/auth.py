@@ -278,9 +278,10 @@ class User(Base):
     display_name = Column(String(200), nullable=True)  # Optional custom display name
 
     # Profile
-    avatar_url = Column(
-        String(2000), nullable=True
-    )  # Increased for OAuth providers (Google URLs can be very long - up to 2000 chars)
+    # Change marker of the IdP picture sync (EXAMCRAFT-36): set only after a
+    # checked download, never fetched, never set for uploads. Clients use
+    # ``avatar_updated_at`` with /api/auth/avatar/{id}, not this value.
+    avatar_url = Column(String(2000), nullable=True)
     # Stored profile picture (EXAMCRAFT-168): a normalised copy (square, PNG,
     # no metadata) so the avatar no longer depends on the IdP's CDN.
     # ``avatar_source`` is "idp" (synced at login from the OIDC ``picture``

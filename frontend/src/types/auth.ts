@@ -86,7 +86,7 @@ export interface User {
   is_superuser: boolean;
   is_email_verified: boolean;  // Email verification status
   oauth_provider?: string;  // OAuth provider (google, microsoft, etc.)
-  avatar_url?: string;  // Profile picture URL (from OAuth or uploaded)
+  avatar_url?: string;  // IdP sync change marker, not displayable; use /api/auth/avatar/{id}
   avatar_updated_at?: string | null;  // Cache-buster for the stored picture
   avatar_source?: 'idp' | 'upload' | null;
   previous_login_at?: string | null;  // Login before the current one (TF-1060)
@@ -153,7 +153,7 @@ export interface UserResponse {
   is_superuser: boolean;
   is_email_verified: boolean;  // Email verification status
   oauth_provider?: string;  // OAuth provider (google, microsoft, etc.)
-  avatar_url?: string;  // Profile picture URL (from OAuth or uploaded)
+  avatar_url?: string;  // IdP sync change marker, not displayable; use /api/auth/avatar/{id}
   previous_login_at?: string | null;  // Login before the current one (TF-1060)
   created_at: string;
   preferred_language?: SupportedLanguage;

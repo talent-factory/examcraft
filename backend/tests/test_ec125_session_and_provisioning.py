@@ -142,6 +142,14 @@ class TestProvisioning:
         again, created = get_or_provision_user(test_db, _claims(email="changed@x.y"))
         assert created is False and again.id == user.id
 
+    def test_picture_claim_is_not_stored_unchecked(self, test_db, seeded):
+        # EXAMCRAFT-36: avatar_url is the sync marker, set only by
+        # sync_idp_avatar after a checked download.
+        user, _ = get_or_provision_user(
+            test_db, _claims(picture="http://169.254.169.254/x")
+        )
+        assert user.avatar_url is None
+
     def test_domain_institution_first_user_becomes_admin(self, test_db, seeded):
         user, _ = get_or_provision_user(test_db, _claims())
         assert user.institution_id == seeded.id
