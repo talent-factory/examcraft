@@ -419,6 +419,12 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.gdpr_tasks.process_scheduled_deletions",
         "schedule": crontab(hour=3, minute=0),
     },
+    # EXAMCRAFT-298: wiederholt fehlgeschlagene Qdrant-Löschungen der
+    # Konto-Löschung (Art. 17 DSGVO). Wall-clock-crontab wie oben.
+    "retry-pending-vector-deletions-hourly": {
+        "task": "tasks.gdpr_tasks.retry_pending_vector_deletions",
+        "schedule": crontab(minute=17),
+    },
 }
 
 # Queue Definitions
@@ -584,6 +590,10 @@ celery_app.conf.task_routes = {
         "routing_key": "maintenance.process",
     },
     "tasks.gdpr_tasks.execute_gdpr_deletion": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.gdpr_tasks.retry_pending_vector_deletions": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
     },

@@ -30,9 +30,12 @@ Retention-Policy:
 
 Qdrant-Vektoren (EXAMCRAFT-205): Die Chunks der Dokumente enthalten
 Dokumenttext und sind damit personenbezogen. Die FK-Cascade erreicht Qdrant
-nicht; ``_delete_document_vectors`` entfernt sie pro Dokument nach dem Commit
-(best-effort wie die Dateien). Im Core-Paket ohne Premium gibt es keine
-Vektoren, der Platzhalter wird übersprungen.
+nicht; ``_delete_document_vectors`` entfernt sie nach dem Commit. Die
+Dokument-IDs werden vorher in derselben Transaktion in
+``pending_vector_deletions`` vorgemerkt (EXAMCRAFT-298): fällt Qdrant aus,
+wiederholt der Celery-Job ``tasks.gdpr_tasks.retry_pending_vector_deletions``
+die Löschung. Im Core-Paket ohne Premium gibt es keine Vektoren, der
+Platzhalter wird übersprungen.
 
 Hochgeladene Dateien (S3 oder lokale Disk) werden explizit entfernt
 (``_delete_document_files``) — die FK-Cascade löscht nur die
@@ -57,6 +60,7 @@ from sqlalchemy.orm import Session
 
 from models.auth import User
 from models.document import Document
+from models.pending_vector_deletion import PendingVectorDeletion
 from services.audit_service import AuditService
 from services.storage_service import storage_service
 from services.vector_service_factory import get_vector_service
@@ -95,56 +99,173 @@ def _run_coroutine_sync(coro):
         return pool.submit(asyncio.run, coro).result()
 
 
-def _delete_document_vectors(document_ids: list[int], user_id: int) -> None:
-    """Entfernt die Qdrant-Chunks der gegebenen Documents (Art. 17 DSGVO).
+def purge_document_vectors(document_ids: list[int]) -> str:
+    """Löscht die Qdrant-Chunks der Dokumente in EINEM Filter-Delete.
 
-    Läuft wie ``_delete_document_files`` erst NACH dem Commit und ist
-    best-effort: ein Fehler (Qdrant nicht erreichbar) lässt die Löschung des
-    Users gültig. Er wird aber auf ERROR-Level mit User- und Dokument-IDs
-    geloggt, weil dann Dokumenttext in Qdrant verbleibt und manuell
-    nachgezogen werden muss (kein automatischer Retry, siehe
-    docs/internal/tf745-datenloeschfristen-avv.md). Ohne Premium-Vektordienst
-    (Platzhalter, ``NotImplementedError``) gibt es nichts zu löschen. Alle
-    Dokumente gehen in EINEM Filter-Delete an Qdrant (kein Timeout pro Dokument).
+    Gemeinsamer Baustein für die Löschung nach dem Commit und den Retry-Job.
+
+    Returns:
+        ``deleted`` (Qdrant hat die Löschung bestätigt) oder ``skipped``
+        (Platzhalter-Vektordienst ohne Premium, es gibt nichts zu löschen).
+
+    Raises:
+        Exception: Vektordienst nicht verfügbar, Mock-Vektordienst aktiv oder
+            Qdrant-Fehler. Die Chunks sind dann NICHT entfernt.
     """
-    if not document_ids:
-        return
-    try:
-        vector_service = get_vector_service()
-    except Exception:
-        logger.error(
-            "GDPR-Löschung: Vektordienst nicht verfügbar, Qdrant-Chunks der "
-            "Dokumente %s (User %s) wurden NICHT entfernt",
+    vector_service = get_vector_service()
+    # Im Full-Betrieb (DEPLOYMENT_MODE=full) gibt es ein echtes Qdrant:
+    # Platzhalter oder Mock bedeuten dort einen Konfigurationsfehler (z. B.
+    # fehlgeschlagener Premium-Import), die Chunks sind NICHT entfernt und die
+    # Vormerkung muss bleiben. Im Core-Betrieb gibt es keine Vektoren.
+    full_mode = os.getenv("DEPLOYMENT_MODE", "core") == "full"
+    # Platzhalter über die Instanz erkennen, nicht über eine
+    # NotImplementedError irgendwo im Aufruf: sonst würde jeder fremde
+    # NotImplementedError die Vormerkung stillschweigend entfernen.
+    # (Attribut statt Klassen-Import: in der Premium-Testumgebung überschattet
+    # die Premium-Factory das Core-Modul und kennt die Klasse nicht.)
+    is_placeholder = getattr(vector_service, "service_type", None) == "placeholder"
+    is_mock = getattr(vector_service, "is_mock", False) is True
+    if is_placeholder or is_mock:
+        if full_mode:
+            raise RuntimeError(
+                "Kein echter Vektordienst aktiv "
+                f"({'Platzhalter' if is_placeholder else 'Mock'}), "
+                "echtes Qdrant wurde NICHT bereinigt"
+            )
+        logger.warning(
+            "GDPR-Löschung: kein echter Vektordienst (Core-Betrieb), Dokumente "
+            "%s übersprungen. Fehlt DEPLOYMENT_MODE=full im Prozess, bleiben "
+            "Chunks in Qdrant liegen.",
             document_ids,
-            user_id,
-            exc_info=True,
         )
-        return
-
-    if getattr(vector_service, "is_mock", False) is True:
-        logger.error(
-            "GDPR-Löschung: Mock-Vektordienst aktiv (Fallback oder "
-            "VECTOR_SERVICE_TYPE=mock), echtes Qdrant wurde für User %s NICHT "
-            "bereinigt: Dokumente %s",
-            user_id,
-            document_ids,
-        )
+        return "skipped"
 
     async def _delete_all() -> None:
         await vector_service.delete_documents_chunks(document_ids, raise_on_error=True)
 
+    _run_coroutine_sync(_delete_all())
+    return "deleted"
+
+
+def _record_pending_vector_deletions(db: Session, document_ids: list[int]) -> None:
+    """Merkt die Dokument-IDs in der Transaktion der Löschung vor (nur flush).
+
+    Wird mit dem User-Delete committet (oder zurückgerollt). So verschwindet
+    die Information nicht, wenn Qdrant ausfällt oder der Prozess nach dem
+    Commit stirbt.
+    """
+    if not document_ids:
+        return
+    existing = {
+        doc_id
+        for (doc_id,) in db.query(PendingVectorDeletion.document_id).filter(
+            PendingVectorDeletion.document_id.in_(document_ids)
+        )
+    }
+    db.add_all(
+        PendingVectorDeletion(document_id=doc_id)
+        for doc_id in document_ids
+        if doc_id not in existing
+    )
+    db.flush()
+
+
+def _delete_document_vectors(db: Session, document_ids: list[int], user_id: int) -> str:
+    """Entfernt die Qdrant-Chunks der gegebenen Documents (Art. 17 DSGVO).
+
+    Läuft wie ``_delete_document_files`` erst NACH dem Commit. Ein Fehler
+    (Qdrant nicht erreichbar) lässt die Löschung des Users gültig: die
+    Vormerkung in ``pending_vector_deletions`` bleibt bestehen und der
+    Celery-Job ``retry_pending_vector_deletions`` wiederholt die Löschung.
+    Der Fehler steht trotzdem mit User- und Dokument-IDs auf ERROR-Level im
+    Log und als Audit-Eintrag ``gdpr_vector_cleanup_pending`` (ohne User-ID).
+
+    Returns:
+        ``none`` (keine Dokumente), ``deleted``, ``skipped`` (Platzhalter,
+        nichts zu löschen) oder ``pending`` (Wiederholung durch den Job).
+    """
+    if not document_ids:
+        return "none"
     try:
-        _run_coroutine_sync(_delete_all())
-    except NotImplementedError:
-        logger.debug("GDPR-Löschung: kein Vektordienst installiert, übersprungen")
-    except Exception:
+        status = purge_document_vectors(document_ids)
+    except Exception as exc:
         logger.error(
-            "GDPR-Löschung: Qdrant-Chunks der Dokumente %s (User %s) verbleiben "
-            "und müssen manuell entfernt werden — User war bereits gelöscht",
+            "GDPR-Löschung: Qdrant-Chunks der Dokumente %s (User %s) wurden "
+            "NICHT entfernt, die Löschung wird per Celery-Job wiederholt "
+            "(User war bereits gelöscht)",
             document_ids,
             user_id,
             exc_info=True,
         )
+        try:
+            db.query(PendingVectorDeletion).filter(
+                PendingVectorDeletion.document_id.in_(document_ids)
+            ).update(
+                {
+                    PendingVectorDeletion.attempts: PendingVectorDeletion.attempts + 1,
+                    PendingVectorDeletion.last_error: f"{type(exc).__name__}: {exc}"[
+                        :1000
+                    ],
+                    PendingVectorDeletion.last_attempt_at: datetime.now(timezone.utc),
+                },
+                synchronize_session=False,
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.warning(
+                "GDPR-Löschung: Fehlversuch konnte nicht an der Vormerkung "
+                "vermerkt werden",
+                exc_info=True,
+            )
+        audit_entry = AuditService.log_action(
+            db=db,
+            action="gdpr_vector_cleanup_pending",
+            resource_type=AuditService.RESOURCE_DOCUMENT,
+            status=AuditService.STATUS_ERROR,
+            additional_data={"document_ids": document_ids},
+            error_message=f"{type(exc).__name__}: {exc}"[:1000],
+        )
+        if audit_entry is None:
+            logger.critical(
+                "GDPR-Löschung: Audit-Eintrag gdpr_vector_cleanup_pending für "
+                "die Dokumente %s (User %s) konnte nicht geschrieben werden; "
+                "die Vormerkung bleibt bestehen",
+                document_ids,
+                user_id,
+            )
+        return "pending"
+
+    try:
+        if status == "deleted":
+            # Nachweis auch beim Erfolg im ersten Versuch, in derselben
+            # Transaktion wie das Entfernen der Vormerkung. Schlägt der Eintrag
+            # fehl (None, intern bereits zurückgerollt), bleibt die Vormerkung
+            # und der Retry-Job schreibt den Nachweis nach.
+            audit_entry = AuditService.log_action(
+                db=db,
+                action="gdpr_vector_cleanup_completed",
+                resource_type=AuditService.RESOURCE_DOCUMENT,
+                additional_data={"document_ids": document_ids, "result": status},
+                commit=False,
+            )
+            if audit_entry is None:
+                raise RuntimeError("Audit-Eintrag gdpr_vector_cleanup_completed")
+        db.query(PendingVectorDeletion).filter(
+            PendingVectorDeletion.document_id.in_(document_ids)
+        ).delete(synchronize_session=False)
+        db.commit()
+    except Exception:
+        # Die Chunks sind weg; eine stehengebliebene Vormerkung räumt der Job
+        # beim nächsten Lauf ab (Qdrant-Delete ist idempotent).
+        db.rollback()
+        logger.error(
+            "GDPR-Löschung: Vormerkung der Dokumente %s konnte nicht entfernt "
+            "werden, der Retry-Job räumt sie ab",
+            document_ids,
+            exc_info=True,
+        )
+    return status
 
 
 def _delete_document_files(file_paths: list[str], user_id: int) -> None:
@@ -231,8 +352,10 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
             unterscheiden.
 
     Returns:
-        dict mit ``user_id``, ``email`` und ``zitadel`` (``deleted``,
-        ``already_absent`` oder ``no_sub``) des gelöschten Users (für Logging
+        dict mit ``user_id``, ``email``, ``zitadel`` (``deleted``,
+        ``already_absent`` oder ``no_sub``) und ``vectors`` (Qdrant-Status:
+        ``none``, ``deleted``, ``skipped`` oder ``pending``, siehe
+        ``_delete_document_vectors``) des gelöschten Users (für Logging
         und Tests — nach dem Löschen sind diese Werte am ORM-Objekt nicht
         mehr zuverlässig abrufbar).
 
@@ -306,6 +429,7 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
         # Eintrag ungerollbackt in der Session zurück.
         document_file_paths = _document_file_paths(db, user_id)
         document_ids = _document_ids(db, user_id)
+        _record_pending_vector_deletions(db, document_ids)
         db.delete(user)
         db.commit()
     except Exception:
@@ -319,7 +443,12 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
         raise
 
     _delete_document_files(document_file_paths, user_id)
-    _delete_document_vectors(document_ids, user_id)
+    vectors = _delete_document_vectors(db, document_ids, user_id)
 
     logger.info("GDPR-Löschung abgeschlossen für User %s (%s)", user_id, email)
-    return {"user_id": user_id, "email": email, "zitadel": zitadel_result}
+    return {
+        "user_id": user_id,
+        "email": email,
+        "zitadel": zitadel_result,
+        "vectors": vectors,
+    }

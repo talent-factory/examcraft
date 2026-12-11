@@ -3,6 +3,7 @@
 Siehe docs/superpowers/specs/2026-08-27-tf745-gdpr-scheduled-deletion-design.md.
 """
 
+import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,7 +13,9 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.exc import TimeoutError as SATimeoutError
 
 from models.auth import AuditLog, Institution, User, UserStatus
+from models.pending_vector_deletion import PendingVectorDeletion
 from services.audit_service import AuditService
+from tasks.gdpr_tasks import VECTOR_RETRY_ALERT_ATTEMPTS, VectorRetryFailed
 
 
 def _make_institution(db, slug: str) -> Institution:
@@ -590,4 +593,404 @@ def test_sweep_without_due_users_writes_no_audit_entry(test_db):
         .filter(AuditLog.action == "gdpr_sweep_dispatched")
         .count()
         == 0
+    )
+
+
+# --- EXAMCRAFT-298: Qdrant-Löschung wiederholen ---------------------------
+
+
+@pytest.fixture(autouse=True)
+def _clean_pending_rows(test_db):
+    """Jeder Test startet ohne Vormerkungen (Rollback am Ende per test_db)."""
+    test_db.query(PendingVectorDeletion).delete()
+    test_db.commit()
+
+
+def _pending(db, count: int = 2) -> list[int]:
+    """Legt Vormerkungen mit zufälligen Dokument-IDs an (geteilte CI-DB)."""
+    import random
+
+    ids = random.sample(range(2_000_000_000, 2_100_000_000), count)
+    db.add_all(PendingVectorDeletion(document_id=i) for i in ids)
+    db.commit()
+    return ids
+
+
+def _run_retry(test_db, purge):
+    from tasks.gdpr_tasks import retry_pending_vector_deletions
+
+    with (
+        patch("tasks.gdpr_tasks.SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+        patch("tasks.gdpr_tasks.purge_document_vectors", purge),
+    ):
+        return retry_pending_vector_deletions.run()
+
+
+def _rows(db, ids):
+    db.expire_all()
+    return (
+        db.query(PendingVectorDeletion)
+        .filter(PendingVectorDeletion.document_id.in_(ids))
+        .all()
+    )
+
+
+def test_retry_removes_chunks_after_qdrant_outage(test_db):
+    """Akzeptanz: Qdrant fällt bei der Löschung aus, ein späterer Lauf
+    entfernt die Chunks und die Vormerkungen."""
+    test_db.query(PendingVectorDeletion).delete()
+    ids = _pending(test_db)
+    state = {"down": True}
+    calls = []
+
+    def purge(document_ids):
+        calls.append(sorted(document_ids))
+        if state["down"]:
+            raise RuntimeError("qdrant down")
+        return "deleted"
+
+    with pytest.raises(VectorRetryFailed):
+        _run_retry(test_db, purge)
+    rows = _rows(test_db, ids)
+    assert len(rows) == 2
+    assert all(r.attempts == 1 and "qdrant down" in r.last_error for r in rows)
+    # Totalausfall: Chunk-Aufruf plus höchstens drei Einzelversuche
+    assert len(calls) <= 4
+
+    state["down"] = False
+    result = _run_retry(test_db, purge)
+    assert result["failed"] == 0
+    assert _rows(test_db, ids) == []
+    audit = (
+        test_db.query(AuditLog)
+        .filter(AuditLog.action == "gdpr_vector_cleanup_completed")
+        .order_by(AuditLog.id.desc())
+        .first()
+    )
+    assert audit is not None and set(ids) <= set(
+        json.loads(audit.additional_data)["document_ids"]
+    )
+
+
+def test_retry_isolates_poisoned_document_and_clears_the_rest(test_db):
+    test_db.query(PendingVectorDeletion).delete()
+    test_db.commit()
+    ids = _pending(test_db, 4)
+    poison = ids[0]
+
+    def purge(document_ids):
+        if poison in document_ids:
+            raise RuntimeError("bad filter")
+        return "deleted"
+
+    with patch("tasks.gdpr_tasks.VECTOR_RETRY_CHUNK_SIZE", 2):
+        with pytest.raises(VectorRetryFailed):
+            _run_retry(test_db, purge)
+
+    rows = _rows(test_db, ids)
+    assert [r.document_id for r in rows] == [poison]
+    assert rows[0].attempts == 1 and "bad filter" in rows[0].last_error
+
+
+def test_retry_without_pending_rows_does_not_call_qdrant(test_db):
+    from unittest.mock import MagicMock
+
+    test_db.query(PendingVectorDeletion).delete()
+    test_db.commit()
+    purge = MagicMock()
+
+    result = _run_retry(test_db, purge)
+
+    assert result == {"pending": 0, "deleted": 0, "failed": 0}
+    purge.assert_not_called()
+
+
+def test_retry_logs_critical_after_many_failed_attempts(test_db):
+    ids = _pending(test_db, 1)
+    row = _rows(test_db, ids)[0]
+    row.attempts = VECTOR_RETRY_ALERT_ATTEMPTS - 1
+    test_db.commit()
+
+    def purge(document_ids):
+        raise RuntimeError("still down")
+
+    with patch("tasks.gdpr_tasks.logger") as log:
+        with pytest.raises(VectorRetryFailed):
+            _run_retry(test_db, purge)
+
+    assert log.critical.called
+    assert _rows(test_db, ids)[0].attempts == VECTOR_RETRY_ALERT_ATTEMPTS
+
+
+def test_retry_batch_limit_processes_rest_in_next_run(test_db):
+    from unittest.mock import MagicMock
+
+    test_db.query(PendingVectorDeletion).delete()
+    test_db.commit()
+    ids = _pending(test_db, 3)
+    purge = MagicMock(return_value="deleted")
+
+    with patch("tasks.gdpr_tasks.VECTOR_RETRY_BATCH_LIMIT", 2):
+        first = _run_retry(test_db, purge)
+        second = _run_retry(test_db, purge)
+
+    assert first["deleted"] == 2
+    assert second["deleted"] == 1
+    assert _rows(test_db, ids) == []
+
+
+def test_retry_error_below_threshold_is_not_critical(test_db):
+    ids = _pending(test_db, 1)
+    row = _rows(test_db, ids)[0]
+    row.attempts = 5
+    test_db.commit()
+
+    def purge(document_ids):
+        raise RuntimeError("down")
+
+    with patch("tasks.gdpr_tasks.logger") as log:
+        with pytest.raises(VectorRetryFailed):
+            _run_retry(test_db, purge)
+
+    assert log.error.called and not log.critical.called
+
+
+def test_retry_after_failed_deletion_uses_rows_created_by_service(test_db):
+    """Service legt bei Qdrant-Ausfall die Vormerkung an, der Job räumt genau
+    diese Dokument-IDs ab."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from models.document import Document
+    from services.gdpr_deletion_service import delete_user_and_gdpr_data
+
+    institution = _make_institution(test_db, "gdpr-tasks-retry-e2e")
+    user = _make_user(test_db, institution, "e2e@gdpr-tasks-retry-e2e.ch")
+    doc = Document(
+        filename="e2e.pdf",
+        original_filename="e2e.pdf",
+        file_path="/tmp/e2e.pdf",
+        file_size=1,
+        mime_type="application/pdf",
+        user_id=user.id,
+    )
+    test_db.add(doc)
+    test_db.commit()
+    doc_id = doc.id
+
+    broken = MagicMock(delete_documents_chunks=AsyncMock(side_effect=RuntimeError("x")))
+    with patch(
+        "services.gdpr_deletion_service.get_vector_service", return_value=broken
+    ):
+        result = delete_user_and_gdpr_data(
+            test_db, user, action="account_deleted_immediately"
+        )
+    assert result["vectors"] == "pending"
+
+    seen = []
+    _run_retry(test_db, lambda ids: seen.extend(ids) or "deleted")
+
+    assert doc_id in seen
+    assert _rows(test_db, [doc_id]) == []
+
+
+def test_retry_task_is_registered_in_beat_and_routes():
+    from celery_app import celery_app
+
+    import tasks.gdpr_tasks  # noqa: F401  (Registrierung unabhängig von der Testreihenfolge)
+
+    task = "tasks.gdpr_tasks.retry_pending_vector_deletions"
+    assert "tasks.gdpr_tasks" in celery_app.conf.include
+    entry = celery_app.conf.beat_schedule["retry-pending-vector-deletions-hourly"]
+    assert entry["task"] == task
+    assert celery_app.conf.task_routes[task]["queue"] == "maintenance_processing"
+    assert task in celery_app.tasks
+
+
+def test_retry_attempt_count_is_not_double_counted(test_db):
+    """Ein Fehlschlag bei attempts=22 ergibt 23 und noch kein CRITICAL."""
+    ids = _pending(test_db, 1)
+    row = _rows(test_db, ids)[0]
+    row.attempts = VECTOR_RETRY_ALERT_ATTEMPTS - 2
+    test_db.commit()
+
+    def purge(document_ids):
+        raise RuntimeError("down")
+
+    with patch("tasks.gdpr_tasks.logger") as log:
+        with pytest.raises(VectorRetryFailed):
+            _run_retry(test_db, purge)
+
+    assert _rows(test_db, ids)[0].attempts == VECTOR_RETRY_ALERT_ATTEMPTS - 1
+    assert not log.critical.called
+
+
+def test_retry_aborts_and_keeps_rows_when_completed_audit_fails(test_db):
+    from unittest.mock import MagicMock
+
+    ids = _pending(test_db, 1)
+    purge = MagicMock(return_value="deleted")
+
+    with patch.object(AuditService, "log_action", return_value=None):
+        with patch("tasks.gdpr_tasks.logger") as log:
+            with pytest.raises(RuntimeError, match="Audit-Eintrag") as exc_info:
+                _run_retry(test_db, purge)
+
+    assert not isinstance(exc_info.value, VectorRetryFailed)
+    assert log.critical.called
+    assert len(_rows(test_db, ids)) == 1
+
+
+def test_retry_without_real_vector_service_keeps_rows_and_fails(test_db, monkeypatch):
+    """Worker ohne echten Vektordienst (z. B. DEPLOYMENT_MODE fehlt): die
+    Vormerkung darf nicht verschwinden, der Lauf schlägt fehl."""
+    monkeypatch.setenv("DEPLOYMENT_MODE", "core")
+    from services.vector_service_factory import VectorServicePlaceholder
+    from tasks.gdpr_tasks import retry_pending_vector_deletions
+
+    test_db.query(PendingVectorDeletion).delete()
+    ids = _pending(test_db, 1)
+
+    with (
+        patch("tasks.gdpr_tasks.SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+        patch(
+            "services.gdpr_deletion_service.get_vector_service",
+            return_value=VectorServicePlaceholder(),
+        ),
+    ):
+        with pytest.raises(VectorRetryFailed):
+            retry_pending_vector_deletions.run()
+
+    rows = _rows(test_db, ids)
+    assert len(rows) == 1 and rows[0].attempts == 1
+    assert "DEPLOYMENT_MODE" in rows[0].last_error
+
+
+def test_retry_single_chunk_with_poison_still_clears_healthy_documents(test_db):
+    """Nur ein Chunk (<= Chunk-Grösse): die Einzelisolation greift trotzdem."""
+    ids = _pending(test_db, 3)
+    poison = ids[1]
+
+    def purge(document_ids):
+        if poison in document_ids:
+            raise RuntimeError("bad filter")
+        return "deleted"
+
+    with pytest.raises(VectorRetryFailed):
+        _run_retry(test_db, purge)
+
+    assert [r.document_id for r in _rows(test_db, ids)] == [poison]
+    audit = (
+        test_db.query(AuditLog)
+        .filter(AuditLog.action == "gdpr_vector_cleanup_completed")
+        .order_by(AuditLog.id.desc())
+        .first()
+    )
+    confirmed = json.loads(audit.additional_data)["document_ids"]
+    assert poison not in confirmed and set(confirmed) == set(ids) - {poison}
+
+
+def test_retry_total_outage_limits_single_attempts(test_db):
+    """Totalausfall: Chunk-Aufruf plus höchstens drei Einzelversuche."""
+    ids = _pending(test_db, 10)
+    calls = []
+
+    def purge(document_ids):
+        calls.append(len(document_ids))
+        raise ConnectionError("down")
+
+    with pytest.raises(VectorRetryFailed):
+        _run_retry(test_db, purge)
+
+    assert calls == [10, 1, 1, 1]
+    assert all(r.attempts == 1 for r in _rows(test_db, ids))
+
+
+def test_retry_mixed_chunks_all_singles_fail_records_each_error(test_db):
+    ids = _pending(test_db, 4)
+
+    def purge(document_ids):
+        if len(document_ids) == 2 and set(document_ids) == set(ids[:2]):
+            return "deleted"
+        raise RuntimeError(f"bad {sorted(document_ids)}")
+
+    with patch("tasks.gdpr_tasks.VECTOR_RETRY_CHUNK_SIZE", 2):
+        with pytest.raises(VectorRetryFailed):
+            _run_retry(test_db, purge)
+
+    rows = {r.document_id: r for r in _rows(test_db, ids)}
+    assert set(rows) == set(ids[2:])
+    assert all(f"bad [{d}]" in rows[d].last_error for d in ids[2:])
+
+
+def test_retry_fairness_failed_rows_do_not_starve_fresh_rows(test_db):
+    ids = _pending(test_db, 3)
+    poison = ids[0]
+
+    def purge(document_ids):
+        if poison in document_ids:
+            raise RuntimeError("bad")
+        return "deleted"
+
+    with patch("tasks.gdpr_tasks.VECTOR_RETRY_BATCH_LIMIT", 2):
+        with patch("tasks.gdpr_tasks.VECTOR_RETRY_CHUNK_SIZE", 1):
+            with pytest.raises(VectorRetryFailed):
+                _run_retry(test_db, purge)
+            with pytest.raises(VectorRetryFailed):
+                _run_retry(test_db, purge)
+
+    assert [r.document_id for r in _rows(test_db, ids)] == [poison]
+
+
+def test_retry_soft_time_limit_commits_progress_and_fails(test_db):
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    ids = _pending(test_db, 4)
+    calls = []
+
+    def purge(document_ids):
+        calls.append(document_ids)
+        if len(calls) == 2:
+            raise SoftTimeLimitExceeded()
+        return "deleted"
+
+    with patch("tasks.gdpr_tasks.VECTOR_RETRY_CHUNK_SIZE", 2):
+        with pytest.raises(VectorRetryFailed):
+            _run_retry(test_db, purge)
+
+    # erster Chunk bestätigt und entfernt, der Rest bleibt für den nächsten Lauf
+    assert len(_rows(test_db, ids)) == 2
+
+
+def test_retry_tolerates_rows_removed_by_overlapping_run(test_db):
+    ids = _pending(test_db, 2)
+
+    def purge(document_ids):
+        test_db.query(PendingVectorDeletion).filter(
+            PendingVectorDeletion.document_id == ids[0]
+        ).delete(synchronize_session=False)
+        return "deleted"
+
+    result = _run_retry(test_db, purge)
+
+    assert result["failed"] == 0
+    assert _rows(test_db, ids) == []
+
+
+def test_retry_logs_all_failures_when_recording_them_fails(test_db):
+    _pending(test_db, 1)
+
+    def purge(document_ids):
+        raise RuntimeError("down")
+
+    with (
+        patch("tasks.gdpr_tasks.logger") as log,
+        patch.object(test_db, "commit", side_effect=OperationalError("x", {}, None)),
+    ):
+        with pytest.raises(VectorRetryFailed):
+            _run_retry(test_db, purge)
+
+    assert any(
+        "nicht festgehalten" in str(c.args[0]) for c in log.critical.call_args_list
     )

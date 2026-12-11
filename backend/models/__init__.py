@@ -7,6 +7,7 @@ Premium features (Chat, Prompts) are available in the Premium package.
 
 from models.document import Document
 from models.git_import_job import GitImportJob
+from models.pending_vector_deletion import PendingVectorDeletion
 
 # Imported for mapper/metadata registration: question_reviews.generation_job_id
 # has an FK to this table, so create_all() fails without it (TF-964).
@@ -71,6 +72,7 @@ from models.submission import (
 
 __all__ = [
     "Document",
+    "PendingVectorDeletion",
     "QuestionGenerationJob",
     "QuestionReview",
     "ReviewComment",
