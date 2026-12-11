@@ -268,7 +268,7 @@ GET /api/v1/documents
 pytest tests/ -v
 
 # Spezifische Test-Datei
-pytest tests/test_celery_tasks.py -v
+pytest --no-cov tests/test_celery_tasks.py -v
 
 # Mit Coverage
 pytest tests/ --cov=. --cov-report=html
@@ -281,7 +281,7 @@ pytest tests/ --cov=. --cov-report=html
 just dev
 
 # Tests ausführen
-pytest tests/test_api_documents.py -v
+pytest --no-cov tests/test_api_documents.py -v
 ```
 
 ### Test-Struktur

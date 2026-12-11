@@ -234,7 +234,7 @@ celery -A celery_app inspect stats
 ### Unit Tests
 
 ```bash
-pytest tests/test_celery_tasks.py -v
+pytest --no-cov tests/test_celery_tasks.py -v
 ```
 
 ### Test-Beispiel

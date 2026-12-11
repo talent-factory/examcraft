@@ -48,13 +48,13 @@ pytest
 
 ```bash
 # Chat API Tests
-docker exec examcraft_backend pytest tests/test_chat_api.py -v
+docker exec examcraft_backend pytest --no-cov tests/test_chat_api.py -v
 
 # Document Model Tests
-docker exec examcraft_backend pytest tests/test_document_model.py -v
+docker exec examcraft_backend pytest --no-cov tests/test_document_model.py -v
 
 # Document Service Tests
-docker exec examcraft_backend pytest tests/test_document_service.py -v
+docker exec examcraft_backend pytest --no-cov tests/test_document_service.py -v
 ```
 
 ### Tests mit Coverage
@@ -70,7 +70,7 @@ docker exec examcraft_backend pytest \
 ### Nur Integration Tests
 
 ```bash
-docker exec examcraft_backend pytest -m integration
+docker exec examcraft_backend pytest --no-cov -m integration
 ```
 
 ## Test-Struktur

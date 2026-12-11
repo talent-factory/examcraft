@@ -227,7 +227,7 @@ bun run type-check
 pytest backend/tests/
 
 # Test specific modules
-pytest backend/tests/test_document_processing.py -v
+pytest --no-cov backend/tests/test_document_processing.py -v
 
 # Coverage report
 pytest --cov=backend backend/tests/
