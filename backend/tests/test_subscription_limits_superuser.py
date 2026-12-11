@@ -118,11 +118,12 @@ def test_user_limit_backwards_compat_no_user_kwarg(test_db, test_institution):
     SubscriptionLimits.check_user_limit(test_institution, test_db)  # no exception
 
 
-def _create_documents(test_db, institution, count, start_id=400):
+def _create_documents(test_db, institution, count):
+    # No hardcoded ids (EXAMCRAFT-83): fixed literals such as 400/900 collide
+    # with rows other test files leak into the shared CI DB.
     for i in range(count):
         test_db.add(
             Document(
-                id=start_id + i,
                 filename=f"f{i}.pdf",
                 original_filename=f"f{i}.pdf",
                 file_path=f"/tmp/f{i}.pdf",
@@ -291,7 +292,7 @@ def _seed_storage_quota(test_db, institution, quota_mb: int):
 
 def test_storage_limit_normal_user_blocked(test_db, test_institution, normal_user):
     _seed_storage_quota(test_db, test_institution, quota_mb=1)
-    _create_documents(test_db, test_institution, 1, start_id=900)
+    _create_documents(test_db, test_institution, 1)
     # With only a 1MB quota, a 10MB upload would exceed it:
     with pytest.raises(HTTPException) as exc:
         SubscriptionLimits.check_storage_limit(

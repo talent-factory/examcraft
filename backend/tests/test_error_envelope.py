@@ -47,7 +47,8 @@ _PREFIX = "envelope-"
 #:
 #: 1. Ein expliziter Wert verbraucht **keinen** Sequenzwert. Andere Dateien
 #:    (``test_list_documents_filters.py``: ``id=900``, ``test_exam_api.py``,
-#:    ``test_document_tags.py``: ``id=800``) legen Zeilen mit festen IDs an und
+#:    ``test_document_tags.py``: ``id=800``, inzwischen alle auf Autoincrement
+#:    umgestellt, EXAMCRAFT-83) legten Zeilen mit festen IDs an und
 #:    kollidieren, sobald die Sequenz bis in deren Bereich gelaufen ist. Weil
 #:    diese Datei echte Commits braucht (der TestClient ruft die Endpunkte über
 #:    HTTP auf, savepoint-isolierte Zeilen sind für ihn unsichtbar), würde sie
