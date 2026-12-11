@@ -37,6 +37,13 @@ wiederholt der Celery-Job ``tasks.gdpr_tasks.retry_pending_vector_deletions``
 die Löschung. Im Core-Paket ohne Premium gibt es keine Vektoren, der
 Platzhalter wird übersprungen.
 
+Prompt-Vektoren (EXAMCRAFT-299): Private Prompts (Tier ``private``) sind nach
+der Löschung für niemanden mehr lesbar (``user_id`` -> NULL); ihre Vektoren in
+Qdrant tragen Name und Textauszug. Sie werden wie die Dokument-Chunks
+vorgemerkt (``pending_prompt_vector_deletions``) und nach dem Commit entfernt.
+Prompts der Tiers team/institution/institution_default sind geteilte Inhalte
+der Organisation und bleiben (anonymisiert) samt Vektor bestehen.
+
 Hochgeladene Dateien (S3 oder lokale Disk) werden explizit entfernt
 (``_delete_document_files``) — die FK-Cascade löscht nur die
 ``documents``-Zeilen, nicht die zugehörigen Objekte im Storage. Die Pfade
@@ -60,6 +67,7 @@ from sqlalchemy.orm import Session
 
 from models.auth import User
 from models.document import Document
+from models.pending_prompt_vector_deletion import PendingPromptVectorDeletion
 from models.pending_vector_deletion import PendingVectorDeletion
 from services.audit_service import AuditService
 from services.storage_service import storage_service
@@ -145,6 +153,186 @@ def purge_document_vectors(document_ids: list[int]) -> str:
 
     _run_coroutine_sync(_delete_all())
     return "deleted"
+
+
+def _private_prompt_ids(db: Session, user_id: int) -> list[str]:
+    """IDs der privaten Prompts des Users, über den Premium-Dienst.
+
+    Core kennt weder Tabelle noch Modell der Prompts: ohne Premium-Paket gibt
+    es keine Prompts und die Liste ist leer.
+    """
+    try:
+        from premium.services.prompt_vector_service import private_prompt_ids
+    except ImportError:
+        return []
+    return private_prompt_ids(db, user_id)
+
+
+def purge_prompt_vectors(prompt_ids: list[str]) -> str:
+    """Löscht die Qdrant-Punkte der Prompts (Filter-Delete über ``prompt_id``).
+
+    Returns:
+        ``deleted`` oder ``skipped`` (Core-Betrieb ohne Premium, keine Vektoren).
+
+    Raises:
+        Exception: Qdrant-Fehler oder Premium im Full-Betrieb nicht
+            importierbar. Die Punkte sind dann NICHT entfernt.
+    """
+    full_mode = os.getenv("DEPLOYMENT_MODE", "core") == "full"
+    try:
+        from premium.services.prompt_vector_service import delete_prompt_points
+    except ImportError:
+        if full_mode:
+            raise
+        logger.warning(
+            "GDPR-Löschung: Premium-Prompt-Vektordienst nicht verfügbar "
+            "(Core-Betrieb), Prompts %s übersprungen",
+            prompt_ids,
+        )
+        return "skipped"
+    if not full_mode:
+        # Ohne Qdrant (Core) gibt es nichts zu löschen; Premium-Tests und
+        # Core-Betrieb mit installiertem Paket sollen nicht gegen ein
+        # nicht vorhandenes Qdrant laufen.
+        return "skipped"
+    delete_prompt_points(prompt_ids)
+    return "deleted"
+
+
+def _record_pending_prompt_vector_deletions(db: Session, prompt_ids: list[str]) -> None:
+    """Merkt die Prompt-IDs in der Transaktion der Löschung vor (nur flush)."""
+    if not prompt_ids:
+        return
+    existing = {
+        pid
+        for (pid,) in db.query(PendingPromptVectorDeletion.prompt_id).filter(
+            PendingPromptVectorDeletion.prompt_id.in_(prompt_ids)
+        )
+    }
+    db.add_all(
+        PendingPromptVectorDeletion(prompt_id=pid)
+        for pid in prompt_ids
+        if pid not in existing
+    )
+    db.flush()
+
+
+def _collect_prompt_vector_deletions(db: Session, user_id: int) -> list[str]:
+    """Sammelt und merkt die privaten Prompt-IDs vor (nur im Full-Betrieb).
+
+    Ohne ``DEPLOYMENT_MODE=full`` gibt es kein Qdrant: es entstehen keine
+    Vormerkungen, die der Retry-Job nie abarbeiten könnte. Ein Fehler der
+    Abfrage bricht die Löschung ab (wie beim Dokument-Pfad): nach dem
+    ``SET NULL`` wären die Prompt-IDs nicht mehr auffindbar, die Fristlöschung
+    wiederholt den Versuch.
+    """
+    if os.getenv("DEPLOYMENT_MODE", "core") != "full":
+        return []
+    prompt_ids = _private_prompt_ids(db, user_id)
+    _record_pending_prompt_vector_deletions(db, prompt_ids)
+    return prompt_ids
+
+
+def _delete_prompt_vectors(db: Session, prompt_ids: list[str], user_id: int) -> str:
+    """Entfernt die Prompt-Vektoren NACH dem Commit (Art. 17 DSGVO).
+
+    Fehler lassen die Löschung des Users gültig: die Vormerkung bleibt und der
+    Celery-Job ``retry_pending_prompt_vector_deletions`` wiederholt sie.
+
+    Returns:
+        ``none``, ``deleted``, ``skipped`` oder ``pending``.
+    """
+    if not prompt_ids:
+        return "none"
+    try:
+        status = purge_prompt_vectors(prompt_ids)
+    except Exception as exc:
+        logger.error(
+            "GDPR-Löschung: Prompt-Vektoren %s (User %s) wurden NICHT entfernt, "
+            "die Löschung wird per Celery-Job wiederholt",
+            prompt_ids,
+            user_id,
+            exc_info=True,
+        )
+        try:
+            db.query(PendingPromptVectorDeletion).filter(
+                PendingPromptVectorDeletion.prompt_id.in_(prompt_ids)
+            ).update(
+                {
+                    PendingPromptVectorDeletion.attempts: PendingPromptVectorDeletion.attempts
+                    + 1,
+                    PendingPromptVectorDeletion.last_error: f"{type(exc).__name__}: {exc}"[
+                        :1000
+                    ],
+                    PendingPromptVectorDeletion.last_attempt_at: datetime.now(
+                        timezone.utc
+                    ),
+                },
+                synchronize_session=False,
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.warning(
+                "GDPR-Löschung: Fehlversuch konnte nicht an der Prompt-Vormerkung "
+                "vermerkt werden",
+                exc_info=True,
+            )
+        audit_entry = AuditService.log_action(
+            db=db,
+            action="gdpr_prompt_vector_cleanup_pending",
+            resource_type=AuditService.RESOURCE_PROMPT,
+            status=AuditService.STATUS_ERROR,
+            additional_data={"prompt_ids": prompt_ids},
+            error_message=f"{type(exc).__name__}: {exc}"[:1000],
+        )
+        if audit_entry is None:
+            logger.critical(
+                "GDPR-Löschung: Audit-Eintrag gdpr_prompt_vector_cleanup_pending "
+                "für die Prompts %s (User %s) konnte nicht geschrieben werden; "
+                "die Vormerkung bleibt bestehen",
+                prompt_ids,
+                user_id,
+            )
+        return "pending"
+
+    if status != "deleted":
+        # ``skipped``: dieser Prozess hat keinen echten Vektordienst (z. B.
+        # DEPLOYMENT_MODE=full fehlt). Die Vormerkung bleibt, ein Worker mit
+        # Qdrant holt die Löschung nach.
+        logger.error(
+            "GDPR-Löschung: Prompt-Vektoren %s (User %s) im Status '%s' nicht "
+            "gelöscht, Vormerkung bleibt für den Retry-Job",
+            prompt_ids,
+            user_id,
+            status,
+        )
+        return status
+
+    try:
+        if status == "deleted":
+            audit_entry = AuditService.log_action(
+                db=db,
+                action="gdpr_prompt_vector_cleanup_completed",
+                resource_type=AuditService.RESOURCE_PROMPT,
+                additional_data={"prompt_ids": prompt_ids, "result": status},
+                commit=False,
+            )
+            if audit_entry is None:
+                raise RuntimeError("Audit-Eintrag gdpr_prompt_vector_cleanup_completed")
+        db.query(PendingPromptVectorDeletion).filter(
+            PendingPromptVectorDeletion.prompt_id.in_(prompt_ids)
+        ).delete(synchronize_session=False)
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.error(
+            "GDPR-Löschung: Vormerkung der Prompts %s konnte nicht entfernt werden, "
+            "der Retry-Job räumt sie ab",
+            prompt_ids,
+            exc_info=True,
+        )
+    return status
 
 
 def _record_pending_vector_deletions(db: Session, document_ids: list[int]) -> None:
@@ -430,6 +618,7 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
         document_file_paths = _document_file_paths(db, user_id)
         document_ids = _document_ids(db, user_id)
         _record_pending_vector_deletions(db, document_ids)
+        prompt_ids = _collect_prompt_vector_deletions(db, user_id)
         db.delete(user)
         db.commit()
     except Exception:
@@ -444,6 +633,7 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
 
     _delete_document_files(document_file_paths, user_id)
     vectors = _delete_document_vectors(db, document_ids, user_id)
+    prompt_vectors = _delete_prompt_vectors(db, prompt_ids, user_id)
 
     logger.info("GDPR-Löschung abgeschlossen für User %s (%s)", user_id, email)
     return {
@@ -451,4 +641,5 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
         "email": email,
         "zitadel": zitadel_result,
         "vectors": vectors,
+        "prompt_vectors": prompt_vectors,
     }

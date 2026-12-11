@@ -356,6 +356,7 @@ def test_delete_user_and_gdpr_data_writes_audit_entry_with_given_action(test_db)
         "email": "action@gdpr-del-svc-action.ch",
         "zitadel": "no_sub",
         "vectors": "none",
+        "prompt_vectors": "none",
     }
 
     logs = (

@@ -425,6 +425,11 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.gdpr_tasks.retry_pending_vector_deletions",
         "schedule": crontab(minute=17),
     },
+    # EXAMCRAFT-299: dasselbe für die Prompt-Vektoren privater Prompts.
+    "retry-pending-prompt-vector-deletions-hourly": {
+        "task": "tasks.gdpr_tasks.retry_pending_prompt_vector_deletions",
+        "schedule": crontab(minute=47),
+    },
 }
 
 # Queue Definitions
@@ -594,6 +599,10 @@ celery_app.conf.task_routes = {
         "routing_key": "maintenance.process",
     },
     "tasks.gdpr_tasks.retry_pending_vector_deletions": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.gdpr_tasks.retry_pending_prompt_vector_deletions": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
     },

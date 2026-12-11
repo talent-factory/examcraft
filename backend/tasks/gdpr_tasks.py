@@ -18,10 +18,12 @@ from celery_app import celery_app
 from database import SessionLocal
 from models.auth import AuditLog, User
 from services.audit_service import AuditService
+from models.pending_prompt_vector_deletion import PendingPromptVectorDeletion
 from models.pending_vector_deletion import PendingVectorDeletion
 from services.gdpr_deletion_service import (
     delete_user_and_gdpr_data,
     purge_document_vectors,
+    purge_prompt_vectors,
 )
 from services.zitadel_user_service import ZitadelError
 
@@ -437,6 +439,200 @@ def retry_pending_vector_deletions() -> dict:
         # Erst loggen, dann Rollback: scheitert der Rollback selbst, steht die
         # Diagnose trotzdem im Log.
         logger.critical("GDPR-Qdrant-Retry-Job abgestürzt", exc_info=True)
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def _purge_prompt_confirmed(prompt_ids: list[str]) -> None:
+    """Löscht die Prompt-Vektoren und verlangt eine echte Bestätigung."""
+    status = purge_prompt_vectors(prompt_ids)
+    if status != "deleted":
+        raise RuntimeError(
+            f"Kein echter Vektordienst im Worker (Ergebnis '{status}'); "
+            "DEPLOYMENT_MODE und Premium-Paket prüfen"
+        )
+
+
+def _purge_prompts_isolating(
+    prompt_ids: list[str], ok: list[str], errors: dict[str, str]
+) -> None:
+    """Löscht den Batch auf einmal, bei Fehlschlag einzeln je Prompt.
+
+    Ein einzelner kaputter Wert blockiert so nicht die übrigen. Nach
+    ``_ISOLATION_GIVE_UP_STREAK`` Einzelfehlschlägen in Folge ohne Erfolg gilt
+    Qdrant als gestört und der Rest wird nicht mehr einzeln versucht.
+    """
+    try:
+        _purge_prompt_confirmed(prompt_ids)
+        ok.extend(prompt_ids)
+        return
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception as exc:
+        batch_message = f"{type(exc).__name__}: {exc}"[:1000]
+        logger.warning(
+            "GDPR-Prompt-Vektor-Retry: Batch mit %s Prompts fehlgeschlagen",
+            len(prompt_ids),
+            exc_info=True,
+        )
+    if len(prompt_ids) == 1:
+        errors[prompt_ids[0]] = batch_message
+        return
+    streak = 0
+    for prompt_id in prompt_ids:
+        if streak >= _ISOLATION_GIVE_UP_STREAK:
+            errors[prompt_id] = batch_message
+            continue
+        try:
+            _purge_prompt_confirmed([prompt_id])
+            ok.append(prompt_id)
+            streak = 0
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception as exc:
+            errors[prompt_id] = f"{type(exc).__name__}: {exc}"[:1000]
+            streak += 1
+
+
+def _record_prompt_retry_failures(
+    db,
+    failed: list[str],
+    errors: dict[str, str],
+    id_by_prompt: dict[str, int],
+    now: datetime,
+) -> None:
+    """Schreibt Versuche und Fehlertext an die fehlgeschlagenen Zeilen. Wirft nie."""
+    by_message: dict[str, list[int]] = {}
+    for prompt_id in failed:
+        message = errors.get(prompt_id, "Zeitlimit erreicht")
+        by_message.setdefault(message, []).append(id_by_prompt[prompt_id])
+    try:
+        for message, ids in by_message.items():
+            db.query(PendingPromptVectorDeletion).filter(
+                PendingPromptVectorDeletion.id.in_(ids)
+            ).update(
+                {
+                    PendingPromptVectorDeletion.attempts: PendingPromptVectorDeletion.attempts
+                    + 1,
+                    PendingPromptVectorDeletion.last_error: message,
+                    PendingPromptVectorDeletion.last_attempt_at: now,
+                },
+                synchronize_session=False,
+            )
+        db.commit()
+    except Exception:
+        logger.critical(
+            "GDPR-Prompt-Vektor-Retry: Fehlversuche konnten nicht festgehalten "
+            "werden (Prompts %s)",
+            sorted(failed),
+            exc_info=True,
+        )
+        db.rollback()
+
+
+@celery_app.task(name="tasks.gdpr_tasks.retry_pending_prompt_vector_deletions")
+def retry_pending_prompt_vector_deletions() -> dict:
+    """Stündlicher Beat-Job: wiederholt fehlgeschlagene Prompt-Vektor-Löschungen.
+
+    Die Zeilen in ``pending_prompt_vector_deletions`` entstehen mit der Konto-
+    Löschung (EXAMCRAFT-299). Die Vormerkungen werden erst entfernt, wenn Qdrant
+    die Löschung bestätigt hat (``skipped`` zählt als Fehlschlag). Qdrant-Delete
+    ist idempotent. Bei Fehlschlag werden Versuche und Fehlertext festgehalten
+    und ``VectorRetryFailed`` geworfen (Celery-FAILURE).
+    """
+    db = SessionLocal()
+    try:
+        rows = (
+            db.query(PendingPromptVectorDeletion)
+            .order_by(
+                PendingPromptVectorDeletion.last_attempt_at.asc().nulls_first(),
+                PendingPromptVectorDeletion.id,
+            )
+            .limit(VECTOR_RETRY_CHUNK_SIZE)
+            .all()
+        )
+        if not rows:
+            return {"pending": 0, "deleted": 0, "failed": 0}
+        id_by_prompt = {row.prompt_id: row.id for row in rows}
+        attempts = max((row.attempts or 0) for row in rows) + 1
+        ok_prompts: list[str] = []
+        errors: dict[str, str] = {}
+        try:
+            _purge_prompts_isolating(list(id_by_prompt), ok_prompts, errors)
+        except SoftTimeLimitExceeded:
+            logger.critical(
+                "GDPR-Prompt-Vektor-Retry: Zeitlimit erreicht, %s bestätigt, "
+                "Rest im nächsten Lauf",
+                len(ok_prompts),
+            )
+        failed_prompts = [p for p in id_by_prompt if p not in ok_prompts]
+        if failed_prompts:
+            log = (
+                logger.critical
+                if attempts >= VECTOR_RETRY_ALERT_ATTEMPTS
+                else logger.error
+            )
+            log(
+                "GDPR-Prompt-Vektor-Retry fehlgeschlagen (%s Prompts, Versuch %s): "
+                "Prompt-Vektoren verbleiben in Qdrant. Fehler je Prompt: %s",
+                len(failed_prompts),
+                attempts,
+                errors,
+            )
+            _record_prompt_retry_failures(
+                db, failed_prompts, errors, id_by_prompt, datetime.now(timezone.utc)
+            )
+        if not ok_prompts:
+            raise VectorRetryFailed(
+                f"Prompt-Vektor-Löschung für {len(failed_prompts)} Prompts "
+                "fehlgeschlagen"
+            )
+        prompt_ids = ok_prompts
+        row_ids = [id_by_prompt[p] for p in ok_prompts]
+
+        audit_entry = AuditService.log_action(
+            db=db,
+            action="gdpr_prompt_vector_cleanup_completed",
+            resource_type=AuditService.RESOURCE_PROMPT,
+            additional_data={"prompt_ids": prompt_ids, "result": "deleted"},
+            commit=False,
+        )
+        if audit_entry is None:
+            # Reihenfolge fortschreiben, sonst liefert der nächste Lauf dieselben
+            # Zeilen und der Rest verhungert.
+            db.rollback()
+            db.query(PendingPromptVectorDeletion).filter(
+                PendingPromptVectorDeletion.id.in_(row_ids)
+            ).update(
+                {
+                    PendingPromptVectorDeletion.last_attempt_at: datetime.now(
+                        timezone.utc
+                    )
+                },
+                synchronize_session=False,
+            )
+            db.commit()
+            raise RuntimeError(
+                "Audit-Eintrag gdpr_prompt_vector_cleanup_completed konnte nicht "
+                "geschrieben werden, Vormerkungen bleiben bestehen"
+            )
+        db.query(PendingPromptVectorDeletion).filter(
+            PendingPromptVectorDeletion.id.in_(row_ids)
+        ).delete(synchronize_session=False)
+        db.commit()
+        logger.info("GDPR-Prompt-Vektor-Retry: %s Prompts bereinigt", len(prompt_ids))
+        if failed_prompts:
+            raise VectorRetryFailed(
+                f"{len(failed_prompts)} von {len(rows)} Prompt-Vektor-Löschungen "
+                "fehlgeschlagen"
+            )
+        return {"pending": len(rows), "deleted": len(prompt_ids), "failed": 0}
+    except VectorRetryFailed:
+        raise
+    except Exception:
+        logger.critical("GDPR-Prompt-Vektor-Retry-Job abgestürzt", exc_info=True)
         db.rollback()
         raise
     finally:
