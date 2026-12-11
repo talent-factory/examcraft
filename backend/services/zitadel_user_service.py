@@ -126,14 +126,19 @@ def _request(method: str, sub: str) -> Optional[httpx.Response]:
         raise ZitadelTransientError(f"Zitadel nicht erreichbar: {exc}") from exc
 
     if response.status_code == 404:
-        # Nur ein echtes Zitadel-NOT_FOUND (gRPC-Code 5) heisst "User existiert
-        # nicht". Ein 404 von falschem Issuer, Proxy oder Pfad darf nicht als
-        # erledigt gelten, sonst bliebe der IdP-User unbemerkt zurück.
+        # Nur ein Zitadel-NOT_FOUND (numerisch 5 oder String "NOT_FOUND") heisst
+        # "User existiert nicht". Ein 404 von falschem Issuer, Proxy oder Pfad
+        # darf nicht als erledigt gelten, sonst bliebe der IdP-User unbemerkt
+        # zurück.
         try:
             body = response.json()
         except ValueError:
             body = None
-        if isinstance(body, dict) and body.get("code") in (5, "NOT_FOUND"):
+        # gRPC-Gateway liefert den numerischen Code 5, die Connect-REST-Form
+        # den String "not_found" (Zitadel-Doku: apis/statuscodes und
+        # Decision-Log «Error JSON», nicht live verifiziert; EXAMCRAFT-152).
+        code = body.get("code") if isinstance(body, dict) else None
+        if code == 5 or (isinstance(code, str) and code.upper() == "NOT_FOUND"):
             return None
         raise ZitadelError(f"Zitadel {method} User: HTTP 404 ohne NOT_FOUND-Antwort")
     _raise_for_status(response, f"{method} User")
