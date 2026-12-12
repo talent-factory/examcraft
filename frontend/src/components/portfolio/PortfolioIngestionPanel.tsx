@@ -12,8 +12,8 @@
  * token of the assessment's creator (`created_by`). The credential endpoint
  * only knows the viewer's own token, so the token gate applies to the
  * creator alone: both start buttons wait for a stored token, which can be
- * entered right here (`PUT /portfolio-github-credential`; viewing and
- * deleting it in the profile is TF-994). Anyone else gets a note that the
+ * entered right here (`PUT /portfolio-github-credential`) and removed again
+ * (`DELETE`, EXAMCRAFT-61). Anyone else gets a note that the
  * creator's token is used and cannot fix a token failure from here.
  *
  * Only ingestion ever sets an assessment to `failed` (task, watchdog,
@@ -159,6 +159,18 @@ export const PortfolioIngestionPanel: React.FC<PortfolioIngestionPanelProps> = (
       (credentialQuery.isSuccess && (!tokenConfigured || (lastJobFailedOnToken && !tokenSaved))));
   const waitingForToken = !!repositoryUrl && isCreator && !tokenConfigured;
 
+  const deleteTokenMutation = useMutation({
+    mutationFn: () => portfolioApi.deleteGithubCredential(),
+    onSuccess: () => {
+      setTokenSaved(false);
+      queryClient.setQueryData(portfolioGithubCredentialQueryKey, { configured: false });
+    },
+    // After a failed call the server state is unclear (timeout): reload it.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: portfolioGithubCredentialQueryKey });
+    },
+  });
+
   const onStarted = (summary: PortfolioAssessmentSummary) => {
     queryClient.setQueryData<PortfolioAssessmentDetail>(
       portfolioAssessmentQueryKey(assessment.id),
@@ -258,6 +270,33 @@ export const PortfolioIngestionPanel: React.FC<PortfolioIngestionPanelProps> = (
 
         {showTokenForm && (
           <GithubTokenForm replacing={tokenConfigured} onSaved={() => setTokenSaved(true)} />
+        )}
+
+        {!!repositoryUrl && isCreator && tokenConfigured && (
+          <Box>
+            <Button
+              size="small"
+              color="error"
+              variant="text"
+              onClick={() => deleteTokenMutation.mutate()}
+              disabled={deleteTokenMutation.isPending}
+              data-testid="portfolio-github-token-delete"
+            >
+              {t('pages.portfolio.ingestion.tokenDelete')}
+            </Button>
+            <PortfolioMutationError
+              error={deleteTokenMutation.error}
+              message={
+                deleteTokenMutation.error
+                  ? translateError(
+                      deleteTokenMutation.error,
+                      t,
+                      'errors.portfolio_assessment_github_credential_delete_failed',
+                    )
+                  : ''
+              }
+            />
+          </Box>
         )}
 
         <Box>

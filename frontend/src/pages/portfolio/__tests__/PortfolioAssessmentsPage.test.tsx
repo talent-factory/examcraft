@@ -20,7 +20,10 @@ jest.mock('../../../hooks/useFeatures', () => ({
 
 let mockPermissions: string[] = [];
 jest.mock('../../../contexts/AuthContext', () => ({
-  useAuth: () => ({ hasPermission: (p: string) => mockPermissions.includes(p) }),
+  useAuth: () => ({
+    user: { id: 1 },
+    hasPermission: (p: string) => mockPermissions.includes(p),
+  }),
 }));
 
 jest.mock('../../../api/portfolioApi', () => ({

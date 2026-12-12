@@ -282,6 +282,27 @@ describe('portfolioApi', () => {
       'portfolio_assessment_github_credential_save_failed',
     ],
     [
+      'listTransferTargets',
+      () => portfolioApi.listTransferTargets(),
+      'get',
+      '/api/v1/portfolio-assessments/teachers',
+      'portfolio_assessment_transfer_targets_failed',
+    ],
+    [
+      'transferAssessment',
+      () => portfolioApi.transferAssessment('a-1', 5),
+      'post',
+      '/api/v1/portfolio-assessments/a-1/transfer',
+      'portfolio_assessment_transfer_failed',
+    ],
+    [
+      'deleteGithubCredential',
+      () => portfolioApi.deleteGithubCredential(),
+      'delete',
+      '/api/v1/portfolio-github-credential',
+      'portfolio_assessment_github_credential_delete_failed',
+    ],
+    [
       'searchStudents',
       () => portfolioApi.searchStudents('Mia'),
       'get',

@@ -149,6 +149,10 @@ _KNOWN_PERMISSIONS: dict[str, PermissionMeta] = {
         "label": "Portfolio-Assessments anlegen und Ingestion starten",
         "category": "Portfolio-Bewertung",
     },
+    "portfolio_assessments:read_all": {
+        "label": "Alle Portfolio-Assessments der Institution einsehen (Institutions-Admin, nur lesend)",
+        "category": "Portfolio-Bewertung",
+    },
     "portfolio_assessments:read": {
         "label": "Portfolio-Assessments und Ingestion-Status einsehen",
         "category": "Portfolio-Bewertung",
@@ -175,6 +179,7 @@ OPT_IN_ONLY_PERMISSIONS: frozenset[str] = frozenset(
         "portfolio_templates:read_all",
         "portfolio_assessments:manage",
         "portfolio_assessments:read",
+        "portfolio_assessments:read_all",
     }
 )
 

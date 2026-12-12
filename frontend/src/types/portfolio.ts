@@ -345,6 +345,11 @@ export interface PortfolioAssessmentSummary {
 
 /** `GET /api/v1/portfolio-assessments/{id}`. */
 export interface PortfolioAssessmentDetail extends PortfolioAssessmentSummary {
+  /**
+   * Phases of the assessment's own template. Served with the detail so the
+   * panels do not depend on read access to the template itself.
+   */
+  template_phases: PortfolioTemplatePhase[];
   documents: PortfolioDocument[];
   phase_results: PortfolioPhaseResult[];
   /**

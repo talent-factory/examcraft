@@ -21,20 +21,19 @@
  * if the server still finds some (another tab, a stale view), its 409 lists
  * them and those rows are marked.
  *
- * Phase names come from `GET /portfolio-templates/{template_id}`. Phases and
+ * Phase names come with the assessment detail (`template_phases`). Phases and
  * criteria of a template are locked once an assessment uses it
  * (`portfolio_template_phases_locked`), so the template's current phases are
  * the assessment's.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Box,
   Button,
   Chip,
-  CircularProgress,
   Paper,
   Stack,
   Table,
@@ -69,9 +68,6 @@ import { PortfolioMutationError } from './PortfolioMutationError';
 
 /** Must match the backend classification confidence threshold (`CONFIDENCE_THRESHOLD`). */
 export const PORTFOLIO_CLASSIFICATION_CONFIDENCE_THRESHOLD = 0.7;
-
-/** Shares the `portfolioTemplates` prefix, so invalidating the list refreshes it too. */
-export const portfolioTemplateQueryKey = (id: string) => ['portfolioTemplates', id] as const;
 
 const UNASSIGNED = 'unassigned';
 const UNKNOWN_PHASE = 'unknown';
@@ -127,16 +123,14 @@ export const PortfolioClassificationPanel: React.FC<PortfolioClassificationPanel
 }) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { hasPermission } = useAuth();
-  const canManage = hasPermission('portfolio_assessments:manage');
+  const { user, hasPermission } = useAuth();
+  // Admins may read foreign assessments; only the owner can act on them.
+  const canManage =
+    hasPermission('portfolio_assessments:manage') && assessment.created_by === user?.id;
   // Ids the last 409 `unclassified_documents` listed; a correction clears its own.
   const [flaggedIds, setFlaggedIds] = useState<ReadonlySet<number>>(new Set());
 
-  const templateQuery = useQuery({
-    queryKey: portfolioTemplateQueryKey(assessment.template_id),
-    queryFn: () => portfolioApi.getTemplate(assessment.template_id),
-  });
-  const phases = useMemo(() => templateQuery.data?.phases ?? [], [templateQuery.data]);
+  const phases = assessment.template_phases;
 
   const detailKey = portfolioAssessmentQueryKey(assessment.id);
   const reload = () => {
@@ -271,8 +265,8 @@ export const PortfolioClassificationPanel: React.FC<PortfolioClassificationPanel
         'data-testid': `portfolio-classification-phase-${doc.document_id}`,
       }}
     >
-      {/* No way back to «no phase» in the backend: offered only as the
-          initial empty value, never as a choice. */}
+      {/* The backend has no way back to «no phase»: this empty option is
+          only the initial value, not selectable again. */}
       {doc.phase_id === null && (
         <option value="" disabled>
           {t('pages.portfolio.classification.choosePhase')}
@@ -345,28 +339,7 @@ export const PortfolioClassificationPanel: React.FC<PortfolioClassificationPanel
 
         {hasAiOutput && <AiNotice kind="classificationSuggestion" />}
 
-        {templateQuery.isError && (
-          <Alert
-            severity="error"
-            action={
-              <Button color="inherit" size="small" onClick={() => void templateQuery.refetch()}>
-                {t('pages.portfolio.detail.retry')}
-              </Button>
-            }
-          >
-            {t('pages.portfolio.classification.templateLoadFailed', {
-              reason: translateError(templateQuery.error, t, 'errors.portfolio_template_load_failed'),
-            })}
-          </Alert>
-        )}
-
-        {templateQuery.isLoading ? (
-          // Without phase names every assigned file would flash up under
-          // «Unbekannte Phase» first.
-          <Box display="flex" justifyContent="center" sx={{ py: 2 }}>
-            <CircularProgress size={28} />
-          </Box>
-        ) : documents.length === 0 ? (
+        {documents.length === 0 ? (
           <Alert severity="warning">{t('pages.portfolio.classification.noDocuments')}</Alert>
         ) : (
           <>

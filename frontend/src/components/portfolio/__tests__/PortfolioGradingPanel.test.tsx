@@ -34,7 +34,6 @@ jest.mock('../../../contexts/AuthContext', () => ({
 jest.mock('../../../api/portfolioApi', () => ({
   portfolioApi: {
     getAssessment: jest.fn(),
-    getTemplate: jest.fn(),
     startGrading: jest.fn(),
     approvePhaseResult: jest.fn(),
   },
@@ -81,6 +80,7 @@ function assessment(
     job: null,
     documents: [],
     phase_results: [],
+    template_phases: template.phases,
     overall_grade: null,
     ...overrides,
   };
@@ -193,7 +193,6 @@ function renderPage() {
 beforeEach(() => {
   jest.resetAllMocks();
   mockCanManage = true;
-  api.getTemplate.mockResolvedValue(template);
 });
 
 describe('PortfolioGradingPanel', () => {
@@ -314,19 +313,16 @@ describe('PortfolioGradingPanel', () => {
     expect(screen.queryByRole('button', { name: /Bewertung/ })).not.toBeInTheDocument();
   });
 
-  it('zeigt die Ergebnisse auch, wenn das Template nicht lädt', async () => {
-    api.getTemplate.mockRejectedValue(new AppError('portfolio_template_load_failed', 'x', 500));
+  it('zeigt die Ergebnisse mit Unbekannter Phase, wenn das Template die Phase nicht mehr kennt', async () => {
     api.getAssessment.mockResolvedValue(
-      assessment('grading', { phase_results: [completedPlanning] }),
+      assessment('grading', { phase_results: [completedPlanning], template_phases: [] }),
     );
     renderPage();
 
-    expect(await screen.findByText(/Das Template konnte nicht geladen werden/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Kriterien und Begründungen anzeigen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kriterien und Begründungen anzeigen' }));
     expect(screen.getByText('Unbekannte Phase')).toBeInTheDocument();
     expect(screen.getByText('Unbekanntes Kriterium')).toBeInTheDocument();
     expect(screen.getByText('Punkte: 1')).toBeInTheDocument();
-    expect(screen.getByText('Der Zeitplan nennt keine Pufferzeiten.')).toBeInTheDocument();
   });
 
   it('zeigt den KI-Hinweis nicht mehr, wenn alle bewerteten Phasen überprüft sind', async () => {

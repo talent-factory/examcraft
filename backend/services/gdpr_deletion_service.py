@@ -7,7 +7,9 @@ Retention-Policy:
   - Hart gelöscht (FK ondelete=CASCADE): Documents, UserSessions,
     OAuthAccounts, EmailVerificationTokens, PasswordResetTokens,
     OrgUnit-Mitgliedschaften,
-    QuestionGenerationJobs, GitImportJobs (EXAMCRAFT-278), Rollen-Zuordnungen, Prompt-Wizard-Sitzungen
+    QuestionGenerationJobs, GitImportJobs (EXAMCRAFT-278),
+    Portfolio-Assessments samt Phasenresultaten, Jobs und Dokumenten
+    (Premium, EXAMCRAFT-61), Rollen-Zuordnungen, Prompt-Wizard-Sitzungen
     (WizardSessions, Premium), Chat-Sitzungen (ChatSessions, Premium),
     persönliche Dokument-Tags (DocumentPersonalTags), Help-Center-Daten
     (HelpOnboardingProgress, HelpConversations, HelpDismissedHints).
