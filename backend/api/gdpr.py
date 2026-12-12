@@ -555,12 +555,12 @@ async def delete_account_immediately(
             )
             raise api_error(403, "auth_reauth_required", locale)
 
-        email = current_user.email
+        user_id = current_user.id
         delete_user_and_gdpr_data(
             db, current_user, action="account_deleted_immediately"
         )
 
-        logger.info(f"Account deleted successfully: {email}")
+        logger.info(f"Account deleted successfully: user {user_id}")
 
         return {
             "success": True,
