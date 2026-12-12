@@ -532,6 +532,10 @@ async def delete_account_immediately(
 
         login_session = session_service.get_active_session(db, session_token)
         if login_session is None or not session_service.is_recent_login(login_session):
+            logger.warning(
+                f"Immediate account deletion refused (no fresh login) for user "
+                f"{current_user.id}"
+            )
             raise api_error(403, "auth_reauth_required", locale)
 
         email = current_user.email

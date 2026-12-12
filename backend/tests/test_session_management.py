@@ -8,40 +8,7 @@ import uuid
 
 import pytest
 
-from models.auth import User, Role, Institution, UserStatus, UserRole
 from services.redis_service import RedisService, SessionStore, TokenBlacklist
-
-
-@pytest.fixture(scope="function")
-def db(test_db):
-    """Use PostgreSQL test database from conftest.py"""
-    # Create test institution
-    institution = Institution(
-        name="Test University",
-        slug="test-university",
-        domain="test.edu",
-        subscription_tier="free",
-        max_users=10,
-        max_documents=100,
-        max_questions_per_month=500,
-    )
-    test_db.add(institution)
-    test_db.flush()
-
-    # Get or create viewer role
-    viewer_role = test_db.query(Role).filter(Role.name == UserRole.VIEWER.value).first()
-    if not viewer_role:
-        viewer_role = Role(
-            name=UserRole.VIEWER.value,
-            display_name="Viewer",
-            description="Can view questions",
-            permissions=["view_questions"],
-            is_system_role=True,
-        )
-        test_db.add(viewer_role)
-    test_db.commit()
-
-    yield test_db
 
 
 class _OwnRedisKeys:
@@ -86,29 +53,6 @@ def own_keys():
     yield keys
     if keys.keys:
         client.delete(*keys.keys)
-
-
-def create_test_user(db):
-    """Helper to create test user"""
-    institution = db.query(Institution).first()
-    viewer_role = db.query(Role).filter(Role.name == UserRole.VIEWER.value).first()
-
-    user = User(
-        email="test@example.com",
-        first_name="Test",
-        last_name="User",
-        institution_id=institution.id,
-        status=UserStatus.ACTIVE.value,
-        is_superuser=False,
-    )
-    db.add(user)
-    db.flush()
-
-    user.roles.append(viewer_role)
-    db.commit()
-    db.refresh(user)
-
-    return user
 
 
 # ============================================================================

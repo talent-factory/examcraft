@@ -128,9 +128,9 @@ curl -X DELETE "http://localhost:8000/api/v1/gdpr/delete-account-now" \
 ## Security Features
 
 ### 1. Authentication Required
-All GDPR endpoints require valid JWT authentication.
+All GDPR endpoints require a valid login session (session cookie).
 
-### 2. Password Confirmation
+### 2. Re-Authentication
 Immediate account deletion requires a fresh IdP login (re-authentication) to prevent accidental deletion.
 
 ### 3. Audit Logging

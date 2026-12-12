@@ -716,11 +716,12 @@ def test_delete_account_now_blocked_during_impersonation(test_client, test_db):
     response = test_client.request(
         "DELETE",
         "/api/v1/gdpr/delete-account-now",
-        params={"password": "irrelevant"},
         headers=headers,
     )
 
     assert response.status_code == 403
+    # the impersonation lock, not the re-auth check (the admin login is fresh)
+    assert response.json()["error_code"] == "impersonation_action_locked"
 
 
 def test_create_checkout_session_blocked_during_impersonation(test_client, test_db):

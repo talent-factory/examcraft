@@ -9,7 +9,7 @@ Key resolution (in order):
 
 1. ``MOODLE_TOKEN_ENCRYPTION_KEY`` — explicit Fernet key (44 chars,
    urlsafe-base64). Set this in production.
-2. ``SECRET_KEY`` (the JWT signing key) — derived via SHA-256 to a
+2. ``SECRET_KEY`` — derived via SHA-256 to a
    Fernet key. Lets dev/test environments work without an additional
    secret. Logged at WARNING because production should not rely on it.
 
