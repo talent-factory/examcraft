@@ -86,7 +86,6 @@ def _make_user(db: Session, institution_id: int) -> User:
         email="lehrperson@test.ch",
         first_name="Test",
         last_name="Lehrperson",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
         is_superuser=True,

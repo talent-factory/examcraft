@@ -13,7 +13,6 @@ from main import app
 from tests.conftest import login_headers
 from database import get_db
 from models.auth import User, Role, Institution, UserStatus
-from services.auth_service import AuthService
 
 
 # ============================================================================
@@ -142,7 +141,6 @@ def _create_user_and_login(db, client, role_name="viewer"):
 
     user = User(
         email="profiletest@example.com",
-        password_hash=AuthService.get_password_hash("TestPass123!"),
         first_name="Profile",
         last_name="Tester",
         institution_id=institution.id,

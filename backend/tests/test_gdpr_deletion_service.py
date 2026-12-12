@@ -42,7 +42,6 @@ def _make_institution(db, slug: str) -> Institution:
 def _make_user(db, institution: Institution, email: str) -> User:
     user = User(
         email=email,
-        password_hash="dummy",  # pragma: allowlist secret
         first_name="Test",
         last_name="User",
         institution_id=institution.id,

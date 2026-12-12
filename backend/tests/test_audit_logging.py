@@ -7,7 +7,6 @@ import pytest
 from datetime import datetime, timezone
 
 from models.auth import User, Role, Institution, UserStatus, UserRole, AuditLog
-from services.auth_service import AuthService
 from services.audit_service import AuditService
 
 
@@ -50,7 +49,6 @@ def create_test_user(db):
 
     user = User(
         email="test@example.com",
-        password_hash=AuthService.get_password_hash("testpassword123"),
         first_name="Test",
         last_name="User",
         institution_id=institution.id,

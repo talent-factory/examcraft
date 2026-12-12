@@ -36,7 +36,6 @@ def _make_user(db):
     db.flush()
     user = User(
         email="guarded@impersonation-guard-test.ch",
-        password_hash="dummy",
         first_name="Test",
         last_name="User",
         institution_id=inst.id,

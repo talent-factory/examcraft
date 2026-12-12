@@ -228,7 +228,6 @@ def weg_a_stage(test_db):
         email="owner@tf964-retry.ch",
         first_name="O",
         last_name="W",
-        password_hash="x",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=False,

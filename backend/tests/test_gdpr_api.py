@@ -7,8 +7,6 @@ alle vier Endpunkte. Vor TF-745 lieferten /export-data, /request-deletion,
 ``audit_service.log_action`` fälschlich mit ``await`` und dem falschen
 Kwarg-Namen ``details=`` statt ``additional_data=`` aufgerufen wurde
 (``AuditService.log_action`` ist eine synchrone ``@staticmethod``).
-``/delete-account-now`` war zusätzlich durch ``current_user.hashed_password``
-kaputt (das Attribut heisst ``password_hash``).
 """
 
 from unittest.mock import patch
@@ -22,7 +20,6 @@ from api.gdpr import _missing_sections
 from database import get_db
 from main import app
 from models.auth import AuditLog, Institution, User, UserStatus
-from services.auth_service import AuthService
 from tests.conftest import login_headers as _login_headers
 from services.question_version_service import create_question
 
@@ -111,7 +108,6 @@ def gdpr_test_user(db):
     institution = db.query(Institution).first()
     user = User(
         email="gdpr-flow@gdpr-api-test-institution.ch",
-        password_hash=AuthService.get_password_hash("testpassword123"),
         first_name="GDPR",
         last_name="Flow",
         institution_id=institution.id,
@@ -216,29 +212,48 @@ def test_cancel_deletion_without_pending_returns_400(test_client, gdpr_test_user
     assert response.status_code == 400
 
 
-def test_delete_account_now_wrong_password_returns_401(test_client, gdpr_test_user):
-    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+def _fresh_login_headers(db, user) -> dict:
+    """Session whose IdP login is fresh (``authenticated_at`` = now), as the
+    OIDC callback records it; ``login_headers`` creates one without."""
+    from datetime import datetime, timezone
+
+    from services import session_service
+
+    token, _row = session_service.create_session(
+        db, user.id, authenticated_at=datetime.now(timezone.utc)
+    )
+    return {"Cookie": f"{session_service.SESSION_COOKIE_NAME}={token}"}
+
+
+def test_delete_account_now_stale_login_requires_reauth(
+    test_client, gdpr_test_user, db
+):
+    """Ohne frischen IdP-Login (Ersatz der früheren Passwort-Bestätigung): 403,
+    das Konto bleibt bestehen."""
+    gdpr_test_user.zitadel_sub = "sub-gdpr-stale"
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email)
+    user_id = gdpr_test_user.id
 
     response = test_client.request(
-        "DELETE",
-        "/api/v1/gdpr/delete-account-now",
-        params={"password": "wrong-password"},
-        headers=headers,
+        "DELETE", "/api/v1/gdpr/delete-account-now", headers=headers
     )
 
-    assert response.status_code == 401
+    assert response.status_code == 403
+    assert response.json()["error_code"] == "auth_reauth_required"
+    db.expire_all()
+    assert db.get(User, user_id) is not None
 
 
 def test_delete_account_now_success(test_client, gdpr_test_user, db):
     gdpr_test_user.zitadel_sub = "sub-gdpr-flow"
     db.commit()
-    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+    headers = _fresh_login_headers(db, gdpr_test_user)
     user_id = gdpr_test_user.id
 
     response = test_client.request(
         "DELETE",
         "/api/v1/gdpr/delete-account-now",
-        params={"password": "testpassword123"},
         headers=headers,
     )
 
@@ -255,13 +270,12 @@ def test_delete_account_now_returns_500_without_zitadel_sub(
     """Ohne ``zitadel_sub`` bricht die Löschung ab, das Konto bleibt bestehen."""
     gdpr_test_user.zitadel_sub = None
     db.commit()
-    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+    headers = _fresh_login_headers(db, gdpr_test_user)
     user_id = gdpr_test_user.id
 
     response = test_client.request(
         "DELETE",
         "/api/v1/gdpr/delete-account-now",
-        params={"password": "testpassword123"},
         headers=headers,
     )
 
@@ -292,7 +306,7 @@ def test_delete_account_now_returns_500_when_fail_closed_audit_log_fails(
     wäre hier besonders hoch."""
     gdpr_test_user.zitadel_sub = "sub-gdpr-failclosed"
     db.commit()
-    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+    headers = _fresh_login_headers(db, gdpr_test_user)
     user_id = gdpr_test_user.id
 
     with patch(
@@ -302,7 +316,6 @@ def test_delete_account_now_returns_500_when_fail_closed_audit_log_fails(
         response = test_client.request(
             "DELETE",
             "/api/v1/gdpr/delete-account-now",
-            params={"password": "testpassword123"},
             headers=headers,
         )
 
@@ -429,7 +442,6 @@ def test_export_data_excludes_other_users_data(test_client, gdpr_test_user, db):
 
     other = User(
         email="other@gdpr-api-test-institution.ch",
-        password_hash=AuthService.get_password_hash("testpassword123"),
         first_name="Other",
         last_name="User",
         institution_id=gdpr_test_user.institution_id,
@@ -525,7 +537,7 @@ def test_cancel_deletion_returns_500_on_unexpected_error(
 
 
 def test_delete_account_now_returns_500_on_unexpected_non_runtime_error(
-    test_client, gdpr_test_user, monkeypatch
+    test_client, gdpr_test_user, db, monkeypatch
 ):
     """Der generische `except Exception`-Fallback (nicht der Fail-Closed-
     RuntimeError-Pfad, siehe test_delete_account_now_returns_500_when_fail_closed_audit_log_fails
@@ -538,12 +550,11 @@ def test_delete_account_now_returns_500_on_unexpected_non_runtime_error(
         "delete_user_and_gdpr_data",
         lambda *a, **k: (_ for _ in ()).throw(ValueError("unexpected boom")),
     )
-    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+    headers = _fresh_login_headers(db, gdpr_test_user)
 
     response = test_client.request(
         "DELETE",
         "/api/v1/gdpr/delete-account-now",
-        params={"password": "testpassword123"},
         headers=headers,
     )
 
@@ -562,7 +573,7 @@ def test_delete_account_now_zitadel_failure_keeps_user(
     gdpr_test_user.zitadel_sub = "sub-del-fail"
     test_db.commit()
     user_id = gdpr_test_user.id
-    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+    headers = _fresh_login_headers(test_db, gdpr_test_user)
 
     with patch(
         "services.gdpr_deletion_service.delete_zitadel_user",
@@ -570,7 +581,6 @@ def test_delete_account_now_zitadel_failure_keeps_user(
     ):
         response = test_client.delete(
             "/api/v1/gdpr/delete-account-now",
-            params={"password": "testpassword123"},
             headers=headers,
         )
 
@@ -647,7 +657,6 @@ def test_export_data_includes_own_exams_only(test_client, gdpr_test_user, db):
 
     other = User(
         email="other-exams@gdpr-api-test-institution.ch",
-        password_hash=AuthService.get_password_hash("testpassword123"),
         first_name="Other",
         last_name="Exams",
         institution_id=gdpr_test_user.institution_id,

@@ -1563,7 +1563,6 @@ def test_commit_audit_log_records_triggering_user(
 
     user = User(
         email="importer@tf501.test",
-        password_hash="x",
         first_name="Imp",
         last_name="Orter",
         institution_id=exam_with_questions.institution_id,

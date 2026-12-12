@@ -132,7 +132,6 @@ def tag_scope_data(test_db):
         email=f"me-{uuid.uuid4().hex[:8]}@t.ch",
         first_name="M",
         last_name="E",
-        password_hash="x",
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )
@@ -140,7 +139,6 @@ def tag_scope_data(test_db):
         email=f"o-{uuid.uuid4().hex[:8]}@t.ch",
         first_name="O",
         last_name="T",
-        password_hash="x",
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )

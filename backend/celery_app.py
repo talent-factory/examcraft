@@ -307,7 +307,6 @@ celery_app = Celery(
         "tasks.question_tasks",
         "tasks.question_index_tasks",  # EXAMCRAFT-16 semantic question index
         # "tasks.rag_tasks",  # Requires Premium RAGService
-        "tasks.session_cleanup",
         "tasks.feedback_tasks",
         "tasks.maintenance_tasks",
         "tasks.diagnostics_tasks",  # TF-359 worker-pipeline verification

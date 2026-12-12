@@ -7,10 +7,8 @@ import time
 import uuid
 
 import pytest
-from datetime import datetime, timezone, timedelta
 
-from models.auth import User, Role, Institution, UserStatus, UserRole, UserSession
-from services.auth_service import AuthService
+from models.auth import User, Role, Institution, UserStatus, UserRole
 from services.redis_service import RedisService, SessionStore, TokenBlacklist
 
 
@@ -97,7 +95,6 @@ def create_test_user(db):
 
     user = User(
         email="test@example.com",
-        password_hash=AuthService.get_password_hash("testpassword123"),
         first_name="Test",
         last_name="User",
         institution_id=institution.id,
@@ -259,136 +256,3 @@ def test_blacklist_expiration(own_keys):
 # ============================================================================
 # Database Session Tests
 # ============================================================================
-
-
-def test_create_database_session(db):
-    """Test creating a session in the database"""
-    user = create_test_user(db)
-
-    session = UserSession(
-        user_id=user.id,
-        token_jti="test_token_jti_123",  # Fixed: use token_jti instead of session_token
-        refresh_token_jti="test_refresh_jti_123",
-        ip_address="192.168.1.1",
-        user_agent="Mozilla/5.0",
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-    )
-    db.add(session)
-    db.commit()
-    db.refresh(session)
-
-    assert session.id is not None
-    assert session.user_id == user.id
-    assert session.is_active is True
-
-
-def test_revoke_database_session(db):
-    """Test revoking a session in the database"""
-    user = create_test_user(db)
-
-    session = UserSession(
-        user_id=user.id,
-        token_jti="test_token_jti_456",  # Fixed: use token_jti instead of session_token
-        refresh_token_jti="test_refresh_jti_456",
-        ip_address="192.168.1.1",
-        user_agent="Mozilla/5.0",
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-    )
-    db.add(session)
-    db.commit()
-
-    # Revoke session
-    session.is_active = False
-    session.revoked_at = datetime.now(timezone.utc)
-    db.commit()
-
-    assert session.is_active is False
-    assert session.revoked_at is not None
-
-
-def test_query_active_sessions(db):
-    """Test querying active sessions for a user"""
-    user = create_test_user(db)
-
-    # Create active session
-    active_session = UserSession(
-        user_id=user.id,
-        token_jti="active_token_jti_789",  # Fixed: use token_jti
-        refresh_token_jti="active_refresh_jti_789",
-        ip_address="192.168.1.1",
-        user_agent="Mozilla/5.0",
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-        is_active=True,
-    )
-
-    # Create revoked session
-    revoked_session = UserSession(
-        user_id=user.id,
-        token_jti="revoked_token_jti_101",  # Fixed: use token_jti
-        refresh_token_jti="revoked_refresh_jti_101",
-        ip_address="192.168.1.2",
-        user_agent="Mozilla/5.0",
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-        is_active=False,
-        revoked_at=datetime.now(timezone.utc),
-    )
-
-    db.add(active_session)
-    db.add(revoked_session)
-    db.commit()
-
-    # Query only active sessions
-    active_sessions = (
-        db.query(UserSession)
-        .filter(UserSession.user_id == user.id, UserSession.is_active)
-        .all()
-    )
-
-    assert len(active_sessions) == 1
-    assert (
-        active_sessions[0].token_jti == "active_token_jti_789"
-    )  # Fixed: use token_jti
-
-
-def test_query_expired_sessions(db):
-    """Test querying expired sessions"""
-    user = create_test_user(db)
-
-    # Create expired session
-    expired_session = UserSession(
-        user_id=user.id,
-        token_jti="expired_token_jti_202",  # Fixed: use token_jti
-        refresh_token_jti="expired_refresh_jti_202",
-        ip_address="192.168.1.1",
-        user_agent="Mozilla/5.0",
-        expires_at=datetime.now(timezone.utc) - timedelta(hours=1),  # Already expired
-        is_active=True,
-    )
-
-    # Create valid session
-    valid_session = UserSession(
-        user_id=user.id,
-        token_jti="valid_token_jti_303",  # Fixed: use token_jti
-        refresh_token_jti="valid_refresh_jti_303",
-        ip_address="192.168.1.2",
-        user_agent="Mozilla/5.0",
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-        is_active=True,
-    )
-
-    db.add(expired_session)
-    db.add(valid_session)
-    db.commit()
-
-    # Query expired sessions
-    now = datetime.now(timezone.utc)
-    expired_sessions = (
-        db.query(UserSession)
-        .filter(UserSession.expires_at < now, UserSession.is_active)
-        .all()
-    )
-
-    assert len(expired_sessions) == 1
-    assert (
-        expired_sessions[0].token_jti == "expired_token_jti_202"
-    )  # Fixed: use token_jti

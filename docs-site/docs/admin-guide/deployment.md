@@ -77,7 +77,7 @@ Wichtige Umgebungsvariablen in `.env`:
 | `CLAUDE_API_KEY` | API-Key für Claude | `sk-ant-...` |
 | `DATABASE_URL` | PostgreSQL-Verbindung | `postgresql://user:pass@localhost/examcraft` |
 | `REDIS_URL` | Redis-Verbindung | `redis://localhost:6379/0` |
-| `SECRET_KEY` | JWT Secret | Zufälliger String (min. 32 Zeichen) |
+| `SECRET_KEY` | Schlüssel zur Ableitung der Verschlüsselung gespeicherter Zugangsdaten (z. B. Moodle-Tokens) | Zufälliger String (min. 32 Zeichen) |
 | `DEPLOYMENT_MODE` | `core` oder `full` | `full` |
 
 Weitere Variablen: Siehe `.env.example`.

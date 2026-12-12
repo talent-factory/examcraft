@@ -50,7 +50,6 @@ def make_user(test_db: Session, institution_id: int, email: str) -> User:
         email=email,
         first_name="Test",
         last_name="User",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
     )

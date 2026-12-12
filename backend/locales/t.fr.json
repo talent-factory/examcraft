@@ -177,7 +177,6 @@
     "gdpr_deletion_request_failed": "Échec de la demande de suppression",
     "gdpr_no_pending_deletion": "Aucune demande de suppression en attente",
     "gdpr_cancellation_failed": "Échec de l'annulation de la demande de suppression",
-    "gdpr_invalid_password": "Mot de passe invalide",
     "gdpr_deletion_failed": "Échec de la suppression du compte",
     "billing_service_not_configured": "Le service de paiement n'est pas configuré. Contacte le support.",
     "billing_no_institution": "L'utilisateur doit être associé à une institution",

@@ -42,7 +42,6 @@ def _make_user(
 ) -> User:
     user = User(
         email=email,
-        password_hash="dummy",  # pragma: allowlist secret
         first_name="Test",
         last_name="User",
         institution_id=institution.id,

@@ -57,7 +57,6 @@ def _make_user(
         email=email,
         first_name="Test",
         last_name="Lehrperson",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
         is_superuser=is_superuser,  # Skip role setup in the test
@@ -619,7 +618,6 @@ def test_user_without_import_permission_gets_403(test_db: Session) -> None:
         email="reviewer@test.ch",
         first_name="Re",
         last_name="Viewer",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=False,  # NOT a superuser → real RBAC check
@@ -676,7 +674,6 @@ def test_dozent_with_import_permission_can_commit(test_db: Session) -> None:
         email="dozent@test.ch",
         first_name="Doz",
         last_name="Ent",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=False,
@@ -1323,7 +1320,6 @@ def test_delete_import_without_permission_returns_403(test_db: Session) -> None:
         email="reviewer-del@test.ch",
         first_name="Re",
         last_name="Viewer",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=False,

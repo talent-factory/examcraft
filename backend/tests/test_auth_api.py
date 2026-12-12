@@ -7,7 +7,7 @@ the session-cookie contract of ``/me`` and ``/logout`` plus data-model
 guarantees around the auth tables.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -18,14 +18,12 @@ from database import get_db
 from models.auth import (
     AuthSession,
     Institution,
-    PasswordResetToken,
     Role,
     User,
     UserRole,
     UserStatus,
 )
 from services import session_service
-from services.auth_service import AuthService
 from tests.conftest import login_headers
 
 
@@ -122,7 +120,6 @@ def test_user(db):
 
     user = User(
         email="test@example.com",
-        password_hash=AuthService.get_password_hash("testpassword123"),
         first_name="Test",
         last_name="User",
         institution_id=institution.id,
@@ -225,7 +222,7 @@ def test_get_profile_without_cookie_is_unauthorized(test_client, test_user):
 
 def test_get_profile_ignores_bearer_header(test_client, test_user):
     """Only the session cookie authenticates; a (former) JWT bearer does not."""
-    token = AuthService.create_access_token({"sub": str(test_user.id)})
+    token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.legacy-bearer-token"  # pragma: allowlist secret
 
     response = test_client.get(
         "/api/auth/me", headers={"Authorization": f"Bearer {token}"}
@@ -286,32 +283,13 @@ async def test_send_password_reset_email_uses_template_and_confirm_url():
 # ============================================================================
 
 
-def test_delete_user_with_tokens_and_sessions_cascades(test_client, test_user, db):
+def test_delete_user_with_sessions_cascades(test_client, test_user, db):
     """GDPR deletion: DB-level ON DELETE CASCADE must not be pre-empted by an
-    ORM ``SET user_id = NULL`` on the NOT NULL token / session FKs."""
-    from models.auth import EmailVerificationToken
-
-    db.add(
-        PasswordResetToken(
-            user_id=test_user.id,
-            token_hash="a" * 64,
-            expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-        )
-    )
-    db.add(
-        EmailVerificationToken(
-            user_id=test_user.id,
-            token="verif-token-tf768",
-            expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-        )
-    )
-    db.commit()
+    ORM ``SET user_id = NULL`` on the NOT NULL session FK."""
     session_service.create_session(db, test_user.id)
     user_id = test_user.id
 
     db.delete(test_user)
     db.commit()
 
-    assert db.query(PasswordResetToken).filter_by(user_id=user_id).count() == 0
-    assert db.query(EmailVerificationToken).filter_by(user_id=user_id).count() == 0
     assert db.query(AuthSession).filter_by(user_id=user_id).count() == 0

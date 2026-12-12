@@ -57,7 +57,6 @@ def _seed_three_open_ended_grades(
         email="reg@test.ch",
         first_name="R",
         last_name="E",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=True,

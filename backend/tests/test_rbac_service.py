@@ -261,7 +261,6 @@ def test_user_has_feature_access_with_role_and_tier(rbac_db):
 
     user = User(
         email="admin@test.com",
-        password_hash="hash",
         first_name="Admin",
         last_name="User",
         institution_id=institution.id,
@@ -292,7 +291,6 @@ def test_user_without_role_permission_denied(rbac_db):
 
     user = User(
         email="user@test.com",
-        password_hash="hash",
         first_name="Test",
         last_name="User",
         institution_id=institution.id,

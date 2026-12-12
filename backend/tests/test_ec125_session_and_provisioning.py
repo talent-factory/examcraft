@@ -155,7 +155,6 @@ class TestProvisioning:
         assert user.institution_id == seeded.id
         assert [r.name for r in user.roles] == [UserRole.ADMIN.value]
         assert user.status == UserStatus.ACTIVE.value
-        assert user.password_hash is None
         assert user.zitadel_sub == "sub-1"
 
     def test_second_user_is_dozent(self, test_db, seeded):

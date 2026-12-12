@@ -44,7 +44,6 @@ def make_user(test_db: Session, institution_id: int, suffix: str = "1") -> User:
         email=f"examuser{suffix}@test.com",
         first_name="Exam",
         last_name=f"User{suffix}",
-        password_hash="dummy_hash",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
     )
@@ -517,7 +516,6 @@ class TestExamCRUDApi:
             email="examcrud@test.com",
             first_name="Exam",
             last_name="CRUD",
-            password_hash="dummy_hash",  # pragma: allowlist secret
             institution_id=exam_institution.id,
             status=UserStatus.ACTIVE.value,
         )
@@ -733,7 +731,6 @@ class TestExamQuestionApi:
             email="examqcrud@test.com",
             first_name="ExamQ",
             last_name="CRUD",
-            password_hash="dummy_hash",  # pragma: allowlist secret
             institution_id=exam_institution.id,
             status=UserStatus.ACTIVE.value,
         )
@@ -976,7 +973,6 @@ class TestExamWorkflowApi:
             email="examwfcrud@test.com",
             first_name="ExamWF",
             last_name="CRUD",
-            password_hash="dummy_hash",  # pragma: allowlist secret
             institution_id=exam_institution.id,
             status=UserStatus.ACTIVE.value,
         )
@@ -1163,7 +1159,6 @@ def _make_exam_test_class_fixtures(slug: str, email: str):
                 email=email,
                 first_name="Extra",
                 last_name="User",
-                password_hash="dummy_hash",  # pragma: allowlist secret
                 institution_id=exam_institution.id,
                 status=UserStatus.ACTIVE.value,
             )
@@ -2984,7 +2979,6 @@ class TestDocumentsWithQuestionsEndpoint:
             email="dwq@test.com",
             first_name="DWQ",
             last_name="User",
-            password_hash="dummy_hash",  # pragma: allowlist secret
             institution_id=dwq_institution.id,
             status=UserStatus.ACTIVE.value,
         )
@@ -3172,7 +3166,6 @@ class TestApprovedQuestionsDocumentFilter:
             email="aqdf@test.com",
             first_name="AQDF",
             last_name="User",
-            password_hash="dummy_hash",  # pragma: allowlist secret
             institution_id=aqdf_institution.id,
             status=UserStatus.ACTIVE.value,
         )
@@ -3421,7 +3414,6 @@ class TestApprovedQuestionsFacetsAndSort:
             email="aqfs@test.com",
             first_name="AQFS",
             last_name="User",
-            password_hash="dummy_hash",  # pragma: allowlist secret
             institution_id=aqfs_institution.id,
             status=UserStatus.ACTIVE.value,
         )
@@ -3804,7 +3796,6 @@ class TestAutoFillDocumentFilter:
             email="afdf@test.com",
             first_name="AFDF",
             last_name="User",
-            password_hash="dummy_hash",  # pragma: allowlist secret
             institution_id=afdf_institution.id,
             status=UserStatus.ACTIVE.value,
         )
@@ -4169,7 +4160,6 @@ class TestExamGradingSchemeEndpoint:
             email="gsassign@test.com",
             first_name="GS",
             last_name="Assign",
-            password_hash="dummy_hash",  # pragma: allowlist secret
             institution_id=gs_institution.id,
             status=UserStatus.ACTIVE.value,
         )

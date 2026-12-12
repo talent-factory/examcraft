@@ -8,11 +8,12 @@ from fastapi import (
     Depends,
     HTTPException,
     BackgroundTasks,
+    Cookie,
     Request,
     Response,
 )
 from sqlalchemy.orm import Session, selectinload
-from typing import Dict, Any
+from typing import Any, Dict, Optional
 import base64
 import json
 from functools import partial
@@ -21,7 +22,7 @@ import logging
 
 from database import get_db
 from models.auth import User
-from services.auth_service import AuthService
+from services import session_service
 from services.audit_service import AuditService
 from services.translation_service import get_request_locale
 from utils.auth_utils import get_current_user, block_during_impersonation
@@ -501,20 +502,24 @@ async def cancel_account_deletion(
 
 @router.delete("/delete-account-now")
 async def delete_account_immediately(
-    password: str,
     request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-    auth_service: AuthService = Depends(),
+    session_token: Optional[str] = Cookie(
+        default=None, alias=session_service.SESSION_COOKIE_NAME
+    ),
     _guard: None = Depends(block_during_impersonation),
 ) -> Dict[str, Any]:
     """
-    Immediately delete account (requires password confirmation)
+    Immediately delete account (requires a fresh IdP login)
 
     WARNING: This action is irreversible!
 
-    Args:
-        password: User's password for confirmation
+    There is no local password anymore: instead of the former password
+    confirmation the session must stem from an IdP authentication at most
+    ``session_service.REAUTH_MAX_AGE`` old, otherwise 403
+    ``auth_reauth_required`` (the client sends the user through
+    ``/api/v1/auth/login?reauth=true`` first).
 
     Returns:
         Confirmation message
@@ -525,9 +530,9 @@ async def delete_account_immediately(
             f"Immediate account deletion requested by user: {current_user.email}"
         )
 
-        # Verify password
-        if not auth_service.verify_password(password, current_user.password_hash):
-            raise api_error(401, "gdpr_invalid_password", locale)
+        login_session = session_service.get_active_session(db, session_token)
+        if login_session is None or not session_service.is_recent_login(login_session):
+            raise api_error(403, "auth_reauth_required", locale)
 
         email = current_user.email
         delete_user_and_gdpr_data(

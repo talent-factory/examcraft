@@ -55,7 +55,6 @@ def _user(db: Session, inst_id: int, *, permissions=None, email="lp@test.ch") ->
         email=email,
         first_name="Test",
         last_name="LP",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst_id,
         status=UserStatus.ACTIVE.value,
     )

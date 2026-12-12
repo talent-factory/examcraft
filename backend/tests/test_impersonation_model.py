@@ -27,7 +27,6 @@ def _make_institution(db, slug: str = "impersonation-model-test") -> Institution
 def _make_user(db, inst: Institution, email: str) -> User:
     user = User(
         email=email,
-        password_hash="dummy",  # pragma: allowlist secret
         first_name="Test",
         last_name="User",
         institution_id=inst.id,

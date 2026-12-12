@@ -119,8 +119,7 @@ backend/
 │   └── ...
 ├── tasks/              # Celery Tasks
 │   ├── document_tasks.py  # Async Document Processing
-│   ├── rag_tasks.py       # RAG Embedding Tasks
-│   └── session_cleanup.py # Scheduled Tasks
+│   └── rag_tasks.py       # RAG Embedding Tasks
 ├── middleware/         # Middleware
 │   ├── rbac_middleware.py
 │   ├── rate_limit.py

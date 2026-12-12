@@ -64,7 +64,6 @@ def _make_user(
         email=email,
         first_name="Test",
         last_name="Lehrperson",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst_id,
         status=UserStatus.ACTIVE.value,
     )

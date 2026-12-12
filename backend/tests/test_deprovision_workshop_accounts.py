@@ -1,18 +1,43 @@
-from models.auth import Institution, User
-from scripts.provision_workshop_accounts import provision_workshop_accounts
-from scripts.deprovision_workshop_accounts import deprovision_workshop_accounts
+from models.auth import Institution, User, UserStatus
+from scripts.deprovision_workshop_accounts import (
+    INSTITUTION_SLUG,
+    deprovision_workshop_accounts,
+)
+
+
+def _provision(db, count: int = 20) -> None:
+    institution = Institution(
+        name="BWZ Lyss Workshop",
+        slug=INSTITUTION_SLUG,
+        is_active=True,
+        subscription_tier="enterprise",
+        max_users=-1,
+        max_documents=-1,
+        max_questions_per_month=-1,
+    )
+    db.add(institution)
+    db.flush()
+    for i in range(1, count + 1):
+        db.add(
+            User(
+                email=f"workshop-lyss-{i:02d}@demo.examcraft-api.fly.dev",
+                first_name="Workshop",
+                last_name=f"Teilnehmer {i:02d}",
+                institution_id=institution.id,
+                status=UserStatus.ACTIVE.value,
+            )
+        )
+    db.commit()
 
 
 def test_deletes_institution_and_all_accounts(test_db):
-    provision_workshop_accounts(test_db, password="TestPass123")
+    _provision(test_db)
 
     deleted_count = deprovision_workshop_accounts(test_db)
 
     assert deleted_count == 20
     assert (
-        test_db.query(Institution)
-        .filter(Institution.slug == "bwz-lyss-workshop-2026")
-        .first()
+        test_db.query(Institution).filter(Institution.slug == INSTITUTION_SLUG).first()
         is None
     )
     assert (

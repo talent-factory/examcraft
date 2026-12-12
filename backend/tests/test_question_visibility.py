@@ -94,7 +94,6 @@ def make_user(db, institution_id, suffix, is_superuser=False):
         email=f"qvuser{suffix}@test.com",
         first_name="QV",
         last_name=f"User{suffix}",
-        password_hash="dummy_hash",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
         is_superuser=is_superuser,

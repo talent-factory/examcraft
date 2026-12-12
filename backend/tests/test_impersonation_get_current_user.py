@@ -47,7 +47,6 @@ def _make_institution(db, slug="get-current-user-impersonation"):
 def _make_user(db, inst, email, status=UserStatus.ACTIVE.value):
     user = User(
         email=email,
-        password_hash="dummy",
         # the impersonating admin must still hold users:impersonate
         is_superuser=email.startswith("admin"),
         first_name="Test",

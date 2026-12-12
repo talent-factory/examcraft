@@ -20,7 +20,6 @@ def _persist_user(db, user_id, email, is_superuser, institution_id):
         email=email,
         first_name="T",
         last_name="U",
-        password_hash="x",
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
         is_superuser=is_superuser,
@@ -63,7 +62,6 @@ def _create_users(test_db, institution, count, start_id=_BASE_ID + 200):
                 email=f"u{i}@t.ch",
                 first_name="U",
                 last_name=f"{i}",
-                password_hash="x",
                 institution_id=institution.id,
                 status=UserStatus.ACTIVE.value,
             )

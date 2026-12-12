@@ -127,7 +127,6 @@ def stage(test_db):
             email=email,
             first_name="U",
             last_name="T",
-            password_hash="x",
             institution_id=inst.id,
             status="active",
             is_superuser=superuser,

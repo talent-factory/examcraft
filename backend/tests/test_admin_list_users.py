@@ -70,7 +70,6 @@ def admin_role(test_db):
 def _make_user(test_db, institution, email, **overrides):
     defaults = dict(
         email=email,
-        password_hash="hashed",
         first_name="Test",
         last_name="User",
         institution_id=institution.id,

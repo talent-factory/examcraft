@@ -113,7 +113,6 @@ def test_get_user_accessible_org_unit_ids_unions_multiple_memberships(test_db):
 
     user = User(
         email="access@orgunit-service-test.ch",
-        password_hash="dummy",  # pragma: allowlist secret
         first_name="Access",
         last_name="Test",
         institution_id=inst.id,
@@ -287,7 +286,6 @@ def test_assign_and_remove_user_membership(test_db):
     )
     user = User(
         email="member2@orgunit-crud-test.ch",
-        password_hash="dummy",  # pragma: allowlist secret
         first_name="Member",
         last_name="Two",
         institution_id=inst.id,

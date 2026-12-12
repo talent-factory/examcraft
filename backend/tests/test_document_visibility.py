@@ -102,7 +102,6 @@ def vis_data(test_db):
             email=email,
             first_name="F",
             last_name="L",
-            password_hash="x",
             institution_id=inst,
             status=UserStatus.ACTIVE.value,
             is_superuser=superuser,
@@ -351,7 +350,6 @@ def test_admin_named_role_without_permission_does_not_bypass(vis_data, test_db):
         email="fauxadmin@vis.ch",
         first_name="F",
         last_name="L",
-        password_hash="x",
         institution_id=vis_data.owner.institution_id,
         status=UserStatus.ACTIVE.value,
     )

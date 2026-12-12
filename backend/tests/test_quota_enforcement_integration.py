@@ -14,7 +14,6 @@ from fastapi import HTTPException
 from models.auth import Institution, User, Role, UserStatus
 from models.document import Document, DocumentStatus
 from models.rbac import TierQuota, SubscriptionTier
-from services.auth_service import AuthService
 from utils.tenant_utils import SubscriptionLimits, sync_institution_quotas
 from services.question_version_service import create_question
 
@@ -157,7 +156,6 @@ def active_user(db_with_quotas, institution):
     dozent = db_with_quotas.query(Role).filter(Role.name == "dozent").first()
     user = User(
         email="existing@quotatest.edu",
-        password_hash=AuthService.get_password_hash("TestPass123!"),
         first_name="Existing",
         last_name="User",
         institution_id=institution.id,
@@ -193,7 +191,6 @@ class TestUserLimitEnforcement:
             email="first@quotatest.edu",
             first_name="First",
             last_name="User",
-            password_hash="dummy",
             institution_id=institution.id,
             status=UserStatus.ACTIVE.value,
         )
@@ -219,7 +216,6 @@ class TestUserLimitEnforcement:
             email="pending@quotatest.edu",
             first_name="Pending",
             last_name="User",
-            password_hash="dummy",
             institution_id=institution.id,
             status=UserStatus.PENDING.value,
         )

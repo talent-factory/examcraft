@@ -68,7 +68,6 @@ def stage(test_db):
             email=email,
             first_name="T",
             last_name="F",
-            password_hash="x",
             institution_id=inst.id,
             status=UserStatus.ACTIVE.value,
             is_superuser=superuser,
