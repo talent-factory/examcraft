@@ -104,6 +104,9 @@ class AuditService:
     ACTION_SUPERUSER_BYPASS = "superuser_bypass"
     ACTION_ADMIN_CROSS_OWNER = "admin_cross_owner"
     ACTION_VIEW_AUDIT_LOG = "view_audit_log"
+    # EXAMCRAFT-187: export of a student grade list (CSV). Metadata only
+    # (template, format, row counts), never student names or grades.
+    ACTION_EXPORT_GRADES = "export_grades"
 
     # Ops-Dashboard KI-Chat-Widget (TF-787) — tool-call trail, never the
     # chat wording itself. Explicitly categorized as "security" (not left
@@ -701,6 +704,9 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             AuditService.ACTION_CREATE_GRADING_SCHEME,
             AuditService.ACTION_UPDATE_GRADING_SCHEME,
             AuditService.ACTION_DELETE_GRADING_SCHEME,
+            # Grade-list export (EXAMCRAFT-187): exports student PII, so it
+            # shares the "business" tier visible to Institution-Admins.
+            AuditService.ACTION_EXPORT_GRADES,
             # GDPR data actions (api/gdpr.py, tasks/gdpr_tasks.py — TF-745)
             "data_export",
             "deletion_requested",
