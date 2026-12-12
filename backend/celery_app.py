@@ -399,8 +399,8 @@ celery_app.conf.beat_schedule = {
         "schedule": 300.0,  # 5 minutes
     },
     # TF-741: close ImpersonationSession rows nobody ended manually once
-    # their 30-minute access token has expired. Pure DB bookkeeping --
-    # the token itself is already unusable via JWT exp.
+    # their 30-minute session has expired. Pure DB bookkeeping --
+    # the session itself is already unusable (expires_at).
     "reap-stuck-impersonation-sessions-every-5-minutes": {
         "task": "tasks.maintenance_tasks.reap_stuck_impersonation_sessions",
         "schedule": 300.0,  # 5 minutes

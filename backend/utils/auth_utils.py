@@ -80,8 +80,8 @@ async def get_current_user(
     if user is None:
         # TF-773 review: deliberately a distinct code from the 404
         # auth_user_not_found used by admin/user-lookup endpoints (auth.py).
-        # This path means "a valid JWT no longer resolves to a user" (e.g.
-        # deleted after the token was issued) — an authentication failure,
+        # This path means "a valid session no longer resolves to a user" (e.g.
+        # deleted after the session was created) — an authentication failure,
         # not a REST resource lookup, so it stays 401 with its own code
         # rather than reusing a 404 code under a different status.
         raise api_error(

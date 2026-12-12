@@ -245,6 +245,48 @@ def test_delete_account_now_stale_login_requires_reauth(
     assert db.get(User, user_id) is not None
 
 
+def test_delete_account_now_old_login_requires_reauth_and_is_audited(
+    test_client, gdpr_test_user, db
+):
+    """Ein IdP-Login älter als REAUTH_MAX_AGE reicht nicht (nicht nur ``None``);
+    die Ablehnung wird als Failure im Audit-Log festgehalten."""
+    from datetime import datetime, timedelta, timezone
+
+    from services import session_service
+
+    gdpr_test_user.zitadel_sub = "sub-gdpr-old"
+    db.commit()
+    user_id = gdpr_test_user.id
+    token, _row = session_service.create_session(
+        db,
+        user_id,
+        authenticated_at=datetime.now(timezone.utc)
+        - session_service.REAUTH_MAX_AGE
+        - timedelta(minutes=1),
+    )
+    headers = {"Cookie": f"{session_service.SESSION_COOKIE_NAME}={token}"}
+
+    response = test_client.request(
+        "DELETE", "/api/v1/gdpr/delete-account-now", headers=headers
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error_code"] == "auth_reauth_required"
+    db.expire_all()
+    assert db.get(User, user_id) is not None
+    entry = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.user_id == user_id,
+            AuditLog.action == "account_deleted_immediately",
+        )
+        .first()
+    )
+    assert entry is not None
+    assert entry.status == "failure"
+    assert "login too old" in entry.error_message
+
+
 def test_delete_account_now_success(test_client, gdpr_test_user, db):
     gdpr_test_user.zitadel_sub = "sub-gdpr-flow"
     db.commit()

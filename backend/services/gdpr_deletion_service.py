@@ -4,10 +4,9 @@ Löscht einen User endgültig (DSGVO Art. 17) und alle mit ihm verknüpften
 Daten. Der Daten-Fanout läuft dabei über die bereits im Schema kodierte
 Retention-Policy:
 
-  - Hart gelöscht (FK ondelete=CASCADE): Documents,
-    OAuthAccounts,
-    OrgUnit-Mitgliedschaften,
-    QuestionGenerationJobs, GitImportJobs (EXAMCRAFT-278), Rollen-Zuordnungen, Prompt-Wizard-Sitzungen
+  - Hart gelöscht (FK ondelete=CASCADE): Documents, OAuthAccounts, AuthSessions,
+    OrgUnit-Mitgliedschaften, QuestionGenerationJobs, GitImportJobs
+    (EXAMCRAFT-278), Rollen-Zuordnungen, Prompt-Wizard-Sitzungen
     (WizardSessions, Premium), Chat-Sitzungen (ChatSessions, Premium),
     persönliche Dokument-Tags (DocumentPersonalTags), Help-Center-Daten
     (HelpOnboardingProgress, HelpConversations, HelpDismissedHints).

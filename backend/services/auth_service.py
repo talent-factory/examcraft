@@ -20,11 +20,10 @@ from services.audit_service import AuditService
 
 logger = logging.getLogger(__name__)
 
-# TF-741: impersonation sessions are hard-capped at 30 minutes —
-# deliberately NOT driven by an env var, since this is a security
-# invariant of the impersonation feature, not a deployment setting.
-# Single source: the lifetime of the impersonation login session. The reaper
-# (tasks/maintenance_tasks.py) derives its threshold from this value.
+# TF-741: impersonation sessions are hard-capped at 30 minutes, deliberately
+# NOT driven by an env var (a security invariant, not a deployment setting).
+# The value comes from session_service.IMPERSONATION_SESSION_MAX_AGE; the
+# reaper (tasks/maintenance_tasks.py) derives its threshold from it.
 IMPERSONATION_TOKEN_EXPIRE_MINUTES = int(
     session_service.IMPERSONATION_SESSION_MAX_AGE.total_seconds() // 60
 )
@@ -43,7 +42,7 @@ class AuthService:
         Shifts the current last_login_at to previous_login_at first: by the
         time the frontend loads /auth/me, last_login_at is already this very
         login, so the profile shows previous_login_at (TF-1060). Every path
-        that issues tokens for a login must call this.
+        that creates a login session must call this.
 
         Args:
             user: User who just logged in

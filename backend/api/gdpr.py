@@ -515,8 +515,7 @@ async def delete_account_immediately(
 
     WARNING: This action is irreversible!
 
-    There is no local password anymore: instead of the former password
-    confirmation the session must stem from an IdP authentication at most
+    The session must stem from an IdP authentication at most
     ``session_service.REAUTH_MAX_AGE`` old, otherwise 403
     ``auth_reauth_required`` (the client sends the user through
     ``/api/v1/auth/login?reauth=true`` first).
@@ -527,14 +526,32 @@ async def delete_account_immediately(
     locale = get_request_locale(request, current_user)
     try:
         logger.warning(
-            f"Immediate account deletion requested by user: {current_user.email}"
+            f"Immediate account deletion requested by user: {current_user.id}"
         )
 
         login_session = session_service.get_active_session(db, session_token)
-        if login_session is None or not session_service.is_recent_login(login_session):
+        if login_session is None:
+            refusal = "no active session"
+        elif login_session.authenticated_at is None:
+            refusal = "no IdP authentication time"
+        elif not session_service.is_recent_login(login_session):
+            refusal = "login too old"
+        else:
+            refusal = None
+        if refusal is not None:
             logger.warning(
-                f"Immediate account deletion refused (no fresh login) for user "
+                f"Immediate account deletion refused ({refusal}) for user "
                 f"{current_user.id}"
+            )
+            AuditService.log_action(
+                db=db,
+                action="account_deleted_immediately",
+                status=AuditService.STATUS_FAILURE,
+                user_id=current_user.id,
+                resource_type=AuditService.RESOURCE_USER,
+                resource_id=str(current_user.id),
+                error_message=f"Step-up required: {refusal}",
+                request=request,
             )
             raise api_error(403, "auth_reauth_required", locale)
 
