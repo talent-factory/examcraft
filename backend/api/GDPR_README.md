@@ -21,7 +21,7 @@ ExamCraft AI implements GDPR (General Data Protection Regulation) compliance fea
 **Example Request:**
 ```bash
 curl -X GET "http://localhost:8000/api/v1/gdpr/export-data" \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+  --cookie "session_id=YOUR_SESSION_COOKIE"
 ```
 
 **Example Response:**
@@ -59,7 +59,7 @@ curl -X GET "http://localhost:8000/api/v1/gdpr/export-data" \
 **Example Request:**
 ```bash
 curl -X POST "http://localhost:8000/api/v1/gdpr/request-deletion" \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+  --cookie "session_id=YOUR_SESSION_COOKIE"
 ```
 
 **Example Response:**
@@ -83,7 +83,7 @@ curl -X POST "http://localhost:8000/api/v1/gdpr/request-deletion" \
 **Example Request:**
 ```bash
 curl -X POST "http://localhost:8000/api/v1/gdpr/cancel-deletion" \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+  --cookie "session_id=YOUR_SESSION_COOKIE"
 ```
 
 **Example Response:**
@@ -177,7 +177,7 @@ pytest --no-cov backend/tests/test_gdpr_api.py::TestGDPRDataExport::test_export_
 - ✅ Account deletion request
 - ✅ Deletion cancellation
 - ✅ Immediate deletion
-- ✅ Password verification
+- ✅ Re-authentication (fresh IdP login) for immediate deletion
 - ✅ Grace period validation
 - ✅ Audit logging
 - ✅ Data cleanup
@@ -195,11 +195,8 @@ const ExportDataButton = () => {
   const handleExport = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('examcraft_access_token');
       const response = await fetch('http://localhost:8000/api/v1/gdpr/export-data', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
+        credentials: 'include',
       });
 
       const data = await response.json();
