@@ -347,6 +347,7 @@
     "grades_override_not_found": "Grade not found",
     "grades_override_invalid": "Invalid grade override",
     "grades_bulk_approve_invalid": "Invalid bulk approval",
+    "grades_bulk_approve_not_viewed": "Bulk approval not possible: at least one grade has not been viewed yet. Please reload the list.",
     "tenant_access_denied": "Access denied: the resource belongs to a different institution",
     "tenant_user_limit_reached": "User limit reached (%{limit} users). Please upgrade your subscription.",
     "tenant_document_limit_reached": "Document limit reached (%{limit} documents). Please upgrade your subscription.",

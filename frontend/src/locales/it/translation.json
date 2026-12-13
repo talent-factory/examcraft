@@ -127,17 +127,13 @@
         },
         "bulk": {
           "title": "Approvazione in blocco",
-          "thresholdLabel": "Affidabilità ≥",
-          "applyByThreshold": "Approva tutte sopra la soglia",
           "applyBySelection": "Approva la selezione ({{count}})",
-          "confirmThreshold_one": "Approvare {{count}} proposta con affidabilità ≥ {{threshold}}%?",
-          "confirmThreshold_other": "Approvare {{count}} proposte con affidabilità ≥ {{threshold}}%?",
           "success_one": "{{count}} valutazione approvata.",
-          "success_other": "{{count}} valutazioni approvate.",
-          "thresholdAria": "Soglia per l'approvazione in blocco"
+          "success_other": "{{count}} valutazioni approvate."
         },
         "confidenceRangeAria": "Intervallo di confidenza",
-        "selectGradeAria": "Seleziona la valutazione"
+        "selectGradeAria": "Seleziona la valutazione",
+        "notViewedYet": "Non ancora visualizzata"
       }
     },
     "deleteImportDialog": {
@@ -363,6 +359,7 @@
       "auswertung_driver_not_in_tier": "Il piano {{tier}} non include il driver «{{driver}}». Passa a Professional o superiore.",
       "auswertung_class_history_enterprise_only": "La cronologia di classi e studenti è inclusa solo nel piano Enterprise.",
       "auswertung_review_bulk_pro_only": "Le azioni di revisione in blocco sono disponibili a partire da Professional.",
+      "auswertung_llm_grading_not_in_tier": "La valutazione IA delle domande aperte è disponibile a partire da Starter.",
       "auswertung_custom_grading_schemes_enterprise_only": "Gli schemi di valutazione personalizzati fanno parte del piano Enterprise.",
       "auswertung_exam_monthly_quota_exceeded": "Limite mensile raggiunto: {{used}} valutazioni su {{limit}} utilizzate. Passa a Starter o superiore.",
       "auswertung_submission_quota_exceeded": "Limite di consegne per esame raggiunto ({{limit}}). Passa a Professional.",
@@ -2615,6 +2612,7 @@
       "repinDone_one": "La versione è stata riassegnata. {{count}} valutazione è stata ricalcolata ed è ora «proposta».",
       "repinDone_other": "La versione è stata riassegnata. {{count}} valutazioni sono state ricalcolate e sono ora «proposte».",
       "repinMoodleStale": "I punteggi Moodle sono obsoleti: inviare di nuovo il feedback («Invia feedback Moodle» nelle consegne dell'esame).",
+      "repinLlmGradingLocked": "La valutazione IA delle domande aperte richiede il piano Starter o superiore. La versione fissata non è stata modificata e nulla è stato rivalutato.",
       "repinStarted": "La versione è stata sostituita. La rivalutazione è in corso in background e la pagina verrà aggiornata al termine.",
       "repinPartial_one": "{{count}} risposta non ha potuto essere valutata (IA non disponibile); la valutazione precedente viene mantenuta.",
       "repinPartial_other": "{{count}} risposte non hanno potuto essere valutate (IA non disponibile); le valutazioni precedenti vengono mantenute.",
@@ -3579,6 +3577,8 @@
     "grades_approve_failed": "Impossibile approvare la valutazione",
     "grades_bulk_approve_failed": "Approvazione in blocco fallita",
     "grades_bulk_approve_invalid": "Approvazione collettiva non valida",
+    "grades_bulk_approve_not_viewed": "Approvazione collettiva non possibile: almeno una valutazione non è ancora stata visualizzata. Ricaricare l'elenco.",
+    "grades_mark_viewed_failed": "La visualizzazione delle valutazioni non è stata salvata.",
     "grades_confidence_range_invalid": "confidence_min non deve essere maggiore di confidence_max",
     "grades_exam_not_found": "Esame non trovato",
     "grades_not_found": "Valutazione non trovata",

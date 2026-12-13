@@ -347,6 +347,7 @@
     "grades_override_not_found": "Note introuvable",
     "grades_override_invalid": "Écrasement de note non valide",
     "grades_bulk_approve_invalid": "Approbation groupée non valide",
+    "grades_bulk_approve_not_viewed": "Approbation groupée impossible : au moins une évaluation n'a pas encore été consultée. Veuillez recharger la liste.",
     "tenant_access_denied": "Accès refusé : la ressource appartient à une autre institution",
     "tenant_user_limit_reached": "Limite d'utilisateurs atteinte (%{limit} utilisateurs). Passe à un abonnement supérieur.",
     "tenant_document_limit_reached": "Limite de documents atteinte (%{limit} documents). Passe à un abonnement supérieur.",

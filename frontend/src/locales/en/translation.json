@@ -127,17 +127,13 @@
         },
         "bulk": {
           "title": "Bulk approve",
-          "thresholdLabel": "Confidence ≥",
-          "applyByThreshold": "Approve all above threshold",
           "applyBySelection": "Approve selected ({{count}})",
-          "confirmThreshold_one": "Approve {{count}} suggestion with confidence ≥ {{threshold}}%?",
-          "confirmThreshold_other": "Approve {{count}} suggestions with confidence ≥ {{threshold}}%?",
           "success_one": "{{count}} grade approved.",
-          "success_other": "{{count}} grades approved.",
-          "thresholdAria": "Bulk approval threshold"
+          "success_other": "{{count}} grades approved."
         },
         "confidenceRangeAria": "Confidence range",
-        "selectGradeAria": "Select grade"
+        "selectGradeAria": "Select grade",
+        "notViewedYet": "Not viewed yet"
       }
     },
     "deleteImportDialog": {
@@ -363,6 +359,7 @@
       "auswertung_driver_not_in_tier": "Tier {{tier}} does not include the \"{{driver}}\" driver. Upgrade to Professional or higher.",
       "auswertung_class_history_enterprise_only": "Class and student history is an Enterprise feature.",
       "auswertung_review_bulk_pro_only": "Bulk review actions are available from Professional.",
+      "auswertung_llm_grading_not_in_tier": "AI grading of open questions is available from Starter.",
       "auswertung_custom_grading_schemes_enterprise_only": "Custom grading schemes are an Enterprise feature.",
       "auswertung_exam_monthly_quota_exceeded": "Monthly limit reached: {{used}} of {{limit}} evaluations used. Upgrade to Starter or higher.",
       "auswertung_submission_quota_exceeded": "Per-exam submission limit reached ({{limit}}). Upgrade to Professional.",
@@ -2615,6 +2612,7 @@
       "repinDone_one": "The version was re-pinned. {{count}} grade was recalculated and is now «proposed».",
       "repinDone_other": "The version was re-pinned. {{count}} grades were recalculated and are now «proposed».",
       "repinMoodleStale": "Moodle scores are outdated: please send the feedback again («Send Moodle feedback» in the exam's submissions).",
+      "repinLlmGradingLocked": "AI grading of open questions requires the Starter tier or higher. The pin was not changed and nothing was re-graded.",
       "repinStarted": "The version was re-pinned. The re-grade runs in the background and the page updates when it is done.",
       "repinPartial_one": "{{count}} answer could not be graded (AI unavailable); its previous grade is kept.",
       "repinPartial_other": "{{count}} answers could not be graded (AI unavailable); their previous grades are kept.",
@@ -3579,6 +3577,8 @@
     "grades_approve_failed": "Failed to approve the grade",
     "grades_bulk_approve_failed": "Bulk approval failed",
     "grades_bulk_approve_invalid": "Invalid bulk approval",
+    "grades_bulk_approve_not_viewed": "Bulk approval not possible: at least one grade has not been viewed yet. Please reload the list.",
+    "grades_mark_viewed_failed": "The viewing of the grades could not be saved.",
     "grades_confidence_range_invalid": "confidence_min must not be greater than confidence_max",
     "grades_exam_not_found": "Exam not found",
     "grades_not_found": "Grade not found",

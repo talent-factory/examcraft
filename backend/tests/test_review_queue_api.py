@@ -7,7 +7,7 @@ The re-grading endpoint has its own test.
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,6 +18,7 @@ from enums import GradeStatus
 from main import app
 from models.auth import Institution, User, UserStatus
 from models.exam import Exam, ExamQuestion
+from services.grading_service import GradingService
 from services.question_version_service import create_question
 from models.student import Student
 from models.submission import (
@@ -151,6 +152,14 @@ def _seed_exam_with_proposed_grades(
         grades.append(grade)
     db.commit()
     return exam, grades
+
+
+def _mark_viewed(test_db: Session, user: User, grades: list[Grade]) -> None:
+    """EXAMCRAFT-49: bulk approval only takes grades the user has viewed."""
+    for grade in grades:
+        grade.viewed_at = datetime.now(timezone.utc)
+        grade.viewed_by = user.id
+    test_db.commit()
 
 
 def _client(test_db: Session, user: User) -> TestClient:
@@ -310,30 +319,35 @@ def test_grade_action_blocks_foreign_institution(test_db: Session) -> None:
     assert response.json()["error_code"] == "grades_not_found"
 
 
-def test_bulk_approve_by_confidence_min(test_db: Session) -> None:
+def test_bulk_approve_confidence_min_only_narrows_selection(test_db: Session) -> None:
+    """EXAMCRAFT-49: ``confidence_min`` is an extra guard on the explicit
+    selection, never a selector of its own."""
     inst = _make_institution(test_db, "bulk")
     user = _make_user(test_db, inst, email="bulk@rq.org")
     exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=3)
-    # Confidences 0.3 / 0.5 / 0.7 — threshold 0.5 matches 2.
+    # Confidences 0.3 / 0.5 / 0.7; selection = all three, guard 0.5 → 2 pass.
+    _mark_viewed(test_db, user, grades)
     client = _client(test_db, user)
 
     response = client.post(
         "/api/v1/grades/bulk-approve",
-        json={"exam_id": exam.id, "confidence_min": 0.5},
+        json={
+            "exam_id": exam.id,
+            "grade_ids": [g.id for g in grades],
+            "confidence_min": 0.5,
+        },
     )
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["approved_count"] == 2
-    # All approved grades have confidence >= 0.5
-    approved_ids = set(body["grade_ids"])
-    high_confidence_ids = {g.id for g in grades if g.llm_confidence >= 0.5}
-    assert approved_ids == high_confidence_ids
+    assert set(body["grade_ids"]) == {g.id for g in grades if g.llm_confidence >= 0.5}
 
 
 def test_bulk_approve_by_grade_ids(test_db: Session) -> None:
     inst = _make_institution(test_db, "bulkids")
     user = _make_user(test_db, inst, email="bulkids@rq.org")
     exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=3)
+    _mark_viewed(test_db, user, grades)
     client = _client(test_db, user)
 
     response = client.post(
@@ -359,6 +373,7 @@ def test_bulk_approve_tier_gate(test_db: Session, tier: str, allowed: bool) -> N
     inst = _make_institution(test_db, f"bulktier-{tier}", tier=tier)
     user = _make_user(test_db, inst, email=f"bulktier-{tier}@rq.org")
     exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=2)
+    _mark_viewed(test_db, user, grades)
     client = _client(test_db, user)
 
     response = client.post(
@@ -379,49 +394,70 @@ def test_bulk_approve_tier_gate(test_db: Session, tier: str, allowed: bool) -> N
         assert grade.status == GradeStatus.PROPOSED.value
 
 
-def test_bulk_approve_rejects_both_filters(test_db: Session) -> None:
-    """Both filters set at once would be auto-approve through the back door —
-    spec 6.4 explicitly says "no auto-approve". Same for no filter set:
-    otherwise you'd unintentionally approve an entire exam."""
+def test_bulk_approve_requires_explicit_selection(test_db: Session) -> None:
+    """EXAMCRAFT-49: a threshold alone (or nothing, or an empty list) must not
+    approve anything — no auto-approve through the back door (Spec 6.4)."""
     inst = _make_institution(test_db, "bulkno")
     user = _make_user(test_db, inst, email="bulkno@rq.org")
-    exam, _ = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+    exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=2)
     client = _client(test_db, user)
 
-    # both filters set
-    r1 = client.post(
-        "/api/v1/grades/bulk-approve",
-        json={"exam_id": exam.id, "confidence_min": 0.5, "grade_ids": [1]},
-    )
-    assert r1.status_code == 422
-    # Caught by BulkApproveIn's model validator, before the endpoint runs.
-    assert r1.json()["error_code"] == "validation_error"
-
-    # neither filter set
-    r2 = client.post(
-        "/api/v1/grades/bulk-approve",
-        json={"exam_id": exam.id},
-    )
-    assert r2.status_code == 422
-    assert r2.json()["error_code"] == "validation_error"
+    for body in (
+        {"exam_id": exam.id, "confidence_min": 0.5},
+        {"exam_id": exam.id},
+        {"exam_id": exam.id, "grade_ids": []},
+        {"exam_id": exam.id, "grade_ids": [], "confidence_min": 0.5},
+    ):
+        response = client.post("/api/v1/grades/bulk-approve", json=body)
+        assert response.status_code == 422, body
+        assert response.json()["error_code"] == "validation_error"
+    for grade in grades:
+        test_db.refresh(grade)
+        assert grade.status == GradeStatus.PROPOSED.value
 
 
-def test_bulk_approve_service_rejection_carries_code(test_db: Session) -> None:
-    """The one body that passes BulkApproveIn but not the service's own XOR
-    check: an empty ``grade_ids`` list counts as "no ids" for the validator
-    (``bool([])``) but as "ids given" for the service (``is not None``). That
-    is the path that reaches ``grades_bulk_approve_invalid``."""
-    inst = _make_institution(test_db, "bulkempty")
-    user = _make_user(test_db, inst, email="bulkempty@rq.org")
-    exam, _ = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+@pytest.mark.parametrize("threshold", [0, 0.49, -0.1, 1.5])
+def test_bulk_approve_rejects_threshold_below_floor(
+    test_db: Session, threshold: float
+) -> None:
+    """EXAMCRAFT-49: server-side lower bound of 50 % (0 would match the
+    0-confidence placeholders of failed grades)."""
+    tag = str(threshold).replace(".", "p").replace("-", "m")
+    inst = _make_institution(test_db, f"bulkfloor{tag}")
+    user = _make_user(test_db, inst, email=f"bulkfloor{tag}@rq.org")
+    exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
     client = _client(test_db, user)
 
     response = client.post(
         "/api/v1/grades/bulk-approve",
-        json={"exam_id": exam.id, "confidence_min": 0.5, "grade_ids": []},
+        json={
+            "exam_id": exam.id,
+            "grade_ids": [grades[0].id],
+            "confidence_min": threshold,
+        },
     )
     assert response.status_code == 422
-    assert response.json()["error_code"] == "grades_bulk_approve_invalid"
+    test_db.refresh(grades[0])
+    assert grades[0].status == GradeStatus.PROPOSED.value
+
+
+def test_bulk_approve_service_rejects_empty_selection_and_low_floor(
+    test_db: Session,
+) -> None:
+    """The service enforces the same rules for callers that skip the API."""
+    inst = _make_institution(test_db, "bulksvc")
+    user = _make_user(test_db, inst, email="bulksvc@rq.org")
+    exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+    svc = GradingService(test_db)
+    common = {
+        "reviewer_id": user.id,
+        "institution_id": inst.id,
+        "exam_id": exam.id,
+    }
+    with pytest.raises(ValueError):
+        svc.bulk_approve(grade_ids=[], **common)
+    with pytest.raises(ValueError):
+        svc.bulk_approve(grade_ids=[grades[0].id], confidence_min=0.1, **common)
 
 
 @pytest.mark.parametrize(
@@ -557,3 +593,225 @@ def test_regrade_question_endpoint_resets_grades(test_db: Session) -> None:
     # setup, otherwise count would be 1.
     assert body["regraded_count"] == 2
     assert body["exam_question_id"] == eq_id
+
+
+def test_regrade_question_blocked_on_free_tier_for_open_ended(
+    test_db: Session,
+) -> None:
+    """EXAMCRAFT-49: the re-grade calls the LLM, so ``llm_grading`` gates it."""
+    inst = _make_institution(test_db, "regrade-free", tier="free")
+    user = _make_user(test_db, inst, email="regrade-free@rq.org")
+    exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+    test_db.commit()
+    eq_id = (
+        test_db.query(ExamQuestion.id).filter(ExamQuestion.exam_id == exam.id).scalar()
+    )
+    client = _client(test_db, user)
+
+    response = client.post(f"/api/v1/exams/{exam.id}/questions/{eq_id}/regrade")
+    assert response.status_code == 402, response.text
+    assert response.json()["error_code"] == "auswertung_llm_grading_not_in_tier"
+    test_db.refresh(grades[0])
+    assert grades[0].status == GradeStatus.PROPOSED.value
+
+
+def test_bulk_approve_guard_never_widens_the_selection(test_db: Session) -> None:
+    """EXAMCRAFT-49: grades outside ``grade_ids`` stay untouched, however
+    confident they are; ``confidence_min`` 0.5 itself is allowed (boundary)."""
+    inst = _make_institution(test_db, "bulknarrow")
+    user = _make_user(test_db, inst, email="bulknarrow@rq.org")
+    exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=4)
+    # Confidences 0.3 / 0.5 / 0.7 / (4th: above guard); select the first three.
+    selected = grades[:3]
+    _mark_viewed(test_db, user, selected)
+    client = _client(test_db, user)
+
+    response = client.post(
+        "/api/v1/grades/bulk-approve",
+        json={
+            "exam_id": exam.id,
+            "grade_ids": [g.id for g in selected],
+            "confidence_min": 0.5,
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert set(response.json()["grade_ids"]) == {
+        g.id for g in selected if g.llm_confidence >= 0.5
+    }
+    test_db.refresh(grades[3])
+    assert grades[3].status == GradeStatus.PROPOSED.value
+    test_db.refresh(grades[0])
+    assert grades[0].status == GradeStatus.PROPOSED.value  # below the guard
+
+
+def test_bulk_approve_ignores_foreign_exam_and_non_proposed_grades(
+    test_db: Session,
+) -> None:
+    """EXAMCRAFT-49: ``grade_ids`` cannot reach grades of another exam or
+    institution, nor re-approve grades that already left ``proposed``."""
+    inst = _make_institution(test_db, "bulkscope")
+    other = _make_institution(test_db, "bulkscope-other")
+    user = _make_user(test_db, inst, email="bulkscope@rq.org")
+    exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=3)
+    _, foreign_grades = _seed_exam_with_proposed_grades(test_db, other, count=1)
+    grades[2].status = GradeStatus.APPROVED.value
+    test_db.commit()
+    _mark_viewed(test_db, user, [grades[1], foreign_grades[0]])
+    client = _client(test_db, user)
+
+    response = client.post(
+        "/api/v1/grades/bulk-approve",
+        json={
+            "exam_id": exam.id,
+            "grade_ids": [grades[1].id, grades[2].id, foreign_grades[0].id],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["grade_ids"] == [grades[1].id]
+    test_db.refresh(foreign_grades[0])
+    assert foreign_grades[0].status == GradeStatus.PROPOSED.value
+    test_db.refresh(grades[0])
+    assert grades[0].status == GradeStatus.PROPOSED.value
+
+
+# ---------------------------------------------------------------------------
+# EXAMCRAFT-49: proof of viewing for bulk approval
+# ---------------------------------------------------------------------------
+
+
+def test_bulk_approve_rejects_grades_not_viewed(test_db: Session) -> None:
+    """Selecting a grade is not enough: without a recorded viewing the whole
+    call fails with 409 and nothing is approved."""
+    inst = _make_institution(test_db, "bulkunseen")
+    user = _make_user(test_db, inst, email="bulkunseen@rq.org")
+    exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=2)
+    _mark_viewed(test_db, user, [grades[0]])  # the second one stays unseen
+    client = _client(test_db, user)
+
+    response = client.post(
+        "/api/v1/grades/bulk-approve",
+        json={"exam_id": exam.id, "grade_ids": [g.id for g in grades]},
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["error_code"] == "grades_bulk_approve_not_viewed"
+    for grade in grades:
+        test_db.refresh(grade)
+        assert grade.status == GradeStatus.PROPOSED.value
+
+
+def test_bulk_approve_rejects_grades_viewed_by_someone_else(
+    test_db: Session,
+) -> None:
+    """A colleague's viewing does not cover this reviewer."""
+    inst = _make_institution(test_db, "bulkother")
+    user = _make_user(test_db, inst, email="bulkother@rq.org")
+    colleague = _make_user(test_db, inst, email="bulkother-colleague@rq.org")
+    exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+    _mark_viewed(test_db, colleague, grades)
+    client = _client(test_db, user)
+
+    response = client.post(
+        "/api/v1/grades/bulk-approve",
+        json={"exam_id": exam.id, "grade_ids": [grades[0].id]},
+    )
+
+    assert response.status_code == 409, response.text
+
+
+def test_mark_viewed_enables_bulk_approve_and_shows_in_queue(
+    test_db: Session,
+) -> None:
+    inst = _make_institution(test_db, "markview")
+    user = _make_user(test_db, inst, email="markview@rq.org")
+    exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=2)
+    client = _client(test_db, user)
+
+    queue = client.get(f"/api/v1/exams/{exam.id}/review-queue").json()
+    assert [item["viewed"] for item in queue["items"]] == [False, False]
+
+    response = client.post(
+        "/api/v1/grades/mark-viewed",
+        json={"exam_id": exam.id, "grade_ids": [g.id for g in grades]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["viewed_count"] == 2
+
+    queue = client.get(f"/api/v1/exams/{exam.id}/review-queue").json()
+    assert [item["viewed"] for item in queue["items"]] == [True, True]
+    response = client.post(
+        "/api/v1/grades/bulk-approve",
+        json={"exam_id": exam.id, "grade_ids": [g.id for g in grades]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["approved_count"] == 2
+
+
+def test_mark_viewed_ignores_foreign_and_non_proposed_grades(
+    test_db: Session,
+) -> None:
+    """No tenant oracle: foreign ids and already approved grades are skipped."""
+    inst = _make_institution(test_db, "markscope")
+    other = _make_institution(test_db, "markscope-other")
+    user = _make_user(test_db, inst, email="markscope@rq.org")
+    exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=2)
+    _, foreign = _seed_exam_with_proposed_grades(test_db, other, count=1)
+    grades[1].status = GradeStatus.APPROVED.value
+    test_db.commit()
+    client = _client(test_db, user)
+
+    response = client.post(
+        "/api/v1/grades/mark-viewed",
+        json={
+            "exam_id": exam.id,
+            "grade_ids": [grades[0].id, grades[1].id, foreign[0].id],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["viewed_count"] == 1
+    for grade in (grades[1], foreign[0]):
+        test_db.refresh(grade)
+        assert grade.viewed_at is None
+
+
+def test_mark_viewed_rejects_foreign_exam(test_db: Session) -> None:
+    inst = _make_institution(test_db, "markforeign")
+    other = _make_institution(test_db, "markforeign-other")
+    user = _make_user(test_db, inst, email="markforeign@rq.org")
+    foreign_exam, foreign = _seed_exam_with_proposed_grades(test_db, other, count=1)
+    client = _client(test_db, user)
+
+    response = client.post(
+        "/api/v1/grades/mark-viewed",
+        json={"exam_id": foreign_exam.id, "grade_ids": [foreign[0].id]},
+    )
+
+    assert response.status_code == 404, response.text
+
+
+def test_new_proposal_clears_the_viewing(test_db: Session) -> None:
+    """A re-grade or re-import rewrites the proposal: an earlier viewing must
+    not carry over to the new text."""
+    from services.grading.deterministic_grader import GradeOutcome
+
+    inst = _make_institution(test_db, "viewreset")
+    user = _make_user(test_db, inst, email="viewreset@rq.org")
+    _, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+    _mark_viewed(test_db, user, grades)
+    answer = test_db.get(AttemptAnswer, grades[0].attempt_answer_id)
+
+    GradingService(test_db)._upsert_grade(
+        answer,
+        GradeOutcome(
+            points_awarded=1.0,
+            points_max=2.0,
+            is_correct=None,
+            status=GradeStatus.PROPOSED.value,
+        ),
+    )
+    test_db.commit()
+    test_db.refresh(grades[0])
+
+    assert grades[0].viewed_at is None
+    assert grades[0].viewed_by is None

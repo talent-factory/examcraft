@@ -127,17 +127,13 @@
         },
         "bulk": {
           "title": "Validation groupée",
-          "thresholdLabel": "Confiance ≥",
-          "applyByThreshold": "Valider tout au-dessus du seuil",
           "applyBySelection": "Valider la sélection ({{count}})",
-          "confirmThreshold_one": "Valider {{count}} proposition avec une confiance ≥ {{threshold}} % ?",
-          "confirmThreshold_other": "Valider {{count}} propositions avec une confiance ≥ {{threshold}} % ?",
           "success_one": "{{count}} évaluation validée.",
-          "success_other": "{{count}} évaluations validées.",
-          "thresholdAria": "Seuil de reprise groupée"
+          "success_other": "{{count}} évaluations validées."
         },
         "confidenceRangeAria": "Plage de confiance",
-        "selectGradeAria": "Sélectionner la note"
+        "selectGradeAria": "Sélectionner la note",
+        "notViewedYet": "Pas encore consultée"
       }
     },
     "deleteImportDialog": {
@@ -363,6 +359,7 @@
       "auswertung_driver_not_in_tier": "L'offre {{tier}} n'inclut pas le driver « {{driver}} ». Passe à Professional ou supérieur.",
       "auswertung_class_history_enterprise_only": "L'historique des classes et des étudiants est réservé à l'offre Enterprise.",
       "auswertung_review_bulk_pro_only": "Les actions de révision groupée sont disponibles à partir de Professional.",
+      "auswertung_llm_grading_not_in_tier": "L'évaluation IA des questions ouvertes est disponible à partir de Starter.",
       "auswertung_custom_grading_schemes_enterprise_only": "Les barèmes de notation personnalisés font partie de l'offre Enterprise.",
       "auswertung_exam_monthly_quota_exceeded": "Limite mensuelle atteinte : {{used}} évaluations sur {{limit}} utilisées. Passe à Starter ou supérieur.",
       "auswertung_submission_quota_exceeded": "Limite de soumissions par examen atteinte ({{limit}}). Passe à Professional.",
@@ -2615,6 +2612,7 @@
       "repinDone_one": "La version a été réaffectée. {{count}} évaluation a été recalculée et est maintenant «proposée».",
       "repinDone_other": "La version a été réaffectée. {{count}} évaluations ont été recalculées et sont maintenant «proposées».",
       "repinMoodleStale": "Les points Moodle sont obsolètes : veuillez renvoyer le feedback («Envoyer le feedback Moodle» dans les rendus de l'examen).",
+      "repinLlmGradingLocked": "La notation IA des questions ouvertes nécessite l'offre Starter ou supérieure. La version épinglée n'a pas été modifiée et rien n'a été réévalué.",
       "repinStarted": "La version a été remplacée. La réévaluation s'exécute en arrière-plan et la page sera actualisée ensuite.",
       "repinPartial_one": "{{count}} réponse n'a pas pu être évaluée (IA indisponible) ; son ancienne évaluation est conservée.",
       "repinPartial_other": "{{count}} réponses n'ont pas pu être évaluées (IA indisponible) ; leurs anciennes évaluations sont conservées.",
@@ -3579,6 +3577,8 @@
     "grades_approve_failed": "Impossible de valider l'évaluation",
     "grades_bulk_approve_failed": "Échec de la validation groupée",
     "grades_bulk_approve_invalid": "Approbation groupée non valide",
+    "grades_bulk_approve_not_viewed": "Approbation groupée impossible : au moins une évaluation n'a pas encore été consultée. Veuillez recharger la liste.",
+    "grades_mark_viewed_failed": "La consultation des évaluations n'a pas pu être enregistrée.",
     "grades_confidence_range_invalid": "confidence_min ne doit pas être supérieur à confidence_max",
     "grades_exam_not_found": "Examen introuvable",
     "grades_not_found": "Note introuvable",

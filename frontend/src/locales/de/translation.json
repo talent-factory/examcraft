@@ -127,17 +127,13 @@
         },
         "bulk": {
           "title": "Bulk-Übernehmen",
-          "thresholdLabel": "Konfidenz ≥",
-          "applyByThreshold": "Alle ab Schwelle übernehmen",
           "applyBySelection": "Auswahl übernehmen ({{count}})",
-          "confirmThreshold_one": "{{count}} Vorschlag mit Konfidenz ≥ {{threshold}}% übernehmen?",
-          "confirmThreshold_other": "{{count}} Vorschläge mit Konfidenz ≥ {{threshold}}% übernehmen?",
           "success_one": "{{count}} Bewertung übernommen.",
-          "success_other": "{{count}} Bewertungen übernommen.",
-          "thresholdAria": "Schwellwert für Bulk-Übernahme"
+          "success_other": "{{count}} Bewertungen übernommen."
         },
         "confidenceRangeAria": "Konfidenzbereich",
-        "selectGradeAria": "Bewertung auswählen"
+        "selectGradeAria": "Bewertung auswählen",
+        "notViewedYet": "Noch nicht angesehen"
       }
     },
     "deleteImportDialog": {
@@ -363,6 +359,7 @@
       "auswertung_driver_not_in_tier": "Tier {{tier}} schaltet den Driver \"{{driver}}\" nicht frei. Upgrade auf Professional oder höher.",
       "auswertung_class_history_enterprise_only": "Klassen- und Studi-Verlauf ist nur im Enterprise-Tier enthalten.",
       "auswertung_review_bulk_pro_only": "Bulk-Review-Aktionen sind erst ab Professional verfügbar.",
+      "auswertung_llm_grading_not_in_tier": "Die KI-Bewertung offener Fragen ist erst ab Starter verfügbar.",
       "auswertung_custom_grading_schemes_enterprise_only": "Eigene Notenmodelle sind Teil des Enterprise-Tiers.",
       "auswertung_exam_monthly_quota_exceeded": "Monatslimit erreicht: {{used}} von {{limit}} Auswertungen genutzt. Upgrade auf Starter oder höher.",
       "auswertung_submission_quota_exceeded": "Submission-Limit pro Prüfung erreicht ({{limit}}). Upgrade auf Professional.",
@@ -2615,6 +2612,7 @@
       "repinDone_one": "Die Version wurde umgehängt. {{count}} Bewertung wurde neu berechnet und steht auf «vorgeschlagen».",
       "repinDone_other": "Die Version wurde umgehängt. {{count}} Bewertungen wurden neu berechnet und stehen auf «vorgeschlagen».",
       "repinMoodleStale": "Moodle-Punkte veraltet: Bitte das Feedback erneut senden («Moodle-Feedback senden» in den Abgaben der Prüfung).",
+      "repinLlmGradingLocked": "Die KI-Bewertung offener Fragen ist erst ab Starter verfügbar. Die Fixierung wurde nicht geändert, es wurde nichts neu bewertet.",
       "repinStarted": "Die Version wurde umgehängt. Die Neubewertung läuft im Hintergrund, die Seite wird danach aktualisiert.",
       "repinPartial_one": "{{count}} Antwort konnte nicht bewertet werden (KI nicht erreichbar); ihre bisherige Bewertung bleibt bestehen.",
       "repinPartial_other": "{{count}} Antworten konnten nicht bewertet werden (KI nicht erreichbar); ihre bisherige Bewertung bleibt bestehen.",
@@ -3579,6 +3577,8 @@
     "grades_approve_failed": "Bewertung konnte nicht übernommen werden",
     "grades_bulk_approve_failed": "Sammelfreigabe fehlgeschlagen",
     "grades_bulk_approve_invalid": "Ungültige Sammel-Freigabe",
+    "grades_bulk_approve_not_viewed": "Sammelfreigabe nicht möglich: Mindestens eine Bewertung wurde noch nicht angesehen. Bitte die Liste neu laden.",
+    "grades_mark_viewed_failed": "Die Ansicht der Bewertungen konnte nicht gespeichert werden.",
     "grades_confidence_range_invalid": "confidence_min darf nicht grösser als confidence_max sein",
     "grades_exam_not_found": "Prüfung nicht gefunden",
     "grades_not_found": "Bewertung nicht gefunden",

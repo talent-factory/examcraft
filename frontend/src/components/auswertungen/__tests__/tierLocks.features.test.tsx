@@ -74,14 +74,13 @@ describe('Bulk-Sperre folgt /api/auth/features', () => {
   it('ändert die Anzeige, wenn der Endpunkt andere Grenzen liefert', async () => {
     mockEndpoint(featuresResponse(limits('starter', false)));
     const { unmount } = await renderQueue();
-    await waitFor(() => expect(screen.getByTestId('bulk-apply-threshold')).toBeDisabled());
+    await waitFor(() => expect(screen.getByTestId('bulk-apply-selection')).toBeDisabled());
     expect(screen.getByTestId('bulk-tier-lock')).toBeInTheDocument();
     unmount();
 
     localStorage.clear();
     mockEndpoint(featuresResponse(limits('professional', true)));
     await renderQueue();
-    await waitFor(() => expect(screen.getByTestId('bulk-apply-threshold')).toBeEnabled());
     expect(screen.queryByTestId('bulk-tier-lock')).not.toBeInTheDocument();
   });
 

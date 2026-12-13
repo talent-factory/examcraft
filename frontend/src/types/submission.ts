@@ -227,6 +227,8 @@ export interface ReviewQueueItem {
   matched_aspects: string[];
   missing_aspects: string[];
   status: GradeStatus;
+  /** EXAMCRAFT-49: the current user has viewed this proposal (needed for bulk approval). */
+  viewed: boolean;
 }
 
 export interface ReviewQueue {

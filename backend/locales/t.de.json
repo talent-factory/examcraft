@@ -347,6 +347,7 @@
     "grades_override_not_found": "Bewertung nicht gefunden",
     "grades_override_invalid": "Ungültige Bewertungsüberschreibung",
     "grades_bulk_approve_invalid": "Ungültige Sammel-Freigabe",
+    "grades_bulk_approve_not_viewed": "Sammelfreigabe nicht möglich: Mindestens eine Bewertung wurde noch nicht angesehen. Bitte die Liste neu laden.",
     "tenant_access_denied": "Zugriff verweigert: Die Ressource gehört zu einer anderen Institution",
     "tenant_user_limit_reached": "Benutzerlimit erreicht (%{limit} Benutzer). Bitte erweitere dein Abonnement.",
     "tenant_document_limit_reached": "Dokumentlimit erreicht (%{limit} Dokumente). Bitte erweitere dein Abonnement.",

@@ -178,6 +178,27 @@ def test_repin_without_submissions_points_to_adopt(wf_db, wf_client, world):
     assert "exams_repin_no_submissions" in resp.text
 
 
+def test_repin_is_blocked_on_free_tier_for_open_ended(wf_db, wf_client, world):
+    """EXAMCRAFT-49: the re-grade calls the LLM, so ``llm_grading`` gates it;
+    nothing changes (pin, grades, no job)."""
+    q, exam_id, eq, sub, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    inst, _, _ = world
+    inst.subscription_tier = "free"
+    wf_db.commit()
+    grade = wf_db.query(Grade).order_by(Grade.id.desc()).first()
+    before = (grade.status, grade.points_awarded)
+
+    resp = wf_client.post(
+        _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "Fehler"}
+    )
+    assert resp.status_code == 402, resp.text
+    assert resp.json()["error_code"] == "auswertung_llm_grading_not_in_tier"
+    wf_db.expire_all()
+    assert wf_db.get(ExamQuestion, eq.id).question_version_id == v1.id
+    grade = wf_db.get(Grade, grade.id)
+    assert (grade.status, grade.points_awarded) == before
+
+
 def test_repin_requires_both_permissions(wf_db, wf_client, world):
     inst, _, _ = world
     _, exam_id, eq, _, v1, v2, exam_user = _prepare(

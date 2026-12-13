@@ -347,6 +347,15 @@ class Grade(Base):
     )
     reviewer_note = Column(Text, nullable=True)
     reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    # EXAMCRAFT-49: proof that a teacher actually looked at this proposal.
+    # Bulk approval only takes grades the same user has viewed; both columns
+    # are cleared whenever the proposal changes (re-grade, re-import).
+    viewed_at = Column(DateTime(timezone=True), nullable=True)
+    viewed_by = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

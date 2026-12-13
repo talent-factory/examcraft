@@ -50,7 +50,9 @@ Each card shows:
 
 ![Bulk Approve — Dialog](../screenshots/review-grading/review-queue-bulk.png)
 
-Click **Accept All** or select multiple cards via checkbox and use **Accept Selection**. In the dialog, a confidence threshold can be set — only suggestions at or above this value are accepted; uncertain cases remain for manual review.
+Select the cards you have looked at via checkbox and click **Accept Selection**. Only the selected suggestions are accepted; there is no acceptance based on confidence alone. Bulk acceptance is available from the Professional tier.
+
+A card counts as viewed once it stays clearly on screen for about a second and a half; scrolling past it does not count. Until then the card shows the note «Not viewed yet» and its checkbox is locked. Viewing is stored per person; a re-grade or a new import resets it.
 
 ## Manual Override for MC and True/False
 
