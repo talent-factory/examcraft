@@ -1143,6 +1143,7 @@
         "portfolio_grading_interrupted": "Der vorherige Bewertungsversuch wurde unterbrochen. Bitte setze die Bewertung fort.",
         "portfolio_grading_missing_phase_result": "Für eine Phase fehlt die Ergebniszeile. Bitte starte die Bewertung erneut.",
         "portfolio_grading_no_phases": "Das Template wurde nicht gefunden oder enthält keine Phasen. Eine Bewertung ist nicht möglich.",
+        "portfolio_grading_output_truncated": "Die Antwort der KI war zu lang und wurde abgeschnitten. Die Phase wurde nicht erneut versucht; bitte wende dich an den Betrieb.",
         "portfolio_grading_phase_failed": "Die Bewertung einer Phase ist auch nach einem erneuten Versuch fehlgeschlagen. Du kannst die Bewertung fortsetzen.",
         "portfolio_grading_phase_without_documents": "Dieser Phase ist keine Datei zugeordnet; sie wurde ohne Unterlagen bewertet.",
         "portfolio_grading_queue_unavailable": "Die Bewertung konnte nicht gestartet werden, weil der Hintergrund-Dienst nicht erreichbar war.",

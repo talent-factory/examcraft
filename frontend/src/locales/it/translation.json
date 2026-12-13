@@ -1143,6 +1143,7 @@
         "portfolio_grading_interrupted": "Il precedente tentativo di valutazione è stato interrotto. Riprendi la valutazione.",
         "portfolio_grading_missing_phase_result": "Manca la voce di risultato di una fase. Avvia di nuovo la valutazione.",
         "portfolio_grading_no_phases": "Il modello non è stato trovato o non contiene fasi. La valutazione non è possibile.",
+        "portfolio_grading_output_truncated": "La risposta dell'IA era troppo lunga ed è stata troncata. La fase non è stata ripetuta; contatta l'assistenza.",
         "portfolio_grading_phase_failed": "La valutazione di una fase non è riuscita nemmeno dopo un nuovo tentativo. Puoi riprendere la valutazione.",
         "portfolio_grading_phase_without_documents": "A questa fase non è assegnato alcun file; è stata valutata senza materiale.",
         "portfolio_grading_queue_unavailable": "Non è stato possibile avviare la valutazione perché il servizio in background non era raggiungibile.",
