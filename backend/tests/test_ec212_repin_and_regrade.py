@@ -600,7 +600,7 @@ def test_repin_resets_review_fields_and_writes_grade_history(wf_db, wf_client, w
     grade = wf_db.get(Grade, grade_id)
     assert grade.reviewer_id is None
     assert grade.reviewed_at is None
-    assert grade.reviewer_note is None
+    assert grade.reviewer_note == "ok"  # note is kept (EXAMCRAFT-52)
     entry = (
         wf_db.query(GradeHistory)
         .filter(

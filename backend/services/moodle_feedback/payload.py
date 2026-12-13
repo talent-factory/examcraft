@@ -83,7 +83,9 @@ def build_feedback_payload(db: Session, exam: Exam) -> FeedbackPayload:
     """Collect per-student, per-question marks + comments for one exam.
 
     Only submissions with ``grade_status == 'fully_reviewed'`` are included.
-    Comment falls back reviewer_note -> llm_rationale -> "". Questions
+    The comment is the teacher's ``reviewer_note`` only, else "". The AI
+    rationale (``llm_rationale``) never reaches learners: it would leave the
+    platform unlabelled (EU AI Act Art. 50, EXAMCRAFT-52). Questions
     without a moodle_slot are skipped and recorded as warnings.
     """
     quiz_id = _resolve_quiz_id(db, exam)
@@ -137,7 +139,7 @@ def build_feedback_payload(db: Session, exam: Exam) -> FeedbackPayload:
                     "hat kein moodle_slot — übersprungen."
                 )
                 continue
-            comment = (grade.reviewer_note or grade.llm_rationale or "").strip()
+            comment = (grade.reviewer_note or "").strip()
             sf.questions.append(
                 QuestionFeedback(
                     slot=int(slot),

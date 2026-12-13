@@ -74,6 +74,7 @@ def test_llm_outage_keeps_the_previous_grade_and_requeues_only_failed_answers(
     grade = wf_db.query(Grade).order_by(Grade.id.desc()).first()
     grade.status = GradeStatus.APPROVED.value
     grade.points_awarded = 2.5
+    grade.reviewer_note = "Notiz Lehrperson EX52"
     wf_db.commit()
     grade_id, answer_id = grade.id, grade.attempt_answer_id
     monkeypatch.setattr(
@@ -90,6 +91,8 @@ def test_llm_outage_keeps_the_previous_grade_and_requeues_only_failed_answers(
     # The points stay, but an approved grade must be reviewed again, and the
     # submission must stop counting as fully reviewed (Moodle push, export).
     assert kept.status == GradeStatus.PROPOSED.value
+    # The teacher's note survives the failed regrade (EXAMCRAFT-52).
+    assert kept.reviewer_note == "Notiz Lehrperson EX52"
     submission = wf_db.get(Submission, kept.attempt_answer.attempt.submission_id)
     assert submission.grade_status != "fully_reviewed"
     job = wf_db.query(RegradeJob).filter_by(exam_id=exam_id).one()

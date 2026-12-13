@@ -797,7 +797,8 @@ class GradingService:
                     grade.status = GradeStatus.PROPOSED.value
                     grade.reviewer_id = None
                     grade.reviewed_at = None
-                    grade.reviewer_note = None
+                    # reviewer_note is kept (EXAMCRAFT-52): the teacher's note
+                    # survives a regrade.
                     # The submission aggregate must follow, or it stays
                     # ``fully_reviewed`` and is still exported and pushed.
                     sid = self._submission_id_for_grade(grade)
@@ -811,7 +812,8 @@ class GradingService:
             grade.status = GradeStatus.PROPOSED.value
             grade.reviewer_id = None
             grade.reviewed_at = None
-            grade.reviewer_note = None
+            # reviewer_note is kept (EXAMCRAFT-52): the teacher's note
+            # survives a regrade.
 
             self._log_history(
                 grade=grade,
