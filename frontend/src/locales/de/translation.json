@@ -1096,6 +1096,8 @@
           "failed": "Fehlgeschlagen"
         },
         "progress": "{{done}} von {{total}} Dateien",
+        "progressWithFailed": "{{done}} von {{total}} Dateien, {{failed}} fehlgeschlagen",
+        "completedWithErrors": "Abgeschlossen mit Fehlern",
         "runningSince": "läuft seit {{elapsed}}",
         "runningSinceApproximate": "läuft seit mindestens {{elapsed}}",
         "elapsedSeconds": "{{seconds}} Sek.",

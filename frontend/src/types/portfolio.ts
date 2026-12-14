@@ -234,6 +234,8 @@ export interface PortfolioAssessmentJob {
   status: PortfolioJobStatus;
   files_total: number | null;
   files_done: number;
+  /** Files whose classification failed (derived from `error_log`); absent on older responses. */
+  files_failed?: number;
   error_log: PortfolioJobLogEntry[] | null;
   created_at: string | null;
   /** `null` until a worker picks the job up. */
