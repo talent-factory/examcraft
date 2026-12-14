@@ -190,4 +190,23 @@ describe('DocumentList', () => {
       expect(screen.getByRole('textbox')).toHaveValue('Neuer Titel');
     });
   });
+
+  it('shows Git provenance for imported documents only', () => {
+    const git = makeDoc({
+      id: 3,
+      title: 'intro.md',
+      source: {
+        type: 'git',
+        repo_url: 'https://github.com/acme/course',
+        commit_sha: 'abcdef1234567890',
+        path: 'docs/intro.md',
+      },
+    });
+    render(wrap(<DocumentList {...defaultProps} documents={[doc1, git]} />));
+    expect(screen.getAllByTestId('git-source-info')).toHaveLength(1);
+    expect(screen.getByRole('link')).toHaveAttribute(
+      'href',
+      'https://github.com/acme/course/blob/abcdef1234567890/docs/intro.md',
+    );
+  });
 });

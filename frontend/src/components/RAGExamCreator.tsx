@@ -66,7 +66,7 @@ const RAGExamCreator: React.FC<RAGExamCreatorProps> = (props) => {
         <Button
           variant="outlined"
           color="primary"
-          href="https://examcraft.ai/pricing"
+          href="https://examcraft.ch"
           target="_blank"
         >
           {t('components.ragExamCreator.viewPlans')}

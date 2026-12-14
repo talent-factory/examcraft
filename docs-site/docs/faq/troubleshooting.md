@@ -71,5 +71,5 @@ tatsächlich vorhanden sind.
 
 Wenn das Problem weiterhin besteht:
 
-- E-Mail: support@examcraft.ai
+- E-Mail: support@talent-factory.ch
 - Antwortzeit: unter 24 Stunden (Werktage)

@@ -36,6 +36,7 @@ export const QUOTA_ERROR_CODES = [
   'auswertung_driver_not_in_tier',
   'auswertung_exam_monthly_quota_exceeded',
   'auswertung_review_bulk_pro_only',
+  'auswertung_llm_grading_not_in_tier',
   'auswertung_submission_quota_exceeded',
 ] as const;
 

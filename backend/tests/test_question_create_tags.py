@@ -20,12 +20,10 @@ from database import get_db
 
 @pytest.fixture()
 def qct_db(test_engine):
-    from sqlalchemy.orm import sessionmaker
+    from tests.db_isolation import isolated_session
 
-    Session_ = sessionmaker(bind=test_engine)
-    session = Session_()
-    yield session
-    session.close()
+    with isolated_session(test_engine) as session:
+        yield session
 
 
 @pytest.fixture()

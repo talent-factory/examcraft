@@ -154,6 +154,41 @@ def test_zitadel_error_is_not_a_runtime_error():
 
 
 @respx.mock
+@pytest.mark.parametrize("code", [5, "NOT_FOUND", "not_found"])
+def test_delete_idempotent_for_all_documented_not_found_codes(code):
+    _token(respx)
+    respx.delete(f"{ISSUER}/v2/users/sub1").respond(
+        404, json={"code": code, "message": "User not found"}
+    )
+
+    assert delete_zitadel_user("sub1") is False
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"code": "5"},
+        {"code": True},
+        {"code": 3},
+        {"code": "UNAUTHENTICATED"},
+        {"code": "NOT_FOUND_X"},
+        {"code": " not_found "},
+        {"code": None},
+        {"message": "x"},
+        [5],
+        "NOT_FOUND",
+    ],
+)
+def test_404_with_other_json_body_is_error_not_success(body):
+    _token(respx)
+    respx.delete(f"{ISSUER}/v2/users/sub1").respond(404, json=body)
+
+    with pytest.raises(ZitadelError):
+        delete_zitadel_user("sub1")
+
+
+@respx.mock
 def test_404_without_not_found_body_is_error_not_success():
     _token(respx)
     respx.delete(f"{ISSUER}/v2/users/sub1").respond(404, text="<html>nginx</html>")

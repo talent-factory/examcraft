@@ -24,6 +24,13 @@ const STALE_REPIN_CODES = new Set([
   'exams_repin_target_not_found',
 ]);
 
+function isLlmGradingTierError(err: unknown): boolean {
+  const response = (err as { response?: { status?: unknown; data?: unknown } })?.response;
+  if (response?.status !== 402) return false;
+  const detail = (response.data as { detail?: { error_code?: unknown } } | undefined)?.detail;
+  return detail?.error_code === 'auswertung_llm_grading_not_in_tier';
+}
+
 interface ExamBuilderViewProps {
   examId: number;
   onBack: () => void;
@@ -134,6 +141,14 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
     },
     onError: (err) => {
       setBuilderNotice(null);
+      // The tier gate answers 402 with the nested quota envelope, which the
+      // ADR-0005 mapping cannot read: without this the user only saw the
+      // generic «re-pin failed» (EXAMCRAFT-49). The gate fires before anything
+      // is changed, so say that, and keep the dialog open.
+      if (isLlmGradingTierError(err)) {
+        setRepinError(t('composer.examBuilder.repinLlmGradingLocked'));
+        return;
+      }
       const appError = appErrorFromAxios(err, 'exams_repin_failed');
       const message = translateError(appError, t, 'errors.exams_repin_failed');
       if (STALE_REPIN_CODES.has(appError.code)) {
@@ -392,6 +407,7 @@ const ExamBuilderView: React.FC<ExamBuilderViewProps> = ({ examId, onBack }) => 
       {/* TF-405: read-only preview modal, shared by both panels */}
       <QuestionPreviewModal
         questionId={previewQuestionId}
+        onOpenQuestion={setPreviewQuestionId}
         isAdded={previewQuestionId !== null && addedQuestionIds.has(previewQuestionId)}
         canEdit={isDraft}
         onAdd={() => {

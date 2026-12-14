@@ -13,6 +13,7 @@ os.environ["RATE_LIMIT_ENABLED"] = "false"
 # EXAMCRAFT-244: per-xdist-worker DB URLs. Must come before ``database`` is
 # imported (see tests/_xdist_env.py); a no-op without xdist.
 from tests._xdist_env import USER_ID_OFFSET, WORKER  # noqa: E402
+from tests.db_isolation import committing_session, isolated_session  # noqa: E402,F401
 
 # Disable the Claude model startup validation (TF-438) so neither the FastAPI
 # lifespan nor the celeryd_init signal makes a real Models-API call during tests.
@@ -393,54 +394,40 @@ def _make_mock_user(is_admin: bool = False):
 def help_db(test_engine):
     """DB session for help tests with seeded Institution + User for FK constraints.
 
-    Cleanup on teardown: deletes User(id=999) and Institution(id=998) so
-    these rows aren't later picked up by ``Institution.first()`` fixtures in
-    other test files (test_quota_enforcement_integration, test_profile_permissions_
-    and_institution, among others) as a "fresh" institution.
+    Runs inside an outer transaction that is rolled back (``isolated_session``),
+    so Institution(id=998) and User(id=999) never reach other tests, which
+    would otherwise pick them up via ``Institution.first()`` (EXAMCRAFT-282).
     """
-    from sqlalchemy.orm import sessionmaker
     from models.auth import Institution, User
 
-    TestSession = sessionmaker(bind=test_engine)
-    db = TestSession()
+    with isolated_session(test_engine) as db:
+        # Institution is required by User.institution_id NOT NULL
+        db.merge(
+            Institution(
+                id=998,
+                name="Help Test University",
+                slug="help-test-university",
+                subscription_tier="free",
+                max_users=10,
+                max_documents=50,
+                max_questions_per_month=100,
+            )
+        )
+        db.flush()
 
-    # Create institution (required by User.institution_id NOT NULL)
-    institution = Institution(
-        id=998,
-        name="Help Test University",
-        slug="help-test-university",
-        subscription_tier="free",
-        max_users=10,
-        max_documents=50,
-        max_questions_per_month=100,
-    )
-    db.merge(institution)
-    db.flush()
-
-    # Create user with id=999 to match mock_user.id
-    user = User(
-        id=999,
-        email="testuser@example.com",
-        first_name="Test",
-        last_name="User",
-        institution_id=998,
-        status="active",
-    )
-    db.merge(user)
-    db.commit()
-
-    try:
+        # User id=999 matches mock_user.id
+        db.merge(
+            User(
+                id=999,
+                email="testuser@example.com",
+                first_name="Test",
+                last_name="User",
+                institution_id=998,
+                status="active",
+            )
+        )
+        db.commit()
         yield db
-    finally:
-        db.rollback()
-        try:
-            db.query(User).filter(User.id == 999).delete()
-            db.query(Institution).filter(Institution.id == 998).delete()
-            db.commit()
-        except Exception:
-            db.rollback()
-        finally:
-            db.close()
 
 
 @pytest.fixture(scope="function")
@@ -517,10 +504,15 @@ def login_headers(test_client, email: str, password: str | None = None) -> dict:
 
 
 @pytest.fixture()
-def wf_db(test_engine):
-    session = sessionmaker(bind=test_engine)()
-    yield session
-    session.close()
+def wf_db(request, test_engine):
+    # ``real_commit`` tests need a second connection to see the data
+    opener = (
+        committing_session
+        if request.node.get_closest_marker("real_commit")
+        else isolated_session
+    )
+    with opener(test_engine) as session:
+        yield session
 
 
 @pytest.fixture()

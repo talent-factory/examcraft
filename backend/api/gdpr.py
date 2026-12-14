@@ -13,6 +13,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session, selectinload
 from typing import Dict, Any
+import base64
 import json
 from functools import partial
 from datetime import datetime, timezone
@@ -69,6 +70,53 @@ def _collect_activity_logs(db: Session, user_id: int) -> Dict[str, Any]:
         return {"activity_logs": {"status": "unavailable", "reason": "export_failed"}}
 
 
+# Defensive cap for the inlined profile picture. Stored pictures are normalised
+# to 256x256 PNG (services.avatar_service), typically well below 200 KiB, so the
+# cap never triggers for regular data; it only bounds the export if a row holds
+# unexpected bytes. A hit is reported, never silently dropped (Art. 20).
+AVATAR_EXPORT_MAX_BYTES = 1024 * 1024
+
+
+def _collect_avatar(db: Session, user_id: int) -> Dict[str, Any] | None:
+    """Profile picture for the export: metadata, ``avatar_url`` and the image
+    itself as Base64 (``data``). Runs in the threadpool because
+    ``avatar_data`` is a deferred column (lazy load = blocking query).
+    Returns ``None`` if the user has no stored picture and no ``avatar_url``;
+    ``data`` is ``None`` if only the URL exists. Failure shapes: the full dict
+    with ``status``/``reason`` ``too_large`` (picture above the cap), or the
+    bare ``{"status": "unavailable", "reason": "export_failed"}`` marker."""
+    try:
+        user = db.get(User, user_id)
+        if user is None or not (user.avatar_source or user.avatar_url):
+            return None
+        avatar: Dict[str, Any] = {
+            "source": user.avatar_source,
+            "content_type": user.avatar_content_type,
+            "updated_at": user.avatar_updated_at.isoformat()
+            if user.avatar_updated_at
+            else None,
+            "avatar_url": user.avatar_url,
+            "encoding": "base64",
+            "data": None,
+        }
+        raw = user.avatar_data
+        if raw is None:
+            return avatar
+        if len(raw) > AVATAR_EXPORT_MAX_BYTES:
+            logger.warning(
+                "Avatar of user %s too large for export (%d bytes)", user_id, len(raw)
+            )
+            avatar["status"] = "unavailable"
+            avatar["reason"] = "too_large"
+            return avatar
+        avatar["data"] = base64.b64encode(raw).decode("ascii")
+        return avatar
+    except Exception as e:
+        logger.error(f"Could not export avatar: {e}", exc_info=True)
+        db.rollback()
+        return {"status": "unavailable", "reason": "export_failed"}
+
+
 def _json_size(data: Any) -> int:
     """Length of ``json.dumps(data, allow_nan=False)`` without building the
     full string."""
@@ -79,12 +127,18 @@ def _json_size(data: Any) -> int:
 
 def _missing_sections(user_data: Dict[str, Any]) -> list[str]:
     """Names of export sections that failed and carry the
-    ``{"status": "unavailable", ...}`` marker (partial export)."""
-    return sorted(
+    ``{"status": "unavailable", ...}`` marker (partial export): top-level
+    sections plus the nested profile picture, reported as
+    ``user_profile.avatar``."""
+    missing = [
         name
         for name, value in user_data.items()
         if isinstance(value, dict) and value.get("status") == "unavailable"
-    )
+    ]
+    avatar = (user_data.get("user_profile") or {}).get("avatar")
+    if isinstance(avatar, dict) and avatar.get("status") == "unavailable":
+        missing.append("user_profile.avatar")
+    return sorted(missing)
 
 
 def _collect_db_sections(db: Session, user_id: int) -> Dict[str, Any]:
@@ -217,7 +271,8 @@ async def export_user_data(
 
     Returns:
         Complete user data including:
-        - Personal information
+        - Personal information (incl. profile picture as Base64, or an
+          ``unavailable`` marker)
         - Documents
         - Generated questions
         - Exams
@@ -248,15 +303,6 @@ async def export_user_data(
                 if current_user.created_at
                 else None,
                 "institution_id": current_user.institution_id,
-                "avatar": {
-                    "source": current_user.avatar_source,
-                    "content_type": current_user.avatar_content_type,
-                    "updated_at": current_user.avatar_updated_at.isoformat()
-                    if current_user.avatar_updated_at
-                    else None,
-                }
-                if current_user.avatar_source
-                else None,
                 "roles": [role.name for role in current_user.roles]
                 if current_user.roles
                 else [],
@@ -268,6 +314,9 @@ async def export_user_data(
         }
 
         user_data.update(await run_in_threadpool(_collect_db_sections, db, user_id))
+        user_data["user_profile"]["avatar"] = await run_in_threadpool(
+            _collect_avatar, db, user_id
+        )
 
         # Zitadel-Profildaten (EXAMCRAFT-128): Identität liegt im IdP.
         # Bei jedem Fehlen steht der Grund im Export, damit die betroffene

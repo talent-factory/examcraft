@@ -26,6 +26,19 @@ const STATUS_COLOR: Record<PortfolioJobStatus, 'default' | 'info' | 'success' | 
   failed: 'error',
 };
 
+/**
+ * Only for `classify` jobs: one that ends `completed` while its error_log is
+ * not empty lost part of its work (EXAMCRAFT-309). Show it as such, not as a
+ * plain success. For other job types log entries are no partial failure.
+ */
+export function isCompletedWithErrors(
+  job: Pick<PortfolioAssessmentJob, 'status' | 'job_type' | 'error_log'>,
+): boolean {
+  return (
+    job.status === 'completed' && job.job_type === 'classify' && (job.error_log?.length ?? 0) > 0
+  );
+}
+
 export function formatElapsed(ms: number, t: Translate): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   if (totalSeconds < 60) {
@@ -67,6 +80,8 @@ export const PortfolioJobPanel: React.FC<PortfolioJobPanelProps> = ({
   const elapsedMs = runningSince ? now - runningSince.at.getTime() : 0;
   const entries = job.error_log ?? [];
   const hasProgress = typeof job.files_total === 'number' && job.files_total > 0;
+  const filesFailed = job.files_failed ?? 0;
+  const completedWithErrors = isCompletedWithErrors(job);
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }} data-testid="portfolio-job-status">
@@ -74,8 +89,12 @@ export const PortfolioJobPanel: React.FC<PortfolioJobPanelProps> = ({
         <Typography variant="subtitle2">{t('pages.portfolio.job.title')}</Typography>
         <Chip
           size="small"
-          color={STATUS_COLOR[job.status] ?? 'default'}
-          label={portfolioLabel(t, 'job.status', job.status, JOB_STATUSES)}
+          color={completedWithErrors ? 'warning' : (STATUS_COLOR[job.status] ?? 'default')}
+          label={
+            completedWithErrors
+              ? t('pages.portfolio.job.completedWithErrors')
+              : portfolioLabel(t, 'job.status', job.status, JOB_STATUSES)
+          }
         />
         {runningSince && (
           <Typography variant="body2" color="textSecondary">
@@ -89,7 +108,12 @@ export const PortfolioJobPanel: React.FC<PortfolioJobPanelProps> = ({
         )}
         {hasProgress && (
           <Typography variant="body2" color="textSecondary">
-            {t('pages.portfolio.job.progress', { done: job.files_done, total: job.files_total })}
+            {t(
+              filesFailed > 0
+                ? 'pages.portfolio.job.progressWithFailed'
+                : 'pages.portfolio.job.progress',
+              { done: job.files_done, total: job.files_total, failed: filesFailed },
+            )}
           </Typography>
         )}
       </Stack>
@@ -98,7 +122,10 @@ export const PortfolioJobPanel: React.FC<PortfolioJobPanelProps> = ({
         <LinearProgress
           sx={{ mt: 1.5 }}
           variant="determinate"
-          value={Math.min(100, (job.files_done / (job.files_total as number)) * 100)}
+          value={Math.min(
+            100,
+            ((job.files_done + filesFailed) / (job.files_total as number)) * 100,
+          )}
         />
       )}
 

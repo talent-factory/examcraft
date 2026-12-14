@@ -72,6 +72,16 @@ interface UploadFile {
   processingStartTime?: number;
 }
 
+// Source-file extensions the backend routes to the text/code processor
+// (CODE_LANGUAGES in services/document_processors/code_text.py), incl. notebooks.
+const CODE_EXTENSIONS = [
+  '.py', '.ipynb', '.java', '.kt', '.js', '.jsx', '.ts', '.tsx', '.c', '.h',
+  '.cpp', '.hpp', '.cs', '.go', '.rs', '.rb', '.php', '.sql', '.sh', '.html',
+  '.css', '.json', '.yml', '.yaml', '.toml',
+];
+
+const DEFAULT_DOC_EXTENSIONS = ['.pdf', '.doc', '.docx', '.txt', '.md'];
+
 interface DocumentUploadProps {
   onUploadComplete?: (documentId: number, filename: string) => void;
   onUploadError?: (filename: string, error: string) => void;
@@ -85,7 +95,7 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
   onUploadError,
   onAllUploadsComplete,
   maxFiles = 10,
-  acceptedFileTypes = ['.pdf', '.doc', '.docx', '.txt', '.md']
+  acceptedFileTypes
 }) => {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -129,18 +139,33 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
     setUploadFiles(prev => [...prev, ...newFiles].slice(0, maxFiles));
   }, [maxFiles]);
 
+  // An explicit `acceptedFileTypes` restricts the dropzone as well, so the
+  // label never promises less than the dropzone accepts (or the other way round).
+  const dropzoneAccept: Record<string, string[]> = acceptedFileTypes
+    ? { 'application/x-examcraft-upload': acceptedFileTypes.filter(ext => ext.startsWith('.')) }
+    : {
+        'application/pdf': ['.pdf'],
+        'application/msword': ['.doc'],
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+        'text/plain': ['.txt'],
+        'text/markdown': ['.md'],
+        'text/x-code': CODE_EXTENSIONS
+      };
+
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
-    accept: {
-      'application/pdf': ['.pdf'],
-      'application/msword': ['.doc'],
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
-      'text/plain': ['.txt'],
-      'text/markdown': ['.md']
-    },
+    accept: dropzoneAccept,
     maxFiles,
     multiple: true
   });
+
+  const formatsLabel = acceptedFileTypes
+    ? acceptedFileTypes.join(', ')
+    : [
+        ...DEFAULT_DOC_EXTENSIONS,
+        t('components.documentUpload.dropFormatsCode'),
+        '.ipynb',
+      ].join(', ');
 
   const getFileIcon = (filename: string) => {
     const ext = filename.toLowerCase().split('.').pop();
@@ -387,7 +412,7 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
           {t('components.documentUpload.dropHint')}
         </Typography>
         <Typography variant="caption" color="text.secondary">
-          {t('components.documentUpload.dropFormats', { formats: acceptedFileTypes.join(', '), max: maxFiles })}
+          {t('components.documentUpload.dropFormats', { formats: formatsLabel, max: maxFiles })}
         </Typography>
       </Paper>
 

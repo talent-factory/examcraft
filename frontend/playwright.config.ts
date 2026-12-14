@@ -6,6 +6,10 @@ import { defineConfig, devices } from '@playwright/test';
  * Tests critical user flows (auth, document library, visibility, token
  * refresh) against a running dev stack; see e2e/README.md.
  */
+// The dev stack of a developer usually occupies port 3000: a throwaway stack
+// (EXAMCRAFT-293) points the suite at another origin via E2E_BASE_URL.
+const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
+
 export default defineConfig({
   testDir: './e2e',
 
@@ -28,7 +32,7 @@ export default defineConfig({
   // Shared settings for all tests
   use: {
     // Base URL for navigation
-    baseURL: 'http://localhost:3000',
+    baseURL: BASE_URL,
 
     // Collect trace on failure
     trace: 'on-first-retry',
@@ -60,10 +64,14 @@ export default defineConfig({
   ],
 
   // Run local dev server before starting tests
-  webServer: {
-    command: 'bun start',
-    url: 'http://localhost:3000',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120 * 1000,
-  },
+  // With E2E_BASE_URL the frontend is started by the caller (throwaway stack on
+  // another port): `bun start` would only bind port 3000.
+  webServer: process.env.E2E_BASE_URL
+    ? undefined
+    : {
+      command: 'bun start',
+      url: BASE_URL,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120 * 1000,
+    },
 });

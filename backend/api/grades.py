@@ -6,7 +6,8 @@ Endpoints:
   ``proposed``-Grades für offene Fragen, optional gefiltert.
 * ``POST /api/v1/grades/{id}/approve`` — Lehrperson übernimmt Vorschlag.
 * ``POST /api/v1/grades/{id}/override`` — Lehrperson überschreibt.
-* ``POST /api/v1/grades/bulk-approve`` — Liste oder Konfidenz-Schwelle.
+* ``POST /api/v1/grades/bulk-approve`` — nur ausdrücklich ausgewählte
+  ``grade_ids``; ``confidence_min`` ist ein Zusatzfilter (mindestens 0.5).
 
 Multi-Tenancy: jede Route filtert über ``Attempt.institution_id`` und
 über das Exam zur Institution. RBAC: ``submissions:read`` zum Lesen,
@@ -25,7 +26,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -42,9 +43,14 @@ from models.submission import (
     Grade,
     Submission,
 )
-from services.auswertung_quotas import assert_review_bulk_allowed
+from services.auswertung_quotas import (
+    assert_llm_grading_allowed,
+    assert_review_bulk_allowed,
+)
 from services.grading_service import (
+    BULK_APPROVE_MIN_CONFIDENCE,
     GradeNotFoundError,
+    GradesNotViewedError,
     GradingService,
 )
 from utils.auth_utils import require_permission
@@ -87,6 +93,9 @@ class ReviewQueueItemOut(BaseModel):
     matched_aspects: list[str] = Field(default_factory=list)
     missing_aspects: list[str] = Field(default_factory=list)
     status: GradeStatus
+    # EXAMCRAFT-49: the current user has viewed this proposal (bulk approval
+    # only accepts viewed grades).
+    viewed: bool = False
 
 
 class ReviewQueueOut(BaseModel):
@@ -110,6 +119,21 @@ class GradeActionOut(BaseModel):
     reviewed_at: datetime | None = None
 
 
+class MarkViewedIn(BaseModel):
+    """Request-Body für POST /grades/mark-viewed (EXAMCRAFT-49)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    exam_id: int
+    grade_ids: list[int] = Field(min_length=1, max_length=200)
+
+
+class MarkViewedOut(BaseModel):
+    model_config = _STRICT_OUT
+
+    viewed_count: int
+
+
 class OverrideGradeIn(BaseModel):
     """Request-Body für POST /grades/{id}/override."""
 
@@ -122,27 +146,20 @@ class OverrideGradeIn(BaseModel):
 class BulkApproveIn(BaseModel):
     """Request-Body für POST /grades/bulk-approve.
 
-    Genau einer der beiden Filter ist Pflicht. Ohne Validator würde
-    eine Lehrperson, die beide Felder leer lässt, gnadenlos *alle*
-    proposed-Grades der Prüfung approven — das ist explizit nicht
-    der Auto-Approve-Pfad (Spec 6.4 Abgrenzung).
+    EXAMCRAFT-49 (Entscheid 2026-12-13): Bulk approval is restricted, not
+    removed. It applies only to grades the teacher selected explicitly
+    (``grade_ids``); a confidence threshold alone never approves anything
+    (Spec 6.4: no auto-approve). ``confidence_min`` is an optional extra guard
+    on the selection and must not be below ``BULK_APPROVE_MIN_CONFIDENCE``.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     exam_id: int
-    confidence_min: float | None = Field(default=None, ge=0, le=1)
-    grade_ids: list[int] | None = None
-
-    @model_validator(mode="after")
-    def _xor_filters(self) -> "BulkApproveIn":
-        has_ids = bool(self.grade_ids)
-        has_threshold = self.confidence_min is not None
-        if has_ids == has_threshold:
-            raise ValueError(
-                "bulk-approve braucht genau einen Filter: grade_ids ODER confidence_min"
-            )
-        return self
+    grade_ids: list[int] = Field(min_length=1)
+    confidence_min: float | None = Field(
+        default=None, ge=BULK_APPROVE_MIN_CONFIDENCE, le=1
+    )
 
 
 class BulkApproveOut(BaseModel):
@@ -311,6 +328,7 @@ async def get_review_queue(
             matched_aspects=list(g.llm_matched_aspects or []),
             missing_aspects=list(g.llm_missing_aspects or []),
             status=GradeStatus(g.status),
+            viewed=g.viewed_at is not None and g.viewed_by == current_user.id,
         )
         for (g, ans, _attempt, submission, student, eq, qr, qv) in rows
     ]
@@ -379,6 +397,32 @@ async def override_grade(
     return _grade_to_action_out(grade)
 
 
+@router_grades.post("/mark-viewed", response_model=MarkViewedOut)
+async def mark_viewed(
+    request: Request,
+    payload: MarkViewedIn,
+    current_user: User = Depends(require_permission("submissions:grade")),
+    db: Session = Depends(get_db),
+) -> MarkViewedOut:
+    """Belegt, dass die Lehrperson diese Vorschläge angesehen hat.
+
+    Voraussetzung für die Sammelfreigabe (EXAMCRAFT-49). Fremde oder nicht
+    mehr offene IDs werden stillschweigend übergangen (kein Tenant-Oracle).
+    """
+    locale = get_request_locale(request, current_user)
+    _ensure_exam_for_user(
+        db=db, user=current_user, exam_id=payload.exam_id, locale=locale
+    )
+    count = GradingService(db).mark_viewed(
+        reviewer_id=current_user.id,
+        institution_id=current_user.institution_id,
+        exam_id=payload.exam_id,
+        grade_ids=payload.grade_ids,
+    )
+    db.commit()
+    return MarkViewedOut(viewed_count=count)
+
+
 @router_grades.post("/bulk-approve", response_model=BulkApproveOut)
 async def bulk_approve(
     request: Request,
@@ -405,9 +449,15 @@ async def bulk_approve(
             reviewer_id=current_user.id,
             institution_id=current_user.institution_id,
             exam_id=payload.exam_id,
-            confidence_min=payload.confidence_min,
             grade_ids=payload.grade_ids,
+            confidence_min=payload.confidence_min,
         )
+    except GradesNotViewedError as exc:
+        db.rollback()
+        logger.warning(
+            "bulk_approve rejected (not viewed): exam_id=%s: %s", payload.exam_id, exc
+        )
+        raise api_error(409, "grades_bulk_approve_not_viewed", locale) from exc
     except ValueError as exc:
         logger.warning("bulk_approve rejected: exam_id=%s: %s", payload.exam_id, exc)
         raise api_error(422, "grades_bulk_approve_invalid", locale) from exc
@@ -449,6 +499,9 @@ async def regrade_question(
     """
     locale = get_request_locale(request, current_user)
     _ensure_exam_for_user(db=db, user=current_user, exam_id=exam_id, locale=locale)
+    assert_llm_grading_allowed(
+        db=db, user=current_user, exam_id=exam_id, exam_question_id=exam_question_id
+    )
 
     eq_row: tuple[Any, ...] | None = (
         db.query(ExamQuestion.id)

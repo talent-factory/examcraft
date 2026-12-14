@@ -194,6 +194,42 @@ def test_mime_family_chat_export(list_data, test_db):
     assert {x.id for x in res_text.documents} == {list_data.doc_ids[3]}
 
 
+def test_mime_family_code_covers_source_files_and_notebooks(list_data, test_db):
+    """EXAMCRAFT-284: code files (text/x-code.*) and notebooks form their own
+    family; plain text stays under "text" and does not leak into "code"."""
+    mimes = {
+        list_data.doc_ids[4]: "text/x-code.py",
+        list_data.doc_ids[5]: "application/x-ipynb+json",
+        list_data.doc_ids[6]: "text/plain",
+    }
+    for doc_id, mime in mimes.items():
+        d = test_db.query(Document).filter(Document.id == doc_id).first()
+        d.mime_type = mime
+        test_db.commit()
+    res_code = _run(
+        list_documents(mime_family=["code"], current_user=list_data.me, db=test_db)
+    )
+    assert {x.id for x in res_code.documents} == {
+        list_data.doc_ids[4],
+        list_data.doc_ids[5],
+    }
+    res_text = _run(
+        list_documents(mime_family=["text"], current_user=list_data.me, db=test_db)
+    )
+    assert {x.id for x in res_text.documents} == {list_data.doc_ids[6]}
+
+
+def test_code_family_matches_processor_mime_types():
+    """EXAMCRAFT-284: the family is derived from the processor routing table
+    and does not overlap with another family."""
+    from services.document_processors.code_text import CODE_MIME_TYPES
+    from utils.document_tags import MIME_FAMILIES
+
+    assert set(MIME_FAMILIES["code"]) == set(CODE_MIME_TYPES)
+    others = {m for fam, mimes in MIME_FAMILIES.items() if fam != "code" for m in mimes}
+    assert others.isdisjoint(MIME_FAMILIES["code"])
+
+
 def test_tag_filter_and_semantics(list_data, test_db):
     t1 = Tag(name="T1", scope="user", created_by=list_data.me.id)
     t2 = Tag(name="T2", scope="user", created_by=list_data.me.id)
@@ -366,3 +402,19 @@ def test_mime_family_or_pdf_and_word(list_data, test_db):
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         in mime_types
     )
+
+
+def test_upload_dialog_extensions_match_code_languages():
+    """EXAMCRAFT-283: DocumentUpload.tsx mirrors CODE_LANGUAGES by hand; a new
+    backend extension must not be rejected by the dropzone."""
+    import re
+    from pathlib import Path
+
+    from services.document_processors.code_text import CODE_LANGUAGES
+
+    src = (
+        Path(__file__).resolve().parents[2]
+        / "frontend/src/components/DocumentUpload.tsx"
+    ).read_text()
+    block = re.search(r"const CODE_EXTENSIONS = \[(.*?)\];", src, re.S).group(1)
+    assert set(re.findall(r"'(\.[a-z0-9+]+)'", block)) == set(CODE_LANGUAGES)

@@ -442,6 +442,9 @@ async function capture(page: any): Promise<void> {
   const firstCheckbox = page.locator('[data-testid^="select-"]').first();
   try {
     if (await firstCheckbox.isVisible({ timeout: 2000 })) {
+      // EXAMCRAFT-49: the checkbox unlocks once the card stayed on screen
+      // (about 1.5 s plus the batched mark-viewed call).
+      await page.locator('[data-testid^="select-"]:not([disabled])').first().waitFor({ timeout: 8000 });
       await firstCheckbox.click();
       await page.waitForTimeout(500);
       await page.evaluate(() => window.scrollTo(0, 0));

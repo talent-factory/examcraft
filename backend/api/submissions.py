@@ -55,6 +55,7 @@ from models.student import Student
 from models.submission import Attempt, AttemptAnswer, ImportJob, Submission
 from services.auswertung_quotas import (
     assert_driver_allowed,
+    assert_llm_grading_allowed,
     assert_exam_quota_for_import,
     assert_submission_quota_for_exam,
 )
@@ -680,6 +681,8 @@ async def import_commit(
     exam = _load_exam_for_user(db=db, user=current_user, exam_id=exam_id, locale=locale)
     _reject_driver_without_upload_body(driver_name, locale=locale)
     assert_driver_allowed(user=current_user, driver_name=driver_name)
+    # The import triggers the LLM grading of open answers (EXAMCRAFT-49).
+    assert_llm_grading_allowed(db=db, user=current_user, exam_id=exam.id)
     # The monthly limit only applies to a new exam, not to re-importing
     # the same one — the helper logic takes care of that.
     assert_exam_quota_for_import(db=db, user=current_user, exam_id=exam.id)
@@ -1094,6 +1097,7 @@ async def import_api_commit(
         db=db, user=current_user, exam_id=body.exam_id, locale=locale
     )
     assert_driver_allowed(user=current_user, driver_name=DriverName.MOODLE_API.value)
+    assert_llm_grading_allowed(db=db, user=current_user, exam_id=exam.id)
     assert_exam_quota_for_import(db=db, user=current_user, exam_id=exam.id)
     source_bytes = _json.dumps({"quiz_id": body.quiz_id}).encode("utf-8")
 

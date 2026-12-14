@@ -92,6 +92,33 @@ describe('QuestionPreviewModal — TF-405', () => {
     expect(screen.getByText('Heapsort garantiert O(n log n) im Worst Case.')).toBeInTheDocument();
   });
 
+  it('shows the file path of a Git-imported source document (EXAMCRAFT-277)', async () => {
+    mockComposerService.getApprovedQuestion.mockResolvedValue({
+      ...detail,
+      source_documents: [
+        {
+          id: 7,
+          title: 'intro.md',
+          source: {
+            type: 'git',
+            repo_url: 'https://github.com/acme/course',
+            commit_sha: 'abcdef1234567890',
+            path: 'docs/intro.md',
+          },
+        },
+        { id: 8, title: 'upload.pdf', source: null },
+      ],
+    });
+    renderModal();
+    const link = await screen.findByRole('link', { name: /docs\/intro\.md/ });
+    expect(link).toHaveAttribute(
+      'href',
+      'https://github.com/acme/course/blob/abcdef1234567890/docs/intro.md',
+    );
+    expect(screen.getByText('upload.pdf')).toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
   it('does not fetch while closed (questionId null)', () => {
     renderModal({ questionId: null });
     expect(mockComposerService.getApprovedQuestion).not.toHaveBeenCalled();
@@ -199,5 +226,62 @@ describe('QuestionPreviewModal — TF-405', () => {
 
     await screen.findByText('Heapsort');
     expect(screen.queryByText('Musterlösung')).not.toBeInTheDocument();
+  });
+});
+
+describe('QuestionPreviewModal — EXAMCRAFT-16 similar questions', () => {
+  const similar = [
+    {
+      id: 77,
+      question_text: 'Wie funktioniert Quicksort?',
+      question_type: 'open_ended',
+      difficulty: 'easy',
+      topic: 'Sortieren',
+      bloom_level: 2,
+      similarity_score: 0.87,
+    },
+  ];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockComposerService.getApprovedQuestion.mockResolvedValue(detail);
+    mockComposerService.getSimilarQuestions.mockResolvedValue(similar);
+  });
+
+  it('loads similar questions only after the user asks for them', async () => {
+    renderModal();
+    await screen.findByText('Heapsort');
+    expect(mockComposerService.getSimilarQuestions).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Ähnliche Fragen anzeigen/ }));
+
+    await screen.findByText('Wie funktioniert Quicksort?');
+    expect(mockComposerService.getSimilarQuestions).toHaveBeenCalledWith(42);
+    expect(screen.getByText(/87/)).toBeInTheDocument();
+  });
+
+  it('opens a similar question through onOpenQuestion', async () => {
+    const onOpenQuestion = jest.fn();
+    render(
+      <QuestionPreviewModal {...baseProps} onOpenQuestion={onOpenQuestion} />,
+      { wrapper: createWrapper() }
+    );
+    await screen.findByText('Heapsort');
+    fireEvent.click(screen.getByRole('button', { name: /Ähnliche Fragen anzeigen/ }));
+    await screen.findByText('Wie funktioniert Quicksort?');
+
+    fireEvent.click(screen.getByRole('button', { name: /Ansehen/ }));
+
+    expect(onOpenQuestion).toHaveBeenCalledWith(77);
+  });
+
+  it('shows an empty state when nothing similar exists', async () => {
+    mockComposerService.getSimilarQuestions.mockResolvedValue([]);
+    renderModal();
+    await screen.findByText('Heapsort');
+
+    fireEvent.click(screen.getByRole('button', { name: /Ähnliche Fragen anzeigen/ }));
+
+    await screen.findByText(/Keine ähnlichen Fragen gefunden/);
   });
 });

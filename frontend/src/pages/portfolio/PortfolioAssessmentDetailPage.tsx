@@ -27,6 +27,7 @@ import { PortfolioClassificationPanel } from '../../components/portfolio/Portfol
 import { PortfolioGradingPanel } from '../../components/portfolio/PortfolioGradingPanel';
 import { PortfolioIngestionPanel } from '../../components/portfolio/PortfolioIngestionPanel';
 import { PortfolioJobPanel } from '../../components/portfolio/PortfolioJobPanel';
+import { PortfolioTransferControl } from '../../components/portfolio/PortfolioTransferControl';
 import {
   PortfolioStatusStepper,
   portfolioStepFor,
@@ -36,7 +37,7 @@ const PortfolioAssessmentDetailPage: React.FC = () => {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const { tier } = useFeatures();
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const { assessment, isLoading, error, refetch, runningSince } = usePortfolioAssessment(id);
 
   if (isPortfolioTierError(error)) {
@@ -84,6 +85,10 @@ const PortfolioAssessmentDetailPage: React.FC = () => {
             status={assessment.status}
             reviewStatus={assessment.review_status}
           />
+          {hasPermission('portfolio_assessments:manage') &&
+            assessment.created_by === user?.id && (
+              <PortfolioTransferControl assessment={assessment} />
+            )}
           {assessment.job && (
             <PortfolioJobPanel
               job={assessment.job}
@@ -92,6 +97,7 @@ const PortfolioAssessmentDetailPage: React.FC = () => {
           )}
           {step === 'upload' &&
           hasPermission('portfolio_assessments:manage') &&
+          assessment.created_by === user?.id &&
           !isPortfolioJobActive(assessment.job) ? (
             <Box data-testid="portfolio-detail-section-upload">
               <PortfolioIngestionPanel assessment={assessment} />

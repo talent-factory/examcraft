@@ -74,6 +74,7 @@ def test_llm_outage_keeps_the_previous_grade_and_requeues_only_failed_answers(
     grade = wf_db.query(Grade).order_by(Grade.id.desc()).first()
     grade.status = GradeStatus.APPROVED.value
     grade.points_awarded = 2.5
+    grade.reviewer_note = "Notiz Lehrperson EX52"
     wf_db.commit()
     grade_id, answer_id = grade.id, grade.attempt_answer_id
     monkeypatch.setattr(
@@ -90,6 +91,8 @@ def test_llm_outage_keeps_the_previous_grade_and_requeues_only_failed_answers(
     # The points stay, but an approved grade must be reviewed again, and the
     # submission must stop counting as fully reviewed (Moodle push, export).
     assert kept.status == GradeStatus.PROPOSED.value
+    # The teacher's note survives the failed regrade (EXAMCRAFT-52).
+    assert kept.reviewer_note == "Notiz Lehrperson EX52"
     submission = wf_db.get(Submission, kept.attempt_answer.attempt.submission_id)
     assert submission.grade_status != "fully_reviewed"
     job = wf_db.query(RegradeJob).filter_by(exam_id=exam_id).one()
@@ -382,6 +385,30 @@ def test_job_list_returns_the_newest_job_per_position(
     assert body[0]["status"] == "succeeded"
     assert body[0]["exam_question_id"] == eq.id
     assert body[0]["retryable"] is False
+
+
+def test_retry_is_blocked_on_free_tier_for_open_ended(
+    wf_db, wf_client, world, monkeypatch
+):
+    """EXAMCRAFT-49: the retry calls the LLM again, so ``llm_grading`` gates it;
+    no new job is created and the failed one stays retryable."""
+    inst, _, _ = world
+    _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    monkeypatch.setattr(regrade_task.regrade_exam_question, "max_retries", 0)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _failed_outcome()
+    )
+    failed = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
+    assert failed["status"] == "failed"
+    inst.subscription_tier = "free"
+    wf_db.commit()
+
+    retry = wf_client.post(_jobs_url(exam_id, f"/{failed['id']}/retry"))
+    assert retry.status_code == 402, retry.text
+    assert retry.json()["error_code"] == "auswertung_llm_grading_not_in_tier"
+    wf_db.expire_all()
+    assert wf_db.query(RegradeJob).filter_by(exam_id=exam_id).count() == 1
+    assert wf_client.get(_jobs_url(exam_id)).json()[0]["retryable"] is True
 
 
 def test_failed_job_is_retryable_and_retry_starts_a_new_job(

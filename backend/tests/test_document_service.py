@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch, AsyncMock
 from fastapi import UploadFile, HTTPException
 from io import BytesIO
 
+from services.document_processors.code_text import CODE_MIME_BY_EXTENSION
 from services.document_service import DocumentService
 from models.document import Document, DocumentStatus
 
@@ -42,7 +43,7 @@ class TestDocumentService:
         assert service.upload_dir == temp_upload_dir
         assert service.max_file_size == 50 * 1024 * 1024  # 50MB
         assert os.path.exists(temp_upload_dir)
-        assert len(service.supported_formats) == 5
+        assert len(service.supported_formats) == 5 + len(CODE_MIME_BY_EXTENSION)
 
     def test_supported_formats(self, document_service):
         """Test supported file formats"""
@@ -52,6 +53,7 @@ class TestDocumentService:
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
             "text/plain": ".txt",
             "text/markdown": ".md",
+            **{mime: ext for ext, mime in CODE_MIME_BY_EXTENSION.items()},
         }
 
         assert document_service.supported_formats == expected_formats

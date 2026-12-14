@@ -3,6 +3,7 @@
  *
  * Presentational component. All mutations flow through props.
  */
+import GitSourceInfo from './GitSourceInfo';
 import React, { useState } from 'react';
 import {
   Box,
@@ -441,6 +442,7 @@ const DocumentList: React.FC<DocumentListProps> = ({
                       )}
                     </Stack>
                   )}
+                  <GitSourceInfo source={doc.source} />
                 </TableCell>
 
                 {/* Tags */}

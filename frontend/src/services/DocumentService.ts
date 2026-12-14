@@ -7,6 +7,9 @@ import {
   DocumentListParams,
   DocumentListResponse,
   DocumentTag,
+  GitRepoTree,
+  GitImportJob,
+  GitImportRequest,
 } from '../types/document';
 import { AppError, AppErrorCode, ErrorParams, appErrorFromResponse } from '../errors';
 
@@ -132,6 +135,52 @@ export class DocumentService {
 
     if (!response.ok) {
       throw await appErrorFromResponse(response, 'documents_upload_failed');
+    }
+
+    return response.json();
+  }
+
+  /**
+   * Validate a public GitHub repository URL and fetch its file tree
+   * (EXAMCRAFT-274). Nothing is stored on the server.
+   */
+  static async inspectGitRepo(url: string): Promise<GitRepoTree> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/documents/git/inspect`, {
+      method: 'POST',
+      headers: this.getAuthHeaders(),
+      body: JSON.stringify({ url }),
+    });
+
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, 'documents_git_clone_failed');
+    }
+
+    return response.json();
+  }
+
+  /** Start the asynchronous import of selected repo files (EXAMCRAFT-275). */
+  static async startGitImport(body: GitImportRequest): Promise<GitImportJob> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/documents/git/import`, {
+      method: 'POST',
+      headers: this.getAuthHeaders(),
+      body: JSON.stringify(body),
+    });
+
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, 'documents_git_internal_error');
+    }
+
+    return response.json();
+  }
+
+  /** Poll the progress of a Git import (EXAMCRAFT-275). */
+  static async getGitImport(jobId: number): Promise<GitImportJob> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/documents/git/import/${jobId}`, {
+      headers: this.getAuthHeaders(),
+    });
+
+    if (!response.ok) {
+      throw await appErrorFromResponse(response, 'documents_git_internal_error');
     }
 
     return response.json();

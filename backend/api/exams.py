@@ -28,6 +28,7 @@ from utils.question_query import (
     run_list_query,
     validate_paging_and_sort,
 )
+from services import question_index_service as question_index
 from services import question_version_service as qvs
 from services.question_content import (
     content_of,
@@ -47,6 +48,7 @@ from utils.question_visibility import (
 from utils.exam_visibility import assert_exam_visible_for, filter_exams_for_user
 from services.ai_disclosure import AI_DISCLOSURE_HEADER
 from services.org_unit_service import get_user_accessible_org_unit_ids
+from services.auswertung_quotas import assert_llm_grading_allowed
 from services.point_utils import suggest_points
 from services.exam_export_service import (
     MarkdownExporter,
@@ -697,9 +699,37 @@ class ApprovedQuestionOptionOut(BaseModel):
     is_correct: bool
 
 
+class ApprovedQuestionGitSourceOut(BaseModel):
+    """Allowlisted Git provenance of a source document (EXAMCRAFT-277).
+
+    Deliberately omits internal fields of ``documents.source_info`` such as
+    ``git_import_job_id``.
+    """
+
+    type: str
+    repo_url: str
+    commit_sha: Optional[str] = None
+    path: Optional[str] = None
+
+
 class ApprovedQuestionSourceDocumentOut(BaseModel):
     id: int
     title: str
+    # None for uploaded documents.
+    source: Optional[ApprovedQuestionGitSourceOut] = None
+
+
+def _git_source_out(info: Optional[dict]) -> Optional[ApprovedQuestionGitSourceOut]:
+    if not isinstance(info, dict) or info.get("type") != "git":
+        return None
+    if not isinstance(info.get("repo_url"), str):
+        return None
+    return ApprovedQuestionGitSourceOut(
+        type="git",
+        repo_url=info["repo_url"],
+        commit_sha=info.get("commit_sha"),
+        path=info.get("path"),
+    )
 
 
 class ApprovedQuestionCompetencyOut(BaseModel):
@@ -1005,7 +1035,14 @@ async def get_approved_question(
                 question.id,
                 tenant_context.institution_id,
             )
-        source_documents = [{"id": doc.id, "title": doc.title} for doc in docs]
+        source_documents = [
+            {
+                "id": doc.id,
+                "title": doc.title,
+                "source": _git_source_out(doc.source_info),
+            }
+            for doc in docs
+        ]
 
     return ApprovedQuestionDetailOut(
         id=question.id,
@@ -1024,6 +1061,74 @@ async def get_approved_question(
         competency=_serialize_competency(content),
         source_documents=source_documents,
     )
+
+
+class SimilarQuestionOut(BaseModel):
+    """EXAMCRAFT-16: one hit of the semantic "similar questions" search."""
+
+    id: int
+    question_text: str
+    question_type: str
+    difficulty: str
+    topic: str
+    bloom_level: Optional[int] = None
+    similarity_score: float
+
+
+class SimilarQuestionsOut(BaseModel):
+    questions: List[SimilarQuestionOut]
+
+
+@router.get(
+    "/approved-questions/{question_id}/similar",
+    response_model=SimilarQuestionsOut,
+)
+async def get_similar_questions(
+    question_id: int,
+    request: Request,
+    limit: int = Query(5, ge=1, le=20),
+    current_user: User = Depends(require_permission("create_exams")),
+    db: Session = Depends(get_db),
+):
+    """EXAMCRAFT-16: approved questions similar in meaning, best match first.
+
+    The vector search is limited to the caller's institution; visibility,
+    archive and approval state are then checked against the database like in
+    the question pool. A question of a foreign institution is a 404. 503 if
+    the semantic index is not available (Core deployment, Qdrant outage).
+    """
+    locale = get_request_locale(request, current_user)
+    tenant_context = get_tenant_context(current_user)
+    query = db.query(QuestionReview).filter(QuestionReview.id == question_id)
+    question = TenantFilter.filter_by_tenant(
+        query, QuestionReview, tenant_context
+    ).first()
+    if question is None:
+        raise api_error(404, "approved_question_not_found", locale)
+
+    try:
+        hits = await question_index.find_similar(db, current_user, question, limit)
+    except question_index.IndexUnavailableError as exc:
+        logger.warning("similar questions unavailable for %s: %s", question_id, exc)
+        raise api_error(503, "approved_question_similar_unavailable", locale)
+
+    result = []
+    for hit, score in hits:
+        content = qvs.get_current_approved_version(hit)
+        if content is None:
+            continue
+        result.append(
+            SimilarQuestionOut(
+                id=hit.id,
+                question_text=content.question_text,
+                question_type=content.question_type,
+                difficulty=content.difficulty,
+                topic=content.topic,
+                bloom_level=content.bloom_level,
+                similarity_score=round(score, 4),
+            )
+        )
+    return SimilarQuestionsOut(questions=result)
 
 
 @router.get("/{exam_id}", response_model=ExamDetailOut)
@@ -2313,6 +2418,10 @@ def repin_and_regrade(
     )
     if not _exam_has_submissions(db, exam.id):
         raise api_error(409, "exams_repin_no_submissions", locale)
+    # The re-grade calls the LLM for open answers (EXAMCRAFT-49).
+    assert_llm_grading_allowed(
+        db=db, user=current_user, exam_id=exam.id, exam_question_id=eq_id
+    )
     eq = _get_exam_question_or_404(exam, eq_id, locale)
 
     reason = body.reason.strip()
@@ -2559,6 +2668,10 @@ def retry_regrade_job(
     if old is None:
         raise api_error(404, "exams_regrade_job_not_found", locale)
     eq_id = old.exam_question_id
+    # The retry calls the LLM again (EXAMCRAFT-49).
+    assert_llm_grading_allowed(
+        db=db, user=current_user, exam_id=exam.id, exam_question_id=eq_id
+    )
     # Same lock as the re-pin: concurrent retries queue up and the second one
     # sees the first one's job.
     db.query(ExamQuestion.id).filter(ExamQuestion.id == eq_id).with_for_update().first()

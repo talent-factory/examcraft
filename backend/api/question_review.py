@@ -41,6 +41,7 @@ from models.question_version import (
 from models.tag import Tag, QuestionTag
 from services import question_version_service as versions_svc
 from services.question_content import content_of
+from tasks.question_index_tasks import enqueue_question_sync
 from api.tags import TagOut
 from schemas.generation_metadata import GenerationMetadata
 from services.audit_service import AuditService
@@ -955,6 +956,7 @@ def _run_bulk(
     http_request: Request,
     locale: str,
     audit_fields: list[str] | None = None,
+    sync_index: bool = False,
 ) -> BulkActionResult:
     """Run ``apply(question)`` per question, each checked and committed on its own.
 
@@ -1053,6 +1055,8 @@ def _run_bulk(
         len(blocked),
         len(audit_failed),
     )
+    if sync_index:  # EXAMCRAFT-16: after the commits of all questions
+        enqueue_question_sync(*done)
     return BulkActionResult(done=done, blocked=blocked, audit_failed=audit_failed)
 
 
@@ -1151,6 +1155,7 @@ async def bulk_archive_questions(
         http_request,
         locale,
         audit_fields=["archived_at"],
+        sync_index=True,
     )
 
 
@@ -1191,6 +1196,7 @@ async def bulk_approve_questions(
         db,
         http_request,
         locale,
+        sync_index=True,
     )
 
 
@@ -1408,6 +1414,7 @@ async def approve_question(
             locale=locale,
         )
         db.commit()
+        enqueue_question_sync(question_id)  # EXAMCRAFT-16
         db.refresh(question)
 
         _audit_question(
@@ -1852,6 +1859,7 @@ async def withdraw_question_version(
             locale=locale,
         )
         db.commit()
+        enqueue_question_sync(question_id)  # EXAMCRAFT-16
         db.refresh(question)
         _audit_question(
             db,
@@ -2006,6 +2014,7 @@ async def archive_question(
             reason=request.reason or "Question archived",
         )
         db.commit()
+        enqueue_question_sync(question_id)  # EXAMCRAFT-16
         db.refresh(question)
         logger.info(f"Archived question {question_id} by {current_user.email}")
         return _attach_reviewer_info(question, db)
@@ -2048,6 +2057,7 @@ async def restore_question(
             reason="Question unarchived",
         )
         db.commit()
+        enqueue_question_sync(question_id)  # EXAMCRAFT-16
         db.refresh(question)
         logger.info(f"Restored question {question_id} by {current_user.email}")
         return _attach_reviewer_info(question, db)
@@ -2111,6 +2121,7 @@ async def delete_question(
         )
         if audit is None:
             raise api_error(500, "delete_failed", locale)
+        enqueue_question_sync(question_id)  # EXAMCRAFT-16 (removes the entry)
         logger.info(f"Hard-deleted question {question_id} by {current_user.email}")
         return {"deleted": True, "id": question_id}
     except HTTPException:
@@ -2175,6 +2186,7 @@ async def bulk_delete_questions(
                 blocked.append({"id": qid, "reason": t("delete_failed", locale=locale)})
                 continue
             deleted.append(qid)
+            enqueue_question_sync(qid)  # EXAMCRAFT-16 (removes the entry)
         logger.info(f"Bulk-deleted {len(deleted)} questions by {current_user.email}")
         return {"deleted": deleted, "blocked": blocked}
     except Exception as e:

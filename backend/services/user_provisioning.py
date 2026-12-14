@@ -183,7 +183,8 @@ def get_or_provision_user(db: Session, claims: Dict[str, Any]) -> tuple[User, bo
         is_email_verified=verified,
         is_superuser=False,
         registration_method="zitadel",
-        avatar_url=claims.get("picture"),
+        # avatar_url is set by sync_idp_avatar after a checked download only
+        # (EXAMCRAFT-36); never store the unchecked claim here.
     )
     db.add(user)
     try:

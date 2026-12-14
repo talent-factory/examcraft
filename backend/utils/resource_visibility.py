@@ -42,6 +42,9 @@ RESOURCE_READ_ALL_PERMISSIONS: Mapping[str, str] = MappingProxyType(
         "exams": "exams:read_all",
         "competencies": "competencies:read_all",
         "portfolio_templates": "portfolio_templates:read_all",
+        # EXAMCRAFT-61: admin read access to every portfolio assessment of the
+        # institution (read-only, opt-in like portfolio_templates:read_all).
+        "portfolio_assessments": "portfolio_assessments:read_all",
     }
 )
 

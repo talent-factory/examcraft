@@ -55,3 +55,27 @@ export interface FrameworkUpdatePayload {
   visibility?: FrameworkVisibility;
   org_unit_id?: number | null;
 }
+
+// EXAMCRAFT-17: HK coverage report (GET /competency-frameworks/{id}/coverage).
+export type CoverageStatus = 'approved' | 'all';
+
+export interface LnDistribution {
+  total: number;
+  by_ln: Record<'1' | '2' | '3' | '4', number>;
+  unspecified: number;
+}
+
+export interface CompetencyCoverage extends LnDistribution {
+  id: number;
+  code: string;
+  title: string;
+  position: number;
+}
+
+export interface FrameworkCoverage {
+  framework_id: number;
+  status: CoverageStatus;
+  competencies: CompetencyCoverage[];
+  unassigned: LnDistribution;
+  total: number;
+}

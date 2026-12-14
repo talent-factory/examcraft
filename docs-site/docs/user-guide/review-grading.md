@@ -50,7 +50,9 @@ Jede Karte zeigt:
 
 ![Bulk-Approve — Dialog](../screenshots/review-grading/review-queue-bulk.png)
 
-Klicken Sie auf **Alle übernehmen** oder wählen Sie mehrere Karten per Checkbox und nutzen Sie **Auswahl übernehmen**. Im Dialog lässt sich ein Konfidenz-Schwellenwert setzen — nur Vorschläge ab diesem Wert werden übernommen, unsichere Fälle bleiben zur manuellen Prüfung.
+Wählen Sie die Karten, die Sie angesehen haben, per Checkbox und klicken Sie auf **Auswahl übernehmen**. Es werden nur die ausgewählten Vorschläge übernommen; eine Übernahme allein nach Konfidenz gibt es nicht. Die Sammelübernahme ist ab dem Tarif Professional verfügbar.
+
+Eine Karte gilt als angesehen, wenn sie rund anderthalb Sekunden deutlich im Bild bleibt; flüchtiges Vorbeiscrollen zählt nicht. Bis dahin trägt die Karte den Hinweis «Noch nicht angesehen» und ihre Checkbox ist gesperrt. Das Ansehen wird pro Person gespeichert; ein Neu-Bewerten oder ein erneuter Import setzt es zurück.
 
 ## Manueller Override für MC und Wahr/Falsch
 

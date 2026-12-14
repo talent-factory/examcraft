@@ -194,6 +194,7 @@ def test_keine_dynamischen_codes_ohne_konstante():
         "core/backend/api/admin.py",  # TransferError.code
         "core/backend/utils/document_visibility.py",  # detail_key-Parameter
         "core/backend/api/submissions.py",  # ImportDriverError.code
+        "core/backend/api/documents.py",  # GitImportError.code (EXAMCRAFT-274)
         "premium/backend/api/v1/wizard.py",  # WizardServiceError.code
         "premium/backend/api/v1/portfolio_assessments.py",  # PortfolioAssessmentValidationError.code
     }

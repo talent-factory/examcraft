@@ -18,6 +18,7 @@ from sqlalchemy import text
 import pytest
 from fastapi.testclient import TestClient
 
+from api.gdpr import _missing_sections
 from database import get_db
 from main import app
 from models.auth import AuditLog, Institution, User, UserStatus
@@ -123,6 +124,13 @@ def gdpr_test_user(db):
     return user
 
 
+@pytest.fixture(autouse=True)
+def _zitadel_delete_mocked():
+    """Zitadel-Löschung mocken: das Test-Konto hat eine ``zitadel_sub``."""
+    with patch("services.gdpr_deletion_service.delete_zitadel_user", return_value=True):
+        yield
+
+
 def test_export_data_returns_200(test_client, gdpr_test_user):
     headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
 
@@ -222,6 +230,8 @@ def test_delete_account_now_wrong_password_returns_401(test_client, gdpr_test_us
 
 
 def test_delete_account_now_success(test_client, gdpr_test_user, db):
+    gdpr_test_user.zitadel_sub = "sub-gdpr-flow"
+    db.commit()
     headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
     user_id = gdpr_test_user.id
 
@@ -237,6 +247,28 @@ def test_delete_account_now_success(test_client, gdpr_test_user, db):
 
     db.expire_all()
     assert db.get(User, user_id) is None
+
+
+def test_delete_account_now_returns_500_without_zitadel_sub(
+    test_client, gdpr_test_user, db
+):
+    """Ohne ``zitadel_sub`` bricht die Löschung ab, das Konto bleibt bestehen."""
+    gdpr_test_user.zitadel_sub = None
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+    user_id = gdpr_test_user.id
+
+    response = test_client.request(
+        "DELETE",
+        "/api/v1/gdpr/delete-account-now",
+        params={"password": "testpassword123"},
+        headers=headers,
+    )
+
+    assert response.status_code == 500
+    assert response.json()["error_code"] == "gdpr_deletion_failed"
+    db.expire_all()
+    assert db.get(User, user_id) is not None
 
 
 def test_delete_account_now_returns_500_when_fail_closed_audit_log_fails(
@@ -258,6 +290,8 @@ def test_delete_account_now_returns_500_when_fail_closed_audit_log_fails(
     Instanz. Der Patch bleibt trotzdem auf dem Service: er trifft den echten
     Fail-Closed-Pfad statt ihn wegzumocken, und der Preis eines Fehlgriffs
     wäre hier besonders hoch."""
+    gdpr_test_user.zitadel_sub = "sub-gdpr-failclosed"
+    db.commit()
     headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
     user_id = gdpr_test_user.id
 
@@ -782,8 +816,6 @@ def test_export_data_audit_entry_lists_all_missing_sections_sorted(
 
 def test_missing_sections_only_counts_unavailable_markers():
     """EXAMCRAFT-253: only dicts with status "unavailable" count as missing."""
-    from api.gdpr import _missing_sections
-
     assert _missing_sections(
         {
             "b": {"status": "unavailable", "reason": "export_failed"},
@@ -886,3 +918,125 @@ def test_json_size_rejects_nan():
 
     with pytest.raises(ValueError):
         _json_size({"x": float("nan")})
+
+
+def _png_bytes() -> bytes:
+    from io import BytesIO
+
+    from PIL import Image
+
+    out = BytesIO()
+    Image.new("RGBA", (8, 8), (10, 20, 30, 255)).save(out, format="PNG")
+    return out.getvalue()
+
+
+def test_export_data_without_avatar_has_null_avatar(test_client, gdpr_test_user):
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["data"]["user_profile"]["avatar"] is None
+
+
+def test_export_data_includes_avatar_image_and_url(test_client, db, gdpr_test_user):
+    import base64
+    from datetime import datetime, timezone
+
+    png = _png_bytes()
+    gdpr_test_user.avatar_data = png
+    gdpr_test_user.avatar_content_type = "image/png"
+    gdpr_test_user.avatar_source = "idp"
+    gdpr_test_user.avatar_url = "https://idp.example/pic.png"
+    gdpr_test_user.avatar_updated_at = datetime.now(timezone.utc)
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    avatar = response.json()["data"]["user_profile"]["avatar"]
+    assert avatar["source"] == "idp"
+    assert avatar["content_type"] == "image/png"
+    assert avatar["avatar_url"] == "https://idp.example/pic.png"
+    assert avatar["encoding"] == "base64"
+    assert base64.b64decode(avatar["data"]) == png
+
+
+def test_export_data_avatar_url_only_has_no_image_data(test_client, db, gdpr_test_user):
+    gdpr_test_user.avatar_url = "https://idp.example/pic.png"
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    avatar = response.json()["data"]["user_profile"]["avatar"]
+    assert avatar["avatar_url"] == "https://idp.example/pic.png"
+    assert avatar["data"] is None
+
+
+def test_export_data_oversized_avatar_is_marked_and_audited(
+    test_client, db, gdpr_test_user
+):
+    gdpr_test_user.avatar_data = b"x" * 11
+    gdpr_test_user.avatar_content_type = "image/png"
+    gdpr_test_user.avatar_source = "upload"
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    with patch("api.gdpr.AVATAR_EXPORT_MAX_BYTES", 10):
+        response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    avatar = response.json()["data"]["user_profile"]["avatar"]
+    assert avatar["status"] == "unavailable"
+    assert avatar["reason"] == "too_large"
+    assert avatar["data"] is None
+    _assert_export_audit_marker(db, gdpr_test_user.id, ["user_profile.avatar"])
+
+
+def test_export_data_continues_when_avatar_export_fails(
+    test_client, db, gdpr_test_user
+):
+    gdpr_test_user.avatar_source = "upload"
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    with patch("api.gdpr.base64.b64encode", side_effect=RuntimeError("boom")):
+        gdpr_test_user.avatar_data = b"png"
+        db.commit()
+        response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    avatar = response.json()["data"]["user_profile"]["avatar"]
+    assert avatar == {"status": "unavailable", "reason": "export_failed"}
+    _assert_export_audit_marker(db, gdpr_test_user.id, ["user_profile.avatar"])
+
+
+def test_missing_sections_reports_nested_avatar_marker_sorted():
+    marker = {"status": "unavailable", "reason": "export_failed"}
+    data = {
+        "user_profile": {"avatar": marker},
+        "exams": marker,
+        "zitadel_profile": marker,
+    }
+
+    assert _missing_sections(data) == [
+        "exams",
+        "user_profile.avatar",
+        "zitadel_profile",
+    ]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {},
+        {"user_profile": None},
+        {"user_profile": {"avatar": None}},
+        {"user_profile": {"avatar": {"source": "idp", "data": "AAAA"}}},
+    ],
+)
+def test_missing_sections_ignores_healthy_avatar(data):
+    assert _missing_sections(data) == []

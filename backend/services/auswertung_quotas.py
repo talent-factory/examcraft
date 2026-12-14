@@ -36,6 +36,8 @@ from sqlalchemy.orm import Session
 
 from config.features import SubscriptionTier
 from models.auth import Institution, User
+from models.exam import ExamQuestion
+from models.question_version import QuestionVersion
 from models.submission import ImportJob, Submission
 
 
@@ -259,6 +261,44 @@ def assert_review_bulk_allowed(user: User) -> None:
             tier=limits.tier,
             upgrade_to="professional",
         )
+
+
+def assert_llm_grading_allowed(
+    *, db: Session, user: User, exam_id: int, exam_question_id: int | None = None
+) -> None:
+    """LLM grading of open-ended answers is Starter+ (``llm_grading``).
+
+    Checked where the grading is triggered (result import, re-grade), before
+    anything is queued or sent to the model. Exams without open-ended
+    questions never call the LLM, so they stay importable on every tier.
+    With ``exam_question_id`` (single-position re-grade) only that position's
+    type counts, so a choice question can still be re-graded on Free.
+    """
+    limits = get_limits_for_user(user)
+    if limits.llm_grading:
+        return
+    query = (
+        db.query(ExamQuestion.id)
+        .join(QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id)
+        .filter(
+            ExamQuestion.exam_id == exam_id,
+            QuestionVersion.question_type == "open_ended",
+        )
+    )
+    if exam_question_id is not None:
+        query = query.filter(ExamQuestion.id == exam_question_id)
+    has_open_ended = query.first() is not None
+    if not has_open_ended:
+        return
+    raise _http_402(
+        error_code="auswertung_llm_grading_not_in_tier",
+        message=(
+            "Die KI-Bewertung offener Fragen ist im Tier "
+            f"'{limits.label}' nicht enthalten. Upgrade auf Starter oder höher."
+        ),
+        tier=limits.tier,
+        upgrade_to="starter",
+    )
 
 
 def assert_custom_grading_schemes_allowed(user: User) -> None:

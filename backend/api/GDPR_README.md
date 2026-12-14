@@ -164,13 +164,13 @@ class User(Base):
 
 ```bash
 # Run all GDPR tests
-pytest backend/tests/test_gdpr_api.py -v
+pytest --no-cov backend/tests/test_gdpr_api.py -v
 
 # Run specific test class
-pytest backend/tests/test_gdpr_api.py::TestGDPRDataExport -v
+pytest --no-cov backend/tests/test_gdpr_api.py::TestGDPRDataExport -v
 
 # Run specific test
-pytest backend/tests/test_gdpr_api.py::TestGDPRDataExport::test_export_user_data_success -v
+pytest --no-cov backend/tests/test_gdpr_api.py::TestGDPRDataExport::test_export_user_data_success -v
 ```
 
 ### Test Coverage
@@ -336,8 +336,8 @@ ALTER TABLE users ADD COLUMN scheduled_deletion_date TIMESTAMP WITH TIME ZONE;
 ## Support
 
 For GDPR-related questions or data requests, contact:
-- Email: support@examcraft.ai
-- Data Protection Officer: dpo@examcraft.ai
+- Email: support@talent-factory.ch
+- Data Protection Officer: privacy@talent-factory.ch
 
 ## References
 

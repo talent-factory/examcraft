@@ -25,34 +25,18 @@ from models.exam import Exam, ExamQuestion, ExamStatus
 
 
 def _make_committable_session(test_engine, slug: str, email: str):
-    """Yield a committable Session and clean its Institution+User on teardown.
+    """Yield a Session whose commits stay inside a rolled-back transaction.
 
-    Endpoints under test call session.commit() — the ``test_db`` fixture from
-    conftest.py has no SAVEPOINT mode, since a SAVEPOINT variant breaks
-    optimistic-locking tests (updated_at refresh behavior). So we stick with
-    a "real" session without an outer transaction. To avoid pollution for
-    other test files (test_quota_enforcement_integration,
-    test_profile_permissions_and_institution and others, which query
-    ``Institution.first()``), we explicitly delete the Institution/User rows
-    created specifically for this test class on teardown.
+    Endpoints under test call session.commit(). ``isolated_session`` maps that
+    onto a SAVEPOINT of an outer transaction that is rolled back after the
+    test, so the Institution/User rows of the test class never reach tests
+    that query ``Institution.first()`` (EXAMCRAFT-282). ``slug`` and ``email``
+    are kept for the call sites.
     """
-    from sqlalchemy.orm import sessionmaker
-    from models.auth import Institution, User
+    from tests.db_isolation import isolated_session
 
-    TestSession = sessionmaker(bind=test_engine)
-    session = TestSession()
-    try:
+    with isolated_session(test_engine) as session:
         yield session
-    finally:
-        session.rollback()  # in case the last test had an open transaction
-        try:
-            session.query(User).filter(User.email == email).delete()
-            session.query(Institution).filter(Institution.slug == slug).delete()
-            session.commit()
-        except Exception:
-            session.rollback()
-        finally:
-            session.close()
 
 
 def make_user(test_db: Session, institution_id: int, suffix: str = "1") -> User:
@@ -2968,12 +2952,10 @@ class TestDocumentsWithQuestionsEndpoint:
 
     @pytest.fixture
     def dwq_db(self, test_engine):
-        from sqlalchemy.orm import sessionmaker
+        from tests.db_isolation import isolated_session
 
-        TestSession = sessionmaker(bind=test_engine)
-        session = TestSession()
-        yield session
-        session.close()
+        with isolated_session(test_engine) as session:
+            yield session
 
     @pytest.fixture
     def dwq_institution(self, dwq_db):
@@ -3158,12 +3140,10 @@ class TestApprovedQuestionsDocumentFilter:
 
     @pytest.fixture
     def aqdf_db(self, test_engine):
-        from sqlalchemy.orm import sessionmaker
+        from tests.db_isolation import isolated_session
 
-        TestSession = sessionmaker(bind=test_engine)
-        session = TestSession()
-        yield session
-        session.close()
+        with isolated_session(test_engine) as session:
+            yield session
 
     @pytest.fixture
     def aqdf_institution(self, aqdf_db):
@@ -3409,12 +3389,10 @@ class TestApprovedQuestionsFacetsAndSort:
 
     @pytest.fixture
     def aqfs_db(self, test_engine):
-        from sqlalchemy.orm import sessionmaker
+        from tests.db_isolation import isolated_session
 
-        TestSession = sessionmaker(bind=test_engine)
-        session = TestSession()
-        yield session
-        session.close()
+        with isolated_session(test_engine) as session:
+            yield session
 
     @pytest.fixture
     def aqfs_institution(self, aqfs_db):
@@ -3794,12 +3772,10 @@ class TestAutoFillDocumentFilter:
 
     @pytest.fixture
     def afdf_db(self, test_engine):
-        from sqlalchemy.orm import sessionmaker
+        from tests.db_isolation import isolated_session
 
-        TestSession = sessionmaker(bind=test_engine)
-        session = TestSession()
-        yield session
-        session.close()
+        with isolated_session(test_engine) as session:
+            yield session
 
     @pytest.fixture
     def afdf_institution(self, afdf_db):
@@ -4029,6 +4005,51 @@ class TestApprovedQuestionDetail(
         assert response.status_code == 200
         docs = response.json()["source_documents"]
         assert any(d["id"] == doc.id for d in docs)
+
+    def test_detail_source_documents_carry_git_provenance(
+        self, exam_client, exam_db, exam_institution, exam_user
+    ):
+        """Git-imported source documents expose their provenance (path), uploads None."""
+        from models.document import Document
+        from models.question_review import QuestionSourceDocument
+
+        q = self._make_question(exam_db, exam_institution.id, exam_user.id)
+        git_info = {
+            "type": "git",
+            "repo_url": "https://github.com/acme/course",
+            "branch": "main",
+            "commit_sha": "abcdef1234567890",
+            "path": "docs/intro.md",
+            "git_import_job_id": 99,
+        }
+        ids = {}
+        for name, info in (("intro.md", git_info), ("upload.pdf", None)):
+            doc = Document(
+                filename=name,
+                original_filename=name,
+                file_path=f"/tmp/{name}",
+                file_size=10,
+                mime_type="application/pdf",
+                institution_id=exam_institution.id,
+                user_id=exam_user.id,
+                source_info=info,
+            )
+            exam_db.add(doc)
+            exam_db.flush()
+            exam_db.add(QuestionSourceDocument(question_id=q.id, document_id=doc.id))
+            ids[name] = doc.id
+        exam_db.commit()
+
+        response = exam_client.get(f"/api/v1/exams/approved-questions/{q.id}")
+        assert response.status_code == 200
+        by_id = {d["id"]: d for d in response.json()["source_documents"]}
+        expected = {
+            k: v
+            for k, v in git_info.items()
+            if k not in ("branch", "git_import_job_id")
+        }
+        assert by_id[ids["intro.md"]]["source"] == expected
+        assert by_id[ids["upload.pdf"]]["source"] is None
 
     def test_detail_404_for_missing(self, exam_client):
         """Unknown id → 404."""

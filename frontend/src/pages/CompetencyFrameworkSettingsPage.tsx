@@ -21,6 +21,7 @@ import type {
   FrameworkCreatePayload,
 } from '../types/competencyFramework';
 import CompetencyFrameworkCard from '../components/competencyFrameworks/CompetencyFrameworkCard';
+import CompetencyCoverageDialog from '../components/competencyFrameworks/CompetencyCoverageDialog';
 import CompetencyFrameworkForm from '../components/competencyFrameworks/CompetencyFrameworkForm';
 import { useActivityHeartbeat } from '../hooks/useActivityHeartbeat';
 
@@ -44,6 +45,7 @@ const CompetencyFrameworkSettingsPage: React.FC = () => {
   const [filter, setFilterState] = useState<FilterMode>(loadFilter);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<CompetencyFramework | null>(null);
+  const [coverageFor, setCoverageFor] = useState<CompetencyFramework | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const setFilter = (value: FilterMode | null) => {
@@ -171,6 +173,7 @@ const CompetencyFrameworkSettingsPage: React.FC = () => {
               framework={fw}
               canManage={canManage(fw)}
               onEdit={openEdit}
+              onShowCoverage={setCoverageFor}
               onArchiveToggle={(f) => archiveMutation.mutate(f)}
             />
           ))}
@@ -203,6 +206,8 @@ const CompetencyFrameworkSettingsPage: React.FC = () => {
           />
         </DialogContent>
       </Dialog>
+
+      <CompetencyCoverageDialog framework={coverageFor} onClose={() => setCoverageFor(null)} />
     </Box>
   );
 };

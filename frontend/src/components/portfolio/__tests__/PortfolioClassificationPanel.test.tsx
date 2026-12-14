@@ -15,7 +15,6 @@ import type {
   PortfolioAssessmentDetail,
   PortfolioAssessmentJob,
   PortfolioDocument,
-  PortfolioTemplate,
   PortfolioTemplatePhase,
 } from '../../../types/portfolio';
 
@@ -34,7 +33,6 @@ jest.mock('../../../api/portfolioApi', () => {
   return {
     ...actual,
     portfolioApi: {
-      getTemplate: jest.fn(),
       startClassification: jest.fn(),
       updateDocumentPhase: jest.fn(),
       confirmClassification: jest.fn(),
@@ -57,21 +55,6 @@ function phase(id: string, position: number, name: string): PortfolioTemplatePha
 }
 
 const PHASES = [phase('p-2', 1, 'Umsetzung'), phase('p-1', 0, 'Planung'), phase('p-3', 2, 'Reflexion')];
-
-const TEMPLATE: PortfolioTemplate = {
-  id: 't-1',
-  name: 'IPA',
-  description: null,
-  visibility: 'private',
-  org_unit_id: null,
-  institution_id: 1,
-  created_by: 1,
-  version: 1,
-  is_active: true,
-  created_at: null,
-  updated_at: null,
-  phases: PHASES,
-};
 
 function doc(
   id: number,
@@ -113,6 +96,7 @@ function assessment(
     job,
     documents,
     phase_results: [],
+    template_phases: PHASES,
     overall_grade: null,
   };
 }
@@ -157,7 +141,6 @@ const templateLoaded = () => screen.findByTestId('portfolio-classification-group
 beforeEach(() => {
   jest.resetAllMocks();
   mockPermissions = new Set(['portfolio_assessments:manage']);
-  api.getTemplate.mockResolvedValue(TEMPLATE);
 });
 
 describe('groupPortfolioDocuments', () => {
@@ -373,7 +356,12 @@ describe('PortfolioClassificationPanel', () => {
       await screen.findByText('Es sind noch nicht alle Dateien einer Phase zugeordnet.'),
     ).toBeInTheDocument();
     const row = screen.getByTestId('portfolio-classification-row-3');
-    expect(row).toHaveAttribute('data-flagged', 'true');
+    await waitFor(() =>
+      expect(screen.getByTestId('portfolio-classification-row-3')).toHaveAttribute(
+        'data-flagged',
+        'true',
+      ),
+    );
     expect(within(row).getByText('Beim Bestätigen noch ohne Phase')).toBeInTheDocument();
     expect(screen.getByTestId('portfolio-classification-row-1')).not.toHaveAttribute('data-flagged');
 
@@ -432,16 +420,6 @@ describe('PortfolioClassificationPanel', () => {
     expect(screen.queryByTestId('portfolio-classification-start')).not.toBeInTheDocument();
     expect(screen.queryByTestId('portfolio-classification-confirm')).not.toBeInTheDocument();
     await templateLoaded();
-    expect(screen.getByTestId('portfolio-classification-phase-1')).toBeDisabled();
-  });
-
-  it('meldet ein nicht ladbares Template und gruppiert dann unter «Unbekannte Phase»', async () => {
-    api.getTemplate.mockRejectedValue(new AppError('portfolio_template_not_found', 'x', 404));
-    renderPanel(assessment(PROPOSED));
-    expect(
-      await screen.findByText(/Die Phasen des Templates konnten nicht geladen werden/),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('portfolio-classification-group-unknown')).toBeInTheDocument();
     expect(screen.getByTestId('portfolio-classification-phase-1')).toBeDisabled();
   });
 

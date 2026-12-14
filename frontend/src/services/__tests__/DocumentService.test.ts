@@ -920,3 +920,31 @@ describe('DocumentService', () => {
     });
   });
 });
+
+describe('DocumentService.inspectGitRepo', () => {
+  beforeEach(() => mockFetch.mockReset());
+
+  it('POSTs the URL to the git inspect endpoint and returns the tree', async () => {
+    const tree = { owner: 'o', repo: 'r', files: [], total_files: 0, max_file_bytes: 1 };
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => tree } as Response);
+
+    await expect(DocumentService.inspectGitRepo('https://github.com/o/r')).resolves.toEqual(tree);
+
+    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/api\/v1\/documents\/git\/inspect$/);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual({ url: 'https://github.com/o/r' });
+  });
+
+  it('throws an AppError with the backend code on failure', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      json: async () => ({ detail: 'x', error_code: 'documents_git_repo_unavailable' }),
+    } as Response);
+
+    await expect(DocumentService.inspectGitRepo('https://github.com/o/x')).rejects.toMatchObject({
+      code: 'documents_git_repo_unavailable',
+    });
+  });
+});

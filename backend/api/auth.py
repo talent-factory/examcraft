@@ -80,7 +80,9 @@ class UserProfileResponse(BaseModel):
     institution_name: Optional[str]
     institution: Optional[InstitutionResponse] = None
     oauth_provider: Optional[str] = None  # OAuth provider (google, microsoft, etc.)
-    avatar_url: Optional[str] = None  # Profile picture URL (from OAuth or uploaded)
+    avatar_url: Optional[str] = (
+        None  # IdP sync change marker only, not a displayable URL
+    )
     avatar_updated_at: Optional[str] = None  # Cache-buster for the stored picture
     avatar_source: Optional[str] = None  # "idp" or "upload"
     preferred_language: Optional[str] = None

@@ -8,6 +8,7 @@ import os
 from unittest.mock import Mock, patch, mock_open
 
 from services.docling_service import DoclingService, DocumentChunk, ProcessedDocument
+from services.document_processors.code_text import CODE_MIME_BY_EXTENSION
 from services.document_processors.legacy_processor import LegacyProcessor
 
 
@@ -25,7 +26,8 @@ class TestLegacyProcessor:
 
         assert processor.chunk_size == 500
         assert processor.chunk_overlap == 50
-        assert len(processor.supported_types) == 5
+        # 5 document formats plus the code and notebook types (EXAMCRAFT-276)
+        assert len(processor.supported_types) == 5 + len(CODE_MIME_BY_EXTENSION)
         assert "application/pdf" in processor.supported_types
         assert "text/plain" in processor.supported_types
 

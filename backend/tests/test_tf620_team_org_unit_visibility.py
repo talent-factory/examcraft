@@ -21,6 +21,7 @@ in ``test_document_visibility.py``.
 """
 
 import asyncio
+import uuid
 
 import pytest
 from fastapi import HTTPException, UploadFile
@@ -46,10 +47,10 @@ def _run(coro):
 
 
 def _institution(db, iid, slug):
+    """``iid`` is only a label: ids come from the sequence (EXAMCRAFT-83)."""
     inst = Institution(
-        id=iid,
         name=f"Inst {iid}",
-        slug=slug,
+        slug=f"{slug}-{uuid.uuid4().hex[:8]}",
         subscription_tier="professional",
         max_users=10,
         max_documents=100,
@@ -61,9 +62,9 @@ def _institution(db, iid, slug):
 
 
 def _user(db, uid, email, institution_id):
+    """``uid`` is only a label: ids come from the sequence (EXAMCRAFT-83)."""
     user = User(
-        id=uid,
-        email=email,
+        email=f"{uuid.uuid4().hex[:8]}-{email}",
         first_name="F",
         last_name="L",
         password_hash="x",
@@ -95,7 +96,6 @@ def _team_tree(db, institution_id):
 
 def _doc(db, did, owner_id, institution_id, visibility, org_unit_id=None):
     doc = Document(
-        id=did,
         filename=f"{did}.pdf",
         original_filename=f"{did}.pdf",
         file_path=f"/tmp/{did}.pdf",
@@ -168,7 +168,6 @@ def team_data(test_db):
 def test_team_visibility_requires_org_unit_id_at_db_level(test_db):
     inst = _institution(test_db, 7210, "tf620-constraint")
     doc = Document(
-        id=7210,
         filename="x.pdf",
         original_filename="x.pdf",
         file_path="/tmp/x.pdf",
@@ -194,7 +193,6 @@ def test_org_unit_id_set_without_team_visibility_rejected_at_db_level(test_db):
     test_db.add(abteilung)
     test_db.commit()
     doc = Document(
-        id=7211,
         filename="x.pdf",
         original_filename="x.pdf",
         file_path="/tmp/x.pdf",

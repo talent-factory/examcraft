@@ -8,6 +8,7 @@ interface Props {
   canManage: boolean;
   onEdit: (fw: CompetencyFramework) => void;
   onArchiveToggle: (fw: CompetencyFramework) => void;
+  onShowCoverage?: (fw: CompetencyFramework) => void;
 }
 
 const CompetencyFrameworkCard: React.FC<Props> = ({
@@ -15,6 +16,7 @@ const CompetencyFrameworkCard: React.FC<Props> = ({
   canManage,
   onEdit,
   onArchiveToggle,
+  onShowCoverage,
 }) => {
   const { t } = useTranslation();
 
@@ -55,6 +57,14 @@ const CompetencyFrameworkCard: React.FC<Props> = ({
                 </Tooltip>
               );
             })}
+          </Box>
+        )}
+
+        {onShowCoverage && framework.competencies.length > 0 && (
+          <Box sx={{ mt: 2 }}>
+            <Button size="small" onClick={() => onShowCoverage(framework)}>
+              {t('competencyFrameworks.coverage.coverage')}
+            </Button>
           </Box>
         )}
 

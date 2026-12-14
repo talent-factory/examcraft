@@ -26,12 +26,12 @@ from services.auth_service import ACCESS_TOKEN_EXPIRE_MINUTES
 # content changes — two independent literals that must not drift apart.
 REVIEW_NOTICE = (
     "Freigegeben durch die interne Datenschutzbeauftragte der Talent "
-    "Factory GmbH (Stand: September 2026). Dieses Dokument basiert auf "
+    "Factory GmbH (Stand: Dezember 2026). Dieses Dokument basiert auf "
     "gängigen DSGVO-Vorlagen (u. a. DSK-Struktur) und ersetzt keine "
     "individuelle Rechtsberatung für den Einzelfall."
 )
 
-_LAST_UPDATED = "Stand: September 2026"
+_LAST_UPDATED = "Stand: Dezember 2026"
 
 
 @dataclass(frozen=True)
@@ -310,6 +310,15 @@ def _build_tom() -> ComplianceDocument:
                 "beschränkt den Datenzugriff auf das jeweils erforderliche "
                 "Mass je Rolle (Lehrperson, Institutions-Admin, Superuser); "
                 "Mandantentrennung erfolgt auf Institutionsebene.",
+                "Git-Import: Der Abruf öffentlicher Repositories ist auf "
+                "github.com über https ohne Redirects fixiert und erfolgt "
+                "ohne Zugangsdaten. Git läuft mit deaktivierten Hooks und "
+                "ohne Symlinks; der Klon erfolgt ohne Checkout in ein "
+                "temporäres Verzeichnis, das nach dem Vorgang gelöscht wird. "
+                "Grösse, Dateianzahl, Dateigrösse, Laufzeit und Parallelität "
+                "sind begrenzt. Zusätzlich wird geprüft, dass der Host auf "
+                "öffentliche Adressen aufgelöst wird (Zusatzmassnahme, kein "
+                "vollständiger Schutz gegen DNS-Rebinding).",
             ),
         ),
         ComplianceSection(
@@ -398,6 +407,15 @@ def _build_tom() -> ComplianceDocument:
                 "Identitätsdienstes werden 30 Tage aufbewahrt; nach einer "
                 "Wiederherstellung werden Löschlauf und Feldlöschung erneut "
                 "ausgeführt.",
+                "Git-Import: Beendete Importaufträge (Repository-URL, "
+                "Branch, Commit, ausgewählte Dateipfade, Ergebnisse) werden "
+                "90 Tage nach Abschluss durch einen täglichen, geplanten "
+                "Systemlauf gelöscht; laufende Aufträge bleiben unberührt. "
+                "Die Herkunftsangabe am importierten Dokument folgt dem "
+                "Dokument. Der Audit-Protokolleintrag des Imports enthält "
+                "keinen Dateipfad; eine allgemeine Aufbewahrungsfrist für "
+                "das Audit-Protokoll ist noch nicht festgelegt und wird "
+                "separat geklärt (EXAMCRAFT-297).",
                 "Über die Kontolöschung hinausgehende, generelle "
                 "Aufbewahrungsfristen für einzelne Datenkategorien während "
                 "der laufenden Vertragslaufzeit sind derzeit nicht separat "

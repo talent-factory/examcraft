@@ -15,6 +15,7 @@ from models.auth import User
 from models.document import Document, DocumentStatus, DocumentVisibility
 from models.tag import DocumentPersonalTag, DocumentTag, Tag
 from errors import api_error
+from services.document_processors.code_text import CODE_MIME_TYPES
 from services.translation_service import get_request_locale
 
 # Status-group → enum-set mapping (DocumentStatus carries new + legacy values).
@@ -33,6 +34,9 @@ MIME_FAMILIES = {
     ],
     "markdown": ["text/markdown"],
     "text": ["text/plain"],
+    # Source files and notebooks: derived from the processor's MIME routing
+    # table so newly supported extensions appear in the filter automatically.
+    "code": sorted(CODE_MIME_TYPES),
 }
 
 

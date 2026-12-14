@@ -178,6 +178,27 @@ def test_repin_without_submissions_points_to_adopt(wf_db, wf_client, world):
     assert "exams_repin_no_submissions" in resp.text
 
 
+def test_repin_is_blocked_on_free_tier_for_open_ended(wf_db, wf_client, world):
+    """EXAMCRAFT-49: the re-grade calls the LLM, so ``llm_grading`` gates it;
+    nothing changes (pin, grades, no job)."""
+    q, exam_id, eq, sub, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    inst, _, _ = world
+    inst.subscription_tier = "free"
+    wf_db.commit()
+    grade = wf_db.query(Grade).order_by(Grade.id.desc()).first()
+    before = (grade.status, grade.points_awarded)
+
+    resp = wf_client.post(
+        _url(exam_id, eq.id), json={"target_version_id": v2.id, "reason": "Fehler"}
+    )
+    assert resp.status_code == 402, resp.text
+    assert resp.json()["error_code"] == "auswertung_llm_grading_not_in_tier"
+    wf_db.expire_all()
+    assert wf_db.get(ExamQuestion, eq.id).question_version_id == v1.id
+    grade = wf_db.get(Grade, grade.id)
+    assert (grade.status, grade.points_awarded) == before
+
+
 def test_repin_requires_both_permissions(wf_db, wf_client, world):
     inst, _, _ = world
     _, exam_id, eq, _, v1, v2, exam_user = _prepare(
@@ -600,7 +621,7 @@ def test_repin_resets_review_fields_and_writes_grade_history(wf_db, wf_client, w
     grade = wf_db.get(Grade, grade_id)
     assert grade.reviewer_id is None
     assert grade.reviewed_at is None
-    assert grade.reviewer_note is None
+    assert grade.reviewer_note == "ok"  # note is kept (EXAMCRAFT-52)
     entry = (
         wf_db.query(GradeHistory)
         .filter(
@@ -712,6 +733,7 @@ def test_repin_answers_a_foreign_version_like_a_missing_one(wf_db, wf_client, wo
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.real_commit
 def test_regrade_lock_blocks_a_second_connection_on_the_grade_row(
     wf_db, wf_client, world, monkeypatch
 ):
@@ -761,6 +783,7 @@ def test_regrade_lock_blocks_a_second_connection_on_the_grade_row(
     assert probes == ["55P03"]
 
 
+@pytest.mark.real_commit
 def test_regrade_sees_a_manual_override_committed_by_another_session(
     wf_db, wf_client, world
 ):

@@ -66,6 +66,15 @@ export type DocumentEscalation =
   | 'not_needed'
   | 'no_verdict';
 
+// Provenance of a Git-imported document (EXAMCRAFT-275/277).
+export interface DocumentGitSource {
+  type: 'git';
+  repo_url: string;
+  branch?: string;
+  commit_sha?: string;
+  path?: string;
+}
+
 export interface Document {
   id: number;
   filename: string;
@@ -85,6 +94,8 @@ export interface Document {
   has_vectors: boolean;
   // Owner user id. Backend returns an int (DocumentResponse.user_id: Optional[int]).
   user_id?: number;
+  // Set only for documents imported from a Git repository; null for uploads.
+  source?: DocumentGitSource | null;
   content_preview?: string;
   vector_collection?: string;
   updated_at?: string;
@@ -132,7 +143,7 @@ export type DocumentSort =
   | 'title_asc' | 'title_desc'
   | 'size_desc' | 'size_asc';
 
-export type MimeFamily = 'pdf' | 'word' | 'markdown' | 'text' | 'chat';
+export type MimeFamily = 'pdf' | 'word' | 'markdown' | 'text' | 'code' | 'chat';
 export type StatusGroup = 'uploaded' | 'processing' | 'processed' | 'error';
 export type VisibilityFilter = 'own' | 'shared';
 export type ViewMode = 'cards' | 'list';
@@ -387,7 +398,7 @@ export interface TaskStatusMessage {
   error?: string | null;
   // TF-967: error code (ADR 0005) + interpolation values; never on SUCCESS.
   error_code?: string | null;
-  error_params?: Record<string, unknown> | null;
+  error_params?: Record<string, string | number> | null;
 }
 
 /**
@@ -404,7 +415,7 @@ export interface TaskResultResponse {
   error: string | null;
   // TF-967: see TaskStatusMessage.error_code.
   error_code?: string | null;
-  error_params?: Record<string, unknown> | null;
+  error_params?: Record<string, string | number> | null;
   // TF-736: read from the job row, set on SUCCESS. Same names as in
   // `quality_metrics`; `generated_question_count` is null for jobs recorded
   // before TF-736.
@@ -422,4 +433,51 @@ export interface GenerationTasksContextType {
   retryTask: (taskId: string) => Promise<string>;
   dismissTask: (taskId: string) => void;
   getTask: (taskId: string) => GenerationTaskState | undefined;
+}
+
+export interface GitRepoFile {
+  path: string;
+  size: number;
+  selected: boolean;
+  too_large: boolean;
+}
+
+export interface GitRepoTree {
+  owner: string;
+  repo: string;
+  files: GitRepoFile[];
+  total_files: number;
+  max_file_bytes: number;
+}
+
+export type GitImportStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed';
+
+export interface GitImportFileResult {
+  path?: string | null;
+  status: 'imported' | 'failed';
+  document_id?: number | null;
+  error_code?: string | null;
+}
+
+// EXAMCRAFT-275: progress of an asynchronous Git import.
+export interface GitImportJob {
+  id: number;
+  status: GitImportStatus;
+  repo_url: string;
+  branch?: string | null;
+  commit_sha?: string | null;
+  total_files: number;
+  processed_files: number;
+  imported_files: number;
+  failed_files: number;
+  results: GitImportFileResult[];
+  error_code?: string | null;
+  error_params?: Record<string, string | number> | null;
+}
+
+export interface GitImportRequest {
+  url: string;
+  paths: string[];
+  visibility: DocumentVisibility;
+  org_unit_id?: number | null;
 }

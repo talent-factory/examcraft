@@ -305,6 +305,7 @@ celery_app = Celery(
     include=[
         "tasks.document_tasks",
         "tasks.question_tasks",
+        "tasks.question_index_tasks",  # EXAMCRAFT-16 semantic question index
         # "tasks.rag_tasks",  # Requires Premium RAGService
         "tasks.session_cleanup",
         "tasks.feedback_tasks",
@@ -312,6 +313,7 @@ celery_app = Celery(
         "tasks.diagnostics_tasks",  # TF-359 worker-pipeline verification
         "tasks.import_submissions_task",  # TF-412 async result import
         "tasks.regrade_task",  # EXAMCRAFT-214 re-grade after re-pin
+        "tasks.git_import_task",  # EXAMCRAFT-275 Git repo file import
         "tasks.moodle_feedback_push_task",  # TF-435 feedback push back to Moodle
         "tasks.gdpr_tasks",  # TF-745 GDPR scheduled deletion
         # TF-759 review fix: was missing entirely, so the worker never
@@ -381,6 +383,17 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.maintenance_tasks.reap_stuck_moodle_feedback_jobs",
         "schedule": 300.0,  # 5 minutes
     },
+    # EXAMCRAFT-275: same watchdog for GitImportJob rows.
+    "reap-stuck-git-import-jobs-every-5-minutes": {
+        "task": "tasks.maintenance_tasks.reap_stuck_git_import_jobs",
+        "schedule": 300.0,  # 5 minutes
+    },
+    # EXAMCRAFT-291: daily retention sweep for finished GitImportJob rows (90 days).
+    # crontab (wall-clock) instead of an interval: restart-safe, see TF-745 below.
+    "purge-finished-git-import-jobs-daily": {
+        "task": "tasks.maintenance_tasks.purge_finished_git_import_jobs",
+        "schedule": crontab(hour=3, minute=30),
+    },
     # EXAMCRAFT-214: same watchdog for RegradeJob rows.
     "reap-stuck-regrade-jobs-every-5-minutes": {
         "task": "tasks.maintenance_tasks.reap_stuck_regrade_jobs",
@@ -405,6 +418,17 @@ celery_app.conf.beat_schedule = {
     "process-scheduled-gdpr-deletions-daily": {
         "task": "tasks.gdpr_tasks.process_scheduled_deletions",
         "schedule": crontab(hour=3, minute=0),
+    },
+    # EXAMCRAFT-298: wiederholt fehlgeschlagene Qdrant-Löschungen der
+    # Konto-Löschung (Art. 17 DSGVO). Wall-clock-crontab wie oben.
+    "retry-pending-vector-deletions-hourly": {
+        "task": "tasks.gdpr_tasks.retry_pending_vector_deletions",
+        "schedule": crontab(minute=17),
+    },
+    # EXAMCRAFT-299: dasselbe für die Prompt-Vektoren privater Prompts.
+    "retry-pending-prompt-vector-deletions-hourly": {
+        "task": "tasks.gdpr_tasks.retry_pending_prompt_vector_deletions",
+        "schedule": crontab(minute=47),
     },
 }
 
@@ -476,11 +500,21 @@ celery_app.conf.task_routes = {
         "queue": "document_processing",
         "routing_key": "document.process",
     },
+    "tasks.git_import_task.import_git_files": {
+        "queue": "document_processing",
+        "routing_key": "document.process",
+    },
     "tasks.document_tasks.reprocess_document_ocr": {
         "queue": "document_processing",
         "routing_key": "document.process",
     },
     "tasks.rag_tasks.create_embeddings": {
+        "queue": "rag_embedding",
+        "routing_key": "rag.embed",
+    },
+    # EXAMCRAFT-16: reuse the consumed embedding queue (an unrouted task would
+    # land on the unconsumed default queue).
+    "tasks.question_index_tasks.sync_question_index": {
         "queue": "rag_embedding",
         "routing_key": "rag.embed",
     },
@@ -533,6 +567,14 @@ celery_app.conf.task_routes = {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
     },
+    "tasks.maintenance_tasks.reap_stuck_git_import_jobs": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.maintenance_tasks.purge_finished_git_import_jobs": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
     "tasks.maintenance_tasks.reap_stuck_regrade_jobs": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
@@ -553,6 +595,14 @@ celery_app.conf.task_routes = {
         "routing_key": "maintenance.process",
     },
     "tasks.gdpr_tasks.execute_gdpr_deletion": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.gdpr_tasks.retry_pending_vector_deletions": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.gdpr_tasks.retry_pending_prompt_vector_deletions": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
     },

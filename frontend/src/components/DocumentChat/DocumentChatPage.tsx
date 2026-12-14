@@ -60,7 +60,7 @@ const UpgradePrompt: React.FC = () => {
         <Button
           variant="outlined"
           color="primary"
-          href="https://examcraft.ai/pricing"
+          href="https://examcraft.ch"
           target="_blank"
         >
           {t('components.documentChatPage.viewPlans')}

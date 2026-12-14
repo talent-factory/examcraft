@@ -127,17 +127,13 @@
         },
         "bulk": {
           "title": "Bulk approve",
-          "thresholdLabel": "Confidence ≥",
-          "applyByThreshold": "Approve all above threshold",
           "applyBySelection": "Approve selected ({{count}})",
-          "confirmThreshold_one": "Approve {{count}} suggestion with confidence ≥ {{threshold}}%?",
-          "confirmThreshold_other": "Approve {{count}} suggestions with confidence ≥ {{threshold}}%?",
           "success_one": "{{count}} grade approved.",
-          "success_other": "{{count}} grades approved.",
-          "thresholdAria": "Bulk approval threshold"
+          "success_other": "{{count}} grades approved."
         },
         "confidenceRangeAria": "Confidence range",
-        "selectGradeAria": "Select grade"
+        "selectGradeAria": "Select grade",
+        "notViewedYet": "Not viewed yet"
       }
     },
     "deleteImportDialog": {
@@ -363,6 +359,7 @@
       "auswertung_driver_not_in_tier": "Tier {{tier}} does not include the \"{{driver}}\" driver. Upgrade to Professional or higher.",
       "auswertung_class_history_enterprise_only": "Class and student history is an Enterprise feature.",
       "auswertung_review_bulk_pro_only": "Bulk review actions are available from Professional.",
+      "auswertung_llm_grading_not_in_tier": "AI grading of open questions is available from Starter.",
       "auswertung_custom_grading_schemes_enterprise_only": "Custom grading schemes are an Enterprise feature.",
       "auswertung_exam_monthly_quota_exceeded": "Monthly limit reached: {{used}} of {{limit}} evaluations used. Upgrade to Starter or higher.",
       "auswertung_submission_quota_exceeded": "Per-exam submission limit reached ({{limit}}). Upgrade to Professional.",
@@ -456,7 +453,7 @@
     "backToLogin": "Back to login",
     "privacy": {
       "title": "Privacy Policy",
-      "lastUpdated": "Last updated: September 2026",
+      "lastUpdated": "Last updated: December 2026",
       "controller": {
         "title": "Controller",
         "email": "Email"
@@ -476,6 +473,10 @@
       "hosting": {
         "title": "Hosting and data location",
         "text": "The platform is operated in the Fly.io region Frankfurt (Germany). Databases, vector DB and message queue run in the same region. Error tracking is handled via the self-hosted error-tracking system Specula (operated in the Frankfurt region, DE), with masked data."
+      },
+      "gitImport": {
+        "title": "Git import",
+        "text": "Teachers can select a public GitHub repository containing course materials and import its files as documents. The repository is provided by the teacher; ExamCraft AI accesses it read-only. During retrieval, GitHub learns the IP address of our server and the repository path (which may contain a GitHub username); no credentials and no other user data are transmitted. GitHub is not our processor here but the source of the materials. We store the repository URL, branch, commit and file path as provenance on the imported document, as well as the import job with your user ID. The provenance is deleted with the document or, at the latest, with your user account. Finished import jobs are deleted automatically 90 days after completion; running jobs remain until they finish. The audit log is excluded: it records the import event (repository URL, commit, job number, not the file path), is only detached from your user ID when your account is deleted, and is not deleted with the account. A general retention period for the audit log has not yet been set. The legal basis is Art. 6(1)(b) GDPR (performance of a contract). The same rules apply to third-party content in imported files as for uploads."
       },
       "subprocessors": {
         "title": "Processors and subprocessors",
@@ -714,7 +715,29 @@
     "documents": {
       "subtitle": "Manage your teaching materials and documents",
       "uploadTitle": "Upload New Document",
-      "myDocuments": "My Documents"
+      "myDocuments": "My Documents",
+      "git": {
+        "title": "Import from Git repository",
+        "hint": "Public GitHub repository URL, e.g. https://github.com/owner/repository",
+        "urlLabel": "Repository URL",
+        "check": "Check",
+        "checking": "Checking repository…",
+        "treeTitle": "{{owner}}/{{repo}}: {{count}} files",
+        "selected": "{{count}} selected",
+        "selectAll": "Select all",
+        "selectNone": "Select none",
+        "tooLarge": "too large (max. {{max}})",
+        "clear": "Reset",
+        "empty": "The repository contains no files.",
+        "visibility": "Visibility",
+        "import": "Import selected files",
+        "importing": "Import running…",
+        "progress": "{{done}} of {{total}} files processed",
+        "importDone": "Import finished: {{imported}} imported, {{failed}} failed.",
+        "pollFailed": "The import status could not be retrieved.",
+        "teamRequired": "Please choose an org unit for team visibility.",
+        "snapshot": "Snapshot: branch {{branch}}, commit {{sha}}. The import is a one-time snapshot."
+      }
     },
     "review": {
       "title": "Question Review",
@@ -1073,6 +1096,8 @@
           "failed": "Failed"
         },
         "progress": "{{done}} of {{total}} files",
+        "progressWithFailed": "{{done}} of {{total}} files, {{failed}} failed",
+        "completedWithErrors": "Completed with errors",
         "runningSince": "running for {{elapsed}}",
         "runningSinceApproximate": "running for at least {{elapsed}}",
         "elapsedSeconds": "{{seconds}} s",
@@ -1117,6 +1142,7 @@
         "portfolio_grading_interrupted": "The previous grading attempt was interrupted. Please resume the grading.",
         "portfolio_grading_missing_phase_result": "A phase is missing its result entry. Please start the grading again.",
         "portfolio_grading_no_phases": "The template was not found or has no phases. Grading is not possible.",
+        "portfolio_grading_output_truncated": "The AI response was too long and was cut off. The phase was not retried; please contact support.",
         "portfolio_grading_phase_failed": "Grading a phase failed even after a retry. You can resume the grading.",
         "portfolio_grading_phase_without_documents": "No file is assigned to this phase; it was graded without any material.",
         "portfolio_grading_queue_unavailable": "The grading could not be started because the background service was unreachable.",
@@ -1237,6 +1263,8 @@
         "tokenReplace": "The stored GitHub token did not work. Store a new token and start the import again.",
         "tokenLabel": "GitHub token",
         "tokenSave": "Save token",
+        "tokenDelete": "Delete token",
+        "transfer": {"button": "Hand over to a substitute", "title": "Hand over portfolio assessment", "body": "The selected teacher gets all rights to this assessment and you lose them. You cannot undo this yourself.", "label": "Teacher", "none": "No teacher with grading rights available.", "confirm": "Hand over", "cancel": "Cancel"},
         "tokenHelp": "A token with read access to the repository is enough. It is stored encrypted and never shown again.",
         "zipTitle": "ZIP archive",
         "zipHelp": "ZIP file containing the portfolio, at most {{max_mb}} MB.",
@@ -1908,7 +1936,9 @@
         "legacy_doc_format": "Legacy Word format (.doc) detected — please save as .docx and re-upload.",
         "empty_document": "No extractable content found. The file may contain only images or be empty.",
         "binary_content": "The file does not appear to be text. Please verify the file format.",
-        "unsupported_format": "Format not supported. Allowed: .pdf, .doc, .docx, .txt, .md.",
+        "unsupported_format": "Format not supported. Allowed: .pdf, .doc, .docx, .txt, .md, code files (e.g. .py, .java, .ts) and .ipynb.",
+        "content_too_large": "The file is too large (too many lines or cells, or file size too big). Please split it into smaller files.",
+        "ocr_engine_failure": "Text recognition (OCR) failed. Please try again later or contact support.",
         "vectorization_failed": "Vector embedding failed. Please retry later or contact support.",
         "file_corrupt": "Could not open the file — it may be corrupted.",
         "unknown_error": "Unexpected processing error. See the preview for details."
@@ -2032,6 +2062,7 @@
           "word": "Word",
           "markdown": "Markdown",
           "text": "Text",
+          "code": "Code",
           "chat": "Chat"
         }
       },
@@ -2090,7 +2121,14 @@
         "tagsSummary": "Tags updated for {{changed}} documents, {{skipped}} skipped",
         "tagsSummaryWithErrors": "Tags updated for {{changed}} documents, {{skipped}} skipped, {{failed}} errors"
       },
-      "chatExportChip": "Chat"
+      "chatExportChip": "Chat",
+      "gitSource": {
+        "chip": "Git",
+        "repo": "Repository",
+        "commit": "Commit",
+        "file": "File",
+        "openOnGithub": "Open {{path}} on GitHub"
+      }
     },
     "documentChatPage": {
       "title": "Document Chat - Premium Feature",
@@ -2104,6 +2142,7 @@
       "dropTitle": "Upload Documents",
       "dropHint": "Drag files here or click to select",
       "dropFormats": "Supported formats: {{formats}} • Max. {{max}} files",
+      "dropFormatsCode": "code files (e.g. .py, .java, .ts)",
       "queueTitle": "Upload Queue ({{count}})",
       "uploading": "Uploading...",
       "startUpload": "Start Upload",
@@ -2575,6 +2614,7 @@
       "repinDone_one": "The version was re-pinned. {{count}} grade was recalculated and is now «proposed».",
       "repinDone_other": "The version was re-pinned. {{count}} grades were recalculated and are now «proposed».",
       "repinMoodleStale": "Moodle scores are outdated: please send the feedback again («Send Moodle feedback» in the exam's submissions).",
+      "repinLlmGradingLocked": "AI grading of open questions requires the Starter tier or higher. The pin was not changed and nothing was re-graded.",
       "repinStarted": "The version was re-pinned. The re-grade runs in the background and the page updates when it is done.",
       "repinPartial_one": "{{count}} answer could not be graded (AI unavailable); its previous grade is kept.",
       "repinPartial_other": "{{count}} answers could not be graded (AI unavailable); their previous grades are kept.",
@@ -2841,6 +2881,11 @@
       "previewExplanation": "Explanation",
       "previewCompetency": "Competency",
       "previewSource": "Source document",
+      "similarTitle": "Similar questions",
+      "similarShow": "Show similar questions",
+      "similarNone": "No similar questions found.",
+      "similarScore": "Similarity {{percent}}%",
+      "similarOpen": "View",
       "previewClose": "Close",
       "previewRemove": "Remove",
       "autoComposeButton": "Auto-compose"
@@ -3426,6 +3471,24 @@
     "documents_download_storage_failed": "Download from storage failed",
     "documents_file_not_found_disk": "File not found on disk",
     "documents_file_not_found_storage": "File not found in storage",
+    "documents_git_url_invalid": "Invalid repository URL. Expected https://github.com/<owner>/<repository>.",
+    "documents_git_host_not_allowed": "Only public repositories on github.com are supported.",
+    "documents_git_repo_unavailable": "Repository not found or not public.",
+    "documents_git_repo_too_large": "The repository is too large (limit: {{limit_mb}} MB).",
+    "documents_git_too_many_files": "The repository contains too many files (limit: {{limit}}).",
+    "documents_git_timeout": "Loading the repository took too long (limit: {{seconds}} s).",
+    "documents_git_clone_failed": "The repository could not be loaded. Please try again later.",
+    "documents_git_unavailable": "Git import is not available on this server.",
+    "documents_git_busy": "Git import is busy right now. Please try again in a moment.",
+    "documents_git_import_interrupted": "The import was interrupted (timeout). Files already imported are kept.",
+    "documents_git_queue_unavailable": "The import could not be started because the background service is unreachable.",
+    "documents_git_job_not_found": "Import not found.",
+    "documents_git_file_unreadable": "The file could not be read from the repository.",
+    "documents_git_internal_error": "An internal error occurred during the import. Files already imported are kept.",
+    "documents_git_file_missing": "The file no longer exists in the repository.",
+    "documents_git_file_too_large": "The file is too large.",
+    "documents_git_file_unsupported": "File format not supported (allowed: PDF, DOC, DOCX, TXT, MD).",
+    "documents_git_quota_exceeded": "Document or storage limit of the institution reached.",
     "documents_invalid_filter": "Invalid filter value.",
     "documents_invalid_status": "Invalid status filter",
     "documents_list_failed": "Failed to load document list",
@@ -3472,6 +3535,7 @@
     "exams_adopt_has_submissions": "The version cannot be adopted because submissions already exist",
     "exams_already_draft": "Exam is already in draft status",
     "exams_approved_question_load_failed": "Could not load the question.",
+    "approved_question_similar_unavailable": "Similar questions are currently unavailable",
     "exams_approved_questions_load_failed": "Could not load questions.",
     "exams_auto_fill_failed": "Auto-fill failed. Not enough matching questions?",
     "exams_cannot_export_empty": "Cannot export an empty exam",
@@ -3515,6 +3579,8 @@
     "grades_approve_failed": "Failed to approve the grade",
     "grades_bulk_approve_failed": "Bulk approval failed",
     "grades_bulk_approve_invalid": "Invalid bulk approval",
+    "grades_bulk_approve_not_viewed": "Bulk approval not possible: at least one grade has not been viewed yet. Please reload the list.",
+    "grades_mark_viewed_failed": "The viewing of the grades could not be saved.",
     "grades_confidence_range_invalid": "confidence_min must not be greater than confidence_max",
     "grades_exam_not_found": "Exam not found",
     "grades_not_found": "Grade not found",
@@ -3616,6 +3682,12 @@
     "portfolio_assessment_document_update_failed": "The file's phase could not be changed.",
     "portfolio_assessment_github_credential_load_failed": "The GitHub token status could not be loaded.",
     "portfolio_assessment_github_credential_save_failed": "The GitHub token could not be saved.",
+    "portfolio_assessment_github_credential_delete_failed": "The GitHub token could not be deleted.",
+    "portfolio_assessment_transfer_failed": "The assessment could not be handed over.",
+    "portfolio_assessment_transfer_targets_failed": "The teachers could not be loaded.",
+    "portfolio_assessment_transfer_target_invalid": "Only possible to an active teacher of the same institution with grading rights.",
+    "portfolio_assessment_transfer_audit_failed": "The portfolio assessment could not be handed over. Nothing was changed; try again later.",
+        "portfolio_assessment_transfer_job_active": "A job is currently running for this portfolio assessment. Hand it over once it has finished.",
     "portfolio_assessment_grade_failed": "The grading could not be started.",
     "portfolio_assessment_grading_already_in_progress": "A grading run is already in progress for this portfolio assessment.",
     "portfolio_assessment_grading_not_ready": "This portfolio assessment is not currently ready for grading.",
@@ -4179,6 +4251,19 @@
     "errorCreate": "Could not create framework.",
     "errorUpdate": "Could not save framework.",
     "errorArchive": "Action failed.",
+    "coverage": {
+      "coverage": "HK coverage",
+      "title": "HK coverage: {{name}}",
+      "pool": "Approved questions (pool)",
+      "all": "All active questions",
+      "hk": "Competency",
+      "total": "Total",
+      "unspec": "LN ?",
+      "unassigned": "Without HK assignment (all frameworks)",
+      "empty": "This framework has no competencies.",
+      "err": "Coverage could not be loaded.",
+      "close": "Close"
+    },
     "filter": {
       "all": "All",
       "active": "Active",
@@ -4220,6 +4305,15 @@
       "security": "Security & Reliability"
     },
     "entries": {
+      "v1_21_0_git_import": "Git import: public GitHub repositories can be checked, selected in a file tree and imported as documents (private, team or institution). Repository, commit and file path appear in the document list and in a question's source reference.",
+      "v1_21_0_code_files": "Documents: source code and Jupyter notebooks are processed as text; the document filter has a new \"Code\" type.",
+      "v1_21_0_similar_search": "Question catalogue (Premium): for an approved question, the preview in the exam composer can show semantically similar questions of your institution on request.",
+      "v1_21_0_hk_coverage": "Competencies: a report shows, per framework, how well questions cover the action competencies.",
+      "v1_21_0_portfolio_owner": "Portfolio assessment: the uploading teacher is responsible. An assessment can be transferred to a deputy, and administrators with the matching permission get read access to all assessments of the institution.",
+      "v1_21_0_bulk_approval": "Portfolio assessment: bulk approval only applies to grades that were explicitly selected and viewed beforehand.",
+      "v1_21_0_data_export": "Data export: profile picture and picture URL are included in the GDPR export. The CSV grade export of the portfolio assessment is recorded in the audit log.",
+      "v1_21_0_portfolio_robust": "Portfolio assessment: large archives are uploaded with less memory, and truncated AI responses and faulty classification responses are handled more reliably. Jobs that end with partial failures show \"Completed with errors\" and the number of failed files.",
+      "v1_21_0_privacy": "Privacy: deleting an account also removes document and prompt vectors (with retry on failure). Finished Git import jobs are deleted after 90 days. Moodle feedback no longer contains the AI rationale, only the teacher's text.",
       "v1_20_0_monitoring": "Operations: background processes (workers and scheduler) now report to monitoring at regular intervals so outages are noticed sooner.",
       "v1_19_0_properties": "Review: difficulty, Bloom level, LN level and estimated time of a question can now be edited without expert mode.",
       "v1_19_0_points_check": "Question check: the points hint now follows the total score stated in the question text and no longer counts deductions as criteria points.",

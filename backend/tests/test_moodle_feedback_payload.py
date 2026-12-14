@@ -79,7 +79,21 @@ def exam_with_reviewed_submission(test_db, test_institution):
         points=2.0,
         external_refs={},  # no slot
     )
-    test_db.add_all([q1, q2, q3])
+    q4 = ExamQuestion(
+        exam_id=exam.id,
+        question_id=_qr(test_db),
+        position=4,
+        points=2.0,
+        external_refs={"moodle_slot": 4, "moodle_quiz_id": 4242},
+    )
+    q5 = ExamQuestion(
+        exam_id=exam.id,
+        question_id=_qr(test_db),
+        position=5,
+        points=2.0,
+        external_refs={"moodle_slot": 5, "moodle_quiz_id": 4242},
+    )
+    test_db.add_all([q1, q2, q3, q4, q5])
     test_db.flush()
 
     student = Student(
@@ -115,6 +129,8 @@ def exam_with_reviewed_submission(test_db, test_institution):
         (q1, 3.0, "Gut begründet.", None),
         (q2, 1.0, None, "Teilweise korrekt (KI)."),
         (q3, 0.0, "egal", None),
+        (q4, 2.0, "Notiz gewinnt.", "KI-Text darf nicht mit."),
+        (q5, 1.0, "   ", "Nur KI, Notiz blank."),
     ]:
         ans = AttemptAnswer(attempt_id=att.id, exam_question_id=q.id, given_answer="x")
         test_db.add(ans)
@@ -133,10 +149,10 @@ def exam_with_reviewed_submission(test_db, test_institution):
     return exam
 
 
-def test_payload_prefers_reviewer_note_then_llm_rationale(
+def test_payload_sends_only_reviewer_note_never_llm_rationale(
     test_db, exam_with_reviewed_submission
 ):
-    """reviewer_note wins; otherwise llm_rationale; slot comes from external_refs."""
+    """Only the teacher note is sent; the AI rationale never reaches learners (EXAMCRAFT-52)."""
     payload = build_feedback_payload(test_db, exam_with_reviewed_submission)
 
     assert payload.quiz_id == 4242
@@ -146,14 +162,14 @@ def test_payload_prefers_reviewer_note_then_llm_rationale(
     by_slot = {q.slot: q for q in student.questions}
     assert by_slot[1].comment == "Gut begründet."  # reviewer_note
     assert by_slot[1].mark == 3.0
-    assert by_slot[2].comment == "Teilweise korrekt (KI)."  # llm_rationale fallback
+    assert by_slot[2].comment == ""  # AI rationale is never sent unlabelled
     # Question without moodle_slot (q3) shows up as a warning, not in questions
     assert 3 not in {q.slot for q in student.questions}
     assert any("kein moodle_slot" in w.lower() for w in payload.warnings)
 
 
-def test_payload_empty_comment_when_both_sources_blank(test_db, test_institution):
-    """reviewer_note and llm_rationale both blank → comment '', question kept."""
+def test_payload_empty_comment_when_no_reviewer_note(test_db, test_institution):
+    """No reviewer_note (AI text present or blank) → comment '', question kept."""
     exam = Exam(institution_id=test_institution.id, title="Blank")
     test_db.add(exam)
     test_db.flush()

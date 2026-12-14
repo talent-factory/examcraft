@@ -22,15 +22,20 @@ if os.path.exists(premium_path) and premium_path not in sys.path:
 from database import SessionLocal  # noqa: E402
 
 
-def seed_prompts():
-    """Load initial prompts into the database"""
+def seed_prompts(institution_id: int | None = None):
+    """Load initial prompts into the database.
+
+    ``institution_id`` selects the owning institution; without it the
+    lowest-id institution is used (startup seed, TF-346).
+    """
     db = SessionLocal()
 
     # Import Prompt model (already registered in database.py)
     try:
         from premium.models.prompt import Prompt
     except ImportError as e:
-        print(f"❌ Premium package not available: {e}")
+        # Core edition: there is no Prompt model, nothing to seed (not an error).
+        logger.info("Premium package not available, skipping prompt seeding: %s", e)
         db.close()
         return
     except Exception as e:
@@ -237,7 +242,7 @@ Antworte als JSON:
     # NOT NULL constraint at startup.
     from models.auth import Institution
 
-    system_institution_id = (
+    system_institution_id = institution_id or (
         db.query(Institution.id).order_by(Institution.id).limit(1).scalar()
     )
     if system_institution_id is None:

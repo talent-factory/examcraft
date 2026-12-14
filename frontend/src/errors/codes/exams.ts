@@ -13,9 +13,10 @@
  * PR 2a). Reachability was derived per endpoint, including the helpers each
  * endpoint calls (`_get_exam_or_404`, `_require_draft`, `_auto_compose`, …).
  *
- * Six codes break the file-name-is-the-prefix rule, and are here because the
+ * Seven codes break the file-name-is-the-prefix rule, and are here because the
  * identity rule copies the backend verbatim (same exception as `review.ts`):
- * `approved_question_not_found`, `delete_exam_failed`,
+ * `approved_question_not_found`, `approved_question_similar_unavailable`,
+ * `delete_exam_failed`,
  * `exam_archive_already_archived`, `exam_archive_failed`,
  * `exam_archive_not_archived`, `exam_restore_failed` — all raised by
  * `exams.py`, none prefixed `exams_`. The `visibility_*` codes the same router
@@ -45,6 +46,7 @@
  */
 export const EXAMS_ERROR_CODES = [
   'approved_question_not_found',
+  'approved_question_similar_unavailable',
   'delete_exam_failed',
   'exam_archive_already_archived',
   'exam_archive_failed',

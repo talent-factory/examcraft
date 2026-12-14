@@ -16,6 +16,7 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse, FileResponse, Response
 from fastapi.concurrency import run_in_threadpool
+from datetime import datetime, timezone
 from typing import Annotated, List, Literal, Optional
 from sqlalchemy import func, or_, and_, select, union_all
 from sqlalchemy.exc import SQLAlchemyError
@@ -26,7 +27,16 @@ import os
 from math import ceil
 from urllib.parse import quote
 
+from services.document_processors.code_text import NOTEBOOK_MIME, is_code_mime
 from services.document_service import DocumentService
+from services.git_import_service import (
+    GitImportError,
+    GitImportLimits,
+    fetch_repo_tree,
+    parse_github_url,
+)
+from models.git_import_job import GitImportJob
+from tasks.git_import_task import import_git_files
 from services.storage_service import (
     storage_service,
     StorageAccessDeniedError,
@@ -104,6 +114,7 @@ class DocumentResponse(BaseModel):
     org_unit_name: Optional[str] = None  # Resolved OrgUnit.name, for UI display
     user_id: Optional[int]  # Fixed: user_id is Integer in database, not String
     metadata: Optional[dict]
+    source: Optional[dict] = None  # Git import provenance (EXAMCRAFT-275)
     content_preview: Optional[str]
     vector_collection: Optional[str]
     has_vectors: Optional[bool]
@@ -213,6 +224,33 @@ class UploadResponse(BaseModel):
     message: str
 
 
+def _validate_visibility_target(
+    visibility: DocumentVisibility,
+    org_unit_id: Optional[int],
+    current_user: User,
+    db: Session,
+    locale,
+) -> None:
+    """Reject visibility/org-unit combinations the user may not create.
+
+    'institution' requires the user to belong to one (TF-354); 'team' requires
+    an ``org_unit_id`` that is one of the user's own OrgUnit memberships, not
+    any OrgUnit of the institution (TF-620, see GET /org-units/mine).
+    """
+    if visibility == DocumentVisibility.INSTITUTION and not current_user.institution_id:
+        raise api_error(400, "documents_visibility_no_institution", locale)
+    if visibility == DocumentVisibility.TEAM:
+        accessible = (
+            get_user_accessible_org_unit_ids(
+                db, current_user.id, current_user.institution_id
+            )
+            if current_user.institution_id
+            else set()
+        )
+        if org_unit_id is None or org_unit_id not in accessible:
+            raise api_error(400, "documents_visibility_invalid_org_unit", locale)
+
+
 @router.post("/upload", response_model=UploadResponse)
 async def upload_document(
     file: UploadFile = File(...),
@@ -244,31 +282,10 @@ async def upload_document(
     locale = get_request_locale(http_request, current_user)
 
     try:
-        # Visibility (TF-354): validate up front so we never persist a file
-        # we then reject. 'institution' requires the user to belong to one.
-        # Inside the try/except below (TF-620 fix) so an unexpected DB error
-        # from either check gets the same structured logging + localized
-        # 500 as the rest of this endpoint, instead of falling through to
-        # FastAPI's default handler.
-        if (
-            visibility == DocumentVisibility.INSTITUTION
-            and not current_user.institution_id
-        ):
-            raise api_error(400, "documents_visibility_no_institution", locale)
-
-        # Visibility (TF-620): 'team' requires org_unit_id, and it must be
-        # one of the uploader's own OrgUnit memberships (not any OrgUnit in
-        # the institution — see GET /org-units/mine).
-        if visibility == DocumentVisibility.TEAM:
-            accessible = (
-                get_user_accessible_org_unit_ids(
-                    db, current_user.id, current_user.institution_id
-                )
-                if current_user.institution_id
-                else set()
-            )
-            if org_unit_id is None or org_unit_id not in accessible:
-                raise api_error(400, "documents_visibility_invalid_org_unit", locale)
+        # Visibility (TF-354/TF-620): validate up front so we never persist a
+        # file we then reject. Inside the try/except so an unexpected DB error
+        # gets the structured logging + localized 500 of this endpoint.
+        _validate_visibility_target(visibility, org_unit_id, current_user, db, locale)
 
         # Check document limit for institution
         from utils.tenant_utils import SubscriptionLimits
@@ -382,6 +399,204 @@ def _compute_stats(base_query) -> "DocumentStats":
     )
 
 
+class GitRepoInspectRequest(BaseModel):
+    url: str = Field(..., min_length=1, max_length=500)
+
+
+class GitRepoFileOut(BaseModel):
+    path: str
+    size: int
+    selected: bool
+    too_large: bool
+
+
+class GitRepoTreeResponse(BaseModel):
+    owner: str
+    repo: str
+    files: List[GitRepoFileOut]
+    total_files: int
+    max_file_bytes: int
+
+
+class GitImportRequest(BaseModel):
+    url: str = Field(..., min_length=1, max_length=500)
+    paths: List[str] = Field(..., min_length=1, max_length=5000)
+    visibility: DocumentVisibility = DocumentVisibility.PRIVATE
+    org_unit_id: Optional[int] = None
+
+    @field_validator("paths")
+    @classmethod
+    def _clean_paths(cls, v: List[str]) -> List[str]:
+        seen: dict[str, None] = {}
+        for p in v:
+            parts = p.split("/")
+            if (
+                not p
+                or len(p) > 1000
+                or p.startswith("/")
+                or "\x00" in p
+                or any(part in ("", ".", "..") for part in parts)
+            ):
+                raise ValueError("invalid path")
+            seen[p] = None
+        return list(seen)
+
+
+class GitImportFileResult(BaseModel):
+    # None once the imported document was deleted (provenance redacted).
+    path: Optional[str] = None
+    status: Literal["imported", "failed"]
+    document_id: Optional[int] = None
+    error_code: Optional[str] = None
+
+
+class GitImportJobOut(BaseModel):
+    id: int
+    status: Literal["queued", "running", "succeeded", "partial", "failed"]
+    repo_url: str
+    branch: Optional[str] = None
+    commit_sha: Optional[str] = None
+    total_files: int
+    processed_files: int
+    imported_files: int
+    failed_files: int
+    results: List[GitImportFileResult] = []
+    error_code: Optional[str] = None
+    error_params: Optional[dict] = None
+
+
+def _git_job_out(job: GitImportJob) -> GitImportJobOut:
+    return GitImportJobOut(
+        id=job.id,
+        status=job.status,
+        repo_url=job.repo_url,
+        branch=job.branch,
+        commit_sha=job.commit_sha,
+        total_files=job.total_files,
+        processed_files=job.processed_files,
+        imported_files=job.imported_files,
+        failed_files=job.failed_files,
+        results=job.results or [],
+        error_code=job.error_code,
+        error_params=job.error_params,
+    )
+
+
+_GIT_ERROR_STATUS = {
+    "documents_git_url_invalid": 400,
+    "documents_git_host_not_allowed": 400,
+    "documents_git_repo_unavailable": 404,
+    "documents_git_repo_too_large": 413,
+    "documents_git_too_many_files": 413,
+    "documents_git_timeout": 504,
+    "documents_git_clone_failed": 502,
+    "documents_git_unavailable": 503,
+    "documents_git_busy": 503,
+}
+
+
+@router.post("/git/inspect", response_model=GitRepoTreeResponse)
+async def inspect_git_repo(
+    body: GitRepoInspectRequest,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_documents")),
+):
+    """Validate a public GitHub repo URL and return its file tree (EXAMCRAFT-274).
+
+    **Required Permission:** `create_documents` (same as the file upload).
+
+    Nothing is persisted: the repo is cloned shallowly into a temp directory,
+    the tree is read and the directory is deleted again.
+    """
+    locale = get_request_locale(http_request, current_user)
+    try:
+        tree = await run_in_threadpool(fetch_repo_tree, body.url)
+    except GitImportError as exc:
+        raise api_error(
+            _GIT_ERROR_STATUS.get(exc.code, 502), exc.code, locale, **exc.params
+        )
+    return GitRepoTreeResponse(
+        owner=tree.owner,
+        repo=tree.repo,
+        files=[GitRepoFileOut(**vars(f)) for f in tree.files],
+        total_files=tree.total_files,
+        max_file_bytes=tree.max_file_bytes,
+    )
+
+
+@router.post("/git/import", response_model=GitImportJobOut, status_code=202)
+async def start_git_import(
+    body: GitImportRequest,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_documents")),
+    db: Session = Depends(get_db),
+):
+    """Import the selected files of a public GitHub repo (EXAMCRAFT-275).
+
+    **Required Permission:** `create_documents`. Returns 202 with a ``queued``
+    job; poll ``GET /git/import/{job_id}``. Every file becomes a regular
+    document (chunking/embedding as for an upload) with its provenance stored.
+    """
+    locale = get_request_locale(http_request, current_user)
+    limits = GitImportLimits.from_env()
+    try:
+        owner, repo = parse_github_url(body.url)
+    except GitImportError as exc:
+        raise api_error(_GIT_ERROR_STATUS.get(exc.code, 400), exc.code, locale)
+    if len(body.paths) > limits.max_files:
+        raise api_error(
+            413, "documents_git_too_many_files", locale, limit=limits.max_files
+        )
+    _validate_visibility_target(
+        body.visibility, body.org_unit_id, current_user, db, locale
+    )
+
+    job = GitImportJob(
+        user_id=current_user.id,
+        repo_url=f"https://github.com/{owner}/{repo}",
+        visibility=body.visibility.value,
+        org_unit_id=body.org_unit_id
+        if body.visibility == DocumentVisibility.TEAM
+        else None,
+        status="queued",
+        total_files=len(body.paths),
+        selected_paths=body.paths,
+        results=[],
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    try:
+        import_git_files.apply_async(args=[job.id])
+    except Exception:
+        logger.exception("git import %s: dispatch failed", job.id)
+        job.status = "failed"
+        job.error_code = "documents_git_queue_unavailable"
+        job.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        raise api_error(503, "documents_git_queue_unavailable", locale)
+    return _git_job_out(job)
+
+
+@router.get("/git/import/{job_id}", response_model=GitImportJobOut)
+async def get_git_import(
+    job_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_documents")),
+    db: Session = Depends(get_db),
+):
+    """Progress of a Git import. Only the user who started it may read it."""
+    locale = get_request_locale(http_request, current_user)
+    job = (
+        db.query(GitImportJob)
+        .filter(GitImportJob.id == job_id, GitImportJob.user_id == current_user.id)
+        .first()
+    )
+    if job is None:
+        raise api_error(404, "documents_git_job_not_found", locale)
+    return _git_job_out(job)
+
+
 @router.get("/", response_model=DocumentListResponse)
 async def list_documents(
     q: Annotated[Optional[str], Query()] = None,
@@ -390,7 +605,7 @@ async def list_documents(
         List[Literal["uploaded", "processing", "processed", "error"]], Query()
     ] = None,
     mime_family: Annotated[
-        List[Literal["pdf", "word", "markdown", "text", "chat"]], Query()
+        List[Literal["pdf", "word", "markdown", "text", "code", "chat"]], Query()
     ] = None,
     tag_ids: Annotated[List[int], Query()] = None,
     sort: Literal[
@@ -1255,6 +1470,14 @@ def _resolve_media_type(document) -> str:
             "Document %s has no mime_type; falling back to %s",
             document.id,
             media_type,
+        )
+    # Code files carry a synthetic routing MIME type (text/x-code.<ext>); the
+    # bytes are plain text, notebooks are JSON.
+    if is_code_mime(media_type):
+        media_type = (
+            "application/json"
+            if media_type == NOTEBOOK_MIME
+            else "text/plain; charset=utf-8"
         )
     if media_type.startswith("text/") and "charset" not in media_type.lower():
         media_type = f"{media_type}; charset=utf-8"

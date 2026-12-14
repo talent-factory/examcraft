@@ -177,6 +177,7 @@ export const PORTFOLIO_JOB_CODES = [
   'portfolio_grading_interrupted',
   'portfolio_grading_missing_phase_result',
   'portfolio_grading_no_phases',
+  'portfolio_grading_output_truncated',
   'portfolio_grading_phase_failed',
   'portfolio_grading_phase_without_documents',
   'portfolio_grading_queue_unavailable',
@@ -233,6 +234,8 @@ export interface PortfolioAssessmentJob {
   status: PortfolioJobStatus;
   files_total: number | null;
   files_done: number;
+  /** Files whose classification failed (derived from `error_log`); absent on older responses. */
+  files_failed?: number;
   error_log: PortfolioJobLogEntry[] | null;
   created_at: string | null;
   /** `null` until a worker picks the job up. */
@@ -345,6 +348,11 @@ export interface PortfolioAssessmentSummary {
 
 /** `GET /api/v1/portfolio-assessments/{id}`. */
 export interface PortfolioAssessmentDetail extends PortfolioAssessmentSummary {
+  /**
+   * Phases of the assessment's own template. Served with the detail so the
+   * panels do not depend on read access to the template itself.
+   */
+  template_phases: PortfolioTemplatePhase[];
   documents: PortfolioDocument[];
   phase_results: PortfolioPhaseResult[];
   /**

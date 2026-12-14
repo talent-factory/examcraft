@@ -241,6 +241,38 @@ describe('ExamBuilderView — EXAMCRAFT-212 re-pin and re-grade', () => {
     );
   });
 
+  // EXAMCRAFT-49: the tier gate answers 402 with the nested quota envelope;
+  // the user must learn that the re-grade needs AI grading and that nothing
+  // changed, and the dialog stays open so the reason is not lost.
+  it('explains the tier gate on a 402 and keeps the dialog open', async () => {
+    (ComposerService.repinAndRegrade as jest.Mock).mockRejectedValue({
+      response: {
+        status: 402,
+        data: {
+          detail: {
+            error_code: 'auswertung_llm_grading_not_in_tier',
+            message: 'ROHER BACKEND-TEXT',
+            tier: 'free',
+            upgrade_to: 'starter',
+          },
+          error_code: 'auswertung_llm_grading_not_in_tier',
+        },
+      },
+    });
+    renderBuilder();
+    fireEvent.click(await screen.findByText('Auf v2 umhängen und neu bewerten'));
+    await screen.findByText(/Musterlösung/);
+    fireEvent.change(screen.getByLabelText(/Grund/), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Umhängen und neu bewerten' }));
+
+    expect(
+      await screen.findByText(/KI-Bewertung offener Fragen ist erst ab Starter verfügbar/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Fixierung wurde nicht geändert/)).toBeInTheDocument();
+    expect(screen.queryByText(/ROHER BACKEND-TEXT/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Grund/)).toHaveValue('x');
+  });
+
   it('blocks confirmation while the shown comparison belongs to another target version', async () => {
     (ComposerService.getVersionDiff as jest.Mock).mockResolvedValue({ ...diff, current_version_id: 99 });
     renderBuilder();

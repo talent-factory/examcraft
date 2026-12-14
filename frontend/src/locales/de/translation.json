@@ -127,17 +127,13 @@
         },
         "bulk": {
           "title": "Bulk-Übernehmen",
-          "thresholdLabel": "Konfidenz ≥",
-          "applyByThreshold": "Alle ab Schwelle übernehmen",
           "applyBySelection": "Auswahl übernehmen ({{count}})",
-          "confirmThreshold_one": "{{count}} Vorschlag mit Konfidenz ≥ {{threshold}}% übernehmen?",
-          "confirmThreshold_other": "{{count}} Vorschläge mit Konfidenz ≥ {{threshold}}% übernehmen?",
           "success_one": "{{count}} Bewertung übernommen.",
-          "success_other": "{{count}} Bewertungen übernommen.",
-          "thresholdAria": "Schwellwert für Bulk-Übernahme"
+          "success_other": "{{count}} Bewertungen übernommen."
         },
         "confidenceRangeAria": "Konfidenzbereich",
-        "selectGradeAria": "Bewertung auswählen"
+        "selectGradeAria": "Bewertung auswählen",
+        "notViewedYet": "Noch nicht angesehen"
       }
     },
     "deleteImportDialog": {
@@ -363,6 +359,7 @@
       "auswertung_driver_not_in_tier": "Tier {{tier}} schaltet den Driver \"{{driver}}\" nicht frei. Upgrade auf Professional oder höher.",
       "auswertung_class_history_enterprise_only": "Klassen- und Studi-Verlauf ist nur im Enterprise-Tier enthalten.",
       "auswertung_review_bulk_pro_only": "Bulk-Review-Aktionen sind erst ab Professional verfügbar.",
+      "auswertung_llm_grading_not_in_tier": "Die KI-Bewertung offener Fragen ist erst ab Starter verfügbar.",
       "auswertung_custom_grading_schemes_enterprise_only": "Eigene Notenmodelle sind Teil des Enterprise-Tiers.",
       "auswertung_exam_monthly_quota_exceeded": "Monatslimit erreicht: {{used}} von {{limit}} Auswertungen genutzt. Upgrade auf Starter oder höher.",
       "auswertung_submission_quota_exceeded": "Submission-Limit pro Prüfung erreicht ({{limit}}). Upgrade auf Professional.",
@@ -456,7 +453,7 @@
     "backToLogin": "Zurück zur Anmeldung",
     "privacy": {
       "title": "Datenschutzerklärung",
-      "lastUpdated": "Stand: September 2026",
+      "lastUpdated": "Stand: Dezember 2026",
       "controller": {
         "title": "Verantwortlicher",
         "email": "E-Mail"
@@ -476,6 +473,10 @@
       "hosting": {
         "title": "Hosting und Speicherort",
         "text": "Die Plattform wird in der Fly.io-Region Frankfurt (Deutschland) betrieben. Datenbanken, Vektor-DB und Message-Queue laufen in derselben Region. Fehleranalysen werden über das selbst betriebene Error-Tracking-System Specula (Betrieb in der Region Frankfurt, DE) mit maskierten Daten verarbeitet."
+      },
+      "gitImport": {
+        "title": "Git-Import",
+        "text": "Lehrpersonen können ein öffentliches GitHub-Repository mit Kursunterlagen auswählen und dessen Dateien als Dokumente importieren. Das Repository stellt die Lehrperson zur Verfügung; ExamCraft AI greift ausschliesslich lesend darauf zu. Beim Abruf werden GitHub die IP-Adresse unseres Servers und der Repository-Pfad bekannt (dieser kann einen GitHub-Benutzernamen enthalten); es werden keine Zugangsdaten und keine weiteren Nutzerdaten übermittelt. GitHub ist dabei nicht unser Auftragsverarbeiter, sondern die Quelle der Unterlagen. Wir speichern als Herkunftsangabe Repository-URL, Branch, Commit und Dateipfad am importierten Dokument sowie den Importauftrag mit Ihrer Benutzerkennung. Die Herkunftsangabe wird mit dem Dokument, spätestens mit Ihrem Benutzerkonto gelöscht. Beendete Importaufträge werden 90 Tage nach Abschluss automatisch gelöscht; laufende Aufträge bleiben bis zum Abschluss bestehen. Ausgenommen ist das Audit-Protokoll: Es hält den Importvorgang (Repository-URL, Commit, Auftragsnummer, nicht den Dateipfad) fest, wird bei der Kontolöschung nur von Ihrer Benutzerkennung getrennt und nicht mit dem Konto gelöscht. Eine allgemeine Aufbewahrungsfrist für das Audit-Protokoll ist noch nicht festgelegt. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung). Für Inhalte Dritter in importierten Dateien gelten dieselben Regeln wie beim Hochladen."
       },
       "subprocessors": {
         "title": "Auftragsverarbeiter und Subprozessoren",
@@ -714,7 +715,29 @@
     "documents": {
       "subtitle": "Verwalte deine Lehrmaterialien und Dokumente",
       "uploadTitle": "Neues Dokument hochladen",
-      "myDocuments": "Meine Dokumente"
+      "myDocuments": "Meine Dokumente",
+      "git": {
+        "title": "Aus Git-Repository importieren",
+        "hint": "Öffentliche GitHub-Repository-URL, z. B. https://github.com/besitzer/repository",
+        "urlLabel": "Repository-URL",
+        "check": "Prüfen",
+        "checking": "Repository wird geprüft…",
+        "treeTitle": "{{owner}}/{{repo}}: {{count}} Dateien",
+        "selected": "{{count}} ausgewählt",
+        "selectAll": "Alle auswählen",
+        "selectNone": "Keine auswählen",
+        "tooLarge": "zu gross (max. {{max}})",
+        "clear": "Zurücksetzen",
+        "empty": "Das Repository enthält keine Dateien.",
+        "visibility": "Sichtbarkeit",
+        "import": "Ausgewählte Dateien importieren",
+        "importing": "Import läuft…",
+        "progress": "{{done}} von {{total}} Dateien verarbeitet",
+        "importDone": "Import abgeschlossen: {{imported}} importiert, {{failed}} fehlgeschlagen.",
+        "pollFailed": "Der Importstand konnte nicht abgefragt werden.",
+        "teamRequired": "Bitte wähle eine Org-Unit für die Team-Sichtbarkeit aus.",
+        "snapshot": "Stand: Branch {{branch}}, Commit {{sha}}. Der Import ist eine einmalige Momentaufnahme."
+      }
     },
     "review": {
       "title": "Fragen-Review",
@@ -1073,6 +1096,8 @@
           "failed": "Fehlgeschlagen"
         },
         "progress": "{{done}} von {{total}} Dateien",
+        "progressWithFailed": "{{done}} von {{total}} Dateien, {{failed}} fehlgeschlagen",
+        "completedWithErrors": "Abgeschlossen mit Fehlern",
         "runningSince": "läuft seit {{elapsed}}",
         "runningSinceApproximate": "läuft seit mindestens {{elapsed}}",
         "elapsedSeconds": "{{seconds}} Sek.",
@@ -1117,6 +1142,7 @@
         "portfolio_grading_interrupted": "Der vorherige Bewertungsversuch wurde unterbrochen. Bitte setze die Bewertung fort.",
         "portfolio_grading_missing_phase_result": "Für eine Phase fehlt die Ergebniszeile. Bitte starte die Bewertung erneut.",
         "portfolio_grading_no_phases": "Das Template wurde nicht gefunden oder enthält keine Phasen. Eine Bewertung ist nicht möglich.",
+        "portfolio_grading_output_truncated": "Die Antwort der KI war zu lang und wurde abgeschnitten. Die Phase wurde nicht erneut versucht; bitte wende dich an den Betrieb.",
         "portfolio_grading_phase_failed": "Die Bewertung einer Phase ist auch nach einem erneuten Versuch fehlgeschlagen. Du kannst die Bewertung fortsetzen.",
         "portfolio_grading_phase_without_documents": "Dieser Phase ist keine Datei zugeordnet; sie wurde ohne Unterlagen bewertet.",
         "portfolio_grading_queue_unavailable": "Die Bewertung konnte nicht gestartet werden, weil der Hintergrund-Dienst nicht erreichbar war.",
@@ -1237,6 +1263,8 @@
         "tokenReplace": "Der gespeicherte GitHub-Token hat nicht funktioniert. Hinterlege einen neuen Token und starte den Import erneut.",
         "tokenLabel": "GitHub-Token",
         "tokenSave": "Token speichern",
+        "tokenDelete": "Token löschen",
+        "transfer": {"button": "An Stellvertretung übertragen", "title": "Portfolio-Bewertung übertragen", "body": "Die gewählte Lehrperson erhält alle Rechte an dieser Bewertung, du verlierst sie. Das kannst du nicht selbst rückgängig machen.", "label": "Lehrperson", "none": "Keine Lehrperson mit Bewertungsrecht verfügbar.", "confirm": "Übertragen", "cancel": "Abbrechen"},
         "tokenHelp": "Ein Token mit Lesezugriff auf das Repository genügt. Er wird verschlüsselt gespeichert und nie wieder angezeigt.",
         "zipTitle": "ZIP-Archiv",
         "zipHelp": "ZIP-Datei mit dem Portfolio, höchstens {{max_mb}} MB.",
@@ -1908,7 +1936,9 @@
         "legacy_doc_format": "Altes Word-Format (.doc) erkannt — bitte als .docx speichern und erneut hochladen.",
         "empty_document": "Keine extrahierbaren Inhalte gefunden. Möglicherweise nur Bilder oder ein leeres Dokument.",
         "binary_content": "Datei scheint kein Text zu sein. Bitte das Dateiformat überprüfen.",
-        "unsupported_format": "Format wird nicht unterstützt. Erlaubt: .pdf, .doc, .docx, .txt, .md.",
+        "unsupported_format": "Format wird nicht unterstützt. Erlaubt: .pdf, .doc, .docx, .txt, .md, Code-Dateien (z. B. .py, .java, .ts) und .ipynb.",
+        "content_too_large": "Die Datei ist zu gross (zu viele Zeilen, Zellen oder zu grosse Datei). Bitte in kleinere Dateien aufteilen.",
+        "ocr_engine_failure": "Die Texterkennung (OCR) ist fehlgeschlagen. Bitte später erneut versuchen oder Support kontaktieren.",
         "vectorization_failed": "Vektorisierung fehlgeschlagen. Bitte später erneut versuchen oder Support kontaktieren.",
         "file_corrupt": "Datei konnte nicht geöffnet werden — möglicherweise beschädigt.",
         "unknown_error": "Unerwarteter Fehler bei der Verarbeitung. Details siehe Vorschau."
@@ -2032,6 +2062,7 @@
           "word": "Word",
           "markdown": "Markdown",
           "text": "Text",
+          "code": "Code",
           "chat": "Chat"
         }
       },
@@ -2090,7 +2121,14 @@
         "tagsSummary": "Tags aktualisiert für {{changed}} Dokumente, {{skipped}} übersprungen",
         "tagsSummaryWithErrors": "Tags aktualisiert für {{changed}} Dokumente, {{skipped}} übersprungen, {{failed}} Fehler"
       },
-      "chatExportChip": "Chat"
+      "chatExportChip": "Chat",
+      "gitSource": {
+        "chip": "Git",
+        "repo": "Repository",
+        "commit": "Commit",
+        "file": "Datei",
+        "openOnGithub": "{{path}} auf GitHub öffnen"
+      }
     },
     "documentChatPage": {
       "title": "Dokument-Chat – Premium-Funktion",
@@ -2104,6 +2142,7 @@
       "dropTitle": "Dokumente hochladen",
       "dropHint": "Zieh Dateien hierher oder klicke zum Auswählen",
       "dropFormats": "Unterstützte Formate: {{formats}} • Max. {{max}} Dateien",
+      "dropFormatsCode": "Code-Dateien (z. B. .py, .java, .ts)",
       "queueTitle": "Upload-Warteschlange ({{count}})",
       "uploading": "Uploading...",
       "startUpload": "Upload starten",
@@ -2575,6 +2614,7 @@
       "repinDone_one": "Die Version wurde umgehängt. {{count}} Bewertung wurde neu berechnet und steht auf «vorgeschlagen».",
       "repinDone_other": "Die Version wurde umgehängt. {{count}} Bewertungen wurden neu berechnet und stehen auf «vorgeschlagen».",
       "repinMoodleStale": "Moodle-Punkte veraltet: Bitte das Feedback erneut senden («Moodle-Feedback senden» in den Abgaben der Prüfung).",
+      "repinLlmGradingLocked": "Die KI-Bewertung offener Fragen ist erst ab Starter verfügbar. Die Fixierung wurde nicht geändert, es wurde nichts neu bewertet.",
       "repinStarted": "Die Version wurde umgehängt. Die Neubewertung läuft im Hintergrund, die Seite wird danach aktualisiert.",
       "repinPartial_one": "{{count}} Antwort konnte nicht bewertet werden (KI nicht erreichbar); ihre bisherige Bewertung bleibt bestehen.",
       "repinPartial_other": "{{count}} Antworten konnten nicht bewertet werden (KI nicht erreichbar); ihre bisherige Bewertung bleibt bestehen.",
@@ -2841,6 +2881,11 @@
       "previewExplanation": "Erklärung",
       "previewCompetency": "Handlungskompetenz",
       "previewSource": "Quelldokument",
+      "similarTitle": "Ähnliche Fragen",
+      "similarShow": "Ähnliche Fragen anzeigen",
+      "similarNone": "Keine ähnlichen Fragen gefunden.",
+      "similarScore": "Ähnlichkeit {{percent}} %",
+      "similarOpen": "Ansehen",
       "previewClose": "Schliessen",
       "previewRemove": "Entfernen",
       "autoComposeButton": "Auto-Komposition"
@@ -3426,6 +3471,24 @@
     "documents_download_storage_failed": "Download aus Speicher fehlgeschlagen",
     "documents_file_not_found_disk": "Datei auf Datenträger nicht gefunden",
     "documents_file_not_found_storage": "Datei im Speicher nicht gefunden",
+    "documents_git_url_invalid": "Ungültige Repository-URL. Erwartet wird https://github.com/<Besitzer>/<Repository>.",
+    "documents_git_host_not_allowed": "Es werden nur öffentliche Repositories auf github.com unterstützt.",
+    "documents_git_repo_unavailable": "Repository nicht gefunden oder nicht öffentlich.",
+    "documents_git_repo_too_large": "Das Repository ist zu gross (Limit: {{limit_mb}} MB).",
+    "documents_git_too_many_files": "Das Repository enthält zu viele Dateien (Limit: {{limit}}).",
+    "documents_git_timeout": "Das Laden des Repositories hat zu lange gedauert (Limit: {{seconds}} s).",
+    "documents_git_clone_failed": "Das Repository konnte nicht geladen werden. Bitte später erneut versuchen.",
+    "documents_git_unavailable": "Der Git-Import ist auf diesem Server nicht verfügbar.",
+    "documents_git_busy": "Der Git-Import ist gerade ausgelastet. Bitte in einem Moment erneut versuchen.",
+    "documents_git_import_interrupted": "Der Import wurde unterbrochen (Zeitüberschreitung). Bereits importierte Dateien bleiben erhalten.",
+    "documents_git_queue_unavailable": "Der Import konnte nicht gestartet werden, weil der Hintergrund-Dienst nicht erreichbar ist.",
+    "documents_git_job_not_found": "Import nicht gefunden.",
+    "documents_git_file_unreadable": "Die Datei konnte nicht aus dem Repository gelesen werden.",
+    "documents_git_internal_error": "Beim Import ist ein interner Fehler aufgetreten. Bereits importierte Dateien bleiben erhalten.",
+    "documents_git_file_missing": "Die Datei ist im Repository nicht mehr vorhanden.",
+    "documents_git_file_too_large": "Die Datei ist zu gross.",
+    "documents_git_file_unsupported": "Dateiformat wird nicht unterstützt (erlaubt: PDF, DOC, DOCX, TXT, MD).",
+    "documents_git_quota_exceeded": "Dokument- oder Speicherlimit der Institution erreicht.",
     "documents_invalid_filter": "Ungültiger Filterwert.",
     "documents_invalid_status": "Ungültiger Statusfilter",
     "documents_list_failed": "Dokumentliste konnte nicht geladen werden",
@@ -3472,6 +3535,7 @@
     "exams_adopt_has_submissions": "Die Version kann nicht übernommen werden, weil bereits Abgaben vorliegen",
     "exams_already_draft": "Prüfung ist bereits im Entwurfsstatus",
     "exams_approved_question_load_failed": "Frage konnte nicht geladen werden.",
+    "approved_question_similar_unavailable": "Ähnliche Fragen sind derzeit nicht verfügbar",
     "exams_approved_questions_load_failed": "Fragen konnten nicht geladen werden.",
     "exams_auto_fill_failed": "Auto-Fill fehlgeschlagen. Nicht genug passende Fragen?",
     "exams_cannot_export_empty": "Leere Prüfung kann nicht exportiert werden",
@@ -3515,6 +3579,8 @@
     "grades_approve_failed": "Bewertung konnte nicht übernommen werden",
     "grades_bulk_approve_failed": "Sammelfreigabe fehlgeschlagen",
     "grades_bulk_approve_invalid": "Ungültige Sammel-Freigabe",
+    "grades_bulk_approve_not_viewed": "Sammelfreigabe nicht möglich: Mindestens eine Bewertung wurde noch nicht angesehen. Bitte die Liste neu laden.",
+    "grades_mark_viewed_failed": "Die Ansicht der Bewertungen konnte nicht gespeichert werden.",
     "grades_confidence_range_invalid": "confidence_min darf nicht grösser als confidence_max sein",
     "grades_exam_not_found": "Prüfung nicht gefunden",
     "grades_not_found": "Bewertung nicht gefunden",
@@ -3616,6 +3682,12 @@
     "portfolio_assessment_document_update_failed": "Die Phase der Datei konnte nicht geändert werden.",
     "portfolio_assessment_github_credential_load_failed": "Der Status des GitHub-Tokens konnte nicht geladen werden.",
     "portfolio_assessment_github_credential_save_failed": "Der GitHub-Token konnte nicht gespeichert werden.",
+    "portfolio_assessment_github_credential_delete_failed": "Der GitHub-Token konnte nicht gelöscht werden.",
+    "portfolio_assessment_transfer_failed": "Die Bewertung konnte nicht übertragen werden.",
+    "portfolio_assessment_transfer_targets_failed": "Die Lehrpersonen konnten nicht geladen werden.",
+    "portfolio_assessment_transfer_target_invalid": "Nur an eine aktive Lehrperson derselben Institution mit Bewertungsrecht möglich.",
+    "portfolio_assessment_transfer_audit_failed": "Die Portfolio-Bewertung konnte nicht übertragen werden. Es wurde nichts geändert; versuche es später erneut.",
+        "portfolio_assessment_transfer_job_active": "Für diese Portfolio-Bewertung läuft gerade ein Auftrag. Übertrage sie nach dessen Ende.",
     "portfolio_assessment_grade_failed": "Die Bewertung konnte nicht gestartet werden.",
     "portfolio_assessment_grading_already_in_progress": "Für diese Portfolio-Bewertung läuft bereits eine Bewertung.",
     "portfolio_assessment_grading_not_ready": "Diese Portfolio-Bewertung ist aktuell nicht bereit für eine Bewertung.",
@@ -4202,7 +4274,20 @@
     "errorLoad": "Kompetenzrahmen konnten nicht geladen werden.",
     "errorCreate": "Kompetenzrahmen konnte nicht erstellt werden.",
     "errorUpdate": "Kompetenzrahmen konnte nicht gespeichert werden.",
-    "errorArchive": "Aktion fehlgeschlagen."
+    "errorArchive": "Aktion fehlgeschlagen.",
+    "coverage": {
+      "coverage": "HK-Abdeckung",
+      "title": "HK-Abdeckung: {{name}}",
+      "pool": "Freigegebene Fragen (Pool)",
+      "all": "Alle aktiven Fragen",
+      "hk": "Handlungskompetenz",
+      "total": "Total",
+      "unspec": "LN ?",
+      "unassigned": "Ohne HK-Zuordnung (alle Rahmen)",
+      "empty": "Dieser Rahmen enthält keine Handlungskompetenzen.",
+      "err": "Abdeckung konnte nicht geladen werden.",
+      "close": "Schliessen"
+    }
   },
   "releaseNotes": {
     "dialog": {
@@ -4220,6 +4305,15 @@
       "security": "Sicherheit & Zuverlässigkeit"
     },
     "entries": {
+      "v1_21_0_git_import": "Git-Import: Öffentliche GitHub-Repositories lassen sich prüfen, im Dateibaum auswählen und als Dokumente importieren (privat, Team oder Institution). Repository, Commit und Dateipfad stehen in der Dokumentliste und im Quellenbezug einer Frage.",
+      "v1_21_0_code_files": "Dokumente: Quelltexte und Jupyter-Notebooks werden als Text verarbeitet; der Dokumentfilter kennt den Typ «Code».",
+      "v1_21_0_similar_search": "Fragenkatalog (Premium): Zu einer genehmigten Frage zeigt die Vorschau im Prüfungskomponisten auf Wunsch semantisch ähnliche Fragen Ihrer Institution.",
+      "v1_21_0_hk_coverage": "Kompetenzen: Ein Bericht zeigt pro Rahmenwerk, wie gut die Handlungskompetenzen durch Fragen abgedeckt sind.",
+      "v1_21_0_portfolio_owner": "Portfolio-Bewertung: Zuständig ist die hochladende Lehrperson. Das Assessment lässt sich an eine Stellvertretung übertragen, und Administratorinnen und Administratoren mit entsprechender Berechtigung sehen alle Assessments der Institution lesend.",
+      "v1_21_0_bulk_approval": "Portfolio-Bewertung: Die Sammelfreigabe gilt nur für ausdrücklich ausgewählte und zuvor angesehene Bewertungen.",
+      "v1_21_0_data_export": "Datenexport: Profilbild und Bild-URL sind im DSGVO-Export enthalten. Der CSV-Notenexport der Portfolio-Bewertung wird im Audit-Log protokolliert.",
+      "v1_21_0_portfolio_robust": "Portfolio-Bewertung: Grosse Archive werden speicherschonend hochgeladen, abgeschnittene KI-Antworten und fehlerhafte Klassifikationsantworten werden zuverlässiger behandelt. Aufträge, die mit Teilfehlern enden, zeigen «Abgeschlossen mit Fehlern» samt Zahl der fehlgeschlagenen Dateien.",
+      "v1_21_0_privacy": "Datenschutz: Bei der Konto-Löschung werden auch Dokument- und Prompt-Vektoren entfernt (mit Wiederholung bei Ausfall). Beendete Git-Import-Aufträge werden nach 90 Tagen gelöscht. Moodle-Rückmeldungen enthalten keine KI-Begründung mehr, nur den Text der Lehrperson.",
       "v1_20_0_monitoring": "Betrieb: Hintergrundprozesse (Worker und Scheduler) melden sich regelmässig im Monitoring, damit Ausfälle schneller auffallen.",
       "v1_19_0_properties": "Review: Schwierigkeit, Bloom-Stufe, LN-Stufe und geschätzte Zeit einer Frage lassen sich jetzt ohne Expertenmodus bearbeiten.",
       "v1_19_0_points_check": "Fragenprüfung: Der Punkte-Hinweis richtet sich nach der im Fragetext genannten Gesamtpunktzahl und zählt Abzüge nicht mehr als Kriterienpunkte.",

@@ -711,3 +711,16 @@ def _db_from_stage(stage_data):
     from sqlalchemy.orm import object_session
 
     return object_session(stage_data.pdf)
+
+
+def test_resolve_media_type_maps_code_routing_mimes():
+    """EXAMCRAFT-283: the synthetic text/x-code.<ext> routing type must not
+    leak into the HTTP Content-Type; notebooks are served as JSON."""
+    from api.documents import _resolve_media_type
+
+    py = SimpleNamespace(id=1, mime_type="text/x-code.py", original_filename="a.py")
+    assert _resolve_media_type(py) == "text/plain; charset=utf-8"
+    nb = SimpleNamespace(
+        id=2, mime_type="application/x-ipynb+json", original_filename="n.ipynb"
+    )
+    assert _resolve_media_type(nb) == "application/json"

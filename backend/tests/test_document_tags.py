@@ -1,6 +1,7 @@
 """TF-355: document-tag link table + tag endpoints."""
 
 import asyncio
+import uuid
 from types import SimpleNamespace
 
 import pytest
@@ -9,7 +10,6 @@ from sqlalchemy import text
 
 from api.documents import (
     AttachTagsRequest,
-    DocumentResponse as _DR,
     DocumentTagCreate,
     attach_document_tags,
     create_document_tag,
@@ -17,6 +17,7 @@ from api.documents import (
     get_document,
     list_document_tags,
 )
+from api.documents import DocumentResponse as _DR
 from models.auth import Institution, User, UserStatus
 from models.document import Document, DocumentStatus, DocumentVisibility
 from models.tag import DocumentTag, Tag
@@ -32,45 +33,50 @@ def _run(coro):
 
 
 @pytest.fixture(autouse=True)
-def _seed_users(test_db):
-    """Seed minimal Institution + Users required by FK constraints in this module."""
+def seeded(test_db):
+    """Seed minimal Institution + Users required by FK constraints in this module.
+
+    No hardcoded ids: the CI test DB is shared, and fixed literals (1, 42, 800,
+    9001, ...) collide with rows other test files leak into it. Autoincrement
+    plus the captured real ids is the collision-proof option (EXAMCRAFT-83).
+    """
     inst = Institution(
-        id=9001,
         name="TF-355 Test Institution",
-        slug="tf355-test-institution",
+        slug=f"tf355-{uuid.uuid4().hex[:8]}",
         subscription_tier="free",
         max_users=100,
         max_documents=100,
         max_questions_per_month=1000,
     )
-    test_db.merge(inst)
+    test_db.add(inst)
     test_db.flush()
-    for uid in (1, 42, 43):
+    users = {}
+    for key in ("a", "b", "c"):
         user = User(
-            id=uid,
-            email=f"tf355-user{uid}@test.example",
+            email=f"tf355-{key}-{uuid.uuid4().hex[:8]}@test.example",
             first_name="Test",
-            last_name=f"User{uid}",
-            institution_id=9001,
+            last_name=f"User{key}",
+            institution_id=inst.id,
             status="active",
         )
-        test_db.merge(user)
+        test_db.add(user)
+        users[key] = user
     test_db.flush()
+    return SimpleNamespace(inst=inst, a=users["a"], b=users["b"], c=users["c"])
 
 
-def test_document_tag_model_links_doc_and_tag(test_db):
-    tag = Tag(name="Mathe", scope="user", created_by=1)
+def test_document_tag_model_links_doc_and_tag(test_db, seeded):
+    tag = Tag(name="Mathe", scope="user", created_by=seeded.a.id)
     test_db.add(tag)
     test_db.flush()
     doc = Document(
-        id=9100,
         filename="d.pdf",
         original_filename="d.pdf",
         file_path="/tmp/d.pdf",
         file_size=1,
         mime_type="application/pdf",
         status=DocumentStatus.COMPLETED,
-        user_id=1,
+        user_id=seeded.a.id,
         visibility=DocumentVisibility.PRIVATE,
     )
     test_db.add(doc)
@@ -93,27 +99,28 @@ def test_ux_tags_user_name_index_present_in_schema(test_db):
     assert "scope" in row[0].lower()
 
 
-def test_ux_tags_user_name_enforces_uniqueness_per_owner(test_db):
+def test_ux_tags_user_name_enforces_uniqueness_per_owner(test_db, seeded):
     from sqlalchemy.exc import IntegrityError
 
-    test_db.add(Tag(name="Dup", scope="user", created_by=42))
+    test_db.add(Tag(name="Dup", scope="user", created_by=seeded.b.id))
     test_db.commit()
     test_db.add(
-        Tag(name="dup", scope="user", created_by=42)
+        Tag(name="dup", scope="user", created_by=seeded.b.id)
     )  # same owner, case-insensitive
     with pytest.raises(IntegrityError):
         test_db.commit()
     test_db.rollback()
-    test_db.add(Tag(name="Dup", scope="user", created_by=43))  # different owner is fine
+    test_db.add(
+        Tag(name="Dup", scope="user", created_by=seeded.c.id)
+    )  # different owner is fine
     test_db.commit()
 
 
 @pytest.fixture
 def tag_scope_data(test_db):
     inst = Institution(
-        id=800,
         name="T",
-        slug="t-inst",
+        slug=f"t-inst-{uuid.uuid4().hex[:8]}",
         subscription_tier="professional",
         max_users=10,
         max_documents=100,
@@ -122,32 +129,31 @@ def tag_scope_data(test_db):
     test_db.add(inst)
     test_db.flush()
     me = User(
-        id=800,
-        email="me@t.ch",
+        email=f"me-{uuid.uuid4().hex[:8]}@t.ch",
         first_name="M",
         last_name="E",
         password_hash="x",
-        institution_id=800,
+        institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )
     other = User(
-        id=801,
-        email="o@t.ch",
+        email=f"o-{uuid.uuid4().hex[:8]}@t.ch",
         first_name="O",
         last_name="T",
         password_hash="x",
-        institution_id=800,
+        institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )
     test_db.add_all([me, other])
     test_db.flush()
-    my_user_tag = Tag(name="Privat-A", scope="user", created_by=800)
-    other_user_tag = Tag(name="Privat-B", scope="user", created_by=801)
-    inst_tag = Tag(name="Inst-Tag", scope="institution", institution_id=800)
+    my_user_tag = Tag(name="Privat-A", scope="user", created_by=me.id)
+    other_user_tag = Tag(name="Privat-B", scope="user", created_by=other.id)
+    inst_tag = Tag(name="Inst-Tag", scope="institution", institution_id=inst.id)
     global_tag = Tag(name="Global", scope="global", institution_id=None)
     test_db.add_all([my_user_tag, other_user_tag, inst_tag, global_tag])
     test_db.commit()
     return SimpleNamespace(
+        inst=inst,
         me=me,
         other=other,
         my_user_tag=my_user_tag,
@@ -166,9 +172,9 @@ def test_visible_tags_include_own_user_inst_global_not_foreign_user(
     assert "Privat-B" not in names  # another user's user-scope tag is hidden
 
 
-def _doc(test_db, did, owner_id, visibility):
+def _doc(test_db, did, owner_id, visibility, institution_id):
+    """``did`` only names the file; the primary key comes from the sequence."""
     doc = Document(
-        id=did,
         filename=f"{did}.pdf",
         original_filename=f"{did}.pdf",
         file_path=f"/tmp/{did}.pdf",
@@ -176,7 +182,7 @@ def _doc(test_db, did, owner_id, visibility):
         mime_type="application/pdf",
         status=DocumentStatus.COMPLETED,
         user_id=owner_id,
-        institution_id=800,
+        institution_id=institution_id,
         visibility=visibility,
     )
     test_db.add(doc)
@@ -186,7 +192,7 @@ def _doc(test_db, did, owner_id, visibility):
 
 def test_attach_user_tag_to_private_doc_ok(tag_scope_data, test_db):
     d = tag_scope_data
-    doc = _doc(test_db, 9200, d.me.id, DocumentVisibility.PRIVATE)
+    doc = _doc(test_db, 9200, d.me.id, DocumentVisibility.PRIVATE, d.inst.id)
     attach_tags_to_document(test_db, doc, [d.my_user_tag.id], d.me)
     test_db.commit()
     rows = test_db.query(DocumentTag).filter_by(document_id=doc.id).all()
@@ -195,7 +201,7 @@ def test_attach_user_tag_to_private_doc_ok(tag_scope_data, test_db):
 
 def test_attach_institution_tag_to_private_doc_blocked(tag_scope_data, test_db):
     d = tag_scope_data
-    doc = _doc(test_db, 9201, d.me.id, DocumentVisibility.PRIVATE)
+    doc = _doc(test_db, 9201, d.me.id, DocumentVisibility.PRIVATE, d.inst.id)
     with pytest.raises(HTTPException) as exc:
         attach_tags_to_document(test_db, doc, [d.inst_tag.id], d.me)
     assert exc.value.status_code == 400
@@ -203,7 +209,7 @@ def test_attach_institution_tag_to_private_doc_blocked(tag_scope_data, test_db):
 
 def test_attach_institution_tag_to_shared_doc_ok(tag_scope_data, test_db):
     d = tag_scope_data
-    doc = _doc(test_db, 9202, d.me.id, DocumentVisibility.INSTITUTION)
+    doc = _doc(test_db, 9202, d.me.id, DocumentVisibility.INSTITUTION, d.inst.id)
     attach_tags_to_document(test_db, doc, [d.inst_tag.id], d.me)
     test_db.commit()
     assert test_db.query(DocumentTag).filter_by(document_id=doc.id).count() == 1
@@ -211,7 +217,7 @@ def test_attach_institution_tag_to_shared_doc_ok(tag_scope_data, test_db):
 
 def test_attach_foreign_user_tag_rejected(tag_scope_data, test_db):
     d = tag_scope_data
-    doc = _doc(test_db, 9203, d.me.id, DocumentVisibility.PRIVATE)
+    doc = _doc(test_db, 9203, d.me.id, DocumentVisibility.PRIVATE, d.inst.id)
     with pytest.raises(HTTPException) as exc:
         attach_tags_to_document(test_db, doc, [d.other_user_tag.id], d.me)
     assert exc.value.status_code == 404
@@ -219,7 +225,7 @@ def test_attach_foreign_user_tag_rejected(tag_scope_data, test_db):
 
 def test_attach_is_idempotent(tag_scope_data, test_db):
     d = tag_scope_data
-    doc = _doc(test_db, 9204, d.me.id, DocumentVisibility.PRIVATE)
+    doc = _doc(test_db, 9204, d.me.id, DocumentVisibility.PRIVATE, d.inst.id)
     attach_tags_to_document(test_db, doc, [d.my_user_tag.id], d.me)
     test_db.commit()
     attach_tags_to_document(test_db, doc, [d.my_user_tag.id], d.me)
@@ -229,7 +235,7 @@ def test_attach_is_idempotent(tag_scope_data, test_db):
 
 def test_detach_removes_link(tag_scope_data, test_db):
     d = tag_scope_data
-    doc = _doc(test_db, 9205, d.me.id, DocumentVisibility.PRIVATE)
+    doc = _doc(test_db, 9205, d.me.id, DocumentVisibility.PRIVATE, d.inst.id)
     attach_tags_to_document(test_db, doc, [d.my_user_tag.id], d.me)
     test_db.commit()
     detach_tag_from_document(test_db, doc, d.my_user_tag.id)
@@ -261,9 +267,7 @@ def test_create_user_tag(tag_scope_data, test_db):
 
 def test_create_user_tag_is_idempotent_per_owner(tag_scope_data, test_db):
     d = tag_scope_data
-    body = DocumentTagCreate(
-        name="Privat-A", scope="user"
-    )  # already exists for me (800)
+    body = DocumentTagCreate(name="Privat-A", scope="user")  # already exists for me
     out = _run(
         create_document_tag(body=body, request=None, current_user=d.me, db=test_db)
     )
@@ -283,7 +287,7 @@ def test_create_institution_tag_requires_admin(tag_scope_data, test_db):
 def test_attach_endpoint_owner_only(tag_scope_data, test_db):
     """Owner can attach; non-owner gets an error (private doc → 404 to not leak existence)."""
     d = tag_scope_data
-    doc = _doc(test_db, 9300, d.me.id, DocumentVisibility.PRIVATE)
+    doc = _doc(test_db, 9300, d.me.id, DocumentVisibility.PRIVATE, d.inst.id)
     body = AttachTagsRequest(tag_ids=[d.my_user_tag.id])
     out = _run(
         attach_document_tags(
@@ -297,7 +301,7 @@ def test_attach_nonowner_private_doc_raises_404(tag_scope_data, test_db):
     """B10: non-owner + private doc → exactly 404 (existence non-leak via
     assert_document_visible_for — a 403 would confirm the document exists)."""
     d = tag_scope_data
-    doc = _doc(test_db, 9310, d.me.id, DocumentVisibility.PRIVATE)
+    doc = _doc(test_db, 9310, d.me.id, DocumentVisibility.PRIVATE, d.inst.id)
     body = AttachTagsRequest(tag_ids=[d.my_user_tag.id])
     with pytest.raises(HTTPException) as exc:
         _run(
@@ -320,7 +324,7 @@ def test_attach_nonowner_institution_doc_raises_403(tag_scope_data, test_db):
     ownership check fires. The personal user-scope path, which a non-owner *is*
     allowed to use, is covered in test_tf399_personal_tags.py."""
     d = tag_scope_data
-    doc = _doc(test_db, 9311, d.me.id, DocumentVisibility.INSTITUTION)
+    doc = _doc(test_db, 9311, d.me.id, DocumentVisibility.INSTITUTION, d.inst.id)
     body = AttachTagsRequest(tag_ids=[d.inst_tag.id])
     with pytest.raises(HTTPException) as exc:
         _run(
@@ -338,7 +342,7 @@ def test_attach_nonowner_institution_doc_raises_403(tag_scope_data, test_db):
 def test_detach_nonowner_private_doc_raises_404(tag_scope_data, test_db):
     """B10 (detach): non-owner + private doc → exactly 404."""
     d = tag_scope_data
-    doc = _doc(test_db, 9312, d.me.id, DocumentVisibility.PRIVATE)
+    doc = _doc(test_db, 9312, d.me.id, DocumentVisibility.PRIVATE, d.inst.id)
     with pytest.raises(HTTPException) as exc:
         _run(
             detach_document_tag(
@@ -356,7 +360,7 @@ def test_detach_nonowner_institution_doc_raises_403(tag_scope_data, test_db):
     """B10 (detach): non-owner detaching a SHARED institution-scope tag from an
     institution-visible doc → 403 (shared assignments stay owner-only, TF-399)."""
     d = tag_scope_data
-    doc = _doc(test_db, 9313, d.me.id, DocumentVisibility.INSTITUTION)
+    doc = _doc(test_db, 9313, d.me.id, DocumentVisibility.INSTITUTION, d.inst.id)
     with pytest.raises(HTTPException) as exc:
         _run(
             detach_document_tag(
@@ -372,7 +376,7 @@ def test_detach_nonowner_institution_doc_raises_403(tag_scope_data, test_db):
 
 def test_get_document_includes_attached_tags(tag_scope_data, test_db):
     d = tag_scope_data
-    doc = _doc(test_db, 9400, d.me.id, DocumentVisibility.PRIVATE)
+    doc = _doc(test_db, 9400, d.me.id, DocumentVisibility.PRIVATE, d.inst.id)
     attach_tags_to_document(test_db, doc, [d.my_user_tag.id], d.me)
     test_db.commit()
     res = _run(
@@ -383,7 +387,7 @@ def test_get_document_includes_attached_tags(tag_scope_data, test_db):
 
 def test_detach_endpoint(tag_scope_data, test_db):
     d = tag_scope_data
-    doc = _doc(test_db, 9301, d.me.id, DocumentVisibility.PRIVATE)
+    doc = _doc(test_db, 9301, d.me.id, DocumentVisibility.PRIVATE, d.inst.id)
     _run(
         attach_document_tags(
             document_id=doc.id,
@@ -431,44 +435,44 @@ def test_document_response_has_tags_field_default_empty():
 # ---------------------------------------------------------------------------
 
 
-def test_tags_scope_check_constraint_rejects_invalid_scope(test_db):
+def test_tags_scope_check_constraint_rejects_invalid_scope(test_db, seeded):
     """The DB CHECK ``ck_tags_scope_valid`` makes an illegal scope value
     unrepresentable — not merely discouraged by convention at the write sites."""
     from sqlalchemy.exc import IntegrityError
 
-    test_db.add(Tag(name="Bad", scope="bogus", created_by=1))
+    test_db.add(Tag(name="Bad", scope="bogus", created_by=seeded.a.id))
     with pytest.raises(IntegrityError):
         test_db.commit()
     test_db.rollback()
 
 
-def test_ux_tags_institution_name_enforces_uniqueness_per_institution(test_db):
+def test_ux_tags_institution_name_enforces_uniqueness_per_institution(test_db, seeded):
     """Institution tag names are case-insensitively unique per institution, but
     the same name in a *different* institution is fine."""
     from sqlalchemy.exc import IntegrityError
 
     # Second institution for the cross-institution assertion (FK target).
-    test_db.merge(
-        Institution(
-            id=9002,
-            name="TF-372 Second Institution",
-            slug="tf372-second-institution",
-            subscription_tier="free",
-            max_users=100,
-            max_documents=100,
-            max_questions_per_month=1000,
-        )
+    second = Institution(
+        name="TF-372 Second Institution",
+        slug=f"tf372-second-{uuid.uuid4().hex[:8]}",
+        subscription_tier="free",
+        max_users=100,
+        max_documents=100,
+        max_questions_per_month=1000,
     )
+    test_db.add(second)
     test_db.commit()
 
-    test_db.add(Tag(name="Fach", scope="institution", institution_id=9001))
+    test_db.add(Tag(name="Fach", scope="institution", institution_id=seeded.inst.id))
     test_db.commit()
-    test_db.add(Tag(name="fach", scope="institution", institution_id=9001))  # dup
+    test_db.add(
+        Tag(name="fach", scope="institution", institution_id=seeded.inst.id)
+    )  # dup
     with pytest.raises(IntegrityError):
         test_db.commit()
     test_db.rollback()
     # Different institution → allowed.
-    test_db.add(Tag(name="Fach", scope="institution", institution_id=9002))
+    test_db.add(Tag(name="Fach", scope="institution", institution_id=second.id))
     test_db.commit()
 
 
@@ -492,7 +496,7 @@ def test_detach_institution_tags_removes_only_institution_scope(
     from utils.document_tags import detach_institution_tags
 
     d = tag_scope_data
-    doc = _doc(test_db, 9300, d.me.id, DocumentVisibility.INSTITUTION)
+    doc = _doc(test_db, 9300, d.me.id, DocumentVisibility.INSTITUTION, d.inst.id)
     test_db.add_all(
         [
             DocumentTag(document_id=doc.id, tag_id=d.inst_tag.id),
