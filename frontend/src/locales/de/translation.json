@@ -4305,6 +4305,15 @@
       "security": "Sicherheit & Zuverlässigkeit"
     },
     "entries": {
+      "v1_21_0_git_import": "Git-Import: Öffentliche GitHub-Repositories lassen sich prüfen, im Dateibaum auswählen und als Dokumente importieren (privat, Team oder Institution). Repository, Commit und Dateipfad stehen in der Dokumentliste und im Quellenbezug einer Frage.",
+      "v1_21_0_code_files": "Dokumente: Quelltexte und Jupyter-Notebooks werden als Text verarbeitet; der Dokumentfilter kennt den Typ «Code».",
+      "v1_21_0_similar_search": "Fragenkatalog (Premium): Zu einer genehmigten Frage zeigt die Vorschau im Prüfungskomponisten auf Wunsch semantisch ähnliche Fragen Ihrer Institution.",
+      "v1_21_0_hk_coverage": "Kompetenzen: Ein Bericht zeigt pro Rahmenwerk, wie gut die Handlungskompetenzen durch Fragen abgedeckt sind.",
+      "v1_21_0_portfolio_owner": "Portfolio-Bewertung: Zuständig ist die hochladende Lehrperson. Das Assessment lässt sich an eine Stellvertretung übertragen, und Administratorinnen und Administratoren mit entsprechender Berechtigung sehen alle Assessments der Institution lesend.",
+      "v1_21_0_bulk_approval": "Portfolio-Bewertung: Die Sammelfreigabe gilt nur für ausdrücklich ausgewählte und zuvor angesehene Bewertungen.",
+      "v1_21_0_data_export": "Datenexport: Profilbild und Bild-URL sind im DSGVO-Export enthalten. Der CSV-Notenexport der Portfolio-Bewertung wird im Audit-Log protokolliert.",
+      "v1_21_0_portfolio_robust": "Portfolio-Bewertung: Grosse Archive werden speicherschonend hochgeladen, abgeschnittene KI-Antworten und fehlerhafte Klassifikationsantworten werden zuverlässiger behandelt. Aufträge, die mit Teilfehlern enden, zeigen «Abgeschlossen mit Fehlern» samt Zahl der fehlgeschlagenen Dateien.",
+      "v1_21_0_privacy": "Datenschutz: Bei der Konto-Löschung werden auch Dokument- und Prompt-Vektoren entfernt (mit Wiederholung bei Ausfall). Beendete Git-Import-Aufträge werden nach 90 Tagen gelöscht. Moodle-Rückmeldungen enthalten keine KI-Begründung mehr, nur den Text der Lehrperson.",
       "v1_20_0_monitoring": "Betrieb: Hintergrundprozesse (Worker und Scheduler) melden sich regelmässig im Monitoring, damit Ausfälle schneller auffallen.",
       "v1_19_0_properties": "Review: Schwierigkeit, Bloom-Stufe, LN-Stufe und geschätzte Zeit einer Frage lassen sich jetzt ohne Expertenmodus bearbeiten.",
       "v1_19_0_points_check": "Fragenprüfung: Der Punkte-Hinweis richtet sich nach der im Fragetext genannten Gesamtpunktzahl und zählt Abzüge nicht mehr als Kriterienpunkte.",

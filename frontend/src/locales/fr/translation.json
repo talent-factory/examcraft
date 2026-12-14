@@ -4305,6 +4305,15 @@
       "security": "Sécurité et fiabilité"
     },
     "entries": {
+      "v1_21_0_git_import": "Import Git : les dépôts GitHub publics peuvent être vérifiés, sélectionnés dans l'arborescence et importés comme documents (privé, équipe ou institution). Dépôt, commit et chemin du fichier figurent dans la liste des documents et dans la source d'une question.",
+      "v1_21_0_code_files": "Documents : le code source et les notebooks Jupyter sont traités comme du texte ; le filtre de documents propose le type « Code ».",
+      "v1_21_0_similar_search": "Catalogue de questions (Premium) : pour une question approuvée, l'aperçu dans le compositeur d'examens peut afficher, à la demande, des questions sémantiquement proches de votre institution.",
+      "v1_21_0_hk_coverage": "Compétences : un rapport montre, par référentiel, dans quelle mesure les questions couvrent les compétences opérationnelles.",
+      "v1_21_0_portfolio_owner": "Évaluation de portfolio : l'enseignant qui a téléversé le dossier en est responsable. Une évaluation peut être transférée à un suppléant, et les administrateurs disposant de l'autorisation correspondante voient en lecture toutes les évaluations de l'institution.",
+      "v1_21_0_bulk_approval": "Évaluation de portfolio : l'approbation groupée ne concerne que les évaluations explicitement sélectionnées et consultées au préalable.",
+      "v1_21_0_data_export": "Export de données : la photo de profil et son URL figurent dans l'export RGPD. L'export CSV des notes de l'évaluation de portfolio est consigné dans le journal d'audit.",
+      "v1_21_0_portfolio_robust": "Évaluation de portfolio : les grandes archives sont téléversées en consommant moins de mémoire, et les réponses IA tronquées ou les réponses de classification défectueuses sont mieux gérées. Les tâches terminées avec des échecs partiels affichent « Terminé avec des erreurs » et le nombre de fichiers en échec.",
+      "v1_21_0_privacy": "Protection des données : la suppression d'un compte supprime aussi les vecteurs de documents et de prompts (avec nouvelle tentative en cas d'échec). Les tâches d'import Git terminées sont supprimées après 90 jours. Les retours Moodle ne contiennent plus la justification de l'IA, seulement le texte de l'enseignant.",
       "v1_20_0_monitoring": "Exploitation : les processus d'arrière-plan (workers et planificateur) se signalent régulièrement au monitoring afin de détecter plus vite les pannes.",
       "v1_19_0_properties": "Révision : la difficulté, le niveau de Bloom, le niveau LN et le temps estimé d'une question peuvent désormais être modifiés sans le mode expert.",
       "v1_19_0_points_check": "Contrôle des questions : l'indication des points suit désormais le total indiqué dans l'énoncé et ne compte plus les déductions comme des points de critères.",

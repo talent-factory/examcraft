@@ -4305,6 +4305,15 @@
       "security": "Security & Reliability"
     },
     "entries": {
+      "v1_21_0_git_import": "Git import: public GitHub repositories can be checked, selected in a file tree and imported as documents (private, team or institution). Repository, commit and file path appear in the document list and in a question's source reference.",
+      "v1_21_0_code_files": "Documents: source code and Jupyter notebooks are processed as text; the document filter has a new \"Code\" type.",
+      "v1_21_0_similar_search": "Question catalogue (Premium): for an approved question, the preview in the exam composer can show semantically similar questions of your institution on request.",
+      "v1_21_0_hk_coverage": "Competencies: a report shows, per framework, how well questions cover the action competencies.",
+      "v1_21_0_portfolio_owner": "Portfolio assessment: the uploading teacher is responsible. An assessment can be transferred to a deputy, and administrators with the matching permission get read access to all assessments of the institution.",
+      "v1_21_0_bulk_approval": "Portfolio assessment: bulk approval only applies to grades that were explicitly selected and viewed beforehand.",
+      "v1_21_0_data_export": "Data export: profile picture and picture URL are included in the GDPR export. The CSV grade export of the portfolio assessment is recorded in the audit log.",
+      "v1_21_0_portfolio_robust": "Portfolio assessment: large archives are uploaded with less memory, and truncated AI responses and faulty classification responses are handled more reliably. Jobs that end with partial failures show \"Completed with errors\" and the number of failed files.",
+      "v1_21_0_privacy": "Privacy: deleting an account also removes document and prompt vectors (with retry on failure). Finished Git import jobs are deleted after 90 days. Moodle feedback no longer contains the AI rationale, only the teacher's text.",
       "v1_20_0_monitoring": "Operations: background processes (workers and scheduler) now report to monitoring at regular intervals so outages are noticed sooner.",
       "v1_19_0_properties": "Review: difficulty, Bloom level, LN level and estimated time of a question can now be edited without expert mode.",
       "v1_19_0_points_check": "Question check: the points hint now follows the total score stated in the question text and no longer counts deductions as criteria points.",

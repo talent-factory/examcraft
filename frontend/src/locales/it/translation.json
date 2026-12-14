@@ -4305,6 +4305,15 @@
       "security": "Sicurezza e affidabilità"
     },
     "entries": {
+      "v1_21_0_git_import": "Import Git: i repository GitHub pubblici possono essere verificati, selezionati nell'albero dei file e importati come documenti (privato, team o istituzione). Repository, commit e percorso del file compaiono nell'elenco dei documenti e nella fonte di una domanda.",
+      "v1_21_0_code_files": "Documenti: codice sorgente e notebook Jupyter vengono elaborati come testo; il filtro dei documenti offre il tipo «Codice».",
+      "v1_21_0_similar_search": "Catalogo delle domande (Premium): per una domanda approvata, l'anteprima nel compositore d'esami può mostrare su richiesta domande semanticamente simili della vostra istituzione.",
+      "v1_21_0_hk_coverage": "Competenze: un rapporto mostra, per ogni quadro di riferimento, quanto bene le domande coprono le competenze operative.",
+      "v1_21_0_portfolio_owner": "Valutazione del portfolio: il docente che ha caricato il dossier ne è responsabile. Una valutazione può essere trasferita a un supplente, e gli amministratori con l'autorizzazione corrispondente vedono in sola lettura tutte le valutazioni dell'istituzione.",
+      "v1_21_0_bulk_approval": "Valutazione del portfolio: l'approvazione collettiva vale solo per le valutazioni selezionate esplicitamente e visualizzate in precedenza.",
+      "v1_21_0_data_export": "Esportazione dei dati: la foto del profilo e il suo URL sono inclusi nell'esportazione GDPR. L'esportazione CSV dei voti della valutazione del portfolio viene registrata nel log di audit.",
+      "v1_21_0_portfolio_robust": "Valutazione del portfolio: gli archivi di grandi dimensioni vengono caricati con minore consumo di memoria e le risposte IA troncate o le risposte di classificazione difettose vengono gestite in modo più affidabile. I job conclusi con errori parziali mostrano «Completato con errori» e il numero di file non riusciti.",
+      "v1_21_0_privacy": "Protezione dei dati: l'eliminazione di un account rimuove anche i vettori di documenti e prompt (con nuovo tentativo in caso di errore). I job di import Git conclusi vengono eliminati dopo 90 giorni. I riscontri Moodle non contengono più la motivazione dell'IA, solo il testo del docente.",
       "v1_20_0_monitoring": "Esercizio: i processi in background (worker e scheduler) si segnalano regolarmente al monitoraggio, così i guasti vengono rilevati più rapidamente.",
       "v1_19_0_properties": "Revisione: difficoltà, livello di Bloom, livello LN e tempo stimato di una domanda possono ora essere modificati senza la modalità esperto.",
       "v1_19_0_points_check": "Controllo delle domande: l'indicazione dei punti si basa ora sul punteggio totale indicato nel testo della domanda e non conta più le detrazioni come punti dei criteri.",
