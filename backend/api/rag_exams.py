@@ -267,7 +267,7 @@ async def generate_rag_exam(
     - **topic**: topic of the exam (3-200 characters)
     - **document_ids**: documents to generate from (required, non-empty)
     - **question_count**: number of questions (1-20, default: 5)
-    - **question_types**: question types (single_choice, open_ended, true_false)
+    - **question_types**: question types (single_choice, multiple_choice, open_ended, true_false)
     - **difficulty**: difficulty level (easy, medium, hard)
     - **language**: language (de, en)
     - **context_chunks_per_question**: context chunks per question (1-10)
@@ -814,6 +814,12 @@ async def get_supported_question_types():
                 "name": "Einfachauswahl",
                 "description": "Frage mit 4 Antwortoptionen (A, B, C, D), genau eine richtig",
                 "example": "Welche Aussage ist korrekt?",
+            },
+            {
+                "type": "multiple_choice",
+                "name": "Mehrfachauswahl",
+                "description": "Frage mit 4 Antwortoptionen, davon 2 oder 3 richtig (Teilpunkte)",
+                "example": "Welche der folgenden Aussagen sind korrekt?",
             },
             {
                 "type": "open_ended",

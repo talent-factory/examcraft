@@ -1652,7 +1652,8 @@
       "categoryTemplate": "Template",
       "useCaseLabel": "Use Case (Question Type)",
       "useCaseGeneral": "Question Generation (general)",
-      "useCaseMultipleChoice": "Single Choice",
+      "useCaseSingleChoice": "Single Choice",
+      "useCaseMultipleChoice": "Multiple Choice",
       "useCaseOpenEnded": "Open-Ended Question",
       "useCaseTrueFalse": "True/False",
       "useCaseChatbot": "Chatbot",
@@ -3315,7 +3316,8 @@
         "estimatedTokens": "Estimated Tokens: ~{{count}}"
       },
       "templateSelector": {
-        "typeMultipleChoice": "Single Choice",
+        "typeSingleChoice": "Single Choice",
+        "typeMultipleChoice": "Multiple Choice",
         "typeOpenEnded": "Open-ended Question",
         "typeTrueFalse": "True/False",
         "loadingPrompts": "Loading prompts for {{type}}...",

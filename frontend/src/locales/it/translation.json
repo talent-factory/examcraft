@@ -1652,7 +1652,8 @@
       "categoryTemplate": "Modello",
       "useCaseLabel": "Caso d'uso (tipo di domanda)",
       "useCaseGeneral": "Generazione domande (generale)",
-      "useCaseMultipleChoice": "Scelta singola",
+      "useCaseSingleChoice": "Scelta singola",
+      "useCaseMultipleChoice": "Scelta multipla",
       "useCaseOpenEnded": "Domanda aperta",
       "useCaseTrueFalse": "Vero/Falso",
       "useCaseChatbot": "Chatbot",
@@ -3315,7 +3316,8 @@
         "estimatedTokens": "Token stimati: ~{{count}}"
       },
       "templateSelector": {
-        "typeMultipleChoice": "Scelta singola",
+        "typeSingleChoice": "Scelta singola",
+        "typeMultipleChoice": "Scelta multipla",
         "typeOpenEnded": "Domanda aperta",
         "typeTrueFalse": "Vero/Falso",
         "loadingPrompts": "Caricamento prompt per {{type}}...",

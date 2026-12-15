@@ -1652,7 +1652,8 @@
       "categoryTemplate": "Template",
       "useCaseLabel": "Use Case (Fragetyp)",
       "useCaseGeneral": "Fragengenerierung (allgemein)",
-      "useCaseMultipleChoice": "Einfachauswahl",
+      "useCaseSingleChoice": "Einfachauswahl",
+      "useCaseMultipleChoice": "Mehrfachauswahl",
       "useCaseOpenEnded": "Offene Frage",
       "useCaseTrueFalse": "Wahr/Falsch",
       "useCaseChatbot": "Chatbot",
@@ -3315,7 +3316,8 @@
         "estimatedTokens": "Geschätzte Tokens: ~{{count}}"
       },
       "templateSelector": {
-        "typeMultipleChoice": "Einfachauswahl",
+        "typeSingleChoice": "Einfachauswahl",
+        "typeMultipleChoice": "Mehrfachauswahl",
         "typeOpenEnded": "Offene Frage",
         "typeTrueFalse": "Richtig/Falsch",
         "loadingPrompts": "Lade Prompts für {{type}}...",

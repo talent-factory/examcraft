@@ -203,6 +203,7 @@ export interface RAGExamRequest {
   context_chunks_per_question?: number;
   prompt_config?: {
     single_choice?: PromptConfig;
+    multiple_choice?: PromptConfig;
     open_ended?: PromptConfig;
     true_false?: PromptConfig;
   };
