@@ -227,6 +227,19 @@ export interface ReviewQueueItem {
   matched_aspects: string[];
   missing_aspects: string[];
   status: GradeStatus;
+  /** EXAMCRAFT-49: the current user has viewed this proposal (needed for bulk approval). */
+  viewed: boolean;
+  /** EXAMCRAFT-330: the model call failed; 0 points are a placeholder. */
+  grading_failed?: boolean;
+}
+
+export interface GradeRegradeResult {
+  id: number;
+  points_awarded: number;
+  points_max: number;
+  status: GradeStatus;
+  /** True when the repeated model call failed again (previous grade kept). */
+  llm_failed: boolean;
 }
 
 export interface ReviewQueue {

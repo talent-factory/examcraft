@@ -17,6 +17,7 @@ from io import BytesIO
 import json
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -31,6 +32,7 @@ from services.auswertung_quotas import (
     assert_class_history_allowed,
     assert_driver_allowed,
     assert_exam_quota_for_import,
+    assert_llm_grading_allowed,
     assert_submission_quota_for_exam,
     get_limits,
 )
@@ -70,7 +72,9 @@ def _make_user(db: Session, institution_id: int) -> User:
     return user
 
 
-def _make_exam(db: Session, institution_id: int) -> Exam:
+def _make_exam(
+    db: Session, institution_id: int, *, second_type: str = "true_false"
+) -> Exam:
     q1 = create_question(
         db,
         content={
@@ -87,7 +91,7 @@ def _make_exam(db: Session, institution_id: int) -> Exam:
         db,
         content={
             "question_text": "W?",
-            "question_type": "true_false",
+            "question_type": second_type,
             "correct_answer": "wahr",
             "difficulty": "easy",
             "topic": "X",
@@ -426,3 +430,107 @@ def test_student_stats_returns_402_for_starter(test_db: Session) -> None:
 
     resp = client.get(f"/api/v1/students/{student.id}/stats")
     assert resp.status_code == 402
+
+
+# ---------------------------------------------------------------------------
+# EXAMCRAFT-49: llm_grading is enforced where the LLM grading is triggered
+# ---------------------------------------------------------------------------
+
+
+def _open_ended_exam(db: Session, institution_id: int) -> Exam:
+    return _make_exam(db, institution_id, second_type="open_ended")
+
+
+@pytest.mark.parametrize("tier", ["starter", "professional", "enterprise"])
+def test_assert_llm_grading_allows_paid_tiers(test_db: Session, tier: str) -> None:
+    inst = _make_institution(test_db, slug=f"llm-{tier}", tier=tier)
+    user = _make_user(test_db, inst.id)
+    exam = _open_ended_exam(test_db, inst.id)
+    assert_llm_grading_allowed(db=test_db, user=user, exam_id=exam.id)
+
+
+def test_assert_llm_grading_blocks_free_for_open_ended(test_db: Session) -> None:
+    inst = _make_institution(test_db, slug="llm-free-open", tier="free")
+    user = _make_user(test_db, inst.id)
+    exam = _open_ended_exam(test_db, inst.id)
+    with pytest.raises(HTTPException) as exc:
+        assert_llm_grading_allowed(db=test_db, user=user, exam_id=exam.id)
+    assert exc.value.status_code == 402
+    assert exc.value.detail["error_code"] == "auswertung_llm_grading_not_in_tier"
+
+
+def test_assert_llm_grading_allows_free_without_open_ended(test_db: Session) -> None:
+    """No open answer, no LLM call: Free keeps importing choice-only exams."""
+    inst = _make_institution(test_db, slug="llm-free-mc", tier="free")
+    user = _make_user(test_db, inst.id)
+    exam = _make_exam(test_db, inst.id)
+    assert_llm_grading_allowed(db=test_db, user=user, exam_id=exam.id)
+
+
+def test_import_commit_returns_402_for_free_with_open_ended(
+    test_db: Session,
+) -> None:
+    inst = _make_institution(test_db, slug="llm-commit-free", tier="free")
+    user = _make_user(test_db, inst.id)
+    exam = _open_ended_exam(test_db, inst.id)
+    test_db.commit()
+
+    resp = _client(test_db, user).post(
+        "/api/v1/submissions/import/commit",
+        files={
+            "file": (
+                "k.json",
+                BytesIO(_JSON_FIXTURE.encode("utf-8")),
+                "application/json",
+            )
+        },
+        data={"exam_id": str(exam.id), "driver_name": "moodle_json"},
+    )
+    assert resp.status_code == 402, resp.text
+    assert resp.json()["error_code"] == "auswertung_llm_grading_not_in_tier"
+    assert test_db.query(ImportJob).filter(ImportJob.exam_id == exam.id).count() == 0
+
+
+def test_assert_llm_grading_scopes_to_the_given_position(test_db: Session) -> None:
+    """A single-position re-grade only counts that position's type: on Free the
+    choice question of a mixed exam stays re-gradable, the open one does not."""
+    inst = _make_institution(test_db, slug="llm-position", tier="free")
+    user = _make_user(test_db, inst.id)
+    exam = _open_ended_exam(test_db, inst.id)
+    test_db.flush()
+    by_position = {
+        eq.position: eq.id
+        for eq in test_db.query(ExamQuestion).filter_by(exam_id=exam.id)
+    }
+    assert_llm_grading_allowed(
+        db=test_db, user=user, exam_id=exam.id, exam_question_id=by_position[1]
+    )
+    with pytest.raises(HTTPException) as exc:
+        assert_llm_grading_allowed(
+            db=test_db, user=user, exam_id=exam.id, exam_question_id=by_position[2]
+        )
+    assert exc.value.status_code == 402
+    assert exc.value.detail["upgrade_to"] == "starter"
+
+
+def test_import_commit_passes_the_llm_gate_on_starter_with_open_ended(
+    test_db: Session,
+) -> None:
+    """The gate must not block paying tiers: the 402 would come from it."""
+    inst = _make_institution(test_db, slug="llm-commit-starter", tier="starter")
+    user = _make_user(test_db, inst.id)
+    exam = _open_ended_exam(test_db, inst.id)
+    test_db.commit()
+
+    resp = _client(test_db, user).post(
+        "/api/v1/submissions/import/commit",
+        files={
+            "file": (
+                "k.json",
+                BytesIO(_JSON_FIXTURE.encode("utf-8")),
+                "application/json",
+            )
+        },
+        data={"exam_id": str(exam.id), "driver_name": "moodle_json"},
+    )
+    assert resp.status_code != 402, resp.text

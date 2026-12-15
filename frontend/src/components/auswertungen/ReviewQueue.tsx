@@ -8,12 +8,12 @@
  * override (opens inline editor), "in context" (hand-off to the
  * submissions detail view).
  *
- * Bulk action: explicitly triggered (no auto-approve, per Spec 6.4
- * scope). Threshold as a confidence slider, plus a selection-based
- * path for teachers who want to "check off" individual items.
+ * Bulk action: explicitly triggered, only for the grades the teacher ticked
+ * (no auto-approve, per Spec 6.4 scope). EXAMCRAFT-49 removed the
+ * confidence-threshold path; the server rejects it as well.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -39,6 +39,7 @@ import {
   CheckCircle as ApproveIcon,
   Edit as OverrideIcon,
   OpenInNew as ContextIcon,
+  Refresh as RegradeIcon,
 } from '@mui/icons-material';
 
 import { GradesService } from '../../services/gradesService';
@@ -48,15 +49,13 @@ import { ReviewQueueItem } from '../../types/submission';
 import OverrideGradeDialog from './OverrideGradeDialog';
 import MarkdownRenderer from '../MarkdownRenderer';
 import AiNotice from '../common/AiNotice';
-import { reflowMoodleAnswer } from '../../utils/moodleAnswerReflow';
+import StudentAnswerText from '../common/StudentAnswerText';
 import QuotaBanner, { isQuotaError } from './QuotaBanner';
 import TierLockedHint, { EVALUATION_UPGRADE_TIER } from './TierLockedHint';
 import { useFeatures } from '../../hooks/useFeatures';
+import { useViewedTracker } from '../../hooks/useViewedTracker';
+import { markdownToPlainText } from '../../utils/inlineMarkdown';
 
-// Lower bound for the bulk confidence threshold: 0% would collect
-// all proposed grades, including the fail-soft stubs (confidence=0.0)
-// — the teacher shouldn't be able to trigger that accidentally.
-const MIN_BULK_THRESHOLD = 50;
 const SNACKBAR_AUTOHIDE_MS = 5000;
 
 interface Props {
@@ -84,9 +83,9 @@ const ReviewQueue: React.FC<Props> = ({
   const [questionFilter, setQuestionFilter] = useState<number | ''>('');
   const [studentFilter, setStudentFilter] = useState<number | ''>('');
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [bulkThreshold, setBulkThreshold] = useState(80);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [overrideItem, setOverrideItem] = useState<ReviewQueueItem | null>(null);
+  const [regradingId, setRegradingId] = useState<number | null>(null);
   const [snack, setSnack] = useState<string | null>(null);
   const [snackErr, setSnackErr] = useState<string | null>(null);
   // Tier gate on bulk-approve (Pro+, TF-970): a 402 gets the upgrade banner
@@ -96,6 +95,46 @@ const ReviewQueue: React.FC<Props> = ({
   // the 402 above as the fallback.
   const { evaluationLimits } = useFeatures();
   const bulkLocked = evaluationLimits !== null && !evaluationLimits.review_bulk;
+
+  // EXAMCRAFT-49: bulk approval needs proof that the teacher looked at a card.
+  // ``viewedIds`` mirrors the server state (``item.viewed``) plus cards the
+  // tracker reported since the last reload.
+  const [viewedIds, setViewedIds] = useState<Set<number>>(new Set());
+  const viewedRef = useRef(viewedIds);
+  viewedRef.current = viewedIds;
+  const pendingViewed = useRef(new Set<number>());
+  const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flushViewed = useCallback(async () => {
+    flushTimer.current = null;
+    const ids = Array.from(pendingViewed.current);
+    pendingViewed.current.clear();
+    if (ids.length === 0) return;
+    try {
+      await GradesService.markViewed({ examId, gradeIds: ids });
+      setViewedIds((prev) => new Set([...prev, ...ids]));
+    } catch (err) {
+      setSnackErr(translateError(err, t, 'auswertungen.exam.review.actionFailure'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examId]);
+
+  const trackViewed = useViewedTracker(
+    (id) => {
+      pendingViewed.current.add(id);
+      if (flushTimer.current === null) {
+        flushTimer.current = setTimeout(flushViewed, 400);
+      }
+    },
+    (id) => viewedRef.current.has(id) || pendingViewed.current.has(id),
+  );
+
+  useEffect(
+    () => () => {
+      if (flushTimer.current) clearTimeout(flushTimer.current);
+    },
+    [],
+  );
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -109,6 +148,14 @@ const ReviewQueue: React.FC<Props> = ({
       });
       setItems(result.items);
       setTotal(result.total);
+      setViewedIds(
+        (prev) =>
+          new Set(
+            result.items
+              .filter((it) => it.viewed || prev.has(it.grade_id))
+              .map((it) => it.grade_id),
+          ),
+      );
       onTotalChange?.(result.total);
       // Prune selection — vanished IDs are no longer selectable.
       setSelected((prev) => {
@@ -138,11 +185,10 @@ const ReviewQueue: React.FC<Props> = ({
     const map = new Map<number, string>();
     for (const it of items) {
       if (!map.has(it.exam_question_id)) {
+        const plain = markdownToPlainText(it.question_text);
         map.set(
           it.exam_question_id,
-          it.question_text.length > 80
-            ? `${it.question_text.slice(0, 80)}…`
-            : it.question_text,
+          plain.length > 80 ? `${plain.slice(0, 80)}…` : plain,
         );
       }
     }
@@ -172,6 +218,35 @@ const ReviewQueue: React.FC<Props> = ({
     }
   };
 
+  const handleRegrade = async (item: ReviewQueueItem) => {
+    setRegradingId(item.grade_id);
+    // The regrade resets the viewing: it must not stay ticked for bulk approval.
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.delete(item.grade_id);
+      return next;
+    });
+    try {
+      const result = await GradesService.regrade(item.grade_id);
+      if (result.llm_failed) {
+        setSnackErr(t('auswertungen.exam.review.actionRegradeFailedAgain'));
+      } else {
+        setSnack(t('auswertungen.exam.review.actionRegradeSuccess'));
+      }
+    } catch (err) {
+      if (isQuotaError(err)) {
+        setQuotaError(err);
+      } else {
+        setSnackErr(translateError(err, t, 'auswertungen.exam.review.actionFailure'));
+      }
+    } finally {
+      setRegradingId(null);
+    }
+    // Outside the try: a failing reload must not read as a failed regrade
+    // (reload reports its own error).
+    await reload();
+  };
+
   const handleOverrideSuccess = async () => {
     setSnack(t('auswertungen.exam.review.actionOverrideSuccess'));
     await reload();
@@ -184,48 +259,6 @@ const ReviewQueue: React.FC<Props> = ({
       else next.add(gradeId);
       return next;
     });
-  };
-
-  const handleBulkByThreshold = async () => {
-    const threshold = bulkThreshold / 100;
-    const eligible = items.filter(
-      (it) => (it.confidence ?? -1) >= threshold,
-    );
-    // The confirm dialog is deliberately just a window.confirm — no new
-    // modal flow for this; the queue is visible, the threshold is
-    // visible, and the snackbar toast reports the outcome.
-    if (
-      !window.confirm(
-        t('auswertungen.exam.review.bulk.confirmThreshold', {
-          count: eligible.length,
-          threshold: bulkThreshold,
-        }),
-      )
-    ) {
-      return;
-    }
-    setBulkBusy(true);
-    setQuotaError(null);
-    try {
-      const result = await GradesService.bulkApprove({
-        examId,
-        confidenceMin: threshold,
-      });
-      setSnack(
-        t('auswertungen.exam.review.bulk.success', {
-          count: result.approved_count,
-        }),
-      );
-      await reload();
-    } catch (err) {
-      if (isQuotaError(err)) {
-        setQuotaError(err);
-      } else {
-        setSnackErr(translateError(err, t, 'auswertungen.exam.review.actionFailure'));
-      }
-    } finally {
-      setBulkBusy(false);
-    }
   };
 
   const handleBulkBySelection = async () => {
@@ -370,32 +403,7 @@ const ReviewQueue: React.FC<Props> = ({
             <Typography variant="subtitle2" sx={{ minWidth: 120 }}>
               {t('auswertungen.exam.review.bulk.title')}
             </Typography>
-            <Box sx={{ minWidth: 220, flexGrow: 1 }}>
-              <Typography variant="caption" color="text.secondary">
-                {t('auswertungen.exam.review.bulk.thresholdLabel')}{' '}
-                {bulkThreshold}%
-              </Typography>
-              <Slider
-                value={bulkThreshold}
-                onChange={(_, v) => {
-                  if (typeof v === 'number') setBulkThreshold(v);
-                }}
-                min={MIN_BULK_THRESHOLD}
-                max={100}
-                valueLabelDisplay="auto"
-                disabled={bulkLocked}
-                aria-label={t('auswertungen.exam.review.bulk.thresholdAria')}
-                data-testid="bulk-threshold"
-              />
-            </Box>
-            <Button
-              variant="outlined"
-              onClick={handleBulkByThreshold}
-              disabled={bulkBusy || bulkLocked}
-              data-testid="bulk-apply-threshold"
-            >
-              {t('auswertungen.exam.review.bulk.applyByThreshold')}
-            </Button>
+            <Box sx={{ flexGrow: 1 }} />
             <Button
               variant="contained"
               onClick={handleBulkBySelection}
@@ -466,11 +474,13 @@ const ReviewQueue: React.FC<Props> = ({
               key={item.grade_id}
               variant="outlined"
               data-testid={`review-card-${item.grade_id}`}
+              ref={trackViewed(item.grade_id)}
             >
               <CardContent>
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
                   <Checkbox
                     checked={selected.has(item.grade_id)}
+                    disabled={!viewedIds.has(item.grade_id)}
                     onChange={() => toggleSelect(item.grade_id)}
                     inputProps={{
                       'aria-label': t('auswertungen.exam.review.selectGradeAria'),
@@ -496,6 +506,14 @@ const ReviewQueue: React.FC<Props> = ({
                             : 'error'
                         }
                       />
+                      {!viewedIds.has(item.grade_id) && (
+                        <Chip
+                          size="small"
+                          variant="outlined"
+                          label={t('auswertungen.exam.review.notViewedYet')}
+                          data-testid={`not-viewed-${item.grade_id}`}
+                        />
+                      )}
                       <Chip
                         size="small"
                         label={
@@ -540,10 +558,7 @@ const ReviewQueue: React.FC<Props> = ({
                       {t('auswertungen.exam.review.studentAnswerLabel')}
                     </Typography>
                     <Box sx={{ mb: 1 }}>
-                      <MarkdownRenderer
-                        content={reflowMoodleAnswer(item.given_answer) || '—'}
-                        variant="compact"
-                      />
+                      <StudentAnswerText answer={item.given_answer} />
                     </Box>
 
                     <Divider sx={{ my: 1 }} />
@@ -551,6 +566,15 @@ const ReviewQueue: React.FC<Props> = ({
                     <Typography variant="caption" color="text.secondary">
                       {t('auswertungen.exam.review.proposalLabel')}
                     </Typography>
+                    {item.grading_failed && (
+                      <Alert
+                        severity="warning"
+                        sx={{ mb: 1 }}
+                        data-testid={`grading-failed-${item.grade_id}`}
+                      >
+                        {t('auswertungen.exam.review.gradingFailedBadge')}
+                      </Alert>
+                    )}
                     {item.rationale && (
                       <Box sx={{ mb: 1 }}>
                         <MarkdownRenderer
@@ -621,6 +645,17 @@ const ReviewQueue: React.FC<Props> = ({
                   data-testid={`approve-${item.grade_id}`}
                 >
                   {t('auswertungen.exam.review.actionApprove')}
+                </Button>
+                <Button
+                  startIcon={<RegradeIcon />}
+                  size="small"
+                  variant={item.grading_failed ? 'contained' : 'text'}
+                  color={item.grading_failed ? 'warning' : 'primary'}
+                  disabled={regradingId === item.grade_id}
+                  onClick={() => handleRegrade(item)}
+                  data-testid={`regrade-${item.grade_id}`}
+                >
+                  {t('auswertungen.exam.review.actionRegrade')}
                 </Button>
                 <Button
                   startIcon={<OverrideIcon />}

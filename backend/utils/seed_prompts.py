@@ -256,6 +256,13 @@ Antworte als JSON:
         db.close()
         return
 
+    is_system_institution = bool(
+        db.query(Institution.is_system)
+        .filter(Institution.id == system_institution_id)
+        .scalar()
+    )
+    seed_visibility = "system" if is_system_institution else "institution"
+
     created_count = 0
     skipped_count = 0
 
@@ -275,7 +282,14 @@ Antworte als JSON:
             continue
 
         # Create prompt (without Qdrant indexing for now)
-        prompt = Prompt(**prompt_data, institution_id=system_institution_id)
+        # EXAMCRAFT-324: Standard-Seeds sind für alle Nutzer der Institution (bzw. systemweit) lesbar. Ohne Angabe wären sie
+        # "private" und im Wizard nicht auswählbar. Systemweit ("system") nur auf
+        # der als System markierten Institution, sonst innerhalb der Institution.
+        prompt = Prompt(
+            **prompt_data,
+            institution_id=system_institution_id,
+            visibility=seed_visibility,
+        )
         db.add(prompt)
         db.flush()
 

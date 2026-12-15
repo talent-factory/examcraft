@@ -750,6 +750,7 @@ class TestRAGAPI:
 
         question_types = {qt["type"] for qt in data["supported_types"]}
         assert "single_choice" in question_types
+        assert "multiple_choice" in question_types
         assert "open_ended" in question_types
         assert "true_false" in question_types
 

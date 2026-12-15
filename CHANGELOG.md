@@ -9,6 +9,75 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-15
+
+### Added
+
+- **Mehrfachauswahl als Fragetyp im Wizard (EXAMCRAFT-324, EXAMCRAFT-78):**
+  `GET /api/v1/rag/question-types` liefert zusätzlich «Mehrfachauswahl»
+  (`multiple_choice`, 4 Optionen, 2–3 richtig, Teilpunkte). Der
+  Generierungs-Wizard hat einen eigenen Chip, eine eigene Template-Auswahl und
+  eigene Template-Variablen; `RAGService.validateRAGRequest` akzeptiert den
+  Typ, das eingebaute Fallback-Template liegt vor. Die Labels in
+  Prompt-Editor und Template-Auswahl unterscheiden «Einfachauswahl» und
+  «Mehrfachauswahl». Neue Migration `ex324_multi_choice_seed` (siehe
+  «Changed»).
+- **Resultate importieren: Drag & Drop im Datei-Schritt (EXAMCRAFT-326):** Der
+  Datei-Schritt des Import-Dialogs hat eine Ablagefläche; es gilt eine Datei,
+  nur JSON, dieselbe Prüfung (25-MB-Limit) wie bei der Dateiauswahl. Der
+  Button «JSON-Datei wählen» bleibt bestehen. Texte in de/en/fr/it.
+
+### Changed
+
+- **Seed-Namenskonflikt bereinigt, Migration `ex324_multi_choice_seed`
+  (EXAMCRAFT-324):** `default_prompt_multiple_choice` trug seit TF-403
+  Einfachauswahl-Inhalt (`use_case=question_generation_single_choice`). Pro
+  Institution mit so einer Zeile: eine vorhandene
+  `default_prompt_single_choice` (anderer Datensatz) wird zu
+  `default_prompt_single_choice_legacy` verschoben (kein Löschen), die
+  Einfachauswahl-Zeile heisst danach `default_prompt_single_choice` (dieselbe
+  `id`: `usage_count`, Versionen und Provenance `generation_metadata.prompt_id`
+  bleiben gültig), und `default_prompt_multiple_choice` wird neu als
+  Mehrfachauswahl-Template angelegt. Nur UPDATE/INSERT in einer Transaktion,
+  idempotent; ohne Tabelle `prompts` (Core-only) ein No-op. Das Core-Dev-Seed
+  setzt die Sichtbarkeit der Standard-Prompts auf `system` (System-Institution)
+  bzw. `institution` statt `private`.
+- **Dokumentenbibliothek: Team-Sichtbarkeit (EXAMCRAFT-323):** Karte und
+  Kontextmenü zeigen für `team` das Team-Icon mit Tooltip «Team —
+  `<Org-Unit>`». Im Dialog «Sichtbarkeit ändern» steht die Org-Unit-Auswahl
+  direkt unter «Team». Keine Migration.
+
+### Fixed
+
+- **KI-Bewertung: Fehlerursache sichtbar, Retry und Einzel-Regrade
+  (EXAMCRAFT-330):** Der Vorschlagstext nennt bei fehlgeschlagener
+  Bewertung die Ursache (abgeschnittene oder leere Antwort, kein oder
+  ungültiges JSON, Schemaverletzung mit Feldnamen), ohne Roh-Modellantwort
+  und ohne Antworttext. Abgeschnittene oder unbrauchbare Antworten werden
+  einmal mit doppeltem `max_tokens` wiederholt; `CLAUDE_GRADING_MAX_TOKENS`
+  steht standardmässig auf 2048 (vorher 1024). Neu:
+  `POST /api/v1/grades/{grade_id}/regrade` bewertet eine einzelne offene
+  Antwort neu (Berechtigung `submissions:grade`, Mandantenprüfung, nie bei
+  `manual_override`); die Review-Queue liefert `grading_failed` und zeigt
+  Hinweis und Knopf «KI-Bewertung wiederholen». Keine Migration.
+- **Review: Antworten der Studierenden wortgetreu (EXAMCRAFT-328):** Die neue
+  Komponente `StudentAnswerText` zeigt `given_answer` als Plaintext
+  (Monospace, `white-space: pre-wrap`) in Review-Queue und
+  Submission-Detail; Einrückung, `__init__` und Sonderzeichen bleiben erhalten.
+  Der Reflow aus TF-430 gilt nur noch für abgeflachte Antworten ohne
+  Zeilenumbruch. Die Daten in der DB bleiben unverändert.
+- **Auswertungen: Markdown im Fragetext der Tabelle «Pro Frage»
+  (EXAMCRAFT-327):** Der Fragetext läuft über `renderInlineMarkdown`, der
+  Tooltip zeigt bereinigten Klartext (`markdownToPlainText`); die
+  Fragen-Filter-Beschriftungen der Review-Queue enthalten keine rohe
+  Markdown-Syntax mehr.
+- **Prüfungskomponist: Markdown im Fragetext (EXAMCRAFT-325):**
+  `ExamQuestionsPanel` und die Vorschlagsliste der Auto-Zusammenstellung
+  (`QuestionPoolPanel`) rendern den Fragetext inline statt mit rohen
+  Überschriften-Zeichen und Zeilenumbrüchen.
+
+## [1.21.0] - 2026-12-14
+
 ### Added
 
 - **Git-Import: Compliance-Texte nach DPO-Entscheid (EXAMCRAFT-290):**
@@ -74,6 +143,102 @@ and this project adheres to
   Rückzug und Löschung per Celery nachgeführt;
   `scripts/backfill_question_index.py` baut ihn für Bestandsfragen auf.
   Ohne Premium/Qdrant antwortet der Endpunkt mit 503.
+- **HK-Abdeckungsbericht pro Rahmenwerk (EXAMCRAFT-17):** Ein Bericht zeigt
+  pro Kompetenzrahmenwerk, wie viele Handlungskompetenzen durch Fragen
+  abgedeckt sind; nicht zugeordnete Fragen stehen in einer eigenen Zeile.
+- **Dokumentbibliothek: Typ «Code», Fehlertexte, Code-Upload (EXAMCRAFT-283,
+  EXAMCRAFT-284):** Neue MIME-Familie `code` im Filter (`mime_family=code`),
+  Übersetzungen für `content_too_large` und `ocr_engine_failure`, der
+  Upload-Dialog akzeptiert Code-Endungen und `.ipynb`; Vorschau und Download
+  liefern Text statt des internen Routing-MIME-Typs.
+- **Portfolio-Bewertung: Owner-Regel, Stellvertretung, Admin-Lesezugriff
+  (EXAMCRAFT-61):** Zuständig ist die hochladende Lehrperson (`created_by`);
+  Kolleginnen derselben Institution erhalten 404. Neue opt-in Permission
+  `portfolio_assessments:read_all` (nicht automatisch in der Rolle `admin`)
+  für lesenden Zugriff auf alle Assessments der Institution.
+  `POST /api/v1/portfolio-assessments/{id}/transfer` überträgt ein
+  Assessment an eine andere Lehrperson. Das GitHub-Token ist löschbar.
+  Migration `ex61_assessment_owner` (siehe Hinweis unten).
+- **DSGVO-Export: Profilbild und `avatar_url` (EXAMCRAFT-186):**
+  `user_profile.avatar` enthält zusätzlich `avatar_url` sowie das gespeicherte
+  Bild als Base64 (`encoding`, `data`).
+- **Audit-Log beim CSV-Notenexport (EXAMCRAFT-187):** Der Export der
+  Portfolio-Bewertung schreibt den Eintrag `export_grades` (nur Metadaten);
+  ohne Eintrag schlägt der Export fehl (`portfolio_export_audit_failed`).
+- **Sammelfreigabe nur für gewählte, angesehene Bewertungen (EXAMCRAFT-49):**
+  `POST /grades/bulk-approve` verlangt `grade_ids`; die Freigabe allein nach
+  Confidence-Schwelle entfällt (`confidence_min` ≥ 0,5 nur als Zusatzfilter).
+  Neue Spalten `grades.viewed_at` und `grades.viewed_by` (Migration
+  `ex49_grade_viewed`); bestehende Vorschläge gelten als nicht angesehen.
+  Die Tarifprüfung `llm_grading` wird serverseitig durchgesetzt
+  (402 `auswertung_llm_grading_not_in_tier`).
+
+### Changed
+
+- **Moodle-Rückmeldung ohne KI-Begründung (EXAMCRAFT-52):** Der Kommentar
+  enthält nur die Notiz der Lehrperson, nie die KI-Begründung (EU AI Act
+  Art. 50). Neu-Bewerten behält die Notiz der Lehrperson.
+- **Ops-Chat minimiert Tool-Ergebnisse (EXAMCRAFT-54):** Dokumenttitel,
+  User-IDs, Celery-Argumente und Stripe-IDs werden vor dem LLM-Call
+  pseudonymisiert oder entfernt; die MCP-Tools selbst bleiben unverändert.
+- **Git-Import: Aufbewahrung (EXAMCRAFT-291, EXAMCRAFT-296):** Beendete
+  Import-Aufträge werden nach 90 Tagen gelöscht (Celery-Beat täglich 03:30);
+  neue Audit-Einträge enthalten keinen Dateipfad.
+
+### Fixed
+
+- **Portfolio-Klassifikation: Teilfehler sichtbar, transiente Fehler
+  wiederholt (EXAMCRAFT-309):** Ein Batch wird bei 429, 408, 5xx und
+  Verbindungsabbruch einmal wiederholt, jeder Versuch innerhalb des
+  Zeitbudgets. `files_done` zählt nur erfolgreiche Batches, `files_failed`
+  kommt aus dem `error_log`, der nach jedem Batch geschrieben wird. Das
+  Job-Panel zeigt «Abgeschlossen mit Fehlern»; der Job-Status bleibt
+  `completed`. Der `error_log` enthält nur Fehlertyp, HTTP-Status und
+  Ursachenkette, keine Eingabetexte.
+- **Portfolio-Auftragsliste: «Abgeschlossen mit Fehlern» (EXAMCRAFT-312):**
+  Die Liste zeigt bei Teilfehlern die Zahl fehlgeschlagener Dateien statt
+  «Abgeschlossen». Keine Migration.
+- **Portfolio-Klassifikation: JSON-String-Liste und Zeitbudget
+  (EXAMCRAFT-308):** Eine als JSON-String gelieferte Liste lässt den Batch
+  nicht mehr scheitern; ein Batch macht genau einen Call.
+- **Portfolio-Bewertung: Abbruch bei `max_tokens` (EXAMCRAFT-62):** Eigener
+  Job-Code `portfolio_grading_output_truncated` statt Schemafehler.
+- **Portfolio: Archiv-Upload streamen (EXAMCRAFT-307):** Das Archiv wird nicht
+  mehr in den Speicher gelesen; Speichermangel ergibt
+  `portfolio_ingestion_archive_too_large`.
+- **Seed auf frischer DB (EXAMCRAFT-286, EXAMCRAFT-295)** und Git-Import:
+  `.rst` nicht mehr vorausgewählt (EXAMCRAFT-292); Zitadel `NOT_FOUND` als
+  String akzeptiert (EXAMCRAFT-152).
+
+### Security
+
+- **Konto-Löschung entfernt Qdrant-Daten (EXAMCRAFT-205, EXAMCRAFT-298,
+  EXAMCRAFT-299):** Dokument-Chunks und Prompt-Vektoren werden entfernt;
+  fehlgeschlagene Löschungen werden persistiert und per Celery wiederholt
+  (neue Tabellen `pending_vector_deletions`,
+  `pending_prompt_vector_deletions`).
+- **Löschung ohne `zitadel_sub` bricht ab (EXAMCRAFT-154):**
+  `ZitadelMissingSubError`, lokal bleibt alles unverändert.
+- **Alt-Avatar-URLs bereinigt (EXAMCRAFT-36):** Migration
+  `ex36_clear_legacy_avatar_url` leert ungeprüfte `users.avatar_url`-Werte
+  (nicht umkehrbar).
+- **Portfolio-Bewertung loggt unbekannte `criterion_id` nicht roh
+  (EXAMCRAFT-63).**
+
+### CI
+
+- Wächter für stille pytest-Config und veraltete Required Checks
+  (EXAMCRAFT-254, EXAMCRAFT-255), Backend-Leak-Audit als serieller Job
+  (EXAMCRAFT-282, EXAMCRAFT-300), Prüfung auf Attribution-Zeilen in Commits
+  und PR-Texten (EXAMCRAFT-256), Test-Fixtures ohne feste IDs (EXAMCRAFT-83).
+
+### Migrations
+
+Sechs neue Migrationen (linear, ein Head `ex49_grade_viewed`):
+`ex275_git_import`, `ex36_clear_legacy_avatar_url`, `ex298_pending_vec_del`,
+`ex299_pending_prompt_vec`, `ex61_assessment_owner`, `ex49_grade_viewed`.
+Produktion läuft mit `AUTO_MIGRATE=true`: `ex61_assessment_owner` bricht ab,
+wenn `portfolio_assessments.created_by IS NULL` existiert.
 
 ## [1.20.0] - 2026-12-06
 

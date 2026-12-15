@@ -148,6 +148,7 @@ const ImportDialog: React.FC<ImportDialogProps> = ({
   const [step, setStep] = useState<WizardStep>('source');
   const [driverName, setDriverName] = useState<DriverName>('moodle_json');
   const [file, setFile] = useState<File | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [quizIdRaw, setQuizIdRaw] = useState('');
   const [hasMoodleConnection, setHasMoodleConnection] = useState<boolean | null>(
     null,
@@ -219,6 +220,7 @@ const ImportDialog: React.FC<ImportDialogProps> = ({
     setStep('source');
     setDriverName('moodle_json');
     setFile(null);
+    setDragActive(false);
     setQuizIdRaw('');
     setPreview(null);
     setError(null);
@@ -234,7 +236,42 @@ const ImportDialog: React.FC<ImportDialogProps> = ({
   };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const next = event.target.files?.[0] ?? null;
+    const input = event.target;
+    // A drop changes `file` without touching the input; clearing the value
+    // lets the same file be picked again afterwards (no `change` otherwise).
+    // A cancelled picker (empty list) keeps the current file.
+    const picked = input.files?.[0];
+    if (picked) applyFile(picked);
+    input.value = '';
+  };
+
+  // Drag&drop (TF-326): same validation as the file picker, plus the two
+  // checks the picker enforces natively via `accept` and the absence of
+  // `multiple` — a single file, and JSON only.
+  const handleDrop = (event: React.DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    setDragActive(false);
+    if (busy) return;
+    const dropped = Array.from(event.dataTransfer.files ?? []);
+    if (dropped.length === 0) return;
+    if (dropped.length > 1) {
+      setFile(null);
+      setError(t('auswertungen.importDialog.dropMultiple'));
+      return;
+    }
+    const candidate = dropped[0];
+    const isJson =
+      candidate.name.toLowerCase().endsWith('.json') ||
+      candidate.type === 'application/json';
+    if (!isJson) {
+      setFile(null);
+      setError(t('auswertungen.importDialog.dropNotJson'));
+      return;
+    }
+    applyFile(candidate);
+  };
+
+  const applyFile = (next: File | null) => {
     if (next && next.size > MAX_FILE_BYTES) {
       setFile(null);
       setError(
@@ -585,7 +622,32 @@ const ImportDialog: React.FC<ImportDialogProps> = ({
         )}
 
         {step === 'upload' && driverName === 'moodle_json' && (
-          <Box sx={{ textAlign: 'center', py: 4 }}>
+          <Box
+            data-testid="import-dropzone"
+            onDragOver={(e: React.DragEvent<HTMLElement>) => {
+              e.preventDefault();
+              if (!busy) setDragActive(true);
+            }}
+            onDragLeave={(e: React.DragEvent<HTMLElement>) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setDragActive(false);
+              }
+            }}
+            onDrop={handleDrop}
+            sx={{
+              textAlign: 'center',
+              py: 4,
+              px: 2,
+              border: 2,
+              borderStyle: 'dashed',
+              borderRadius: 1,
+              borderColor: dragActive ? 'primary.main' : 'divider',
+              bgcolor: dragActive ? 'action.hover' : 'transparent',
+            }}
+          >
+            <Typography sx={{ mb: 2 }}>
+              {t('auswertungen.importDialog.dropHint')}
+            </Typography>
             <Button
               component="label"
               variant="outlined"

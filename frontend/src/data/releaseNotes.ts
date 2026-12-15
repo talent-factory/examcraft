@@ -96,6 +96,62 @@ export const resolveScreenshotSrc = (
  */
 export const RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
   {
+    version: '1.22.0',
+    date: '2026-12-15',
+    groups: [
+      {
+        kind: 'new',
+        items: [
+          { id: 'v1_22_0_multiple_choice' },
+          { id: 'v1_22_0_import_dnd' },
+        ],
+      },
+      {
+        kind: 'improvements',
+        items: [{ id: 'v1_22_0_team_visibility' }],
+      },
+      {
+        kind: 'fixes',
+        items: [
+          { id: 'v1_22_0_ai_grading' },
+          { id: 'v1_22_0_markdown_text' },
+          { id: 'v1_22_0_student_answers' },
+        ],
+      },
+    ],
+  },
+  {
+    version: '1.21.0',
+    date: '2026-12-14',
+    groups: [
+      {
+        kind: 'new',
+        items: [
+          { id: 'v1_21_0_git_import' },
+          { id: 'v1_21_0_code_files' },
+          { id: 'v1_21_0_similar_search' },
+          { id: 'v1_21_0_hk_coverage' },
+        ],
+      },
+      {
+        kind: 'improvements',
+        items: [
+          { id: 'v1_21_0_portfolio_owner' },
+          { id: 'v1_21_0_bulk_approval' },
+          { id: 'v1_21_0_data_export' },
+        ],
+      },
+      {
+        kind: 'fixes',
+        items: [{ id: 'v1_21_0_portfolio_robust' }],
+      },
+      {
+        kind: 'security',
+        items: [{ id: 'v1_21_0_privacy' }],
+      },
+    ],
+  },
+  {
     version: '1.20.0',
     date: '2026-12-06',
     groups: [

@@ -64,8 +64,51 @@ from services.grading.grading_prompts import (
 logger = logging.getLogger(__name__)
 
 
-_DEFAULT_MAX_TOKENS = int(os.getenv("CLAUDE_GRADING_MAX_TOKENS", "1024"))
+# EXAMCRAFT-330: 1024 truncated long rubrics with many missing aspects.
+_DEFAULT_MAX_TOKENS = int(os.getenv("CLAUDE_GRADING_MAX_TOKENS", "2048"))
+# One retry after a truncated/unparsable answer uses a doubled limit.
+_RETRY_MAX_TOKENS_FACTOR = 2
 _DEFAULT_TIMEOUT_S = float(os.getenv("CLAUDE_GRADING_TIMEOUT", "30.0"))
+
+
+# Rationale prefixes of stub outcomes from a failed model call (current and
+# the pre-EXAMCRAFT-330 wording). The Grade has no persisted failure flag, so
+# the review queue derives it from these plus confidence 0.
+LLM_FAILURE_RATIONALE_PREFIXES = (
+    "Bewertung nicht möglich:",
+    "Automatische Bewertung fehlgeschlagen",
+)
+
+
+def is_llm_failure_rationale(rationale: str | None, confidence: float | None) -> bool:
+    """True for a stored placeholder grade of a failed model call."""
+    return (
+        confidence == 0
+        and bool(rationale)
+        and rationale.startswith(LLM_FAILURE_RATIONALE_PREFIXES)
+    )
+
+
+class GradingModelError(ValueError):
+    """The model call returned no usable grade.
+
+    ``reason`` is a short, fixed German phrase that is safe to show to the
+    teacher: it never contains the raw model response or the student's
+    answer (privacy). ``finish_reason`` feeds the log only.
+    """
+
+    def __init__(
+        self,
+        reason: str,
+        *,
+        finish_reason: str | None = None,
+        detail: str = "",
+        retryable: bool = True,
+    ) -> None:
+        super().__init__(f"{reason}{f': {detail}' if detail else ''}")
+        self.reason = reason
+        self.finish_reason = finish_reason
+        self.retryable = retryable
 
 
 class OpenEndedGrade(BaseModel):
@@ -147,6 +190,9 @@ class LlmGrader:
                     "LLM_GATEWAY_URL nicht konfiguriert — automatische "
                     "Bewertung übersprungen, bitte manuell bewerten."
                 ),
+                # Placeholder, not an assessment: a regrade must keep the
+                # previous grade (EXAMCRAFT-330).
+                llm_failed=True,
             )
 
         if not (correct_answer or "").strip():
@@ -169,15 +215,22 @@ class LlmGrader:
                 bloom_level=bloom_level,
             )
         except Exception as exc:  # noqa: BLE001 — fail soft, see module docstring
+            reason = (
+                exc.reason
+                if isinstance(exc, GradingModelError)
+                else f"Modellaufruf fehlgeschlagen ({type(exc).__name__})"
+            )
             logger.exception(
-                "LlmGrader: Modell-Call fehlgeschlagen (%s) — Stub-Outcome",
-                type(exc).__name__,
+                "LlmGrader: Modell-Call fehlgeschlagen (%s, finish_reason=%s) "
+                "— Stub-Outcome",
+                reason,
+                getattr(exc, "finish_reason", None),
             )
             return self._stub(
                 points_max=points_max,
                 rationale=(
-                    f"Automatische Bewertung fehlgeschlagen "
-                    f"({type(exc).__name__}). Bitte manuell bewerten."
+                    f"{LLM_FAILURE_RATIONALE_PREFIXES[0]} {reason}. Bitte manuell "
+                    f"bewerten oder die KI-Bewertung wiederholen."
                 ),
                 llm_failed=True,
             )
@@ -221,7 +274,9 @@ class LlmGrader:
 
         return llm_gateway.make_openai_client()
 
-    def _call_gateway(self, question_block: str, student_block: str) -> OpenEndedGrade:
+    def _call_gateway(
+        self, question_block: str, student_block: str, max_tokens: int | None = None
+    ) -> OpenEndedGrade:
         """Sends the grading call via the LiteLLM Gateway (OpenAI wire).
 
         Prompt caching is carried via ``cache_control`` fields on the
@@ -236,7 +291,7 @@ class LlmGrader:
         # Celery worker).
         response = client.chat.completions.create(
             model=self.model,
-            max_tokens=_DEFAULT_MAX_TOKENS,
+            max_tokens=max_tokens or _DEFAULT_MAX_TOKENS,
             timeout=_DEFAULT_TIMEOUT_S,
             messages=[
                 {
@@ -264,9 +319,27 @@ class LlmGrader:
         )
         choices = getattr(response, "choices", None) or []
         if not choices:
-            raise ValueError("Gateway-Antwort enthielt keine Choices")
+            raise GradingModelError("Gateway-Antwort ohne Inhalt", retryable=False)
+        finish_reason = getattr(choices[0], "finish_reason", None)
         text = getattr(choices[0].message, "content", "") or ""
-        return self._parse_response(text)
+        usage = getattr(response, "usage", None)
+        # Metadata only — never the response text (may echo student data).
+        logger.info(
+            "LlmGrader: finish_reason=%s completion_tokens=%s "
+            "prompt_tokens=%s response_chars=%d max_tokens=%s",
+            finish_reason,
+            getattr(usage, "completion_tokens", None),
+            getattr(usage, "prompt_tokens", None),
+            len(text),
+            max_tokens or _DEFAULT_MAX_TOKENS,
+        )
+        try:
+            return self._parse_response(text)
+        except GradingModelError as exc:
+            exc.finish_reason = finish_reason
+            if finish_reason == "length":
+                exc.reason = "Antwort des Modells abgeschnitten (Token-Limit)"
+            raise
 
     def _call_model(
         self,
@@ -290,7 +363,25 @@ class LlmGrader:
         student_block = build_student_answer_block(given_answer)
 
         # TF-440: the Gateway is the only path — no more direct Anthropic branch.
-        return self._call_gateway(question_block, student_block)
+        try:
+            return self._call_gateway(question_block, student_block)
+        except GradingModelError as exc:
+            # EXAMCRAFT-330: a truncated or unparsable answer is retried once
+            # with a higher token limit before falling back to the stub. A
+            # schema violation or an empty choice list is not a size problem
+            # and would only cost a second call.
+            if not exc.retryable:
+                raise
+            retry_tokens = _DEFAULT_MAX_TOKENS * _RETRY_MAX_TOKENS_FACTOR
+            logger.warning(
+                "LlmGrader: %s (finish_reason=%s) — Retry mit max_tokens=%d",
+                exc.reason,
+                exc.finish_reason,
+                retry_tokens,
+            )
+            return self._call_gateway(
+                question_block, student_block, max_tokens=retry_tokens
+            )
 
     @staticmethod
     def _parse_response(text: str) -> OpenEndedGrade:
@@ -303,7 +394,7 @@ class LlmGrader:
         """
         stripped = (text or "").strip()
         if not stripped:
-            raise ValueError("Leere Modell-Antwort")
+            raise GradingModelError("Leere Antwort des Modells")
         # Trim Markdown code blocks — strip fence lines, not characters.
         # str.strip("`") removes any backtick from both ends of the string,
         # which corrupts content that legitimately contains backticks (e.g.
@@ -320,18 +411,28 @@ class LlmGrader:
         first_brace = stripped.find("{")
         last_brace = stripped.rfind("}")
         if first_brace == -1 or last_brace <= first_brace:
-            raise ValueError(
-                f"Kein JSON-Objekt in Modell-Antwort gefunden: {stripped[:120]!r}"
-            )
+            raise GradingModelError("Kein JSON-Objekt in der Modell-Antwort")
         payload = stripped[first_brace : last_brace + 1]
         try:
             data = json.loads(payload)
         except json.JSONDecodeError as exc:
-            raise ValueError(f"Modell-Antwort ist kein valides JSON: {exc}") from exc
+            raise GradingModelError(
+                "Modell-Antwort ist kein valides JSON", detail=exc.msg
+            ) from exc
         try:
             return OpenEndedGrade.model_validate(data)
         except ValidationError as exc:
-            raise ValueError(f"Modell-Antwort verstösst gegen Schema: {exc}") from exc
+            # Field names only: pydantic's str(exc) embeds the offending input.
+            fields = ", ".join(
+                ".".join(str(x) for x in err["loc"]) for err in exc.errors()
+            )
+            # ``from None``: the chained ValidationError text embeds the model
+            # output (may echo student data) and would reach the log.
+            raise GradingModelError(
+                "Modell-Antwort verstösst gegen das Schema",
+                detail=fields,
+                retryable=False,
+            ) from None
 
     @staticmethod
     def _stub(

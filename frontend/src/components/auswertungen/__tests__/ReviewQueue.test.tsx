@@ -8,6 +8,7 @@
 
 import React from 'react';
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -63,6 +64,7 @@ const baseQueue: ReviewQueueData = {
       matched_aspects: ['Daten'],
       missing_aspects: ['Verhalten'],
       status: 'proposed',
+      viewed: true,
     },
     {
       grade_id: 12,
@@ -83,6 +85,7 @@ const baseQueue: ReviewQueueData = {
       matched_aspects: ['Daten', 'Verhalten'],
       missing_aspects: [],
       status: 'proposed',
+      viewed: true,
     },
   ],
 };
@@ -115,7 +118,7 @@ describe('ReviewQueue', () => {
     expect(screen.getAllByText('Verhalten').length).toBeGreaterThan(0);
   });
 
-  it('renders question, model solution, student answer and rationale via MarkdownRenderer (TF-429)', async () => {
+  it('renders question, model solution and rationale via MarkdownRenderer, student answer verbatim (TF-429, EXAMCRAFT-328)', async () => {
     mockGradesService.getReviewQueue.mockResolvedValue({
       total: 1,
       items: [
@@ -124,7 +127,7 @@ describe('ReviewQueue', () => {
           grade_id: 11,
           question_text: '**Praxisszenario:** Erkläre Kapselung.',
           correct_answer: '**Musterlösung** mit Struktur.',
-          given_answer: '1.) Erster Punkt\n2.) Zweiter Punkt',
+          given_answer: 'def __init__(self):\n    self.x = 1 # *a* <b>',
           rationale: '**Vorschlag:** solide Leistung.',
         },
       ],
@@ -146,10 +149,13 @@ describe('ReviewQueue', () => {
       expect.arrayContaining([
         expect.stringContaining('**Praxisszenario:** Erkläre Kapselung.'),
         expect.stringContaining('**Musterlösung** mit Struktur.'),
-        expect.stringContaining('1.) Erster Punkt'),
         expect.stringContaining('**Vorschlag:** solide Leistung.'),
       ]),
     );
+    // EXAMCRAFT-328: student answer is plain text, not Markdown
+    expect(rendered.join('')).not.toContain('__init__');
+    const verbatim = screen.getByTestId('student-answer-text');
+    expect(verbatim.textContent).toBe('def __init__(self):\n    self.x = 1 # *a* <b>');
   });
 
   it('approves a grade via the approve button', async () => {
@@ -172,6 +178,47 @@ describe('ReviewQueue', () => {
     await waitFor(() => {
       expect(mockGradesService.getReviewQueue).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('repeats the AI grading of a single answer and reloads (EXAMCRAFT-330)', async () => {
+    mockGradesService.regrade.mockResolvedValue({
+      id: 11,
+      points_awarded: 3,
+      points_max: 4,
+      status: 'proposed',
+      llm_failed: false,
+    });
+    renderQueue();
+    fireEvent.click(await screen.findByTestId('regrade-11'));
+    await waitFor(() => {
+      expect(mockGradesService.regrade).toHaveBeenCalledWith(11);
+    });
+    await waitFor(() => {
+      expect(mockGradesService.getReviewQueue).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('flags a failed AI grading and keeps the retry button (EXAMCRAFT-330)', async () => {
+    mockGradesService.getReviewQueue.mockResolvedValue({
+      total: 1,
+      items: [{ ...baseQueue.items[0], grade_id: 11, grading_failed: true }],
+    });
+    mockGradesService.regrade.mockResolvedValue({
+      id: 11,
+      points_awarded: 0,
+      points_max: 4,
+      status: 'proposed',
+      llm_failed: true,
+    });
+    renderQueue();
+    expect(await screen.findByTestId('grading-failed-11')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('regrade-11'));
+    await waitFor(() => {
+      expect(mockGradesService.regrade).toHaveBeenCalledWith(11);
+    });
+    expect(
+      await screen.findByText(/erneut fehlgeschlagen/),
+    ).toBeInTheDocument();
   });
 
   it('opens override dialog and submits new points', async () => {
@@ -218,26 +265,12 @@ describe('ReviewQueue', () => {
     });
   });
 
-  it('bulk-approves by confidence threshold after window.confirm', async () => {
-    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
-    mockGradesService.bulkApprove.mockResolvedValue({
-      approved_count: 1,
-      grade_ids: [12],
-    });
+  // EXAMCRAFT-49: no threshold-only path; bulk approval needs a selection.
+  it('offers bulk approval only for the ticked selection', async () => {
     renderQueue();
-    expect(
-      await screen.findByTestId('bulk-apply-threshold'),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('bulk-apply-threshold'));
-
-    expect(confirmSpy).toHaveBeenCalled();
-    await waitFor(() => {
-      expect(mockGradesService.bulkApprove).toHaveBeenCalledWith({
-        examId: 42,
-        confidenceMin: 0.8,
-      });
-    });
-    confirmSpy.mockRestore();
+    expect(await screen.findByTestId('bulk-apply-selection')).toBeDisabled();
+    expect(screen.queryByTestId('bulk-apply-threshold')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('bulk-threshold')).not.toBeInTheDocument();
   });
 
   // TF-970: bulk-approve is Pro+; a 402 shows the upgrade banner instead of
@@ -295,15 +328,117 @@ describe('ReviewQueue', () => {
     await waitFor(() => expect(screen.queryByTestId('quota-banner')).not.toBeInTheDocument());
   });
 
-  it('bulk-approve aborts when user cancels the confirm dialog', async () => {
-    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
+  // EXAMCRAFT-49: selection needs proof that the teacher looked at the card.
+  it('shows Markdown-free, truncated question labels in the question filter (EXAMCRAFT-327)', async () => {
+    const longText = `# Aufgabe\n\n**${'a'.repeat(100)}**`;
+    mockGradesService.getReviewQueue.mockResolvedValue({
+      total: 1,
+      items: [{ ...baseQueue.items[0], question_text: longText }],
+    });
     renderQueue();
-    expect(
-      await screen.findByTestId('bulk-apply-threshold'),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('bulk-apply-threshold'));
-    expect(mockGradesService.bulkApprove).not.toHaveBeenCalled();
-    confirmSpy.mockRestore();
+    await waitFor(() => {
+      expect(screen.getByTestId('review-card-11')).toBeInTheDocument();
+    });
+
+    fireEvent.mouseDown(
+      within(screen.getByTestId('filter-question')).getByRole('combobox'),
+    );
+    const options = await screen.findAllByRole('option');
+    const label = options[1].textContent ?? '';
+    expect(label.startsWith('Aufgabe ' + 'a'.repeat(10))).toBe(true);
+    expect(label).not.toMatch(/[#*]/);
+    expect(label.endsWith('…')).toBe(true);
+    expect(label.length).toBe(81);
+  });
+
+  describe('viewing proof for bulk approval', () => {
+    type Entry = Pick<IntersectionObserverEntry, 'target' | 'isIntersecting' | 'intersectionRatio'>;
+    let callbacks: Array<(entries: Entry[]) => void>;
+    let observed: Element[];
+    const originalIO = global.IntersectionObserver;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      callbacks = [];
+      observed = [];
+      global.IntersectionObserver = class {
+        constructor(cb: (entries: Entry[]) => void) {
+          callbacks.push(cb);
+        }
+        observe(el: Element) {
+          observed.push(el);
+        }
+        unobserve() {}
+        disconnect() {}
+        takeRecords() {
+          return [];
+        }
+      } as unknown as typeof IntersectionObserver;
+      mockGradesService.getReviewQueue.mockResolvedValue({
+        total: 1,
+        items: [{ ...baseQueue.items[0], viewed: false }],
+      });
+      mockGradesService.markViewed.mockResolvedValue({ viewed_count: 1 });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      global.IntersectionObserver = originalIO;
+    });
+
+    const intersect = (visible: boolean) =>
+      act(() => {
+        callbacks.forEach((cb) =>
+          observed.forEach((target) =>
+            cb([
+              {
+                target,
+                isIntersecting: visible,
+                intersectionRatio: visible ? 0.9 : 0,
+              },
+            ]),
+          ),
+        );
+      });
+
+    it('keeps an unseen card locked and marked', async () => {
+      renderQueue();
+      expect(await screen.findByTestId('not-viewed-11')).toBeInTheDocument();
+      expect(screen.getByTestId('select-11')).toBeDisabled();
+    });
+
+    it('unlocks the card after it stayed on screen and reports it once', async () => {
+      renderQueue();
+      await screen.findByTestId('not-viewed-11');
+      intersect(true);
+      act(() => {
+        jest.advanceTimersByTime(2500);
+      });
+      await waitFor(() =>
+        expect(mockGradesService.markViewed).toHaveBeenCalledWith({
+          examId: 42,
+          gradeIds: [11],
+        }),
+      );
+      await waitFor(() => expect(screen.getByTestId('select-11')).toBeEnabled());
+      expect(screen.queryByTestId('not-viewed-11')).not.toBeInTheDocument();
+      expect(mockGradesService.markViewed).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not count scrolling past a card', async () => {
+      renderQueue();
+      await screen.findByTestId('not-viewed-11');
+      intersect(true);
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      intersect(false);
+      act(() => {
+        jest.advanceTimersByTime(5000);
+      });
+      expect(mockGradesService.markViewed).not.toHaveBeenCalled();
+      expect(screen.getByTestId('select-11')).toBeDisabled();
+    });
   });
 
   it('renders empty state when queue is empty', async () => {

@@ -107,6 +107,9 @@ class AuditService:
     # EXAMCRAFT-187: export of a student grade list (CSV). Metadata only
     # (template, format, row counts), never student names or grades.
     ACTION_EXPORT_GRADES = "export_grades"
+    # EXAMCRAFT-61: a teacher hands a portfolio assessment (student data) over
+    # to a colleague. Metadata only (ids), never student data.
+    ACTION_TRANSFER_PORTFOLIO_ASSESSMENT = "transfer_portfolio_assessment"
 
     # Ops-Dashboard KI-Chat-Widget (TF-787) — tool-call trail, never the
     # chat wording itself. Explicitly categorized as "security" (not left
@@ -707,6 +710,7 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             # Grade-list export (EXAMCRAFT-187): exports student PII, so it
             # shares the "business" tier visible to Institution-Admins.
             AuditService.ACTION_EXPORT_GRADES,
+            AuditService.ACTION_TRANSFER_PORTFOLIO_ASSESSMENT,
             # GDPR data actions (api/gdpr.py, tasks/gdpr_tasks.py — TF-745)
             "data_export",
             "deletion_requested",

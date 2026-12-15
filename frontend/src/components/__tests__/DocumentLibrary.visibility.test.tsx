@@ -4,7 +4,7 @@
  * Mocks react-i18next (t returns the key), useAuth, and DocumentService.
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { MemoryRouter } from 'react-router-dom';
@@ -18,7 +18,9 @@ jest.mock('react-i18next', () => ({
     t: (key: string, opts?: unknown) =>
       opts && typeof opts === 'object' && 'institution' in opts
         ? `${key}:${(opts as Record<string, unknown>).institution}`
-        : key,
+        : opts && typeof opts === 'object' && 'orgUnit' in opts
+          ? `${key}:${(opts as Record<string, unknown>).orgUnit}`
+          : key,
     i18n: { language: 'de' },
   }),
 }));
@@ -89,6 +91,54 @@ describe('DocumentLibrary visibility (TF-354)', () => {
     render(wrap(<DocumentLibrary />));
     await screen.findByText('My Document');
     expect(screen.getByTestId('BusinessIcon')).toBeInTheDocument();
+  });
+
+  it('renders the groups icon and org-unit tooltip for a team document', async () => {
+    mockDocumentService.listDocuments.mockResolvedValue(paged([
+      makeDoc({
+        visibility: DocumentVisibility.TEAM,
+        org_unit_id: 5,
+        org_unit_name: 'Departement Informatik',
+      }),
+    ]));
+    render(wrap(<DocumentLibrary />));
+    await screen.findByText('My Document');
+    expect(screen.getByTestId('GroupsIcon')).toBeInTheDocument();
+    expect(screen.queryByTestId('LockOutlinedIcon')).not.toBeInTheDocument();
+    fireEvent.mouseOver(screen.getByTestId('GroupsIcon'));
+    expect(
+      await screen.findByText(
+        /components\.documentLibrary\.visibilityTeam:Departement Informatik/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('falls back to the generic team tooltip without an org-unit name', async () => {
+    mockDocumentService.listDocuments.mockResolvedValue(paged([
+      makeDoc({ visibility: DocumentVisibility.TEAM, org_unit_id: 5, org_unit_name: null }),
+    ]));
+    render(wrap(<DocumentLibrary />));
+    await screen.findByText('My Document');
+    fireEvent.mouseOver(screen.getByTestId('GroupsIcon'));
+    expect(
+      await screen.findByText(/components\.documentLibrary\.visibilityTeamGeneric/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/documentLibrary\.visibilityTeam:/)).not.toBeInTheDocument();
+  });
+
+  it('shows the groups icon in the context-menu visibility entry for a team document', async () => {
+    mockDocumentService.listDocuments.mockResolvedValue(paged([
+      makeDoc({ visibility: DocumentVisibility.TEAM, org_unit_id: 5, org_unit_name: 'Team A' }),
+    ]));
+    render(wrap(<DocumentLibrary />));
+    await screen.findByText('My Document');
+    fireEvent.click(screen.getByTestId('MoreVertIcon').closest('button') as HTMLElement);
+    const menu = await screen.findByRole('menu');
+    const entry = within(menu)
+      .getByText('components.documentLibrary.menuChangeVisibility')
+      .closest('li') as HTMLElement;
+    expect(within(entry).getByTestId('GroupsIcon')).toBeInTheDocument();
+    expect(within(entry).queryByTestId('LockOutlinedIcon')).not.toBeInTheDocument();
   });
 
   it('owner clicking the icon opens the visibility edit dialog and saves', async () => {

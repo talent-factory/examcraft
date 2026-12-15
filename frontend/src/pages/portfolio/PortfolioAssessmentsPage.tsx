@@ -53,6 +53,7 @@ import {
 } from '../../components/portfolio/portfolioLabels';
 import { PortfolioAssessmentCreateDialog } from '../../components/portfolio/PortfolioAssessmentCreateDialog';
 import { PortfolioAssessmentDeleteDialog } from '../../components/portfolio/PortfolioAssessmentDeleteDialog';
+import { isCompletedWithErrors } from '../../components/portfolio/PortfolioJobPanel';
 import { portfolioTemplatesQueryKey } from './PortfolioTemplatesPage';
 import type {
   PortfolioAssessmentListItem,
@@ -115,16 +116,24 @@ const LastJobCell: React.FC<{ item: PortfolioAssessmentListItem }> = ({ item }) 
     );
   }
   const hasProgress = typeof job.files_total === 'number' && job.files_total > 0;
+  const filesFailed = job.files_failed ?? 0;
   return (
     <Box>
       <Typography variant="body2">
         {portfolioLabel(t, 'job.type', job.job_type, JOB_TYPES)}
         {' · '}
-        {portfolioLabel(t, 'job.status', job.status, JOB_STATUSES)}
+        {isCompletedWithErrors(job)
+          ? t('pages.portfolio.job.completedWithErrors')
+          : portfolioLabel(t, 'job.status', job.status, JOB_STATUSES)}
       </Typography>
       {hasProgress && (
         <Typography variant="caption" color="textSecondary">
-          {t('pages.portfolio.job.progress', { done: job.files_done, total: job.files_total })}
+          {t(
+            filesFailed > 0
+              ? 'pages.portfolio.job.progressWithFailed'
+              : 'pages.portfolio.job.progress',
+            { done: job.files_done, total: job.files_total, failed: filesFailed },
+          )}
         </Typography>
       )}
     </Box>
@@ -134,7 +143,7 @@ const LastJobCell: React.FC<{ item: PortfolioAssessmentListItem }> = ({ item }) 
 const PortfolioAssessmentsPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const { tier } = useFeatures();
   const canManage = hasPermission('portfolio_assessments:manage');
 
@@ -377,7 +386,7 @@ const PortfolioAssessmentsPage: React.FC = () => {
                       <Button component={RouterLink} to={`/portfolio/${item.id}`} size="small">
                         {t('pages.portfolio.list.open')}
                       </Button>
-                      {canManage && (
+                      {canManage && item.created_by === user?.id && (
                         <Tooltip
                           title={t(
                             jobActive

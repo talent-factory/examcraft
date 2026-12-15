@@ -56,7 +56,7 @@ def _make_role(db, name: str, permissions: list[str]) -> Role:
     return role
 
 
-def test_registry_maps_all_six_resources_to_their_permission_string():
+def test_registry_maps_all_resources_to_their_permission_string():
     assert dict(RESOURCE_READ_ALL_PERMISSIONS) == {
         "documents": "documents:read_all",
         "prompts": "prompt:read_all",
@@ -64,6 +64,7 @@ def test_registry_maps_all_six_resources_to_their_permission_string():
         "exams": "exams:read_all",
         "competencies": "competencies:read_all",
         "portfolio_templates": "portfolio_templates:read_all",
+        "portfolio_assessments": "portfolio_assessments:read_all",
     }
 
 

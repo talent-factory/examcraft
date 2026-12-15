@@ -13,12 +13,16 @@
  *   mid-sentence `word<NBSP>word` cases (occurring repeatedly in the demo
  *   corpus) don't tear the sentence apart.
  *
- * The MarkdownRenderer only uses `remark-gfm` (no `remark-breaks`); single
- * `\n` collapse to a space there. Breaks are therefore emitted as blank
- * lines (`\n\n`) so they stay visible in the render.
+ * Breaks are emitted as blank lines (`\n\n`) so the paragraphs stay clearly
+ * visible in the plain-text (`white-space: pre-wrap`) display.
+ *
+ * EXAMCRAFT-328: the only production caller, `prepareStudentAnswer`
+ * (components/common/StudentAnswerText.tsx), passes only answers WITHOUT
+ * line breaks; answers with real line breaks are shown verbatim. The CR/LF
+ * branch below is therefore just a defensive fallback.
  *
  * Returns `''` for null/undefined/empty/whitespace-only, so callers can
- * keep their `|| '—'` fallback.
+ * show a placeholder instead.
  */
 
 // Internal break marker: U+0000 never occurs in Moodle answers and only
@@ -30,8 +34,7 @@ export function reflowMoodleAnswer(text: string | null | undefined): string {
   if (!text) return '';
 
   const withBreaks = text
-    // existing line breaks (CR/LF) are real breaks — never pass through as
-    // a bare single \n (would collapse invisibly in the render)
+    // existing line breaks (CR/LF) are real breaks — normalise to paragraph breaks
     .replace(/[\r\n]+/g, BREAK)
     // tab = indentation/break residue → break
     .replace(/\t/g, BREAK)

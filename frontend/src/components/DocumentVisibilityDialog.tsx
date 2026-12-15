@@ -128,6 +128,29 @@ export const DocumentVisibilityDialog: React.FC<DocumentVisibilityDialogProps> =
               />
             </span>
           </Tooltip>
+          {value === DocumentVisibility.TEAM && (
+            <FormControl size="small" sx={{ mb: 1, ml: 4, minWidth: 220 }}>
+              {/* TF-626: siehe DocumentUpload.tsx — Generic explizit, sonst
+                  gilt der '' -Vergleich in renderValue als unmoeglich. */}
+              <Select<number | ''>
+                displayEmpty
+                value={orgUnitId ?? ''}
+                onChange={(e) => setOrgUnitId(e.target.value === '' ? null : Number(e.target.value))}
+                disabled={saving}
+                renderValue={(v) =>
+                  v === ''
+                    ? t('components.documentVisibility.orgUnitPickerPlaceholder')
+                    : orgUnits.find(ou => ou.id === v)?.name ?? ''
+                }
+              >
+                {orgUnits.map(ou => (
+                  <MenuItem key={ou.id} value={ou.id}>
+                    {ou.name}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
           <Tooltip
             title={hasInstitution ? '' : t('components.documentVisibility.noInstitution')}
             placement="right"
@@ -150,29 +173,6 @@ export const DocumentVisibilityDialog: React.FC<DocumentVisibilityDialogProps> =
             </span>
           </Tooltip>
         </RadioGroup>
-        {value === DocumentVisibility.TEAM && (
-          <FormControl size="small" sx={{ mt: 1, ml: 4, minWidth: 220 }}>
-            {/* TF-626: siehe DocumentUpload.tsx — Generic explizit, sonst
-                gilt der '' -Vergleich in renderValue als unmoeglich. */}
-            <Select<number | ''>
-              displayEmpty
-              value={orgUnitId ?? ''}
-              onChange={(e) => setOrgUnitId(e.target.value === '' ? null : Number(e.target.value))}
-              disabled={saving}
-              renderValue={(v) =>
-                v === ''
-                  ? t('components.documentVisibility.orgUnitPickerPlaceholder')
-                  : orgUnits.find(ou => ou.id === v)?.name ?? ''
-              }
-            >
-              {orgUnits.map(ou => (
-                <MenuItem key={ou.id} value={ou.id}>
-                  {ou.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={saving}>

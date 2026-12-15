@@ -115,6 +115,7 @@ export interface TemplateVariable {
  */
 export interface PromptSelection {
   single_choice: string | null;  // Prompt ID
+  multiple_choice: string | null;
   open_ended: string | null;
   true_false: string | null;
 }
@@ -134,6 +135,7 @@ export interface PromptConfig {
  */
 export interface PromptConfigMap {
   single_choice?: PromptConfig;
+  multiple_choice?: PromptConfig;
   open_ended?: PromptConfig;
   true_false?: PromptConfig;
 }

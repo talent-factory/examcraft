@@ -257,4 +257,21 @@ export const portfolioApi = {
     call('portfolio_assessment_github_credential_save_failed', () =>
       apiClient.put<void>(GITHUB_CREDENTIAL, { token }),
     ),
+
+  listTransferTargets: (): Promise<{ items: Array<{ id: number; name: string }> }> =>
+    call('portfolio_assessment_transfer_targets_failed', () =>
+      apiClient.get<{ items: Array<{ id: number; name: string }> }>(`${ASSESSMENTS}/teachers`),
+    ),
+
+  transferAssessment: (id: string, newOwnerId: number): Promise<{ id: string; created_by: number }> =>
+    call('portfolio_assessment_transfer_failed', () =>
+      apiClient.post<{ id: string; created_by: number }>(`${ASSESSMENTS}/${id}/transfer`, {
+        new_owner_id: newOwnerId,
+      }),
+    ),
+
+  deleteGithubCredential: (): Promise<void> =>
+    call('portfolio_assessment_github_credential_delete_failed', () =>
+      apiClient.delete<void>(GITHUB_CREDENTIAL),
+    ),
 };

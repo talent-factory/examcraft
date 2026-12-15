@@ -21,8 +21,8 @@
  */
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography } from '@mui/material';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Alert, Box, Button, Paper, Stack, Typography } from '@mui/material';
 import { portfolioApi } from '../../api/portfolioApi';
 import { useAuth } from '../../contexts/AuthContext';
 import { translateError } from '../../errors';
@@ -38,7 +38,6 @@ import type {
   PortfolioTemplatePhase,
 } from '../../types/portfolio';
 import { PortfolioAggregateCard } from './PortfolioAggregateCard';
-import { portfolioTemplateQueryKey } from './PortfolioClassificationPanel';
 import { PortfolioMutationError } from './PortfolioMutationError';
 import { PortfolioPhaseResultCard, type PortfolioPhaseReviewProps } from './PortfolioPhaseResultCard';
 
@@ -69,16 +68,13 @@ interface PortfolioGradingPanelProps {
 export const PortfolioGradingPanel: React.FC<PortfolioGradingPanelProps> = ({ assessment }) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { hasPermission } = useAuth();
-  const canManage = hasPermission('portfolio_assessments:manage');
+  const { user, hasPermission } = useAuth();
+  // Admins may read foreign assessments; only the owner can act on them.
+  const canManage =
+    hasPermission('portfolio_assessments:manage') && assessment.created_by === user?.id;
 
   const detailKey = portfolioAssessmentQueryKey(assessment.id);
   const phaseResults = assessment.phase_results;
-  const templateQuery = useQuery({
-    queryKey: portfolioTemplateQueryKey(assessment.template_id),
-    queryFn: () => portfolioApi.getTemplate(assessment.template_id),
-    enabled: phaseResults.length > 0,
-  });
 
   const gradeMutation = useMutation({
     mutationFn: () => portfolioApi.startGrading(assessment.id),
@@ -135,7 +131,7 @@ export const PortfolioGradingPanel: React.FC<PortfolioGradingPanelProps> = ({ as
   const hasProposals = phaseResults.some(
     (r) => r.status === 'completed' && r.review_status === 'proposed',
   );
-  const ordered = orderPhaseResults(phaseResults, templateQuery.data?.phases);
+  const ordered = orderPhaseResults(phaseResults, assessment.template_phases);
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }} data-testid="portfolio-grading-panel">
@@ -200,37 +196,14 @@ export const PortfolioGradingPanel: React.FC<PortfolioGradingPanelProps> = ({ as
               </Alert>
             )}
 
-            {templateQuery.isError && (
-              <Alert
-                severity="warning"
-                action={
-                  <Button color="inherit" size="small" onClick={() => void templateQuery.refetch()}>
-                    {t('pages.portfolio.detail.retry')}
-                  </Button>
-                }
-              >
-                {t('pages.portfolio.grading.templateFailed', {
-                  reason: translateError(
-                    templateQuery.error,
-                    t,
-                    'errors.portfolio_template_load_failed',
-                  ),
-                })}
-              </Alert>
-            )}
-
-            {templateQuery.isLoading ? (
-              <CircularProgress size={24} />
-            ) : (
-              ordered.map(({ result, phase }) => (
+            {ordered.map(({ result, phase }) => (
                 <PortfolioPhaseResultCard
                   key={result.id}
                   result={result}
                   phase={phase}
                   review={review}
                 />
-              ))
-            )}
+            ))}
           </>
         )}
       </Stack>

@@ -20,7 +20,10 @@ jest.mock('../../../hooks/useFeatures', () => ({
 
 let mockPermissions: string[] = [];
 jest.mock('../../../contexts/AuthContext', () => ({
-  useAuth: () => ({ hasPermission: (p: string) => mockPermissions.includes(p) }),
+  useAuth: () => ({
+    user: { id: 1 },
+    hasPermission: (p: string) => mockPermissions.includes(p),
+  }),
 }));
 
 jest.mock('../../../api/portfolioApi', () => ({
@@ -268,6 +271,51 @@ describe('PortfolioAssessmentsPage', () => {
     renderPage();
     expect(await screen.findByTestId('portfolio-delete-a-1')).toBeDisabled();
     expect(screen.getByText('3 von 12 Dateien')).toBeInTheDocument();
+  });
+
+  it('zeigt «Abgeschlossen mit Fehlern» und die Zahl fehlgeschlagener Dateien', async () => {
+    api.listAssessments.mockResolvedValue(
+      page([
+        item({
+          job: job({
+            job_type: 'classify',
+            status: 'completed',
+            files_done: 9,
+            files_failed: 3,
+            error_log: [{ code: 'portfolio_classification_batch_failed' } as never],
+          }),
+        }),
+      ]),
+    );
+    renderPage();
+    expect(await screen.findByText(/Abgeschlossen mit Fehlern/)).toBeInTheDocument();
+    expect(screen.getByText('9 von 12 Dateien, 3 fehlgeschlagen')).toBeInTheDocument();
+  });
+
+  it('zeigt bei einem anderen Auftragstyp mit Logeinträgen nur «Abgeschlossen»', async () => {
+    api.listAssessments.mockResolvedValue(
+      page([
+        item({
+          job: job({
+            job_type: 'ingest',
+            status: 'completed',
+            error_log: [{ code: 'portfolio_classification_batch_failed' } as never],
+          }),
+        }),
+      ]),
+    );
+    renderPage();
+    expect(await screen.findByText(/Abgeschlossen$/)).toBeInTheDocument();
+    expect(screen.queryByText(/Abgeschlossen mit Fehlern/)).not.toBeInTheDocument();
+  });
+
+  it('zeigt bei leerem error_log nur «Abgeschlossen»', async () => {
+    api.listAssessments.mockResolvedValue(
+      page([item({ job: job({ job_type: 'classify', status: 'completed', error_log: [] }) })]),
+    );
+    renderPage();
+    expect(await screen.findByText(/Abgeschlossen$/)).toBeInTheDocument();
+    expect(screen.queryByText(/Abgeschlossen mit Fehlern/)).not.toBeInTheDocument();
   });
 
   it('öffnet nach dem Anlegen die Detailseite', async () => {

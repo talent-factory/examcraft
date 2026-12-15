@@ -22,6 +22,7 @@ import { ErrorBody, readDetail, readParams, selectCode } from '../errors/errorBo
 import {
   BulkApproveResult,
   GradeAction,
+  GradeRegradeResult,
   ReviewQueue,
   ReviewQueueFilter,
 } from '../types/submission';
@@ -157,6 +158,16 @@ export class GradesService {
     return (await response.json()) as GradeAction;
   }
 
+  /** EXAMCRAFT-330: repeat the AI grading of this one answer. */
+  static async regrade(gradeId: number): Promise<GradeRegradeResult> {
+    const response = await request(
+      'grades_regrade_failed',
+      `${API_BASE_URL}/api/v1/grades/${gradeId}/regrade`,
+      { method: 'POST', headers: authHeaders() },
+    );
+    return (await response.json()) as GradeRegradeResult;
+  }
+
   static async override(
     gradeId: number,
     body: { points_awarded: number; reviewer_note?: string | null },
@@ -175,14 +186,12 @@ export class GradesService {
 
   static async bulkApprove(params: {
     examId: number;
-    confidenceMin?: number;
-    gradeIds?: number[];
+    gradeIds: number[];
   }): Promise<BulkApproveResult> {
-    const body: Record<string, unknown> = { exam_id: params.examId };
-    if (params.confidenceMin !== undefined)
-      body.confidence_min = params.confidenceMin;
-    if (params.gradeIds !== undefined) body.grade_ids = params.gradeIds;
-
+    const body: Record<string, unknown> = {
+      exam_id: params.examId,
+      grade_ids: params.gradeIds,
+    };
     const response = await request(
       'grades_bulk_approve_failed',
       `${API_BASE_URL}/api/v1/grades/bulk-approve`,
@@ -193,5 +202,22 @@ export class GradesService {
       },
     );
     return (await response.json()) as BulkApproveResult;
+  }
+
+  /** EXAMCRAFT-49: record that the teacher has viewed these proposals. */
+  static async markViewed(params: {
+    examId: number;
+    gradeIds: number[];
+  }): Promise<{ viewed_count: number }> {
+    const response = await request(
+      'grades_mark_viewed_failed',
+      `${API_BASE_URL}/api/v1/grades/mark-viewed`,
+      {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ exam_id: params.examId, grade_ids: params.gradeIds }),
+      },
+    );
+    return (await response.json()) as { viewed_count: number };
   }
 }

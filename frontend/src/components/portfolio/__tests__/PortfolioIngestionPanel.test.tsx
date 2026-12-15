@@ -33,6 +33,7 @@ jest.mock('../../../api/portfolioApi', () => ({
     startRepositoryIngestion: jest.fn(),
     getGithubCredentialStatus: jest.fn(),
     setGithubCredential: jest.fn(),
+    deleteGithubCredential: jest.fn(),
   },
 }));
 
@@ -77,6 +78,7 @@ function assessment(
     job: null,
     documents: [],
     phase_results: [],
+    template_phases: [],
     overall_grade: null,
     ...overrides,
   };
@@ -398,7 +400,21 @@ describe('PortfolioIngestionPanel', () => {
     await waitFor(() => expect(api.startRepositoryIngestion).toHaveBeenCalledWith('a-1'));
   });
 
-  it('sperrt bei fremden Bewertungen nichts, sondern verweist auf den Token der erstellenden Person', async () => {
+  it('löscht den hinterlegten Token und verlangt danach wieder einen', async () => {
+    api.getAssessment.mockResolvedValue(
+      assessment('uploading', { source_repository_url: 'https://github.com/mia/portfolio' }),
+    );
+    api.deleteGithubCredential.mockResolvedValue(undefined);
+    renderPage();
+
+    fireEvent.click(await screen.findByTestId('portfolio-github-token-delete'));
+
+    await waitFor(() => expect(api.deleteGithubCredential).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId('portfolio-github-token-form')).toBeInTheDocument();
+    expect(screen.queryByTestId('portfolio-github-token-delete')).not.toBeInTheDocument();
+  });
+
+  it('zeigt bei fremden Bewertungen (Admin-Lesezugriff) kein Upload-Panel', async () => {
     api.getAssessment.mockResolvedValue(
       assessment('uploading', {
         created_by: 2,
@@ -406,25 +422,10 @@ describe('PortfolioIngestionPanel', () => {
       }),
     );
     renderPage();
-    expect(
-      await screen.findByText(/verwendet den GitHub-Token der Person, die diese/),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('portfolio-ingestion-github')).toBeEnabled();
-    expect(screen.queryByTestId('portfolio-github-token-form')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('portfolio-detail-section-upload')).toBeInTheDocument();
+    expect(screen.queryByTestId('portfolio-ingestion-panel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('portfolio-transfer-open')).not.toBeInTheDocument();
     expect(api.getGithubCredentialStatus).not.toHaveBeenCalled();
-  });
-
-  it('bietet bei fremden Bewertungen nach einem Token-Fehler kein Formular an', async () => {
-    api.getAssessment.mockResolvedValue(
-      assessment('failed', {
-        created_by: 2,
-        source_repository_url: 'https://github.com/mia/portfolio',
-        job: job({ status: 'failed', error_log: [{ code: 'portfolio_github_token_missing' }] }),
-      }),
-    );
-    renderPage();
-    expect(await screen.findByText(/Nur sie kann ihn ersetzen/)).toBeInTheDocument();
-    expect(screen.queryByTestId('portfolio-github-token-form')).not.toBeInTheDocument();
   });
 
   it('bietet nach einem Token-Fehler an, den Token zu ersetzen', async () => {

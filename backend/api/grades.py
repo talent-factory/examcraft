@@ -6,7 +6,10 @@ Endpoints:
   ``proposed``-Grades für offene Fragen, optional gefiltert.
 * ``POST /api/v1/grades/{id}/approve`` — Lehrperson übernimmt Vorschlag.
 * ``POST /api/v1/grades/{id}/override`` — Lehrperson überschreibt.
-* ``POST /api/v1/grades/bulk-approve`` — Liste oder Konfidenz-Schwelle.
+* ``POST /api/v1/grades/{id}/regrade`` — KI-Bewertung einer einzelnen
+  Antwort wiederholen (EXAMCRAFT-330).
+* ``POST /api/v1/grades/bulk-approve`` — nur ausdrücklich ausgewählte
+  ``grade_ids``; ``confidence_min`` ist ein Zusatzfilter (mindestens 0.5).
 
 Multi-Tenancy: jede Route filtert über ``Attempt.institution_id`` und
 über das Exam zur Institution. RBAC: ``submissions:read`` zum Lesen,
@@ -25,7 +28,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -42,13 +45,19 @@ from models.submission import (
     Grade,
     Submission,
 )
-from services.auswertung_quotas import assert_review_bulk_allowed
+from services.auswertung_quotas import (
+    assert_llm_grading_allowed,
+    assert_review_bulk_allowed,
+)
+from services.grading.llm_grader import is_llm_failure_rationale
 from services.grading_service import (
+    BULK_APPROVE_MIN_CONFIDENCE,
     GradeNotFoundError,
+    GradesNotViewedError,
     GradingService,
 )
 from utils.auth_utils import require_permission
-from errors import api_error
+from errors import AppHTTPException, api_error
 from services.translation_service import DEFAULT_LOCALE, get_request_locale
 
 
@@ -87,6 +96,12 @@ class ReviewQueueItemOut(BaseModel):
     matched_aspects: list[str] = Field(default_factory=list)
     missing_aspects: list[str] = Field(default_factory=list)
     status: GradeStatus
+    # EXAMCRAFT-49: the current user has viewed this proposal (bulk approval
+    # only accepts viewed grades).
+    viewed: bool = False
+    # EXAMCRAFT-330: the model call failed; the 0 points are a placeholder, not
+    # an assessment. The UI offers "repeat AI grading" prominently.
+    grading_failed: bool = False
 
 
 class ReviewQueueOut(BaseModel):
@@ -110,6 +125,34 @@ class GradeActionOut(BaseModel):
     reviewed_at: datetime | None = None
 
 
+class GradeRegradeOut(BaseModel):
+    """Antwort von POST /grades/{id}/regrade."""
+
+    model_config = _STRICT_OUT
+
+    id: int
+    points_awarded: float
+    points_max: float
+    status: GradeStatus
+    # True when the repeated model call failed again: the previous grade stays.
+    llm_failed: bool = False
+
+
+class MarkViewedIn(BaseModel):
+    """Request-Body für POST /grades/mark-viewed (EXAMCRAFT-49)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    exam_id: int
+    grade_ids: list[int] = Field(min_length=1, max_length=200)
+
+
+class MarkViewedOut(BaseModel):
+    model_config = _STRICT_OUT
+
+    viewed_count: int
+
+
 class OverrideGradeIn(BaseModel):
     """Request-Body für POST /grades/{id}/override."""
 
@@ -122,27 +165,20 @@ class OverrideGradeIn(BaseModel):
 class BulkApproveIn(BaseModel):
     """Request-Body für POST /grades/bulk-approve.
 
-    Genau einer der beiden Filter ist Pflicht. Ohne Validator würde
-    eine Lehrperson, die beide Felder leer lässt, gnadenlos *alle*
-    proposed-Grades der Prüfung approven — das ist explizit nicht
-    der Auto-Approve-Pfad (Spec 6.4 Abgrenzung).
+    EXAMCRAFT-49 (Entscheid 2026-12-13): Bulk approval is restricted, not
+    removed. It applies only to grades the teacher selected explicitly
+    (``grade_ids``); a confidence threshold alone never approves anything
+    (Spec 6.4: no auto-approve). ``confidence_min`` is an optional extra guard
+    on the selection and must not be below ``BULK_APPROVE_MIN_CONFIDENCE``.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     exam_id: int
-    confidence_min: float | None = Field(default=None, ge=0, le=1)
-    grade_ids: list[int] | None = None
-
-    @model_validator(mode="after")
-    def _xor_filters(self) -> "BulkApproveIn":
-        has_ids = bool(self.grade_ids)
-        has_threshold = self.confidence_min is not None
-        if has_ids == has_threshold:
-            raise ValueError(
-                "bulk-approve braucht genau einen Filter: grade_ids ODER confidence_min"
-            )
-        return self
+    grade_ids: list[int] = Field(min_length=1)
+    confidence_min: float | None = Field(
+        default=None, ge=BULK_APPROVE_MIN_CONFIDENCE, le=1
+    )
 
 
 class BulkApproveOut(BaseModel):
@@ -311,6 +347,8 @@ async def get_review_queue(
             matched_aspects=list(g.llm_matched_aspects or []),
             missing_aspects=list(g.llm_missing_aspects or []),
             status=GradeStatus(g.status),
+            viewed=g.viewed_at is not None and g.viewed_by == current_user.id,
+            grading_failed=is_llm_failure_rationale(g.llm_rationale, g.llm_confidence),
         )
         for (g, ans, _attempt, submission, student, eq, qr, qv) in rows
     ]
@@ -379,6 +417,115 @@ async def override_grade(
     return _grade_to_action_out(grade)
 
 
+@router_grades.post("/{grade_id}/regrade", response_model=GradeRegradeOut)
+def regrade_grade(
+    request: Request,
+    grade_id: int,
+    current_user: User = Depends(require_permission("submissions:grade")),
+    db: Session = Depends(get_db),
+) -> GradeRegradeOut:
+    """Wiederholt die KI-Bewertung genau dieser Antwort (EXAMCRAFT-330).
+
+    Anders als ``/exams/{id}/questions/{eq}/regrade`` bleibt jede andere
+    Antwort der Frage unberührt. ``manual_override`` wird nie überschrieben,
+    und nur offene Fragen (KI-Bewertung) sind zulässig. Schlägt der Modellaufruf
+    erneut fehl, bleibt die Bewertung unverändert stehen (``llm_failed=true``),
+    auch eine bereits freigegebene. Bewusst ein synchroner Handler: der
+    Modellaufruf blockiert und läuft so im Threadpool statt im Event-Loop.
+    """
+    locale = get_request_locale(request, current_user)
+    grade = _load_grade_for_user(
+        db=db, user=current_user, grade_id=grade_id, locale=locale
+    )
+    row: tuple[Any, ...] | None = (
+        db.query(
+            AttemptAnswer.id,
+            AttemptAnswer.exam_question_id,
+            Submission.exam_id,
+            pinned_column("question_type"),
+            QuestionVersion.correct_answer,
+        )
+        .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
+        .join(Submission, Submission.id == Attempt.submission_id)
+        .join(ExamQuestion, ExamQuestion.id == AttemptAnswer.exam_question_id)
+        .join(QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id)
+        .filter(AttemptAnswer.id == grade.attempt_answer_id)
+        .one_or_none()
+    )
+    if row is None:
+        raise api_error(404, "grades_not_found", locale)
+    answer_id, exam_question_id, exam_id, question_type, reference = row
+
+    _ensure_exam_for_user(db=db, user=current_user, exam_id=exam_id, locale=locale)
+    if question_type != "open_ended":
+        raise api_error(422, "grades_regrade_not_open_ended", locale)
+    if not (reference or "").strip():
+        # Nothing to grade against: a regrade would only produce another stub.
+        raise api_error(422, "grades_regrade_no_reference_answer", locale)
+    if grade.status == GradeStatus.MANUAL_OVERRIDE.value:
+        raise api_error(409, "grades_regrade_manual_override", locale)
+    assert_llm_grading_allowed(
+        db=db, user=current_user, exam_id=exam_id, exam_question_id=exam_question_id
+    )
+
+    failed_answer_ids: list[int] = []
+    try:
+        regraded = GradingService(db).regrade_after_correct_answer_update(
+            exam_question_id=exam_question_id,
+            triggered_by=current_user.id,
+            strict=True,
+            lock=True,
+            only_answer_ids={answer_id},
+            failed_answer_ids=failed_answer_ids,
+            demote_on_failure=False,
+        )
+        if regraded == 0 and not failed_answer_ids:
+            # Nothing happened: a manual override saved in the meantime.
+            db.rollback()
+            raise api_error(409, "grades_regrade_manual_override", locale)
+        db.commit()
+    except AppHTTPException:
+        raise
+    except Exception:
+        db.rollback()
+        logger.exception("regrade_grade failed: grade_id=%s", grade_id)
+        raise api_error(500, "grades_regrade_failed", locale)
+    db.refresh(grade)
+    return GradeRegradeOut(
+        id=grade.id,
+        points_awarded=grade.points_awarded,
+        points_max=grade.points_max,
+        status=GradeStatus(grade.status),
+        llm_failed=bool(failed_answer_ids),
+    )
+
+
+@router_grades.post("/mark-viewed", response_model=MarkViewedOut)
+async def mark_viewed(
+    request: Request,
+    payload: MarkViewedIn,
+    current_user: User = Depends(require_permission("submissions:grade")),
+    db: Session = Depends(get_db),
+) -> MarkViewedOut:
+    """Belegt, dass die Lehrperson diese Vorschläge angesehen hat.
+
+    Voraussetzung für die Sammelfreigabe (EXAMCRAFT-49). Fremde oder nicht
+    mehr offene IDs werden stillschweigend übergangen (kein Tenant-Oracle).
+    """
+    locale = get_request_locale(request, current_user)
+    _ensure_exam_for_user(
+        db=db, user=current_user, exam_id=payload.exam_id, locale=locale
+    )
+    count = GradingService(db).mark_viewed(
+        reviewer_id=current_user.id,
+        institution_id=current_user.institution_id,
+        exam_id=payload.exam_id,
+        grade_ids=payload.grade_ids,
+    )
+    db.commit()
+    return MarkViewedOut(viewed_count=count)
+
+
 @router_grades.post("/bulk-approve", response_model=BulkApproveOut)
 async def bulk_approve(
     request: Request,
@@ -405,9 +552,15 @@ async def bulk_approve(
             reviewer_id=current_user.id,
             institution_id=current_user.institution_id,
             exam_id=payload.exam_id,
-            confidence_min=payload.confidence_min,
             grade_ids=payload.grade_ids,
+            confidence_min=payload.confidence_min,
         )
+    except GradesNotViewedError as exc:
+        db.rollback()
+        logger.warning(
+            "bulk_approve rejected (not viewed): exam_id=%s: %s", payload.exam_id, exc
+        )
+        raise api_error(409, "grades_bulk_approve_not_viewed", locale) from exc
     except ValueError as exc:
         logger.warning("bulk_approve rejected: exam_id=%s: %s", payload.exam_id, exc)
         raise api_error(422, "grades_bulk_approve_invalid", locale) from exc
@@ -449,6 +602,9 @@ async def regrade_question(
     """
     locale = get_request_locale(request, current_user)
     _ensure_exam_for_user(db=db, user=current_user, exam_id=exam_id, locale=locale)
+    assert_llm_grading_allowed(
+        db=db, user=current_user, exam_id=exam_id, exam_question_id=exam_question_id
+    )
 
     eq_row: tuple[Any, ...] | None = (
         db.query(ExamQuestion.id)

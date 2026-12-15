@@ -50,7 +50,9 @@ Ogni scheda mostra:
 
 ![Approva in blocco — Finestra di dialogo](../screenshots/review-grading/review-queue-bulk.png)
 
-Fare clic su **Accetta tutti** oppure selezionare più schede tramite casella di controllo e utilizzare **Accetta selezione**. Nella finestra di dialogo è possibile impostare una soglia di confidenza — vengono accettate solo le proposte pari o superiori a questo valore; i casi incerti rimangono per la revisione manuale.
+Selezionare tramite casella di controllo le schede che avete consultato e fare clic su **Accetta selezione**. Vengono accettate solo le proposte selezionate; non esiste un'accettazione basata unicamente sulla confidenza. L'accettazione in blocco è disponibile a partire dal piano Professional.
+
+Una scheda conta come consultata quando rimane ben visibile sullo schermo per circa un secondo e mezzo; scorrere velocemente non conta. Fino a quel momento la scheda mostra l'indicazione «Non ancora visualizzata» e la sua casella è bloccata. La consultazione viene salvata per persona; una nuova valutazione o una nuova importazione la reimposta.
 
 ## Override manuale per MC e Vero/Falso
 

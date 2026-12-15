@@ -56,7 +56,7 @@ describe('GradesService', () => {
     expect((await thrownBy(GradesService.override(11, { points_awarded: 2 }))).code).toBe(
       'grades_override_failed',
     );
-    expect((await thrownBy(GradesService.bulkApprove({ examId: 7 }))).code).toBe(
+    expect((await thrownBy(GradesService.bulkApprove({ examId: 7, gradeIds: [1] }))).code).toBe(
       'grades_bulk_approve_failed',
     );
   });

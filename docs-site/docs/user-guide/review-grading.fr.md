@@ -50,7 +50,9 @@ Chaque carte affiche :
 
 ![Approbation groupée — Boîte de dialogue](../screenshots/review-grading/review-queue-bulk.png)
 
-Cliquez sur **Tout accepter** ou sélectionnez plusieurs cartes via la case à cocher et utilisez **Accepter la sélection**. Dans la boîte de dialogue, un seuil de confiance peut être défini — seules les suggestions atteignant ce seuil sont acceptées, les cas incertains restent pour examen manuel.
+Sélectionnez via la case à cocher les cartes que vous avez consultées et cliquez sur **Accepter la sélection**. Seules les suggestions sélectionnées sont acceptées ; il n'existe pas d'acceptation fondée sur la seule confiance. L'acceptation groupée est disponible à partir de l'offre Professional.
+
+Une carte compte comme consultée lorsqu'elle reste nettement visible à l'écran pendant environ une seconde et demie ; un simple défilement ne compte pas. Jusque-là, la carte affiche la mention «Pas encore consultée» et sa case à cocher est verrouillée. La consultation est enregistrée par personne ; une réévaluation ou un nouvel import la réinitialise.
 
 ## Remplacement manuel pour QCM et Vrai/Faux
 

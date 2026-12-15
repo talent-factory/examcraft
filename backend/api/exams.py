@@ -48,6 +48,7 @@ from utils.question_visibility import (
 from utils.exam_visibility import assert_exam_visible_for, filter_exams_for_user
 from services.ai_disclosure import AI_DISCLOSURE_HEADER
 from services.org_unit_service import get_user_accessible_org_unit_ids
+from services.auswertung_quotas import assert_llm_grading_allowed
 from services.point_utils import suggest_points
 from services.exam_export_service import (
     MarkdownExporter,
@@ -2417,6 +2418,10 @@ def repin_and_regrade(
     )
     if not _exam_has_submissions(db, exam.id):
         raise api_error(409, "exams_repin_no_submissions", locale)
+    # The re-grade calls the LLM for open answers (EXAMCRAFT-49).
+    assert_llm_grading_allowed(
+        db=db, user=current_user, exam_id=exam.id, exam_question_id=eq_id
+    )
     eq = _get_exam_question_or_404(exam, eq_id, locale)
 
     reason = body.reason.strip()
@@ -2663,6 +2668,10 @@ def retry_regrade_job(
     if old is None:
         raise api_error(404, "exams_regrade_job_not_found", locale)
     eq_id = old.exam_question_id
+    # The retry calls the LLM again (EXAMCRAFT-49).
+    assert_llm_grading_allowed(
+        db=db, user=current_user, exam_id=exam.id, exam_question_id=eq_id
+    )
     # Same lock as the re-pin: concurrent retries queue up and the second one
     # sees the first one's job.
     db.query(ExamQuestion.id).filter(ExamQuestion.id == eq_id).with_for_update().first()

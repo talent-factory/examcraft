@@ -124,7 +124,6 @@ describe('ReviewQueue — Bulk-Leiste (review_bulk, ab Professional)', () => {
     await renderInRouter(<ReviewQueue examId={1} />);
 
     expect(await screen.findByTestId('bulk-tier-lock')).toHaveTextContent('Professional');
-    expect(screen.getByTestId('bulk-apply-threshold')).toBeDisabled();
     expect(screen.getByTestId('bulk-apply-selection')).toBeDisabled();
   });
 
@@ -133,7 +132,6 @@ describe('ReviewQueue — Bulk-Leiste (review_bulk, ab Professional)', () => {
     await renderInRouter(<ReviewQueue examId={1} />);
 
     await waitFor(() => expect(mockGrades.getReviewQueue).toHaveBeenCalled());
-    expect(screen.getByTestId('bulk-apply-threshold')).toBeEnabled();
     expect(screen.queryByTestId('bulk-tier-lock')).not.toBeInTheDocument();
   });
 });

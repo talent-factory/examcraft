@@ -56,6 +56,11 @@ _FAR_PAST = datetime.min.replace(tzinfo=timezone.utc)
 _FAR_FUTURE = datetime.max.replace(tzinfo=timezone.utc)
 
 
+# Lower bound for the confidence guard of bulk approval (EXAMCRAFT-49): below it
+# the model confidence says nothing, and 0 matches the placeholders of failed grades.
+BULK_APPROVE_MIN_CONFIDENCE = 0.5
+
+
 # change_reason constants for GradeHistory (Spec 6.5/6.6).
 CHANGE_REASON_APPROVED = "approved_by_reviewer"
 CHANGE_REASON_OVERRIDE = "manual_override_by_reviewer"
@@ -112,6 +117,14 @@ class SubmissionNotFoundError(LookupError):
 
 class GradeNotFoundError(LookupError):
     """approve/override called with an id that does not exist."""
+
+
+class GradesNotViewedError(Exception):
+    """Bulk approval named grades the reviewer has not viewed (EXAMCRAFT-49)."""
+
+    def __init__(self, grade_ids: list[int]):
+        super().__init__(f"{len(grade_ids)} Bewertungen nicht angesehen: {grade_ids}")
+        self.grade_ids = grade_ids
 
 
 class GradingService:
@@ -522,6 +535,9 @@ class GradingService:
         answer.grade.llm_rationale = outcome.rationale if is_llm else None
         answer.grade.llm_matched_aspects = outcome.matched_aspects if is_llm else None
         answer.grade.llm_missing_aspects = outcome.missing_aspects if is_llm else None
+        # The proposal changed: an earlier viewing no longer covers it (EXAMCRAFT-49).
+        answer.grade.viewed_at = None
+        answer.grade.viewed_by = None
 
     # ------------------------------------------------------------------
     # Review actions (Spec 6.4 / 6.5)
@@ -611,27 +627,67 @@ class GradingService:
         self.db.flush()
         return grade
 
+    def mark_viewed(
+        self,
+        *,
+        reviewer_id: int,
+        institution_id: int,
+        exam_id: int,
+        grade_ids: Iterable[int],
+    ) -> int:
+        """Record that ``reviewer_id`` has viewed the given proposals.
+
+        Only ``proposed`` grades of this exam and institution count; foreign
+        ids are ignored, so the call reveals nothing about other tenants.
+        Idempotent per reviewer. Returns the number of grades now viewed.
+        """
+        ids = list(grade_ids)
+        if not ids:
+            return 0
+        rows = (
+            self.db.query(Grade)
+            .join(AttemptAnswer, AttemptAnswer.id == Grade.attempt_answer_id)
+            .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
+            .join(Submission, Submission.id == Attempt.submission_id)
+            .filter(
+                Submission.exam_id == exam_id,
+                Attempt.institution_id == institution_id,
+                Grade.status == GradeStatus.PROPOSED.value,
+                Grade.id.in_(ids),
+            )
+            .all()
+        )
+        now = datetime.now(timezone.utc)
+        for grade in rows:
+            if grade.viewed_at is None or grade.viewed_by != reviewer_id:
+                grade.viewed_at = now
+                grade.viewed_by = reviewer_id
+        self.db.flush()
+        return len(rows)
+
     def bulk_approve(
         self,
         *,
         reviewer_id: int,
         institution_id: int,
         exam_id: int,
+        grade_ids: Iterable[int],
         confidence_min: float | None = None,
-        grade_ids: Iterable[int] | None = None,
     ) -> list[Grade]:
-        """Approve multiple grades in a single call.
+        """Approve explicitly selected grades in a single call.
 
-        Teacher-triggered explicitly (Spec 6.4 — no auto-approve).
-        Filters are exclusive: either ``grade_ids`` (explicit list)
-        or ``confidence_min`` (all proposed grades for this exam with
-        confidence >= threshold). The multi-tenancy check via
-        ``institution_id`` is mandatory — otherwise tenant A could
-        approve tenant B's grades.
+        Teacher-triggered explicitly (Spec 6.4 — no auto-approve). Only the
+        given ``grade_ids`` are touched; ``confidence_min`` can narrow that
+        selection further but never widens it (EXAMCRAFT-49). The
+        multi-tenancy check via ``institution_id`` is mandatory — otherwise
+        tenant A could approve tenant B's grades.
         """
-        if (grade_ids is None) == (confidence_min is None):
+        ids = list(grade_ids)
+        if not ids:
+            raise ValueError("bulk_approve braucht eine explizite Auswahl (grade_ids)")
+        if confidence_min is not None and confidence_min < BULK_APPROVE_MIN_CONFIDENCE:
             raise ValueError(
-                "bulk_approve braucht genau einen Filter: grade_ids ODER confidence_min"
+                f"confidence_min muss mindestens {BULK_APPROVE_MIN_CONFIDENCE} sein"
             )
 
         query = (
@@ -643,19 +699,26 @@ class GradingService:
                 Submission.exam_id == exam_id,
                 Attempt.institution_id == institution_id,
                 Grade.status == GradeStatus.PROPOSED.value,
+                Grade.id.in_(ids),
             )
         )
-        if grade_ids is not None:
-            ids = list(grade_ids)
-            if not ids:
-                return []
-            query = query.filter(Grade.id.in_(ids))
-        elif confidence_min is not None:
+        if confidence_min is not None:
             query = query.filter(Grade.llm_confidence >= confidence_min)
+
+        candidates = query.all()
+        # EXAMCRAFT-49: only grades this reviewer has viewed. The whole call
+        # fails, so nothing is half-approved behind the teacher's back.
+        unviewed = [
+            g.id
+            for g in candidates
+            if g.viewed_at is None or g.viewed_by != reviewer_id
+        ]
+        if unviewed:
+            raise GradesNotViewedError(unviewed)
 
         approved: list[Grade] = []
         now = datetime.now(timezone.utc)
-        for grade in query.all():
+        for grade in candidates:
             old_status = grade.status
             old_points = grade.points_awarded
             grade.status = GradeStatus.APPROVED.value
@@ -696,6 +759,7 @@ class GradingService:
         lock: bool = False,
         only_answer_ids: set[int] | None = None,
         failed_answer_ids: list[int] | None = None,
+        demote_on_failure: bool = True,
     ) -> int:
         """Re-grade after a question's ``correct_answer`` change.
 
@@ -716,6 +780,9 @@ class GradingService:
                 appended here and keep their previous points: a 0-point
                 placeholder must not replace a real assessment, but an
                 approved grade goes back to ``proposed`` (EXAMCRAFT-214).
+            demote_on_failure: Set to False when the pin did not change (a
+                single-answer retry): a failed call then leaves the grade
+                untouched, an approval is not lost to a transient outage.
 
         Returns:
             Number of re-graded grades.
@@ -727,7 +794,14 @@ class GradingService:
             (
                 self.db.query(Grade)
                 .join(AttemptAnswer, Grade.attempt_answer_id == AttemptAnswer.id)
-                .filter(AttemptAnswer.exam_question_id == exam_question_id)
+                .filter(
+                    AttemptAnswer.exam_question_id == exam_question_id,
+                    *(
+                        [AttemptAnswer.id.in_(only_answer_ids)]
+                        if only_answer_ids is not None
+                        else []
+                    ),
+                )
                 .with_for_update(of=Grade)
                 .populate_existing()
                 .all()
@@ -735,7 +809,14 @@ class GradingService:
         affected_answers = (
             self.db.query(AttemptAnswer)
             .options(joinedload(AttemptAnswer.grade))
-            .filter(AttemptAnswer.exam_question_id == exam_question_id)
+            .filter(
+                AttemptAnswer.exam_question_id == exam_question_id,
+                *(
+                    [AttemptAnswer.id.in_(only_answer_ids)]
+                    if only_answer_ids is not None
+                    else []
+                ),
+            )
             .all()
         )
         if not affected_answers:
@@ -784,7 +865,7 @@ class GradingService:
                 # Points stay, but they were given for the old version: an
                 # approved grade goes back to review so it cannot be exported
                 # or pushed as if it matched the new pin.
-                if grade.status != GradeStatus.PROPOSED.value:
+                if demote_on_failure and grade.status != GradeStatus.PROPOSED.value:
                     self._log_history(
                         grade=grade,
                         old_status=old_status,
@@ -797,7 +878,10 @@ class GradingService:
                     grade.status = GradeStatus.PROPOSED.value
                     grade.reviewer_id = None
                     grade.reviewed_at = None
-                    grade.reviewer_note = None
+                    grade.viewed_at = None
+                    grade.viewed_by = None
+                    # reviewer_note is kept (EXAMCRAFT-52): the teacher's note
+                    # survives a regrade.
                     # The submission aggregate must follow, or it stays
                     # ``fully_reviewed`` and is still exported and pushed.
                     sid = self._submission_id_for_grade(grade)
@@ -811,7 +895,10 @@ class GradingService:
             grade.status = GradeStatus.PROPOSED.value
             grade.reviewer_id = None
             grade.reviewed_at = None
-            grade.reviewer_note = None
+            grade.viewed_at = None
+            grade.viewed_by = None
+            # reviewer_note is kept (EXAMCRAFT-52): the teacher's note
+            # survives a regrade.
 
             self._log_history(
                 grade=grade,
