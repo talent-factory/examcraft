@@ -551,4 +551,58 @@ describe('ImportDialog', () => {
       expect(mockUseActivityHeartbeat).toHaveBeenLastCalledWith(null);
     });
   });
+
+  describe('drag & drop (TF-326)', () => {
+    const openUploadStep = () => {
+      renderDialog();
+      fireEvent.click(screen.getByTestId('import-next-source'));
+      return screen.getByTestId('import-dropzone');
+    };
+
+    test('accepts a dropped JSON file and enables preview', () => {
+      const zone = openUploadStep();
+      fireEvent.drop(zone, { dataTransfer: { files: [jsonFile] } });
+      expect(screen.getByTestId('import-file-name')).toHaveTextContent(
+        'klasse.json',
+      );
+      expect(screen.queryByTestId('import-error')).not.toBeInTheDocument();
+      expect(screen.getByTestId('import-run-preview')).not.toBeDisabled();
+    });
+
+    test('picker can re-select a file after a drop', () => {
+      const zone = openUploadStep();
+      const input = screen
+        .getByTestId('import-file-upload')
+        .querySelector('input[type=file]') as HTMLInputElement;
+      const other = new File(['{}'], 'andere.json', {
+        type: 'application/json',
+      });
+      fireEvent.change(input, { target: { files: [jsonFile] } });
+      fireEvent.drop(zone, { dataTransfer: { files: [other] } });
+      expect(screen.getByTestId('import-file-name')).toHaveTextContent(
+        'andere.json',
+      );
+      fireEvent.change(input, { target: { files: [jsonFile] } });
+      expect(screen.getByTestId('import-file-name')).toHaveTextContent(
+        'klasse.json',
+      );
+    });
+
+    test('rejects a non-JSON file', () => {
+      const zone = openUploadStep();
+      const png = new File(['x'], 'bild.png', { type: 'image/png' });
+      fireEvent.drop(zone, { dataTransfer: { files: [png] } });
+      expect(screen.getByTestId('import-error')).toBeInTheDocument();
+      expect(screen.queryByTestId('import-file-name')).not.toBeInTheDocument();
+    });
+
+    test('rejects several dropped files', () => {
+      const zone = openUploadStep();
+      fireEvent.drop(zone, {
+        dataTransfer: { files: [jsonFile, jsonFile] },
+      });
+      expect(screen.getByTestId('import-error')).toBeInTheDocument();
+      expect(screen.queryByTestId('import-file-name')).not.toBeInTheDocument();
+    });
+  });
 });
