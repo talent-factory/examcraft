@@ -6,6 +6,8 @@ Endpoints:
   ``proposed``-Grades für offene Fragen, optional gefiltert.
 * ``POST /api/v1/grades/{id}/approve`` — Lehrperson übernimmt Vorschlag.
 * ``POST /api/v1/grades/{id}/override`` — Lehrperson überschreibt.
+* ``POST /api/v1/grades/{id}/regrade`` — KI-Bewertung einer einzelnen
+  Antwort wiederholen (EXAMCRAFT-330).
 * ``POST /api/v1/grades/bulk-approve`` — nur ausdrücklich ausgewählte
   ``grade_ids``; ``confidence_min`` ist ein Zusatzfilter (mindestens 0.5).
 
@@ -47,6 +49,7 @@ from services.auswertung_quotas import (
     assert_llm_grading_allowed,
     assert_review_bulk_allowed,
 )
+from services.grading.llm_grader import is_llm_failure_rationale
 from services.grading_service import (
     BULK_APPROVE_MIN_CONFIDENCE,
     GradeNotFoundError,
@@ -54,7 +57,7 @@ from services.grading_service import (
     GradingService,
 )
 from utils.auth_utils import require_permission
-from errors import api_error
+from errors import AppHTTPException, api_error
 from services.translation_service import DEFAULT_LOCALE, get_request_locale
 
 
@@ -96,6 +99,9 @@ class ReviewQueueItemOut(BaseModel):
     # EXAMCRAFT-49: the current user has viewed this proposal (bulk approval
     # only accepts viewed grades).
     viewed: bool = False
+    # EXAMCRAFT-330: the model call failed; the 0 points are a placeholder, not
+    # an assessment. The UI offers "repeat AI grading" prominently.
+    grading_failed: bool = False
 
 
 class ReviewQueueOut(BaseModel):
@@ -117,6 +123,19 @@ class GradeActionOut(BaseModel):
     reviewer_id: int | None = None
     reviewer_note: str | None = None
     reviewed_at: datetime | None = None
+
+
+class GradeRegradeOut(BaseModel):
+    """Antwort von POST /grades/{id}/regrade."""
+
+    model_config = _STRICT_OUT
+
+    id: int
+    points_awarded: float
+    points_max: float
+    status: GradeStatus
+    # True when the repeated model call failed again: the previous grade stays.
+    llm_failed: bool = False
 
 
 class MarkViewedIn(BaseModel):
@@ -329,6 +348,7 @@ async def get_review_queue(
             missing_aspects=list(g.llm_missing_aspects or []),
             status=GradeStatus(g.status),
             viewed=g.viewed_at is not None and g.viewed_by == current_user.id,
+            grading_failed=is_llm_failure_rationale(g.llm_rationale, g.llm_confidence),
         )
         for (g, ans, _attempt, submission, student, eq, qr, qv) in rows
     ]
@@ -395,6 +415,89 @@ async def override_grade(
     db.commit()
     db.refresh(grade)
     return _grade_to_action_out(grade)
+
+
+@router_grades.post("/{grade_id}/regrade", response_model=GradeRegradeOut)
+def regrade_grade(
+    request: Request,
+    grade_id: int,
+    current_user: User = Depends(require_permission("submissions:grade")),
+    db: Session = Depends(get_db),
+) -> GradeRegradeOut:
+    """Wiederholt die KI-Bewertung genau dieser Antwort (EXAMCRAFT-330).
+
+    Anders als ``/exams/{id}/questions/{eq}/regrade`` bleibt jede andere
+    Antwort der Frage unberührt. ``manual_override`` wird nie überschrieben,
+    und nur offene Fragen (KI-Bewertung) sind zulässig. Schlägt der Modellaufruf
+    erneut fehl, bleibt die Bewertung unverändert stehen (``llm_failed=true``),
+    auch eine bereits freigegebene. Bewusst ein synchroner Handler: der
+    Modellaufruf blockiert und läuft so im Threadpool statt im Event-Loop.
+    """
+    locale = get_request_locale(request, current_user)
+    grade = _load_grade_for_user(
+        db=db, user=current_user, grade_id=grade_id, locale=locale
+    )
+    row: tuple[Any, ...] | None = (
+        db.query(
+            AttemptAnswer.id,
+            AttemptAnswer.exam_question_id,
+            Submission.exam_id,
+            pinned_column("question_type"),
+            QuestionVersion.correct_answer,
+        )
+        .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
+        .join(Submission, Submission.id == Attempt.submission_id)
+        .join(ExamQuestion, ExamQuestion.id == AttemptAnswer.exam_question_id)
+        .join(QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id)
+        .filter(AttemptAnswer.id == grade.attempt_answer_id)
+        .one_or_none()
+    )
+    if row is None:
+        raise api_error(404, "grades_not_found", locale)
+    answer_id, exam_question_id, exam_id, question_type, reference = row
+
+    _ensure_exam_for_user(db=db, user=current_user, exam_id=exam_id, locale=locale)
+    if question_type != "open_ended":
+        raise api_error(422, "grades_regrade_not_open_ended", locale)
+    if not (reference or "").strip():
+        # Nothing to grade against: a regrade would only produce another stub.
+        raise api_error(422, "grades_regrade_no_reference_answer", locale)
+    if grade.status == GradeStatus.MANUAL_OVERRIDE.value:
+        raise api_error(409, "grades_regrade_manual_override", locale)
+    assert_llm_grading_allowed(
+        db=db, user=current_user, exam_id=exam_id, exam_question_id=exam_question_id
+    )
+
+    failed_answer_ids: list[int] = []
+    try:
+        regraded = GradingService(db).regrade_after_correct_answer_update(
+            exam_question_id=exam_question_id,
+            triggered_by=current_user.id,
+            strict=True,
+            lock=True,
+            only_answer_ids={answer_id},
+            failed_answer_ids=failed_answer_ids,
+            demote_on_failure=False,
+        )
+        if regraded == 0 and not failed_answer_ids:
+            # Nothing happened: a manual override saved in the meantime.
+            db.rollback()
+            raise api_error(409, "grades_regrade_manual_override", locale)
+        db.commit()
+    except AppHTTPException:
+        raise
+    except Exception:
+        db.rollback()
+        logger.exception("regrade_grade failed: grade_id=%s", grade_id)
+        raise api_error(500, "grades_regrade_failed", locale)
+    db.refresh(grade)
+    return GradeRegradeOut(
+        id=grade.id,
+        points_awarded=grade.points_awarded,
+        points_max=grade.points_max,
+        status=GradeStatus(grade.status),
+        llm_failed=bool(failed_answer_ids),
+    )
 
 
 @router_grades.post("/mark-viewed", response_model=MarkViewedOut)

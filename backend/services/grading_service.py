@@ -759,6 +759,7 @@ class GradingService:
         lock: bool = False,
         only_answer_ids: set[int] | None = None,
         failed_answer_ids: list[int] | None = None,
+        demote_on_failure: bool = True,
     ) -> int:
         """Re-grade after a question's ``correct_answer`` change.
 
@@ -779,6 +780,9 @@ class GradingService:
                 appended here and keep their previous points: a 0-point
                 placeholder must not replace a real assessment, but an
                 approved grade goes back to ``proposed`` (EXAMCRAFT-214).
+            demote_on_failure: Set to False when the pin did not change (a
+                single-answer retry): a failed call then leaves the grade
+                untouched, an approval is not lost to a transient outage.
 
         Returns:
             Number of re-graded grades.
@@ -790,7 +794,14 @@ class GradingService:
             (
                 self.db.query(Grade)
                 .join(AttemptAnswer, Grade.attempt_answer_id == AttemptAnswer.id)
-                .filter(AttemptAnswer.exam_question_id == exam_question_id)
+                .filter(
+                    AttemptAnswer.exam_question_id == exam_question_id,
+                    *(
+                        [AttemptAnswer.id.in_(only_answer_ids)]
+                        if only_answer_ids is not None
+                        else []
+                    ),
+                )
                 .with_for_update(of=Grade)
                 .populate_existing()
                 .all()
@@ -798,7 +809,14 @@ class GradingService:
         affected_answers = (
             self.db.query(AttemptAnswer)
             .options(joinedload(AttemptAnswer.grade))
-            .filter(AttemptAnswer.exam_question_id == exam_question_id)
+            .filter(
+                AttemptAnswer.exam_question_id == exam_question_id,
+                *(
+                    [AttemptAnswer.id.in_(only_answer_ids)]
+                    if only_answer_ids is not None
+                    else []
+                ),
+            )
             .all()
         )
         if not affected_answers:
@@ -847,7 +865,7 @@ class GradingService:
                 # Points stay, but they were given for the old version: an
                 # approved grade goes back to review so it cannot be exported
                 # or pushed as if it matched the new pin.
-                if grade.status != GradeStatus.PROPOSED.value:
+                if demote_on_failure and grade.status != GradeStatus.PROPOSED.value:
                     self._log_history(
                         grade=grade,
                         old_status=old_status,

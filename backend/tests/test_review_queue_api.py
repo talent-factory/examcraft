@@ -815,3 +815,232 @@ def test_new_proposal_clears_the_viewing(test_db: Session) -> None:
 
     assert grades[0].viewed_at is None
     assert grades[0].viewed_by is None
+
+
+# ---------------------------------------------------------------------------
+# EXAMCRAFT-330: repeat the AI grading of a single answer
+# ---------------------------------------------------------------------------
+
+
+def _llm_outcome(points: float = 3.0, *, failed: bool = False):
+    from services.grading.llm_grader import LlmGradeOutcome
+
+    return LlmGradeOutcome(
+        points_awarded=0.0 if failed else points,
+        points_max=4.0,
+        confidence=0.0 if failed else 0.9,
+        rationale="Bewertung nicht möglich: x" if failed else "neu bewertet",
+        matched_aspects=[],
+        missing_aspects=[],
+        llm_failed=failed,
+    )
+
+
+def test_single_regrade_only_touches_this_answer(
+    test_db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inst = _make_institution(test_db, "sregrade")
+    user = _make_user(test_db, inst, email="sregrade@rq.org")
+    _, grades = _seed_exam_with_proposed_grades(test_db, inst, count=2)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _llm_outcome()
+    )
+    client = _client(test_db, user)
+
+    response = client.post(f"/api/v1/grades/{grades[0].id}/regrade")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["llm_failed"] is False
+    assert body["points_awarded"] == 3.0
+    for grade in grades:
+        test_db.refresh(grade)
+    assert grades[0].points_awarded == 3.0
+    assert grades[1].points_awarded == 2.0  # untouched
+
+
+def test_single_regrade_keeps_grade_when_model_fails_again(
+    test_db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inst = _make_institution(test_db, "sregfail")
+    user = _make_user(test_db, inst, email="sregfail@rq.org")
+    _, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+    monkeypatch.setattr(
+        GradingService,
+        "_compute_outcome",
+        lambda s, **kw: _llm_outcome(failed=True),
+    )
+    client = _client(test_db, user)
+
+    response = client.post(f"/api/v1/grades/{grades[0].id}/regrade")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["llm_failed"] is True
+    test_db.refresh(grades[0])
+    assert grades[0].points_awarded == 2.0
+    assert grades[0].llm_rationale == "Begründung 0"
+
+
+def test_single_regrade_never_overwrites_manual_override(
+    test_db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inst = _make_institution(test_db, "sregman")
+    user = _make_user(test_db, inst, email="sregman@rq.org")
+    _, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+    grades[0].status = GradeStatus.MANUAL_OVERRIDE.value
+    test_db.commit()
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _llm_outcome()
+    )
+    client = _client(test_db, user)
+
+    response = client.post(f"/api/v1/grades/{grades[0].id}/regrade")
+
+    assert response.status_code == 409, response.text
+    assert response.json()["error_code"] == "grades_regrade_manual_override"
+    test_db.refresh(grades[0])
+    assert grades[0].points_awarded == 2.0
+
+
+def test_single_regrade_rejects_foreign_tenant(test_db: Session) -> None:
+    inst = _make_institution(test_db, "sregten")
+    other = _make_institution(test_db, "sregten-other")
+    user = _make_user(test_db, inst, email="sregten@rq.org")
+    _, foreign = _seed_exam_with_proposed_grades(test_db, other, count=1)
+    client = _client(test_db, user)
+
+    response = client.post(f"/api/v1/grades/{foreign[0].id}/regrade")
+
+    assert response.status_code == 404, response.text
+
+
+def test_single_regrade_requires_open_ended_question(test_db: Session) -> None:
+    inst = _make_institution(test_db, "sregtype")
+    user = _make_user(test_db, inst, email="sregtype@rq.org")
+    _, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+    answer = test_db.get(AttemptAnswer, grades[0].attempt_answer_id)
+    eq = test_db.get(ExamQuestion, answer.exam_question_id)
+    from models.question_version import QuestionVersion
+
+    version = test_db.get(QuestionVersion, eq.question_version_id)
+    version.question_type = "single_choice"
+    test_db.commit()
+    client = _client(test_db, user)
+
+    response = client.post(f"/api/v1/grades/{grades[0].id}/regrade")
+
+    assert response.status_code == 422, response.text
+    assert response.json()["error_code"] == "grades_regrade_not_open_ended"
+
+
+def test_single_regrade_respects_llm_tier_gate(test_db: Session) -> None:
+    inst = _make_institution(test_db, "sregtier", tier="free")
+    user = _make_user(test_db, inst, email="sregtier@rq.org")
+    _, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+    client = _client(test_db, user)
+
+    response = client.post(f"/api/v1/grades/{grades[0].id}/regrade")
+
+    assert response.status_code == 402, response.text
+    assert response.json()["error_code"] == "auswertung_llm_grading_not_in_tier"
+
+
+def test_review_queue_flags_failed_llm_grading(test_db: Session) -> None:
+    inst = _make_institution(test_db, "qfailed")
+    user = _make_user(test_db, inst, email="qfailed@rq.org")
+    exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=2)
+    grades[0].llm_confidence = 0.0
+    grades[0].llm_rationale = "Bewertung nicht möglich: Leere Antwort des Modells."
+    test_db.commit()
+    client = _client(test_db, user)
+
+    items = client.get(f"/api/v1/exams/{exam.id}/review-queue").json()["items"]
+
+    flags = {i["grade_id"]: i["grading_failed"] for i in items}
+    assert flags == {grades[0].id: True, grades[1].id: False}
+
+
+def test_single_regrade_failure_leaves_approved_grade_untouched(
+    test_db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inst = _make_institution(test_db, "sregappr")
+    user = _make_user(test_db, inst, email="sregappr@rq.org")
+    _, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+    grades[0].status = GradeStatus.APPROVED.value
+    grades[0].reviewer_id = user.id
+    test_db.commit()
+    monkeypatch.setattr(
+        GradingService,
+        "_compute_outcome",
+        lambda s, **kw: _llm_outcome(failed=True),
+    )
+    client = _client(test_db, user)
+
+    response = client.post(f"/api/v1/grades/{grades[0].id}/regrade")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["llm_failed"] is True
+    assert body["status"] == GradeStatus.APPROVED.value
+    test_db.refresh(grades[0])
+    assert grades[0].points_awarded == 2.0
+    assert grades[0].reviewer_id == user.id
+
+
+def test_single_regrade_returns_500_code_when_service_raises(
+    test_db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inst = _make_institution(test_db, "sreg500")
+    user = _make_user(test_db, inst, email="sreg500@rq.org")
+    _, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+
+    def _boom(self, **kw):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(GradingService, "_compute_outcome", _boom)
+    client = _client(test_db, user)
+    client.raise_server_exceptions = False
+
+    response = client.post(f"/api/v1/grades/{grades[0].id}/regrade")
+
+    assert response.status_code == 500, response.text
+    assert response.json()["error_code"] == "grades_regrade_failed"
+    test_db.refresh(grades[0])
+    assert grades[0].points_awarded == 2.0
+
+
+@pytest.mark.parametrize(
+    ("rationale", "confidence", "expected"),
+    [
+        ("Automatische Bewertung fehlgeschlagen (ValueError). Bitte", 0.0, True),
+        ("Bewertung nicht möglich: Leere Antwort des Modells.", 0.0, True),
+        ("Bewertung nicht möglich: Leere Antwort des Modells.", 0.5, False),
+        ("Bewertung nicht möglich: x", None, False),
+        (None, 0.0, False),
+        ("Gute Antwort.", 0.0, False),
+    ],
+)
+def test_is_llm_failure_rationale(rationale, confidence, expected) -> None:
+    from services.grading.llm_grader import is_llm_failure_rationale
+
+    assert is_llm_failure_rationale(rationale, confidence) is expected
+
+
+def test_single_regrade_rejects_question_without_reference_answer(
+    test_db: Session,
+) -> None:
+    from models.question_version import QuestionVersion
+
+    inst = _make_institution(test_db, "sregref")
+    user = _make_user(test_db, inst, email="sregref@rq.org")
+    _, grades = _seed_exam_with_proposed_grades(test_db, inst, count=1)
+    answer = test_db.get(AttemptAnswer, grades[0].attempt_answer_id)
+    eq = test_db.get(ExamQuestion, answer.exam_question_id)
+    test_db.get(QuestionVersion, eq.question_version_id).correct_answer = ""
+    test_db.commit()
+    client = _client(test_db, user)
+
+    response = client.post(f"/api/v1/grades/{grades[0].id}/regrade")
+
+    assert response.status_code == 422, response.text
+    assert response.json()["error_code"] == "grades_regrade_no_reference_answer"

@@ -22,6 +22,7 @@ import { ErrorBody, readDetail, readParams, selectCode } from '../errors/errorBo
 import {
   BulkApproveResult,
   GradeAction,
+  GradeRegradeResult,
   ReviewQueue,
   ReviewQueueFilter,
 } from '../types/submission';
@@ -155,6 +156,16 @@ export class GradesService {
       { method: 'POST', headers: authHeaders() },
     );
     return (await response.json()) as GradeAction;
+  }
+
+  /** EXAMCRAFT-330: repeat the AI grading of this one answer. */
+  static async regrade(gradeId: number): Promise<GradeRegradeResult> {
+    const response = await request(
+      'grades_regrade_failed',
+      `${API_BASE_URL}/api/v1/grades/${gradeId}/regrade`,
+      { method: 'POST', headers: authHeaders() },
+    );
+    return (await response.json()) as GradeRegradeResult;
   }
 
   static async override(

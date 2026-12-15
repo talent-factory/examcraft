@@ -39,6 +39,7 @@ import {
   CheckCircle as ApproveIcon,
   Edit as OverrideIcon,
   OpenInNew as ContextIcon,
+  Refresh as RegradeIcon,
 } from '@mui/icons-material';
 
 import { GradesService } from '../../services/gradesService';
@@ -84,6 +85,7 @@ const ReviewQueue: React.FC<Props> = ({
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [overrideItem, setOverrideItem] = useState<ReviewQueueItem | null>(null);
+  const [regradingId, setRegradingId] = useState<number | null>(null);
   const [snack, setSnack] = useState<string | null>(null);
   const [snackErr, setSnackErr] = useState<string | null>(null);
   // Tier gate on bulk-approve (Pro+, TF-970): a 402 gets the upgrade banner
@@ -214,6 +216,35 @@ const ReviewQueue: React.FC<Props> = ({
     } catch (err) {
       setSnackErr(translateError(err, t, 'auswertungen.exam.review.actionFailure'));
     }
+  };
+
+  const handleRegrade = async (item: ReviewQueueItem) => {
+    setRegradingId(item.grade_id);
+    // The regrade resets the viewing: it must not stay ticked for bulk approval.
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.delete(item.grade_id);
+      return next;
+    });
+    try {
+      const result = await GradesService.regrade(item.grade_id);
+      if (result.llm_failed) {
+        setSnackErr(t('auswertungen.exam.review.actionRegradeFailedAgain'));
+      } else {
+        setSnack(t('auswertungen.exam.review.actionRegradeSuccess'));
+      }
+    } catch (err) {
+      if (isQuotaError(err)) {
+        setQuotaError(err);
+      } else {
+        setSnackErr(translateError(err, t, 'auswertungen.exam.review.actionFailure'));
+      }
+    } finally {
+      setRegradingId(null);
+    }
+    // Outside the try: a failing reload must not read as a failed regrade
+    // (reload reports its own error).
+    await reload();
   };
 
   const handleOverrideSuccess = async () => {
@@ -535,6 +566,15 @@ const ReviewQueue: React.FC<Props> = ({
                     <Typography variant="caption" color="text.secondary">
                       {t('auswertungen.exam.review.proposalLabel')}
                     </Typography>
+                    {item.grading_failed && (
+                      <Alert
+                        severity="warning"
+                        sx={{ mb: 1 }}
+                        data-testid={`grading-failed-${item.grade_id}`}
+                      >
+                        {t('auswertungen.exam.review.gradingFailedBadge')}
+                      </Alert>
+                    )}
                     {item.rationale && (
                       <Box sx={{ mb: 1 }}>
                         <MarkdownRenderer
@@ -605,6 +645,17 @@ const ReviewQueue: React.FC<Props> = ({
                   data-testid={`approve-${item.grade_id}`}
                 >
                   {t('auswertungen.exam.review.actionApprove')}
+                </Button>
+                <Button
+                  startIcon={<RegradeIcon />}
+                  size="small"
+                  variant={item.grading_failed ? 'contained' : 'text'}
+                  color={item.grading_failed ? 'warning' : 'primary'}
+                  disabled={regradingId === item.grade_id}
+                  onClick={() => handleRegrade(item)}
+                  data-testid={`regrade-${item.grade_id}`}
+                >
+                  {t('auswertungen.exam.review.actionRegrade')}
                 </Button>
                 <Button
                   startIcon={<OverrideIcon />}
