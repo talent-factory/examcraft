@@ -48,6 +48,7 @@ import {
   Check,
   Close,
   LockOutlined,
+  Groups,
   Business,
   SearchOff,
   FilterAltOff,
@@ -341,6 +342,13 @@ const isPermissionDenied = (err: unknown): boolean => {
     maybeFetchErr.name === 'DocumentFetchError' &&
     maybeFetchErr.status === 403
   );
+};
+
+// Icon per visibility tier, shared by the card indicator and the context menu.
+const VISIBILITY_ICONS: Record<DocumentVisibility, typeof LockOutlined> = {
+  [DocumentVisibility.PRIVATE]: LockOutlined,
+  [DocumentVisibility.TEAM]: Groups,
+  [DocumentVisibility.INSTITUTION]: Business,
 };
 
 const DocumentLibrary: React.FC<DocumentLibraryProps> = ({
@@ -1029,20 +1037,25 @@ const DocumentLibrary: React.FC<DocumentLibraryProps> = ({
     });
   };
 
-  // Visibility indicator next to the title (TF-354). 🔒 private / 🏢 institution.
+  // Visibility indicator next to the title (TF-354).
   // Owners get a clickable button that opens the quick-edit dialog; everyone
   // else sees a static informational icon.
   const renderVisibilityIcon = (document: Document) => {
+    const isTeam = document.visibility === DocumentVisibility.TEAM;
     const isInstitution = document.visibility === DocumentVisibility.INSTITUTION;
-    const VisIcon = isInstitution ? Business : LockOutlined;
-    const label = isInstitution
-      ? t('components.documentLibrary.visibilityInstitution')
-      : t('components.documentLibrary.visibilityPrivate');
+    const VisIcon = VISIBILITY_ICONS[document.visibility ?? DocumentVisibility.PRIVATE] ?? LockOutlined;
+    const label = isTeam
+      ? document.org_unit_name
+        ? t('components.documentLibrary.visibilityTeam', { orgUnit: document.org_unit_name })
+        : t('components.documentLibrary.visibilityTeamGeneric')
+      : isInstitution
+        ? t('components.documentLibrary.visibilityInstitution')
+        : t('components.documentLibrary.visibilityPrivate');
     const owner = isOwner(document);
     const tooltip = owner
       ? `${label} — ${t('components.documentLibrary.visibilityClickToChange')}`
       : label;
-    const icon = <VisIcon fontSize="small" color={isInstitution ? 'primary' : 'action'} />;
+    const icon = <VisIcon fontSize="small" color={isTeam || isInstitution ? 'primary' : 'action'} />;
     return (
       <Tooltip title={tooltip}>
         {owner ? (
@@ -1555,11 +1568,11 @@ const DocumentLibrary: React.FC<DocumentLibraryProps> = ({
             ? documents.find(d => d.id === menuAnchor.documentId)
             : undefined;
           if (!doc || !isOwner(doc)) return null;
-          const isInst = doc.visibility === DocumentVisibility.INSTITUTION;
+          const MenuVisIcon = VISIBILITY_ICONS[doc.visibility ?? DocumentVisibility.PRIVATE] ?? LockOutlined;
           return (
             <MenuItem onClick={() => handleOpenVisibility(doc)}>
               <ListItemIcon>
-                {isInst ? <Business fontSize="small" /> : <LockOutlined fontSize="small" />}
+                <MenuVisIcon fontSize="small" />
               </ListItemIcon>
               <ListItemText>{t('components.documentLibrary.menuChangeVisibility')}</ListItemText>
             </MenuItem>
