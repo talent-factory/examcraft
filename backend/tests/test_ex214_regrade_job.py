@@ -176,8 +176,11 @@ def test_enqueue_failure_undoes_the_pin(wf_db, wf_client, world, monkeypatch):
     assert wf_db.query(RegradeJob).filter_by(exam_id=exam_id).one().status == "failed"
 
 
-def test_job_status_endpoint_and_tenant_scope(wf_db, wf_client, world):
+def test_job_status_endpoint_and_tenant_scope(wf_db, wf_client, world, monkeypatch):
     _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _ok_outcome()
+    )
     job_id = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]["id"]
 
     ok = wf_client.get(f"{EXAMS}/{exam_id}/regrade-jobs/{job_id}")
@@ -191,10 +194,13 @@ def test_job_status_endpoint_and_tenant_scope(wf_db, wf_client, world):
     assert "exams_regrade_job_not_found" in missing.text
 
 
-def test_completion_is_audited(wf_db, wf_client, world):
+def test_completion_is_audited(wf_db, wf_client, world, monkeypatch):
     from models.auth import AuditLog
 
     _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _ok_outcome()
+    )
     _post(wf_client, exam_id, eq.id, v2.id)
     wf_db.expire_all()
     assert (
@@ -447,6 +453,9 @@ def test_retry_is_refused_for_a_job_that_did_not_fail(
     wf_db, wf_client, world, monkeypatch
 ):
     _, exam_id, eq, _, v1, v2, _ = _prepare(wf_db, wf_client, world)
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _ok_outcome()
+    )
     job = _post(wf_client, exam_id, eq.id, v2.id).json()["regrade_job"]
     assert job["status"] == "succeeded"
     assert job["retryable"] is False

@@ -571,7 +571,13 @@ def test_approve_requires_submissions_grade_permission(test_db: Session) -> None
 # ---------------------------------------------------------------------------
 
 
-def test_regrade_question_endpoint_resets_grades(test_db: Session) -> None:
+def test_regrade_question_endpoint_resets_grades(
+    test_db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # EXAMCRAFT-330: a not-configured gateway is a failed call, not a grade.
+    monkeypatch.setattr(
+        GradingService, "_compute_outcome", lambda s, **kw: _llm_outcome()
+    )
     inst = _make_institution(test_db, "regrade-api")
     user = _make_user(test_db, inst, email="rg@rq.org")
     exam, grades = _seed_exam_with_proposed_grades(test_db, inst, count=2)
