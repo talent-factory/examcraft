@@ -155,7 +155,7 @@ const sampleDetail: SubmissionDetail = {
         {
           id: 201,
           exam_question_id: 12,
-          given_answer: 'Föderalismus erklärt …',
+          given_answer: 'def __init__(self):\n    x = *a*',
           moodle_points_awarded: null,
           grade: {
             id: 301,
@@ -230,6 +230,12 @@ describe('AuswertungenExam', () => {
     // is_correct=true → ✓ shown; open-ended stub → no tick/cross.
     expect(screen.getByText(/4\.0 \/ 4\.0\s*✓/)).toBeInTheDocument();
     expect(screen.getByText(/0\.0 \/ 5\.0$/)).toBeInTheDocument();
+    // EXAMCRAFT-328: student answers are shown verbatim as plain text
+    const answers = screen.getAllByTestId('student-answer-text');
+    expect(answers.map((el) => el.textContent)).toEqual([
+      'Bern',
+      'def __init__(self):\n    x = *a*',
+    ]);
   });
 
   test('shows empty-state hint and import button when there are no submissions', async () => {

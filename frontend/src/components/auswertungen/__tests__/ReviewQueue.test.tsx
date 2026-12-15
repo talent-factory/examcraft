@@ -118,7 +118,7 @@ describe('ReviewQueue', () => {
     expect(screen.getAllByText('Verhalten').length).toBeGreaterThan(0);
   });
 
-  it('renders question, model solution, student answer and rationale via MarkdownRenderer (TF-429)', async () => {
+  it('renders question, model solution and rationale via MarkdownRenderer, student answer verbatim (TF-429, EXAMCRAFT-328)', async () => {
     mockGradesService.getReviewQueue.mockResolvedValue({
       total: 1,
       items: [
@@ -127,7 +127,7 @@ describe('ReviewQueue', () => {
           grade_id: 11,
           question_text: '**Praxisszenario:** Erkläre Kapselung.',
           correct_answer: '**Musterlösung** mit Struktur.',
-          given_answer: '1.) Erster Punkt\n2.) Zweiter Punkt',
+          given_answer: 'def __init__(self):\n    self.x = 1 # *a* <b>',
           rationale: '**Vorschlag:** solide Leistung.',
         },
       ],
@@ -149,10 +149,13 @@ describe('ReviewQueue', () => {
       expect.arrayContaining([
         expect.stringContaining('**Praxisszenario:** Erkläre Kapselung.'),
         expect.stringContaining('**Musterlösung** mit Struktur.'),
-        expect.stringContaining('1.) Erster Punkt'),
         expect.stringContaining('**Vorschlag:** solide Leistung.'),
       ]),
     );
+    // EXAMCRAFT-328: student answer is plain text, not Markdown
+    expect(rendered.join('')).not.toContain('__init__');
+    const verbatim = screen.getByTestId('student-answer-text');
+    expect(verbatim.textContent).toBe('def __init__(self):\n    self.x = 1 # *a* <b>');
   });
 
   it('approves a grade via the approve button', async () => {

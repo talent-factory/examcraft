@@ -48,7 +48,7 @@ import { ReviewQueueItem } from '../../types/submission';
 import OverrideGradeDialog from './OverrideGradeDialog';
 import MarkdownRenderer from '../MarkdownRenderer';
 import AiNotice from '../common/AiNotice';
-import { reflowMoodleAnswer } from '../../utils/moodleAnswerReflow';
+import StudentAnswerText from '../common/StudentAnswerText';
 import QuotaBanner, { isQuotaError } from './QuotaBanner';
 import TierLockedHint, { EVALUATION_UPGRADE_TIER } from './TierLockedHint';
 import { useFeatures } from '../../hooks/useFeatures';
@@ -527,10 +527,7 @@ const ReviewQueue: React.FC<Props> = ({
                       {t('auswertungen.exam.review.studentAnswerLabel')}
                     </Typography>
                     <Box sx={{ mb: 1 }}>
-                      <MarkdownRenderer
-                        content={reflowMoodleAnswer(item.given_answer) || '—'}
-                        variant="compact"
-                      />
+                      <StudentAnswerText answer={item.given_answer} />
                     </Box>
 
                     <Divider sx={{ my: 1 }} />
