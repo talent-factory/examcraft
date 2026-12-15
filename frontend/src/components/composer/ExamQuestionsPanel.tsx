@@ -17,6 +17,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { ExamQuestion, RegradeJob } from '../../types/composer';
+import { renderInlineMarkdown } from '../../utils/inlineMarkdown';
 
 interface ExamQuestionsPanelProps {
   questions: ExamQuestion[];
@@ -327,7 +328,7 @@ const SortableExamQuestionItem: React.FC<SortableExamQuestionItemProps> = ({
               </span>
             )
           )}
-          <p className="text-sm text-gray-800 line-clamp-2">{question.question_text}</p>
+          <p className="text-sm text-gray-800 line-clamp-2 break-words">{renderInlineMarkdown(question.question_text)}</p>
           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
             <span
               className={`text-xs px-1.5 py-0.5 rounded-full ${

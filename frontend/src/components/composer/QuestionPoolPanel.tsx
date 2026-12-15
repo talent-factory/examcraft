@@ -20,6 +20,7 @@ import QuestionRow from '../questions/QuestionRow';
 import QuestionFilterBar from '../questions/QuestionFilterBar';
 import QuestionListPagination from '../questions/QuestionListPagination';
 import { approvedToRowData } from '../questions/questionRowAdapters';
+import { renderInlineMarkdown } from '../../utils/inlineMarkdown';
 import { useQuestionListUrlState } from '../../hooks/useQuestionListUrlState';
 import { useQuestionFilterOptions } from '../../hooks/useQuestionFilterOptions';
 import { toApiParams } from '../../utils/questionListParams';
@@ -517,7 +518,7 @@ const QuestionPoolPanel: React.FC<QuestionPoolPanelProps> = ({
                 <div className="max-h-48 overflow-y-auto space-y-1">
                   {preview.questions.map((q) => (
                     <div key={q.id} className="p-2 bg-gray-50 rounded text-xs flex items-center justify-between">
-                      <span className="line-clamp-1 flex-1 mr-2">{q.question_text}</span>
+                      <span className="line-clamp-1 flex-1 mr-2">{renderInlineMarkdown(q.question_text)}</span>
                       <div className="flex gap-1 flex-shrink-0">
                         <span className={`px-1.5 py-0.5 rounded-full ${DIFFICULTY_COLORS[q.difficulty] || 'bg-gray-100'}`}>
                           {DIFFICULTY_LABELS[q.difficulty] || q.difficulty}

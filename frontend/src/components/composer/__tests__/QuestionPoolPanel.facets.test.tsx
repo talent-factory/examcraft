@@ -248,4 +248,46 @@ describe('QuestionPoolPanel — TF-406 facets, sort & auto-compose entry', () =>
       await screen.findByRole('spinbutton', { name: 'Zielpunkte' }),
     ).toBeInTheDocument();
   });
+
+  // EXAMCRAFT-325: the proposal list of the auto-compose preview must not show raw Markdown.
+  it('renders inline Markdown in the auto-compose proposal list', async () => {
+    mockComposerService.autoFill.mockResolvedValue({
+      mode: 'preview',
+      questions: [
+        {
+          id: 7,
+          question_text: '# Aufgabe\nWas macht **QuickSort**?',
+          question_type: 'open_ended',
+          difficulty: 'medium',
+          topic: 'Sortieren',
+          bloom_level: 2,
+          estimated_time_minutes: 5,
+          suggested_points: 4,
+        },
+      ],
+      total_points: 4,
+      total_duration_minutes: 5,
+      constraint_report: {
+        points_target: 4,
+        points_achieved: 4,
+        duration_target: null,
+        duration_achieved: 5,
+        bloom_distribution: {},
+        difficulty_distribution: {},
+        overall_satisfaction: 1,
+      },
+    } as never);
+    renderPanel();
+    await screen.findByText(listQuestion.question_text);
+    openMoreFilters();
+    fireEvent.click(screen.getByText('Auto-Komposition'));
+    fireEvent.change(await screen.findByRole('spinbutton', { name: 'Zielpunkte' }), {
+      target: { value: '4' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Vorschau/ }));
+
+    const strong = await screen.findByText('QuickSort');
+    expect(strong.tagName).toBe('STRONG');
+    expect(screen.queryByText(/#/)).not.toBeInTheDocument();
+  });
 });
