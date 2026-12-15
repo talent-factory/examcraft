@@ -49,6 +49,17 @@ and this project adheres to
 
 ### Fixed
 
+- **KI-Bewertung: Fehlerursache sichtbar, Retry und Einzel-Regrade
+  (EXAMCRAFT-330):** Der Vorschlagstext nennt bei fehlgeschlagener
+  Bewertung die Ursache (abgeschnittene oder leere Antwort, kein oder
+  ungültiges JSON, Schemaverletzung mit Feldnamen), ohne Roh-Modellantwort
+  und ohne Antworttext. Abgeschnittene oder unbrauchbare Antworten werden
+  einmal mit doppeltem `max_tokens` wiederholt; `CLAUDE_GRADING_MAX_TOKENS`
+  steht standardmässig auf 2048 (vorher 1024). Neu:
+  `POST /api/v1/grades/{grade_id}/regrade` bewertet eine einzelne offene
+  Antwort neu (Berechtigung `submissions:grade`, Mandantenprüfung, nie bei
+  `manual_override`); die Review-Queue liefert `grading_failed` und zeigt
+  Hinweis und Knopf «KI-Bewertung wiederholen». Keine Migration.
 - **Review: Antworten der Studierenden wortgetreu (EXAMCRAFT-328):** Die neue
   Komponente `StudentAnswerText` zeigt `given_answer` als Plaintext
   (Monospace, `white-space: pre-wrap`) in Review-Queue und

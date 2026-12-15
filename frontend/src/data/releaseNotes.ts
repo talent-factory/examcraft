@@ -113,6 +113,7 @@ export const RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
       {
         kind: 'fixes',
         items: [
+          { id: 'v1_22_0_ai_grading' },
           { id: 'v1_22_0_markdown_text' },
           { id: 'v1_22_0_student_answers' },
         ],

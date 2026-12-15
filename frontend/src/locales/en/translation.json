@@ -4321,6 +4321,7 @@
       "v1_22_0_import_dnd": "Import results: the JSON file can be dropped onto the file step by drag and drop.",
       "v1_22_0_team_visibility": "Document library: cards and context menu show team visibility together with the org unit name. In the “Change visibility” dialog the org unit picker now sits directly under “Team”.",
       "v1_22_0_markdown_text": "Exam composer and evaluations: the question text in the exam question list, in the auto-compose suggestions and in the “Per question” table no longer shows raw Markdown characters.",
+      "v1_22_0_ai_grading": "AI grading: if the automatic grading of an open question fails, the review states the cause (e.g. truncated model response). Truncated responses are retried once with a larger token limit, and the “Retry AI grading” button regrades a single answer.",
       "v1_22_0_student_answers": "Review: student answers are displayed verbatim, including indentation and special characters (e.g. “__init__”), also for source code answers.",
       "v1_21_0_git_import": "Git import: public GitHub repositories can be checked, selected in a file tree and imported as documents (private, team or institution). Repository, commit and file path appear in the document list and in a question's source reference.",
       "v1_21_0_code_files": "Documents: source code and Jupyter notebooks are processed as text; the document filter has a new \"Code\" type.",
