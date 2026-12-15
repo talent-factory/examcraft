@@ -4310,6 +4310,11 @@
       "security": "Sicurezza e affidabilità"
     },
     "entries": {
+      "v1_22_0_multiple_choice": "Scelta multipla: il tipo di domanda «Scelta multipla» (2–3 risposte corrette su 4, con punteggio parziale) può di nuovo essere generato nella procedura guidata. Il precedente prompt predefinito per la scelta singola si chiama ora «default_prompt_single_choice»; la scelta multipla ha un proprio prompt predefinito.",
+      "v1_22_0_import_dnd": "Importare i risultati: il file JSON può essere trascinato nel passaggio del file con drag and drop.",
+      "v1_22_0_team_visibility": "Libreria dei documenti: le schede e il menu contestuale mostrano la visibilità del team con il nome dell'unità organizzativa. Nella finestra «Modifica visibilità» la scelta dell'unità organizzativa si trova direttamente sotto «Team».",
+      "v1_22_0_markdown_text": "Compositore d'esami e valutazioni: il testo della domanda non mostra più caratteri Markdown grezzi nell'elenco delle domande d'esame, nei suggerimenti della composizione automatica e nella tabella «Per domanda».",
+      "v1_22_0_student_answers": "Revisione: le risposte degli studenti vengono visualizzate alla lettera, con rientri e caratteri speciali (ad es. «__init__»), anche nelle risposte di codice sorgente.",
       "v1_21_0_git_import": "Import Git: i repository GitHub pubblici possono essere verificati, selezionati nell'albero dei file e importati come documenti (privato, team o istituzione). Repository, commit e percorso del file compaiono nell'elenco dei documenti e nella fonte di una domanda.",
       "v1_21_0_code_files": "Documenti: codice sorgente e notebook Jupyter vengono elaborati come testo; il filtro dei documenti offre il tipo «Codice».",
       "v1_21_0_similar_search": "Catalogo delle domande (Premium): per una domanda approvata, l'anteprima nel compositore d'esami può mostrare su richiesta domande semanticamente simili della vostra istituzione.",

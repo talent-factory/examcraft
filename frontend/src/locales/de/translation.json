@@ -4310,6 +4310,11 @@
       "security": "Sicherheit & Zuverlässigkeit"
     },
     "entries": {
+      "v1_22_0_multiple_choice": "Mehrfachauswahl: Der Fragetyp «Mehrfachauswahl» (2–3 richtige Antworten von 4, mit Teilpunkten) lässt sich im Wizard wieder erzeugen. Der bisherige Standard-Prompt für Einfachauswahl heisst neu «default_prompt_single_choice»; für Mehrfachauswahl gibt es einen eigenen Standard-Prompt.",
+      "v1_22_0_import_dnd": "Resultate importieren: Die JSON-Datei lässt sich im Datei-Schritt per Drag & Drop ablegen.",
+      "v1_22_0_team_visibility": "Dokumentenbibliothek: Karten und Kontextmenü zeigen die Team-Sichtbarkeit samt Name der Org-Unit. Im Dialog «Sichtbarkeit ändern» steht die Org-Unit-Auswahl direkt unter «Team».",
+      "v1_22_0_markdown_text": "Prüfungskomponist und Auswertungen: Der Fragetext erscheint in der Prüfungsfragen-Liste, in den Vorschlägen der Auto-Zusammenstellung und in der Tabelle «Pro Frage» ohne rohe Markdown-Zeichen.",
+      "v1_22_0_student_answers": "Review: Antworten der Studierenden werden wortgetreu angezeigt, mit Einrückung und Sonderzeichen (z. B. «__init__»), auch in Quelltext-Antworten.",
       "v1_21_0_git_import": "Git-Import: Öffentliche GitHub-Repositories lassen sich prüfen, im Dateibaum auswählen und als Dokumente importieren (privat, Team oder Institution). Repository, Commit und Dateipfad stehen in der Dokumentliste und im Quellenbezug einer Frage.",
       "v1_21_0_code_files": "Dokumente: Quelltexte und Jupyter-Notebooks werden als Text verarbeitet; der Dokumentfilter kennt den Typ «Code».",
       "v1_21_0_similar_search": "Fragenkatalog (Premium): Zu einer genehmigten Frage zeigt die Vorschau im Prüfungskomponisten auf Wunsch semantisch ähnliche Fragen Ihrer Institution.",

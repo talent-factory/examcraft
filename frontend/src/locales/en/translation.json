@@ -4310,6 +4310,11 @@
       "security": "Security & Reliability"
     },
     "entries": {
+      "v1_22_0_multiple_choice": "Multiple response: the «Multiple response» question type (2–3 correct answers out of 4, with partial credit) can be generated in the wizard again. The former default prompt for single choice is now named “default_prompt_single_choice”; multiple response has its own default prompt.",
+      "v1_22_0_import_dnd": "Import results: the JSON file can be dropped onto the file step by drag and drop.",
+      "v1_22_0_team_visibility": "Document library: cards and context menu show team visibility together with the org unit name. In the “Change visibility” dialog the org unit picker now sits directly under “Team”.",
+      "v1_22_0_markdown_text": "Exam composer and evaluations: the question text in the exam question list, in the auto-compose suggestions and in the “Per question” table no longer shows raw Markdown characters.",
+      "v1_22_0_student_answers": "Review: student answers are displayed verbatim, including indentation and special characters (e.g. “__init__”), also for source code answers.",
       "v1_21_0_git_import": "Git import: public GitHub repositories can be checked, selected in a file tree and imported as documents (private, team or institution). Repository, commit and file path appear in the document list and in a question's source reference.",
       "v1_21_0_code_files": "Documents: source code and Jupyter notebooks are processed as text; the document filter has a new \"Code\" type.",
       "v1_21_0_similar_search": "Question catalogue (Premium): for an approved question, the preview in the exam composer can show semantically similar questions of your institution on request.",

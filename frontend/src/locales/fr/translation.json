@@ -4310,6 +4310,11 @@
       "security": "Sécurité et fiabilité"
     },
     "entries": {
+      "v1_22_0_multiple_choice": "Choix multiple : le type de question « Choix multiple » (2 à 3 réponses correctes sur 4, avec points partiels) peut de nouveau être généré dans l'assistant. L'ancien prompt par défaut pour le choix unique s'appelle désormais « default_prompt_single_choice » ; le choix multiple dispose de son propre prompt par défaut.",
+      "v1_22_0_import_dnd": "Importer les résultats : le fichier JSON peut être déposé par glisser-déposer à l'étape du fichier.",
+      "v1_22_0_team_visibility": "Bibliothèque de documents : les cartes et le menu contextuel affichent la visibilité d'équipe avec le nom de l'unité organisationnelle. Dans la boîte de dialogue « Modifier la visibilité », le choix de l'unité organisationnelle se trouve directement sous « Équipe ».",
+      "v1_22_0_markdown_text": "Compositeur d'examens et évaluations : le texte des questions n'affiche plus de caractères Markdown bruts dans la liste des questions d'examen, dans les suggestions de la composition automatique et dans le tableau « Par question ».",
+      "v1_22_0_student_answers": "Revue : les réponses des étudiants s'affichent telles quelles, avec indentation et caractères spéciaux (p. ex. « __init__ »), y compris pour les réponses en code source.",
       "v1_21_0_git_import": "Import Git : les dépôts GitHub publics peuvent être vérifiés, sélectionnés dans l'arborescence et importés comme documents (privé, équipe ou institution). Dépôt, commit et chemin du fichier figurent dans la liste des documents et dans la source d'une question.",
       "v1_21_0_code_files": "Documents : le code source et les notebooks Jupyter sont traités comme du texte ; le filtre de documents propose le type « Code ».",
       "v1_21_0_similar_search": "Catalogue de questions (Premium) : pour une question approuvée, l'aperçu dans le compositeur d'examens peut afficher, à la demande, des questions sémantiquement proches de votre institution.",

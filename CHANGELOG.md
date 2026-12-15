@@ -9,6 +9,62 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-15
+
+### Added
+
+- **Mehrfachauswahl als Fragetyp im Wizard (EXAMCRAFT-324, EXAMCRAFT-78):**
+  `GET /api/v1/rag/question-types` liefert zusätzlich «Mehrfachauswahl»
+  (`multiple_choice`, 4 Optionen, 2–3 richtig, Teilpunkte). Der
+  Generierungs-Wizard hat einen eigenen Chip, eine eigene Template-Auswahl und
+  eigene Template-Variablen; `RAGService.validateRAGRequest` akzeptiert den
+  Typ, das eingebaute Fallback-Template liegt vor. Die Labels in
+  Prompt-Editor und Template-Auswahl unterscheiden «Einfachauswahl» und
+  «Mehrfachauswahl». Neue Migration `ex324_multi_choice_seed` (siehe
+  «Changed»).
+- **Resultate importieren: Drag & Drop im Datei-Schritt (EXAMCRAFT-326):** Der
+  Datei-Schritt des Import-Dialogs hat eine Ablagefläche; es gilt eine Datei,
+  nur JSON, dieselbe Prüfung (25-MB-Limit) wie bei der Dateiauswahl. Der
+  Button «JSON-Datei wählen» bleibt bestehen. Texte in de/en/fr/it.
+
+### Changed
+
+- **Seed-Namenskonflikt bereinigt, Migration `ex324_multi_choice_seed`
+  (EXAMCRAFT-324):** `default_prompt_multiple_choice` trug seit TF-403
+  Einfachauswahl-Inhalt (`use_case=question_generation_single_choice`). Pro
+  Institution mit so einer Zeile: eine vorhandene
+  `default_prompt_single_choice` (anderer Datensatz) wird zu
+  `default_prompt_single_choice_legacy` verschoben (kein Löschen), die
+  Einfachauswahl-Zeile heisst danach `default_prompt_single_choice` (dieselbe
+  `id`: `usage_count`, Versionen und Provenance `generation_metadata.prompt_id`
+  bleiben gültig), und `default_prompt_multiple_choice` wird neu als
+  Mehrfachauswahl-Template angelegt. Nur UPDATE/INSERT in einer Transaktion,
+  idempotent; ohne Tabelle `prompts` (Core-only) ein No-op. Das Core-Dev-Seed
+  setzt die Sichtbarkeit der Standard-Prompts auf `system` (System-Institution)
+  bzw. `institution` statt `private`.
+- **Dokumentenbibliothek: Team-Sichtbarkeit (EXAMCRAFT-323):** Karte und
+  Kontextmenü zeigen für `team` das Team-Icon mit Tooltip «Team —
+  `<Org-Unit>`». Im Dialog «Sichtbarkeit ändern» steht die Org-Unit-Auswahl
+  direkt unter «Team». Keine Migration.
+
+### Fixed
+
+- **Review: Antworten der Studierenden wortgetreu (EXAMCRAFT-328):** Die neue
+  Komponente `StudentAnswerText` zeigt `given_answer` als Plaintext
+  (Monospace, `white-space: pre-wrap`) in Review-Queue und
+  Submission-Detail; Einrückung, `__init__` und Sonderzeichen bleiben erhalten.
+  Der Reflow aus TF-430 gilt nur noch für abgeflachte Antworten ohne
+  Zeilenumbruch. Die Daten in der DB bleiben unverändert.
+- **Auswertungen: Markdown im Fragetext der Tabelle «Pro Frage»
+  (EXAMCRAFT-327):** Der Fragetext läuft über `renderInlineMarkdown`, der
+  Tooltip zeigt bereinigten Klartext (`markdownToPlainText`); die
+  Fragen-Filter-Beschriftungen der Review-Queue enthalten keine rohe
+  Markdown-Syntax mehr.
+- **Prüfungskomponist: Markdown im Fragetext (EXAMCRAFT-325):**
+  `ExamQuestionsPanel` und die Vorschlagsliste der Auto-Zusammenstellung
+  (`QuestionPoolPanel`) rendern den Fragetext inline statt mit rohen
+  Überschriften-Zeichen und Zeilenumbrüchen.
+
 ## [1.21.0] - 2026-12-14
 
 ### Added
