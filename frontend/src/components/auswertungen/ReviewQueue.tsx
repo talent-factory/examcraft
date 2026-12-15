@@ -53,6 +53,7 @@ import QuotaBanner, { isQuotaError } from './QuotaBanner';
 import TierLockedHint, { EVALUATION_UPGRADE_TIER } from './TierLockedHint';
 import { useFeatures } from '../../hooks/useFeatures';
 import { useViewedTracker } from '../../hooks/useViewedTracker';
+import { markdownToPlainText } from '../../utils/inlineMarkdown';
 
 const SNACKBAR_AUTOHIDE_MS = 5000;
 
@@ -182,11 +183,10 @@ const ReviewQueue: React.FC<Props> = ({
     const map = new Map<number, string>();
     for (const it of items) {
       if (!map.has(it.exam_question_id)) {
+        const plain = markdownToPlainText(it.question_text);
         map.set(
           it.exam_question_id,
-          it.question_text.length > 80
-            ? `${it.question_text.slice(0, 80)}…`
-            : it.question_text,
+          plain.length > 80 ? `${plain.slice(0, 80)}…` : plain,
         );
       }
     }

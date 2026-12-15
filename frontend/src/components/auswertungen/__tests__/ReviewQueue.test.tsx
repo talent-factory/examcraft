@@ -285,6 +285,28 @@ describe('ReviewQueue', () => {
   });
 
   // EXAMCRAFT-49: selection needs proof that the teacher looked at the card.
+  it('shows Markdown-free, truncated question labels in the question filter (EXAMCRAFT-327)', async () => {
+    const longText = `# Aufgabe\n\n**${'a'.repeat(100)}**`;
+    mockGradesService.getReviewQueue.mockResolvedValue({
+      total: 1,
+      items: [{ ...baseQueue.items[0], question_text: longText }],
+    });
+    renderQueue();
+    await waitFor(() => {
+      expect(screen.getByTestId('review-card-11')).toBeInTheDocument();
+    });
+
+    fireEvent.mouseDown(
+      within(screen.getByTestId('filter-question')).getByRole('combobox'),
+    );
+    const options = await screen.findAllByRole('option');
+    const label = options[1].textContent ?? '';
+    expect(label.startsWith('Aufgabe ' + 'a'.repeat(10))).toBe(true);
+    expect(label).not.toMatch(/[#*]/);
+    expect(label.endsWith('…')).toBe(true);
+    expect(label.length).toBe(81);
+  });
+
   describe('viewing proof for bulk approval', () => {
     type Entry = Pick<IntersectionObserverEntry, 'target' | 'isIntersecting' | 'intersectionRatio'>;
     let callbacks: Array<(entries: Entry[]) => void>;

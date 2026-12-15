@@ -43,6 +43,7 @@ import { useTranslation } from 'react-i18next';
 import { StatisticsService } from '../../services/statisticsService';
 import { translateError } from '../../errors';
 import { ApiError } from '../../services/submissionsService';
+import { markdownToPlainText, renderInlineMarkdown } from '../../utils/inlineMarkdown';
 import {
   OverviewStats,
   PerQuestionStat,
@@ -334,8 +335,8 @@ const StatistikPanel: React.FC<StatistikPanelProps> = ({ examId }) => {
                 <TableRow key={q.exam_question_id}>
                   <TableCell>{q.position}</TableCell>
                   <TableCell sx={{ maxWidth: 320 }}>
-                    <Typography variant="body2" noWrap title={q.question_text}>
-                      {q.question_text}
+                    <Typography variant="body2" noWrap title={markdownToPlainText(q.question_text)}>
+                      {renderInlineMarkdown(q.question_text)}
                     </Typography>
                   </TableCell>
                   <TableCell align="right">
