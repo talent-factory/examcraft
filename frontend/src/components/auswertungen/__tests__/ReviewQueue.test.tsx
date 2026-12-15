@@ -180,6 +180,47 @@ describe('ReviewQueue', () => {
     });
   });
 
+  it('repeats the AI grading of a single answer and reloads (EXAMCRAFT-330)', async () => {
+    mockGradesService.regrade.mockResolvedValue({
+      id: 11,
+      points_awarded: 3,
+      points_max: 4,
+      status: 'proposed',
+      llm_failed: false,
+    });
+    renderQueue();
+    fireEvent.click(await screen.findByTestId('regrade-11'));
+    await waitFor(() => {
+      expect(mockGradesService.regrade).toHaveBeenCalledWith(11);
+    });
+    await waitFor(() => {
+      expect(mockGradesService.getReviewQueue).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('flags a failed AI grading and keeps the retry button (EXAMCRAFT-330)', async () => {
+    mockGradesService.getReviewQueue.mockResolvedValue({
+      total: 1,
+      items: [{ ...baseQueue.items[0], grade_id: 11, grading_failed: true }],
+    });
+    mockGradesService.regrade.mockResolvedValue({
+      id: 11,
+      points_awarded: 0,
+      points_max: 4,
+      status: 'proposed',
+      llm_failed: true,
+    });
+    renderQueue();
+    expect(await screen.findByTestId('grading-failed-11')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('regrade-11'));
+    await waitFor(() => {
+      expect(mockGradesService.regrade).toHaveBeenCalledWith(11);
+    });
+    expect(
+      await screen.findByText(/erneut fehlgeschlagen/),
+    ).toBeInTheDocument();
+  });
+
   it('opens override dialog and submits new points', async () => {
     mockGradesService.override.mockResolvedValue({
       id: 11,

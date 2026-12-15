@@ -41,5 +41,8 @@ export const GRADES_ERROR_CODES = [
   'grades_override_not_found',
   'grades_question_not_found',
   'grades_regrade_failed',
+  'grades_regrade_manual_override',
+  'grades_regrade_no_reference_answer',
+  'grades_regrade_not_open_ended',
   'grades_review_queue_load_failed',
 ] as const;
