@@ -26,7 +26,7 @@ Datenbank durchläuft. Das Downgrade stellt nur das Schema (Spalten nullable,
 Tabellen leer) wieder her, nie die Daten.
 
 Revision ID: ex132_drop_legacy_auth
-Revises: ex299_pending_prompt_vec
+Revises: ex324_multi_choice_seed
 Create Date: 2026-12-12 13:00:00.000000
 """
 
@@ -36,7 +36,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "ex132_drop_legacy_auth"
-down_revision: Union[str, None] = "ex299_pending_prompt_vec"
+down_revision: Union[str, None] = "ex324_multi_choice_seed"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
