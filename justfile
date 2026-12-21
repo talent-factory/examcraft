@@ -74,8 +74,42 @@ dev:
 stop:
     docker compose down
 
+# Asks for confirmation; `--yes` or EXAMCRAFT_STOP_VOLUMES_YES=1 skip the prompt.
+# Non-interactive runs without them abort (CI=true deliberately does not count,
+# agent and tool shells often set it).
+# Stop the stack AND remove its volumes (deletes all dev data!).
 [group('Development')]
-stop-volumes:
+stop-volumes *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    assume_yes=0
+    for arg in "$@"; do
+        case "$arg" in
+            --yes|-y) assume_yes=1 ;;
+            *) echo "✖ Unknown argument: $arg (only --yes is supported)" >&2; exit 2 ;;
+        esac
+    done
+    if [ "${EXAMCRAFT_STOP_VOLUMES_YES:-}" = "1" ]; then
+        assume_yes=1
+    fi
+    echo "⚠  just stop-volumes deletes ALL local dev data (Postgres, Redis, RabbitMQ, storage volumes)." >&2
+    echo "   Back up the database first if you need it, e.g.:" >&2
+    echo "   docker compose exec -T db pg_dump -U examcraft -Fc examcraft > examcraft.dump" >&2
+    if [ "$assume_yes" -eq 1 ]; then
+        echo "   Confirmation skipped (--yes / EXAMCRAFT_STOP_VOLUMES_YES=1)." >&2
+    elif [ ! -t 0 ]; then
+        echo "✖ Not an interactive terminal: refusing to delete volumes without confirmation." >&2
+        echo "  Pass --yes (just stop-volumes --yes) or set EXAMCRAFT_STOP_VOLUMES_YES=1." >&2
+        exit 1
+    else
+        printf "   Type 'yes' to delete the volumes: " >&2
+        answer=""
+        read -r answer || true
+        if [ "$answer" != "yes" ]; then
+            echo "✖ Aborted, nothing was removed." >&2
+            exit 1
+        fi
+    fi
     docker compose down -v
 
 # Seed dev data. Requires the stack to be running (just dev first).
