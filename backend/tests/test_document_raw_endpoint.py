@@ -76,7 +76,6 @@ def stage_data(test_db):
         email="owner@a-raw.ch",
         first_name="O",
         last_name="W",
-        password_hash="x",
         institution_id=inst_a.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=False,
@@ -85,7 +84,6 @@ def stage_data(test_db):
         email="foreign@b-raw.ch",
         first_name="F",
         last_name="O",
-        password_hash="x",
         institution_id=inst_b.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=False,
@@ -539,7 +537,6 @@ def test_raw_superuser_from_other_tenant_can_access(stage_data):
         email="root@b-raw.ch",
         first_name="R",
         last_name="O",
-        password_hash="x",
         institution_id=stage_data.inst_b.id,  # not the document owner's institution
         status=UserStatus.ACTIVE.value,
         is_superuser=True,

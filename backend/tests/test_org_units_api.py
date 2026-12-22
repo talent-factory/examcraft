@@ -62,7 +62,6 @@ def _make_user_with_perms(
         email=email,
         first_name="Test",
         last_name="Admin",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
     )
@@ -467,7 +466,6 @@ def test_update_delete_move_assign_remove_without_permission_return_403(
         email="breadth-member@orgunit-api.ch",
         first_name="Member",
         last_name="User",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )
@@ -591,7 +589,6 @@ def test_assign_member_from_other_institution_returns_404(test_db: Session) -> N
         email="member-cross-foreign@orgunit-api.ch",
         first_name="Foreign",
         last_name="User",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst_b.id,
         status=UserStatus.ACTIVE.value,
     )
@@ -626,7 +623,6 @@ def test_assign_duplicate_member_returns_409(
         email="member-dup-target@orgunit-api.ch",
         first_name="Member",
         last_name="User",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )
@@ -667,7 +663,6 @@ def test_remove_unknown_member_returns_404(test_db: Session) -> None:
         email="member-remove-target@orgunit-api.ch",
         first_name="Never",
         last_name="Assigned",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )
@@ -704,7 +699,6 @@ def test_delete_org_unit_with_active_member_cascades_membership(
         email="delete-with-member-target@orgunit-api.ch",
         first_name="Member",
         last_name="User",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )
@@ -804,7 +798,6 @@ def test_assign_and_remove_member(test_db: Session) -> None:
         email="member@orgunit-api.ch",
         first_name="Member",
         last_name="User",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )

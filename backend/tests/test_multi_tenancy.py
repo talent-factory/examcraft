@@ -14,7 +14,6 @@ from models.document import Document, DocumentStatus
 from models.question_review import QuestionReview, ReviewStatus
 from services.question_content import content_of
 from services.question_version_service import create_question
-from services.auth_service import AuthService
 from utils.tenant_utils import TenantFilter, get_tenant_context
 
 
@@ -66,7 +65,6 @@ def create_user(db, email: str, institution_id: int, is_superuser: bool = False)
 
     user = User(
         email=email,
-        password_hash=AuthService.get_password_hash("testpassword123"),
         first_name="Test",
         last_name="User",
         institution_id=institution_id,

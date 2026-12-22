@@ -10,7 +10,7 @@ from __future__ import annotations
 import dataclasses
 import re
 
-from services.auth_service import ACCESS_TOKEN_EXPIRE_MINUTES
+from services.session_service import SESSION_MAX_AGE
 from services.compliance_content import REVIEW_NOTICE, get_compliance_content
 
 REQUIRED_SUBPROCESSORS = {
@@ -239,11 +239,12 @@ def test_state_specific_notes_flag_baden_wuerttemberg_and_hessen() -> None:
     assert "Hessen" in text
 
 
-def test_tom_jwt_lifetime_claim_matches_the_actual_configured_default() -> None:
+def test_tom_session_lifetime_claim_matches_the_actual_configured_value() -> None:
     """Regression test: the TOM text once claimed "15 Minuten" while the
-    code default (``auth_service.ACCESS_TOKEN_EXPIRE_MINUTES``) was 30 —
-    a factual drift a reader could not have caught. Derive the expected
-    number from the code so the two can never silently diverge again.
+    code default was 30 — a factual drift a reader could not have caught.
+    Derive the expected number from the code so the two can never silently
+    diverge again. Also pins that the text no longer claims local passwords
+    or JWTs (removed with EXAMCRAFT-132).
     """
     content = get_compliance_content()
     full_text = " ".join(
@@ -251,7 +252,9 @@ def test_tom_jwt_lifetime_claim_matches_the_actual_configured_default() -> None:
         for section in content.tom.sections
     )
 
-    assert f"({ACCESS_TOKEN_EXPIRE_MINUTES} Minuten)" in full_text
+    assert f"Laufzeit von {SESSION_MAX_AGE.days} Tagen" in full_text
+    assert "bcrypt" not in full_text
+    assert "JWT" not in full_text
 
 
 def test_avv_deletion_cross_reference_points_to_an_existing_tom_section() -> None:

@@ -17,7 +17,7 @@ from sqlalchemy import (
     ARRAY,
     LargeBinary,
 )
-from sqlalchemy.orm import backref, deferred, relationship
+from sqlalchemy.orm import deferred, relationship
 from sqlalchemy.sql import func, text
 from datetime import datetime, timezone
 import enum
@@ -270,7 +270,6 @@ class User(Base):
 
     # Authentication
     email = Column(String(255), nullable=False, unique=True, index=True)
-    password_hash = Column(String(255), nullable=True)  # Nullable for OAuth-only users
 
     # User Details
     first_name = Column(String(100), nullable=False)
@@ -327,14 +326,6 @@ class User(Base):
     last_failed_login = Column(DateTime(timezone=True), nullable=True)
     locked_until = Column(DateTime(timezone=True), nullable=True)
 
-    # Password Reset
-    password_reset_token = Column(String(255), nullable=True, unique=True)
-    password_reset_expires = Column(DateTime(timezone=True), nullable=True)
-
-    # Email Verification
-    email_verification_token = Column(String(255), nullable=True, unique=True)
-    email_verification_expires = Column(DateTime(timezone=True), nullable=True)
-
     # Audit Tracking
     email_verified_at = Column(DateTime(timezone=True), nullable=True)
     password_changed_at = Column(DateTime(timezone=True), nullable=True)
@@ -371,9 +362,6 @@ class User(Base):
     # Relationships
     institution = relationship("Institution", back_populates="users")
     roles = relationship("Role", secondary=user_roles, back_populates="users")
-    sessions = relationship(
-        "UserSession", back_populates="user", cascade="all, delete-orphan"
-    )
     audit_logs = relationship(
         "AuditLog",
         back_populates="user",
@@ -454,50 +442,6 @@ class User(Base):
                 return True
 
         return False
-
-
-class UserSession(Base):
-    """
-    User Session model for JWT token management
-    Stores active sessions and enables token revocation
-    """
-
-    __tablename__ = "user_sessions"
-
-    id = Column(Integer, primary_key=True, index=True)
-
-    # User Association
-    user_id = Column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-
-    # Session Details
-    token_jti = Column(String(255), nullable=False, unique=True, index=True)  # JWT ID
-    refresh_token_jti = Column(String(255), nullable=True, unique=True, index=True)
-
-    # Device/Client Info
-    user_agent = Column(String(500), nullable=True)
-    ip_address = Column(String(45), nullable=True)
-    device_type = Column(String(50), nullable=True)  # web, mobile, desktop
-
-    # Session Status
-    is_active = Column(Boolean, default=True, nullable=False, index=True)
-
-    # Timestamps
-    created_at = Column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
-    last_activity_at = Column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-    revoked_at = Column(DateTime(timezone=True), nullable=True)
-
-    # Relationships
-    user = relationship("User", back_populates="sessions")
-
-    def __repr__(self):
-        return f"<UserSession(id={self.id}, user_id={self.user_id}, is_active={self.is_active})>"
 
 
 class AuditLog(Base):
@@ -779,84 +723,6 @@ class OAuthAccount(Base):
 
     def __repr__(self):
         return f"<OAuthAccount(id={self.id}, provider='{self.provider}', user_id={self.user_id})>"
-
-
-class EmailVerificationToken(Base):
-    """
-    Email Verification Tokens
-    Stores tokens for email verification with expiration
-    """
-
-    __tablename__ = "email_verification_tokens"
-
-    # Primary Key
-    id = Column(Integer, primary_key=True, index=True)
-
-    # User Reference
-    user_id = Column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
-    )
-
-    # Token
-    token = Column(String(255), unique=True, nullable=False, index=True)
-
-    # Expiration
-    expires_at = Column(DateTime(timezone=True), nullable=False)
-
-    # Status
-    is_used = Column(Boolean, default=False, nullable=False)
-    used_at = Column(DateTime(timezone=True), nullable=True)
-
-    # Timestamps
-    created_at = Column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-
-    # Relationships
-    user = relationship(
-        "User", backref=backref("verification_tokens", passive_deletes=True)
-    )
-
-    def __repr__(self):
-        return f"<EmailVerificationToken(id={self.id}, user_id={self.user_id}, is_used={self.is_used})>"
-
-
-class PasswordResetToken(Base):
-    """
-    Password Reset Tokens (TF-768)
-    Stores only the SHA-256 hash of the emailed token, so a DB leak does not
-    yield usable reset links. Single-use and short-lived.
-    """
-
-    __tablename__ = "password_reset_tokens"
-
-    id = Column(Integer, primary_key=True, index=True)
-
-    user_id = Column(
-        Integer,
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-
-    # SHA-256 hex digest of the plaintext token (never store the plaintext)
-    token_hash = Column(String(64), unique=True, nullable=False, index=True)
-
-    expires_at = Column(DateTime(timezone=True), nullable=False)
-
-    is_used = Column(Boolean, default=False, nullable=False)
-    used_at = Column(DateTime(timezone=True), nullable=True)
-
-    created_at = Column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-
-    user = relationship(
-        "User", backref=backref("password_reset_tokens", passive_deletes=True)
-    )
-
-    def __repr__(self):
-        return f"<PasswordResetToken(id={self.id}, user_id={self.user_id}, is_used={self.is_used})>"
 
 
 class AuthSession(Base):

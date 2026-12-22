@@ -53,7 +53,6 @@ def superuser(test_db, test_institution) -> User:
     """Create a superuser for auth."""
     user = User(
         email="super@test.com",
-        password_hash="hashed",
         first_name="Super",
         last_name="User",
         institution_id=test_institution.id,
@@ -74,7 +73,6 @@ def non_superuser(test_db):
     # Create regular user
     user = User(
         email="user@example.com",
-        password_hash="hashed_password",
         first_name="Regular",
         last_name="User",
         institution_id=inst.id,
@@ -266,7 +264,6 @@ def regular_user(test_db):
     # Create regular user
     user = User(
         email="regular@example.com",
-        password_hash="hashed_password",
         first_name="Regular",
         last_name="Legacy",
         institution_id=inst.id,
@@ -415,7 +412,6 @@ def test_created_role_permission_is_actually_enforced(client_superuser, test_db)
         email="enforce-check@admroles-api.ch",
         first_name="e",
         last_name="c",
-        password_hash="x",
         institution_id=inst.id,
         status="active",
         is_superuser=False,
@@ -733,7 +729,6 @@ def test_delete_role_with_assigned_user_returns_409(client_superuser, test_db):
         email="assignee@admroles-api.ch",
         first_name="a",
         last_name="s",
-        password_hash="x",
         institution_id=inst.id,
         status="active",
         is_superuser=False,
@@ -802,7 +797,6 @@ def institution_admin(test_db, admin_role) -> User:
     inst = _make_institution(test_db, "test-inst-instadmin")
     user = User(
         email="instadmin@example.com",
-        password_hash="hashed_password",
         first_name="Institution",
         last_name="Admin",
         institution_id=inst.id,
@@ -967,7 +961,6 @@ class TestMcpUseGrantIsSuperuserOnly:
         )
         user = User(
             email="instadmin@example.com",
-            password_hash="x",
             first_name="Inst",
             last_name="Admin",
             institution_id=inst.id,

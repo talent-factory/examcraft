@@ -294,7 +294,6 @@ def test_impersonation_reaper_closes_stuck_sessions_only(test_db):
     def _user(email: str) -> User:
         user = User(
             email=email,
-            password_hash="dummy",
             first_name="R",
             last_name="U",
             institution_id=inst.id,
@@ -393,7 +392,6 @@ def test_impersonation_reaper_writes_audit_event_and_queues_email(test_db):
 
     admin = User(
         email="reaper-audit-admin@reaper-tf742-audit.ch",
-        password_hash="dummy",
         first_name="R",
         last_name="Admin",
         institution_id=inst.id,
@@ -401,7 +399,6 @@ def test_impersonation_reaper_writes_audit_event_and_queues_email(test_db):
     )
     target = User(
         email="reaper-audit-target@reaper-tf742-audit.ch",
-        password_hash="dummy",
         first_name="R",
         last_name="Target",
         institution_id=inst.id,
@@ -494,7 +491,6 @@ def test_reaper_won_query_excludes_row_closed_by_a_different_invocation(test_db)
 
     admin = User(
         email="reaper-race-admin@reaper-tf742-race.ch",
-        password_hash="dummy",
         first_name="R",
         last_name="Admin",
         institution_id=inst.id,
@@ -502,7 +498,6 @@ def test_reaper_won_query_excludes_row_closed_by_a_different_invocation(test_db)
     )
     target = User(
         email="reaper-race-target@reaper-tf742-race.ch",
-        password_hash="dummy",
         first_name="R",
         last_name="Target",
         institution_id=inst.id,

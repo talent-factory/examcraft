@@ -177,7 +177,6 @@
     "gdpr_deletion_request_failed": "Deletion request failed",
     "gdpr_no_pending_deletion": "No pending deletion request found",
     "gdpr_cancellation_failed": "Failed to cancel deletion request",
-    "gdpr_invalid_password": "Invalid password",
     "gdpr_deletion_failed": "Account deletion failed",
     "billing_service_not_configured": "The payment service is not configured. Please contact support.",
     "billing_no_institution": "User must be associated with an institution",

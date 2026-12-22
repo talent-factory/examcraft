@@ -82,7 +82,6 @@ def finished_job(test_db):
         email="display@tf964.ch",
         first_name="D",
         last_name="S",
-        password_hash="x",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=False,

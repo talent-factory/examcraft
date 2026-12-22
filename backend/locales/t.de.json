@@ -177,7 +177,6 @@
     "gdpr_deletion_request_failed": "Löschanfrage fehlgeschlagen",
     "gdpr_no_pending_deletion": "Keine ausstehende Löschanfrage gefunden",
     "gdpr_cancellation_failed": "Abbruch der Löschanfrage fehlgeschlagen",
-    "gdpr_invalid_password": "Ungültiges Passwort",
     "gdpr_deletion_failed": "Kontolöschung fehlgeschlagen",
     "billing_service_not_configured": "Der Zahlungsdienst ist nicht konfiguriert. Bitte kontaktiere den Support.",
     "billing_no_institution": "Benutzer muss einer Institution zugeordnet sein",

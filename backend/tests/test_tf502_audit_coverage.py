@@ -70,7 +70,6 @@ def _actor(db: Session, institution_id: int, email: str = "su@tf502.ch") -> User
         email=email,
         first_name="Su",
         last_name="Peruser",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
         is_superuser=True,
@@ -257,7 +256,6 @@ def _target_user(
         email=email,
         first_name="Alt",
         last_name="Name",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
     )

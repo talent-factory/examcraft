@@ -44,7 +44,6 @@ def _persist_user(db, email, is_superuser, institution_id):
         email=email,
         first_name="T",
         last_name="U",
-        password_hash="x",
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
         is_superuser=is_superuser,

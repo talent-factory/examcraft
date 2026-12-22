@@ -44,7 +44,6 @@ def _user(test_db, institution_id, suffix="wire"):
         email=f"wireuser{suffix}@test.com",
         first_name="Wire",
         last_name=f"User{suffix}",
-        password_hash="dummy_hash",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
     )

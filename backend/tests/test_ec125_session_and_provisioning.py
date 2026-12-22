@@ -124,6 +124,20 @@ class TestSessions:
         # the impersonation cookie alone is worthless
         assert session_service.resolve_effective_session(test_db, None, imp_tok) is None
 
+    def test_purge_expired_removes_only_expired_sessions(self, test_db, seeded):
+        user = self._user(test_db, seeded)
+        _tok, live = session_service.create_session(test_db, user.id)
+        _tok, dead = session_service.create_session(test_db, user.id)
+        dead.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        test_db.commit()
+        live_id, dead_id = live.id, dead.id
+
+        assert session_service.purge_expired(test_db) >= 1
+
+        test_db.expire_all()
+        assert test_db.get(AuthSession, dead_id) is None
+        assert test_db.get(AuthSession, live_id) is not None
+
     def test_recent_login_window(self, test_db, seeded):
         user = self._user(test_db, seeded)
         _tok, row = session_service.create_session(test_db, user.id)
@@ -155,7 +169,6 @@ class TestProvisioning:
         assert user.institution_id == seeded.id
         assert [r.name for r in user.roles] == [UserRole.ADMIN.value]
         assert user.status == UserStatus.ACTIVE.value
-        assert user.password_hash is None
         assert user.zitadel_sub == "sub-1"
 
     def test_second_user_is_dozent(self, test_db, seeded):

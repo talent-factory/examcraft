@@ -67,7 +67,6 @@ def _user(db, uid, email, institution_id):
         email=f"{uuid.uuid4().hex[:8]}-{email}",
         first_name="F",
         last_name="L",
-        password_hash="x",
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
     )

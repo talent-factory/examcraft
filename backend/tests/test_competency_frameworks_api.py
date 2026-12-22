@@ -29,7 +29,6 @@ def seeded_user(test_db):
         last_name="Ent",
         institution_id=inst.id,
         status="active",
-        password_hash="dummy_hash",
     )
     test_db.add(user)
     test_db.commit()
@@ -195,7 +194,6 @@ def test_non_owner_same_institution_cannot_update(test_db, seeded_user):
         last_name="User",
         institution_id=inst.id,
         status="active",
-        password_hash="dummy_hash",
     )
     test_db.add(user_b)
     test_db.commit()
@@ -244,7 +242,6 @@ def test_cross_institution_isolation(test_db, seeded_user):
         last_name="User",
         institution_id=inst2.id,
         status="active",
-        password_hash="dummy_hash",
     )
     test_db.add(user_c)
     test_db.commit()
@@ -429,7 +426,6 @@ def test_private_framework_visible_to_creator_only(test_db, seeded_user):
         last_name="User",
         institution_id=inst.id,
         status="active",
-        password_hash="dummy_hash",
     )
     test_db.add(peer)
     test_db.commit()
@@ -636,7 +632,6 @@ def test_coverage_respects_question_visibility(test_db, seeded_user):
         last_name="Lege",
         institution_id=inst.id,
         status="active",
-        password_hash="dummy_hash",
     )
     foreign_inst = Institution(
         name="Fremd",

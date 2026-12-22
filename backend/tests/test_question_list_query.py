@@ -80,7 +80,6 @@ def _user(db, institution_id, suffix, perms=("create_exams",)):
         email=f"ec194user{suffix}@test.com",
         first_name="EC",
         last_name=f"User{suffix}",
-        password_hash="dummy_hash",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
     )

@@ -18,7 +18,6 @@ from models.rbac import (
     TierFeature,
 )
 from models.auth import User, Role, Institution, UserStatus
-from services.auth_service import AuthService
 
 
 @pytest.fixture(scope="function")
@@ -113,7 +112,6 @@ def rbac_api_db(test_db):
     # Create test user
     user = User(
         email="apitest@test.com",
-        password_hash=AuthService.get_password_hash("testpassword123"),
         first_name="API",
         last_name="Test",
         institution_id=institution.id,

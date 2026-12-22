@@ -46,7 +46,6 @@ def _seed_two_open_ended(test_db: Session) -> tuple[Submission, Grade, Grade, Us
         email="agg@test.ch",
         first_name="A",
         last_name="G",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=True,

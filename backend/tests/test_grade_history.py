@@ -46,7 +46,6 @@ def _seed_proposed_grade(test_db: Session) -> tuple[Grade, User, Institution]:
         email="rev@test.ch",
         first_name="R",
         last_name="V",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=True,

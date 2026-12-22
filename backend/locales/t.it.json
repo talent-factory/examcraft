@@ -177,7 +177,6 @@
     "gdpr_deletion_request_failed": "Richiesta di eliminazione fallita",
     "gdpr_no_pending_deletion": "Nessuna richiesta di eliminazione in attesa",
     "gdpr_cancellation_failed": "Impossibile annullare la richiesta di eliminazione",
-    "gdpr_invalid_password": "Password non valida",
     "gdpr_deletion_failed": "Eliminazione dell'account fallita",
     "billing_service_not_configured": "Il servizio di pagamento non è configurato. Contatta il supporto.",
     "billing_no_institution": "L'utente deve essere associato a un'istituzione",

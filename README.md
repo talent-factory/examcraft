@@ -102,7 +102,7 @@ core/
 │   │   ├── claude_service.py  # Claude API Integration
 │   │   ├── document_service.py# Document Processing
 │   │   ├── rag_service.py     # RAG Pipeline
-│   │   ├── auth_service.py    # JWT Authentication
+│   │   ├── auth_service.py    # Login-Stempel, Impersonation
 │   │   ├── payment_service.py # Stripe Integration
 │   │   ├── exam_export_service.py # Export (MD/JSON/Moodle)
 │   │   └── ...                # Redis, Audit, RBAC, etc.

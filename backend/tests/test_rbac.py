@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from main import app
 from database import get_db
 from models.auth import User, Role, Institution, UserStatus
-from services.auth_service import AuthService
 from tests.conftest import login_headers
 
 # Own role names instead of the seeded admin/dozent/viewer: a get-or-create on
@@ -92,7 +91,6 @@ def create_user_with_role(db, email: str, role_name: str):
 
     user = User(
         email=email,
-        password_hash=AuthService.get_password_hash("testpassword123"),
         first_name="Test",
         last_name="User",
         institution_id=institution.id,
@@ -238,7 +236,6 @@ def test_superuser_has_all_permissions(db):
 
     user = User(
         email="superuser@test.com",
-        password_hash=AuthService.get_password_hash("testpassword123"),
         first_name="Super",
         last_name="User",
         institution_id=institution.id,

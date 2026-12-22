@@ -309,9 +309,9 @@ _IMPERSONATION_STUCK_THRESHOLD = timedelta(minutes=IMPERSONATION_TOKEN_EXPIRE_MI
 
 @celery_app.task(name="tasks.maintenance_tasks.reap_stuck_impersonation_sessions")
 def reap_stuck_impersonation_sessions() -> dict[str, int]:
-    """Close ImpersonationSession rows left open past the token's lifetime.
+    """Close ImpersonationSession rows left open past the session's lifetime.
 
-    The impersonation token already stopped working via JWT ``exp`` — this
+    The impersonation session already stopped working via ``expires_at`` — this
     task never invalidates anything, it only sets ``ended_at``/
     ``end_reason="timeout"`` on rows nobody called
     ``POST /impersonate/end`` for.

@@ -111,7 +111,6 @@ def _make_institution(db, slug):
 def _make_user(db, inst, email, status=UserStatus.ACTIVE.value, is_superuser=False):
     user = User(
         email=email,
-        password_hash=AuthService.get_password_hash("Test1234!"),
         first_name="Test",
         last_name="User",
         institution_id=inst.id,

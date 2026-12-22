@@ -69,7 +69,6 @@ def _make_admin(db: Session, institution_id: int, email: str) -> User:
         email=email,
         first_name="Test",
         last_name="Admin",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
     )
@@ -116,7 +115,6 @@ def _make_institution_admin(db: Session, institution_id: int, email: str) -> Use
         email=email,
         first_name="Test",
         last_name="InstitutionAdmin",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
     )
@@ -503,7 +501,6 @@ def test_assign_member_writes_audit_log(test_db: Session) -> None:
         email="member@granted-assign-audit.ch",
         first_name="Member",
         last_name="User",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )
@@ -551,7 +548,6 @@ def test_remove_member_writes_audit_log(test_db: Session) -> None:
         email="member@granted-remove-audit.ch",
         first_name="Member",
         last_name="User",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )
@@ -602,7 +598,6 @@ def test_me_endpoint_surfaces_granted_role_permission(test_db: Session) -> None:
         email="member@granted-me-endpoint.ch",
         first_name="Member",
         last_name="User",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )

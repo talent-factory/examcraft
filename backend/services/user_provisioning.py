@@ -175,7 +175,6 @@ def get_or_provision_user(db: Session, claims: Dict[str, Any]) -> tuple[User, bo
     user = User(
         email=email,
         zitadel_sub=sub,
-        password_hash=None,
         first_name=first,
         last_name=last,
         institution_id=institution.id,

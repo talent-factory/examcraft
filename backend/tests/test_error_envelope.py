@@ -86,7 +86,6 @@ def _user(db: Session, institution_id: int, preferred_language: str | None) -> U
         email=f"{_PREFIX}{_uid()}@test.com",
         first_name="Envelope",
         last_name="Tester",
-        password_hash="dummy_hash",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
         preferred_language=preferred_language,

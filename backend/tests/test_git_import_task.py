@@ -41,7 +41,6 @@ def user(test_db):
         email="git-import@example.ch",
         first_name="F",
         last_name="L",
-        password_hash="x",
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )
@@ -863,7 +862,6 @@ def test_http_poll_of_foreign_job_is_404(api_client, test_db, user):
         email="git-import-other@example.ch",
         first_name="O",
         last_name="T",
-        password_hash="x",
         institution_id=user.institution_id,
         status=UserStatus.ACTIVE.value,
     )

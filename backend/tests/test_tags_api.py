@@ -46,7 +46,6 @@ def make_user(db: Session, institution_id: int, suffix: str) -> User:
         email=f"taguser{suffix}@test.com",
         first_name="Tag",
         last_name=f"User{suffix}",
-        password_hash="dummy_hash",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
     )

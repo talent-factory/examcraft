@@ -36,7 +36,6 @@ def _user(db) -> User:
     db.flush()
     user = User(
         email=f"{slug}@example.ch",
-        password_hash="dummy",  # pragma: allowlist secret
         first_name="T",
         last_name="U",
         institution_id=inst.id,

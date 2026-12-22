@@ -98,7 +98,6 @@ def setup_e2e_user(db, institution):
     if existing:
         logger.info(f"   User already exists: {existing.email}")
         # Make sure the dummy sub is set (login runs via the test-login endpoint)
-        existing.password_hash = None
         existing.zitadel_sub = existing.zitadel_sub or _dummy_sub(existing.email)
         db.commit()
         return existing
@@ -134,7 +133,6 @@ def _create_dozent_user(db, creds, institution):
     """Create (or refresh) a dozent user in ``institution`` — idempotent."""
     existing = db.query(User).filter(User.email == creds["email"]).first()
     if existing:
-        existing.password_hash = None
         existing.zitadel_sub = existing.zitadel_sub or _dummy_sub(existing.email)
         existing.institution_id = institution.id
         db.commit()
@@ -166,7 +164,6 @@ def _create_e2e_admin(db, institution):
     """Create (or refresh) the E2E superuser in ``institution`` — idempotent."""
     existing = db.query(User).filter(User.email == E2E_TEST_ADMIN["email"]).first()
     if existing:
-        existing.password_hash = None
         existing.zitadel_sub = existing.zitadel_sub or _dummy_sub(existing.email)
         existing.institution_id = institution.id
         existing.is_superuser = True

@@ -34,7 +34,6 @@ class TestSubscriptionLimits:
                 email=f"user{i}@test.com",
                 first_name="User",
                 last_name=f"{i}",
-                password_hash="dummy",
                 institution_id=test_institution.id,
                 status=UserStatus.ACTIVE.value,
             )
@@ -61,7 +60,6 @@ class TestSubscriptionLimits:
                 email=f"user{i}@test.com",
                 first_name="User",
                 last_name=f"{i}",
-                password_hash="dummy",
                 institution_id=test_institution.id,
                 status=UserStatus.ACTIVE.value,
             )
@@ -91,7 +89,6 @@ class TestSubscriptionLimits:
                 email=f"user{i}@test.com",
                 first_name="User",
                 last_name=f"{i}",
-                password_hash="dummy",
                 institution_id=test_institution.id,
                 status=UserStatus.ACTIVE.value,
             )
@@ -117,7 +114,6 @@ class TestSubscriptionLimits:
             email="active@test.com",
             first_name="Active",
             last_name="User",
-            password_hash="dummy",
             institution_id=test_institution.id,
             status=UserStatus.ACTIVE.value,
         )
@@ -129,7 +125,6 @@ class TestSubscriptionLimits:
                 email=f"inactive{i}@test.com",
                 first_name="Inactive",
                 last_name=f"{i}",
-                password_hash="dummy",
                 institution_id=test_institution.id,
                 status=UserStatus.INACTIVE.value,
             )

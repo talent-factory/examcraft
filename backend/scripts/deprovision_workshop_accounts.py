@@ -24,7 +24,11 @@ from sqlalchemy.orm import Session
 
 from database import SessionLocal
 from models.auth import Institution
-from scripts.provision_workshop_accounts import INSTITUTION_SLUG
+
+# Slug der Workshop-Institution (BWZ Lyss, 07.08.2026). Das Provisioning-Skript
+# ist mit EXAMCRAFT-132 entfallen (lokale Passwort-Konten gibt es nicht mehr),
+# dieses Skript räumt die damals angelegten Konten weiterhin auf.
+INSTITUTION_SLUG = "bwz-lyss-workshop-2026"
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

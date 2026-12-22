@@ -20,7 +20,6 @@ from database import get_db
 from main import app
 from models.auth import Institution, User, UserStatus
 from models.subscription import Subscription, SubscriptionStatus
-from services.auth_service import AuthService
 from tests.conftest import login_headers as _login_headers
 from utils.auth_utils import get_current_user
 
@@ -68,7 +67,6 @@ def billing_test_user(db):
     institution = db.query(Institution).first()
     user = User(
         email="billing-flow@billing-test-institution.ch",
-        password_hash=AuthService.get_password_hash("testpassword123"),
         first_name="Billing",
         last_name="Flow",
         institution_id=institution.id,

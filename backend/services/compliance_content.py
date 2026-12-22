@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from services.auth_service import ACCESS_TOKEN_EXPIRE_MINUTES
+from services.session_service import SESSION_MAX_AGE
 
 # Keep the "Stand: ..." date below in sync with _LAST_UPDATED whenever the
 # content changes — two independent literals that must not drift apart.
@@ -300,12 +300,15 @@ def _build_tom() -> ComplianceDocument:
                 "Frankfurt am Main (EU); physischer Zutritt liegt in der "
                 "Verantwortung des Anbieters gemäss dessen eigenen "
                 "Sicherheitsmassnahmen.",
-                "Zugangskontrolle: Passwörter werden ausschliesslich als "
-                "bcrypt-Hash gespeichert, nie im Klartext; Authentifizierung "
-                f"erfolgt über kurzlebige JWT-Access-Tokens "
-                f"({ACCESS_TOKEN_EXPIRE_MINUTES} Minuten) mit "
-                "serverseitigem Session-Tracking; alle Verbindungen werden "
-                "per erzwungenem HTTPS (force_https) verschlüsselt.",
+                "Zugangskontrolle: Die Authentifizierung erfolgt über den "
+                "selbst betriebenen Identitätsdienst tessera/Zitadel (OIDC); "
+                "ExamCraft AI speichert keine Passwörter. Eine Sitzung ist "
+                "ein serverseitig geführtes Token (httpOnly-Cookie, in der "
+                "Datenbank nur als SHA-256-Hash abgelegt) mit einer "
+                f"absoluten Laufzeit von {SESSION_MAX_AGE.days} Tagen; der "
+                "Status des Kontos wird bei jeder Anfrage geprüft. Alle "
+                "Verbindungen werden per erzwungenem HTTPS (force_https) "
+                "verschlüsselt.",
                 "Zugriffskontrolle: Rollenbasierte Zugriffssteuerung (RBAC) "
                 "beschränkt den Datenzugriff auf das jeweils erforderliche "
                 "Mass je Rolle (Lehrperson, Institutions-Admin, Superuser); "

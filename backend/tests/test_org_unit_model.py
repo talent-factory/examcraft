@@ -75,7 +75,6 @@ def test_user_can_belong_to_multiple_org_units(test_db):
 
     user = User(
         email="member@orgunit-test.ch",
-        password_hash="dummy",  # pragma: allowlist secret
         first_name="Multi",
         last_name="Member",
         institution_id=inst.id,

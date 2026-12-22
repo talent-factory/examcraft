@@ -74,7 +74,6 @@ def _make_user_with_role(
         email=f"{email_suffix}@test.ch",
         first_name="Test",
         last_name=role_name.title(),
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
         is_superuser=False,

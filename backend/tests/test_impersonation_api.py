@@ -25,7 +25,6 @@ from models.auth import (
 from datetime import datetime, timedelta, timezone
 
 from services import session_service
-from services.auth_service import AuthService
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +164,6 @@ def _make_institution(db, slug):
 def _make_user(db, inst, email, status=UserStatus.ACTIVE.value, is_superuser=False):
     user = User(
         email=email,
-        password_hash=AuthService.get_password_hash("Test1234!"),
         first_name="Test",
         last_name="User",
         institution_id=inst.id,
@@ -718,11 +716,12 @@ def test_delete_account_now_blocked_during_impersonation(test_client, test_db):
     response = test_client.request(
         "DELETE",
         "/api/v1/gdpr/delete-account-now",
-        params={"password": "irrelevant"},
         headers=headers,
     )
 
     assert response.status_code == 403
+    # the impersonation lock, not the re-auth check (the admin login is fresh)
+    assert response.json()["error_code"] == "impersonation_action_locked"
 
 
 def test_create_checkout_session_blocked_during_impersonation(test_client, test_db):

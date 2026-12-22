@@ -48,7 +48,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             "/docs",
             "/redoc",
             "/openapi.json",
-            # TF-833/ADR-0007: JWT-authentifiziert, ~4 Heartbeats/Min/Person —
+            # TF-833/ADR-0007: session-authentifiziert, ~4 Heartbeats/Min/Person —
             # Institutionen hinter gemeinsamer NAT-IP würden sonst schnell an
             # das IP-Limit stossen. UserRateLimiter im Endpoint bleibt als
             # zweite Verteidigungslinie.

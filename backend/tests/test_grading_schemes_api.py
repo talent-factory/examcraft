@@ -75,7 +75,6 @@ def _make_user_with_perms(
         email=email,
         first_name="Test",
         last_name="Admin",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
         is_superuser=is_superuser,

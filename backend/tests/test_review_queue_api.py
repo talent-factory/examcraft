@@ -62,7 +62,6 @@ def _make_user(
         email=email,
         first_name="X",
         last_name="Y",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=is_superuser,
@@ -551,7 +550,6 @@ def test_approve_requires_submissions_grade_permission(test_db: Session) -> None
         email="reader@rq.org",
         first_name="R",
         last_name="O",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
         is_superuser=False,

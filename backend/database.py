@@ -119,7 +119,6 @@ def create_tables():
             User,
             Role,
             Institution,
-            UserSession,
             AuditLog,
             OAuthAccount,
         )

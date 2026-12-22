@@ -8,7 +8,6 @@ Dieses Verzeichnis enthält alle Celery Tasks für asynchrone Verarbeitung in Ex
 |------|-------|-------------|-------|---------|
 | `process_document` | `document_tasks.py` | Verarbeite Dokument mit Docling | `document_processing` | 1h |
 | `create_embeddings` | `rag_tasks.py` | Erstelle RAG Embeddings | `rag_embedding` | 30m |
-| `cleanup_sessions` | `session_cleanup.py` | Cleanup alte Sessions | `default` | 5m |
 
 ## 📄 document_tasks.py
 
@@ -116,35 +115,6 @@ task = create_embeddings.apply_async(
     args=[str(document.id), chunks],
     countdown=5  # 5 Sekunden Verzögerung
 )
-```
-
-## ⏰ session_cleanup.py
-
-### cleanup_sessions
-
-Scheduled Task für die Bereinigung alter Sessions.
-
-**Signatur:**
-```python
-@celery_app.task(name="tasks.session_cleanup.cleanup_sessions")
-def cleanup_sessions() -> Dict[str, Any]
-```
-
-**Workflow:**
-1. Finde Sessions älter als 24 Stunden
-2. Lösche aus Redis
-3. Lösche aus Database
-4. Log Statistiken
-
-**Scheduling:**
-```python
-# celery_app.py
-celery_app.conf.beat_schedule = {
-    'cleanup-sessions': {
-        'task': 'tasks.session_cleanup.cleanup_sessions',
-        'schedule': crontab(hour=2, minute=0),  # Täglich um 2:00 Uhr
-    },
-}
 ```
 
 ## 🔧 Task Configuration

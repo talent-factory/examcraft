@@ -103,8 +103,6 @@ jobs:
         env:
           DATABASE_URL: postgresql://examcraft:examcraft_test@localhost:5432/examcraft_test
           REDIS_URL: redis://localhost:6379
-          JWT_SECRET_KEY: test_secret_key_for_ci
-          JWT_ALGORITHM: HS256
 
       - name: Upload Coverage Report
         if: always()

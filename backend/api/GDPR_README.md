@@ -21,7 +21,7 @@ ExamCraft AI implements GDPR (General Data Protection Regulation) compliance fea
 **Example Request:**
 ```bash
 curl -X GET "http://localhost:8000/api/v1/gdpr/export-data" \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+  --cookie "session_id=YOUR_SESSION_COOKIE"
 ```
 
 **Example Response:**
@@ -59,7 +59,7 @@ curl -X GET "http://localhost:8000/api/v1/gdpr/export-data" \
 **Example Request:**
 ```bash
 curl -X POST "http://localhost:8000/api/v1/gdpr/request-deletion" \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+  --cookie "session_id=YOUR_SESSION_COOKIE"
 ```
 
 **Example Response:**
@@ -83,7 +83,7 @@ curl -X POST "http://localhost:8000/api/v1/gdpr/request-deletion" \
 **Example Request:**
 ```bash
 curl -X POST "http://localhost:8000/api/v1/gdpr/cancel-deletion" \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+  --cookie "session_id=YOUR_SESSION_COOKIE"
 ```
 
 **Example Response:**
@@ -98,14 +98,12 @@ curl -X POST "http://localhost:8000/api/v1/gdpr/cancel-deletion" \
 
 **Endpoint:** `DELETE /api/v1/gdpr/delete-account-now`
 
-**Description:** Immediately deletes the account (requires password confirmation). **This action is irreversible!**
+**Description:** Immediately deletes the account. Requires a fresh IdP login (at most 10 minutes old); otherwise `403 auth_reauth_required` and the client sends the user through `/api/v1/auth/login?reauth=true`. **This action is irreversible!**
 
 **Example Request:**
 ```bash
 curl -X DELETE "http://localhost:8000/api/v1/gdpr/delete-account-now" \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"password": "your_password"}'
+  --cookie "session_id=YOUR_SESSION_COOKIE"
 ```
 
 **Example Response:**
@@ -130,10 +128,10 @@ curl -X DELETE "http://localhost:8000/api/v1/gdpr/delete-account-now" \
 ## Security Features
 
 ### 1. Authentication Required
-All GDPR endpoints require valid JWT authentication.
+All GDPR endpoints require a valid login session (session cookie).
 
-### 2. Password Confirmation
-Immediate account deletion requires password confirmation to prevent accidental deletion.
+### 2. Re-Authentication
+Immediate account deletion requires a fresh IdP login (re-authentication) to prevent accidental deletion.
 
 ### 3. Audit Logging
 All GDPR actions are logged for compliance:
@@ -179,7 +177,7 @@ pytest --no-cov backend/tests/test_gdpr_api.py::TestGDPRDataExport::test_export_
 - ✅ Account deletion request
 - ✅ Deletion cancellation
 - ✅ Immediate deletion
-- ✅ Password verification
+- ✅ Re-authentication (fresh IdP login) for immediate deletion
 - ✅ Grace period validation
 - ✅ Audit logging
 - ✅ Data cleanup
@@ -197,11 +195,8 @@ const ExportDataButton = () => {
   const handleExport = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('examcraft_access_token');
       const response = await fetch('http://localhost:8000/api/v1/gdpr/export-data', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
+        credentials: 'include',
       });
 
       const data = await response.json();
@@ -234,7 +229,6 @@ const ExportDataButton = () => {
 import { useState } from 'react';
 
 const DeleteAccountButton = () => {
-  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleDelete = async () => {
@@ -244,22 +238,18 @@ const DeleteAccountButton = () => {
 
     setLoading(true);
     try {
-      const token = localStorage.getItem('examcraft_access_token');
-      const response = await fetch('http://localhost:8000/api/v1/gdpr/delete-account-now', {
+      const response = await fetch('/api/v1/gdpr/delete-account-now', {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ password }),
+        credentials: 'include', // session cookie
       });
 
+      if (response.status === 403) {
+        // Login too old: send the user through a fresh IdP login first
+        window.location.href = '/api/v1/auth/login?reauth=true';
+        return;
+      }
       if (response.ok) {
-        // Logout and redirect
-        localStorage.clear();
         window.location.href = '/';
-      } else {
-        alert('Deletion failed. Please check your password.');
       }
     } catch (error) {
       console.error('Deletion failed:', error);
@@ -269,17 +259,9 @@ const DeleteAccountButton = () => {
   };
 
   return (
-    <div>
-      <input
-        type="password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        placeholder="Enter password to confirm"
-      />
-      <button onClick={handleDelete} disabled={loading}>
-        {loading ? 'Deleting...' : 'Delete Account'}
-      </button>
-    </div>
+    <button onClick={handleDelete} disabled={loading}>
+      {loading ? 'Deleting...' : 'Delete Account'}
+    </button>
   );
 };
 ```

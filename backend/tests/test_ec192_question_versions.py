@@ -160,7 +160,6 @@ def test_user_deletion_keeps_version_with_null_author(test_db):
     test_db.flush()
     user = User(
         email=f"{slug}@example.com",
-        password_hash="x",
         first_name="A",
         last_name="B",
         institution_id=inst.id,

@@ -903,12 +903,10 @@ async def start_impersonation(
     locale = get_request_locale(http_request, current_user)
 
     # TF-760: per-admin rate limit, checked before any DB lookup -- and
-    # before the TF-758 step-up below, which does a deliberately expensive
-    # bcrypt comparison -- so an admin who is already over budget doesn't
-    # cost us a query or spend CPU on a password check for a request we're
-    # rejecting anyway. Counts every start attempt (this one included), not
-    # just successful ones -- see ImpersonationRateLimiter's docstring for
-    # why.
+    # before the step-up check below -- so an admin who is already over
+    # budget doesn't cost us a query for a request we're rejecting anyway.
+    # Counts every start attempt (this one included), not just successful
+    # ones -- see ImpersonationRateLimiter's docstring for why.
     is_limited, retry_after = _impersonation_rate_limiter.check(current_user.id)
     if is_limited:
         AuditService.log_rate_limit_exceeded(

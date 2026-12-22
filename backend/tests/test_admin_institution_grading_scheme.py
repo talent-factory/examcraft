@@ -50,7 +50,6 @@ def _superuser(db: Session, institution_id: int, email: str = "su@tf431.ch") -> 
         email=email,
         first_name="Su",
         last_name="Peruser",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
         is_superuser=True,

@@ -36,7 +36,6 @@ def list_data(test_db):
         email="me@l.ch",
         first_name="M",
         last_name="E",
-        password_hash="x",
         institution_id=inst.id,
         status=UserStatus.ACTIVE.value,
     )

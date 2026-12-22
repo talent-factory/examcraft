@@ -38,7 +38,6 @@ def make_user(test_db, institution_id, email, *, is_superuser=False, admin=False
         email=email,
         first_name="Test",
         last_name="User",
-        password_hash="dummy",
         institution_id=institution_id,
         status=UserStatus.ACTIVE.value,
         is_superuser=is_superuser,

@@ -442,7 +442,6 @@ def _user(db: Session, inst_id: int, email: str = "pr2d@test.ch") -> User:
         email=email,
         first_name="P",
         last_name="R",
-        password_hash="dummy",  # pragma: allowlist secret
         institution_id=inst_id,
         status=UserStatus.ACTIVE.value,
         is_superuser=True,

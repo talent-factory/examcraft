@@ -390,11 +390,9 @@ class TestSessionOnRequests:
         assert client.get("/api/auth/me").status_code == 401
 
     def test_bearer_token_is_no_longer_accepted(self, client, db):
-        from services.auth_service import AuthService
-
         user, _ = _login_as(client, db)
         client.cookies.clear()
-        token = AuthService.create_access_token({"sub": str(user.id)})
+        token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.legacy-bearer-token"  # pragma: allowlist secret
         resp = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 401
 
