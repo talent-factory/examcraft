@@ -223,13 +223,16 @@ just stop
 
 ### Development Login
 
-`just dev` erstellt automatisch Test-Daten (beim ersten Start):
+`just dev` legt beim ersten Start (leere Datenbank) automatisch an:
 
-- **Admin**: `admin@talent-factory.ch` (Login über tessera/Zitadel, kein lokales Passwort)
 - **Institution**: Talent Factory (Professional Tier)
 - **Auto-Assignment**: Alle `@talent-factory.ch` E-Mails werden automatisch zugeordnet
 
-Manuelles Seeding: `just seed`
+Einen Admin-User legt `just dev` nicht an: Die erste Person, die sich mit einer bestätigten
+`@talent-factory.ch`-Adresse anmeldet, wird Admin.
+
+`just seed` ergänzt den Platzhalter-User `admin@talent-factory.ch` für Tests. Er blockiert den
+echten Login mit derselben Adresse (`email_conflict`).
 
 #### Login lokal (tessera/Zitadel)
 

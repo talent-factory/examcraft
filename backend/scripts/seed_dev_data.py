@@ -5,6 +5,10 @@ Erstellt Test-Daten für lokale Entwicklung:
 - Admin User mit allen Rollen
 - Standardrollen und Standard-Prompt-Vorlagen
 - RBAC System-Daten (falls noch nicht vorhanden)
+
+``--without-admin`` lässt den Admin-User weg. ``just dev`` nutzt das beim ersten
+Start: Der Platzhalter-``sub`` des Admins würde den echten Zitadel-Login mit
+derselben E-Mail als ``email_conflict`` abweisen (EXAMCRAFT-220).
 """
 
 import sys
@@ -227,7 +231,7 @@ def seed_default_prompts_if_needed(institution_id=None):
     seed_prompts(institution_id=institution_id)
 
 
-def main():
+def main(with_admin: bool = True):
     """
     Hauptfunktion zum Seeden aller Development-Daten
     """
@@ -248,7 +252,8 @@ def main():
 
         # 4. Seed Admin User
         if institution:
-            seed_admin_user(db, institution)
+            if with_admin:
+                seed_admin_user(db, institution)
 
             # 5. Seed default prompts for this institution (EXAMCRAFT-295)
             seed_default_prompts_if_needed(institution.id)
@@ -259,10 +264,14 @@ def main():
         print("\n📋 Summary:")
         print("   - Institution: Talent Factory (Professional Tier)")
         print("   - Domain: talent-factory.ch (Auto-Assignment)")
-        print("   - Admin User: admin@talent-factory.ch")
-        print("   - Kein Passwort (Login über tessera/Zitadel)")
+        if with_admin:
+            print("   - Admin User: admin@talent-factory.ch")
+            print("   - Kein Passwort (Login über tessera/Zitadel)")
         print("\n💡 Next Steps:")
-        print("   1. Login über tessera/Zitadel (Benutzer admin@talent-factory.ch)")
+        if with_admin:
+            print("   1. Login über tessera/Zitadel (Benutzer admin@talent-factory.ch)")
+        else:
+            print("   1. Login über tessera/Zitadel (erste Person wird Admin)")
         print("   2. Any user with @talent-factory.ch email will be auto-assigned")
         print("   3. OAuth users with @talent-factory.ch will join this institution")
         print("\n")
@@ -276,4 +285,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(with_admin="--without-admin" not in sys.argv[1:])

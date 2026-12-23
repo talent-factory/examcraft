@@ -73,8 +73,13 @@ def test_complete_role_set_is_left_untouched(only_mcp_user):
     assert dozent.display_name == "Customised"
 
 
-def test_main_seeds_prompts_after_the_institution(monkeypatch):
-    """Order: roles, institution, admin, and only then the prompts."""
+@pytest.mark.parametrize("with_admin", [True, False])
+def test_main_seeds_prompts_after_the_institution(monkeypatch, with_admin):
+    """Order: roles, institution, admin, and only then the prompts.
+
+    ``just dev`` seeds without the admin: its placeholder ``sub`` would block
+    the real Zitadel login with the same e-mail (EXAMCRAFT-220).
+    """
     calls = []
     institution = MagicMock(id=7)
     db = MagicMock()
@@ -101,9 +106,10 @@ def test_main_seeds_prompts_after_the_institution(monkeypatch):
         lambda inst_id: calls.append(("prompts", inst_id)),
     )
 
-    seed_dev_data.main()
+    seed_dev_data.main(with_admin=with_admin)
 
-    assert calls == ["rbac", "roles", "institution", "admin", ("prompts", 7)]
+    admin = ["admin"] if with_admin else []
+    assert calls == ["rbac", "roles", "institution", *admin, ("prompts", 7)]
 
 
 def test_prompt_seed_passes_institution_id(monkeypatch):

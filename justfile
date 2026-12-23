@@ -36,33 +36,64 @@ dev:
     fi
 
     docker compose down 2>/dev/null || true
-    docker compose up -d --build
 
-    # Health gate: api container actually running?
-    echo "▸ Waiting for services…"
-    sleep 5
-    if ! docker compose ps --services --filter status=running | grep -q '^api$'; then
-        echo "✖ api container is not running after startup." >&2
-        echo "  Dumping last 60 log lines:" >&2
-        docker compose logs api --tail=60 >&2 || true
-        exit 1
-    fi
-
-    # Migration retry with per-attempt preamble
+    # Migrate BEFORE the API starts (EXAMCRAFT-220): on an empty database the API
+    # migrates itself during startup, so a second `alembic upgrade head` next to
+    # it races for `alembic_version` and kills one of the two. This way there is
+    # one migrator, and the API runs its startup seeds against the final schema.
+    # The retry also covers Postgres reporting healthy during its first-time init.
+    docker compose build
+    docker compose up -d --wait db
     for i in 1 2 3; do
         echo "▸ Running migrations (attempt $i/3)…"
-        if docker compose exec -T api alembic upgrade head; then
+        if docker compose run --rm -T --no-deps api alembic upgrade head; then
             echo "▸ Migrations completed"
             break
         fi
         if [ "$i" -eq 3 ]; then
-            echo "✖ Migrations failed after 3 attempts" >&2
-            echo "  Tail of api logs:" >&2
-            docker compose logs api --tail=40 >&2 || true
+            echo "✖ Migrations failed after 3 attempts (output above)" >&2
             exit 1
         fi
         sleep 3
     done
+
+    docker compose up -d
+
+    # Health gate: probe /health, a running container proves nothing. The
+    # `uvicorn --reload` parent survives a failed application startup, so that case is read from the log.
+    # An import error in main.py leaves no such marker: the API log shown every
+    # 15 s makes it visible before the timeout.
+    echo "▸ Waiting for the API…"
+    api_deadline=$((SECONDS + 300))
+    next_hint=$((SECONDS + 15))
+    until docker compose exec -T api python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)" >/dev/null 2>&1; do
+        api_logs="$(docker compose logs api 2>&1 || true)"
+        if [[ "$api_logs" == *"Application startup failed"* ]] || [ "$SECONDS" -ge "$api_deadline" ]; then
+            echo "✖ API is not healthy after startup." >&2
+            echo "  Dumping last 60 log lines:" >&2
+            docker compose logs api --tail=60 >&2 || true
+            exit 1
+        fi
+        if [ "$SECONDS" -ge "$next_hint" ]; then
+            echo "  Still waiting, latest API log lines:"
+            docker compose logs api --no-log-prefix --tail=3 2>&1 | sed 's/^/    /' || true
+            next_hint=$((SECONDS + 15))
+        fi
+        sleep 2
+    done
+
+    # First start: create the development institution (see README.md,
+    # "Development Login"). Never touches a filled DB. Without the admin user:
+    # its placeholder `sub` would block the real login with the same e-mail.
+    institutions="$(docker compose exec -T db psql -U examcraft -d examcraft -Atc 'SELECT count(*) FROM institutions')"
+    if [ "$institutions" = "0" ]; then
+        echo "▸ Empty database: seeding development data…"
+        if ! docker compose exec -T api python scripts/seed_dev_data.py --without-admin; then
+            echo "✖ Seeding failed (output above). The stack is running." >&2
+            echo "  Fix the cause, then run 'just dev' again." >&2
+            exit 1
+        fi
+    fi
 
     echo ""
     echo "✓ ExamCraft AI Core is running:"
