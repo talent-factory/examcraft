@@ -78,12 +78,12 @@
     "@types/react-dropzone": "^4.2.2",
     "@types/react-syntax-highlighter": "^15.5.13",
     "ajv": "^8.12.0",
-    "axios": "^1.6.2",
+    "axios": "^1.21.1",
     "date-fns": "^4.1.0",
     "driver.js": "^1.4.0",
     "i18next": "^25.10.4",
     "i18next-browser-languagedetector": "^8.2.1",
-    "lodash": "4.17.23",
+    "lodash": "4.18.1",
     "lucide-react": "^0.545.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
@@ -94,7 +94,6 @@
     "react-scripts": "5.0.1",
     "react-syntax-highlighter": "^15.6.6",
     "recharts": "^3.8.1",
-    "rehype-raw": "^7.0.0",
     "remark-gfm": "^4.0.1",
     "rrweb": "^2.1.6",
     "typescript": "^5.9.3",
@@ -169,8 +168,12 @@
     "autoprefixer": "^10.4.21",
     "ignore-loader": "^0.1.2",
     "playwright": "^1.56.1",
-    "postcss": "^8.5.6",
+    "postcss": "^8.5.18",
     "tailwindcss": "^3.3.0"
+  },
+  "overrides": {
+    "underscore": "^1.13.8",
+    "websocket-driver": "^0.8.3"
   },
   "peerDependencies": {
     "react": "^18.2.0",
