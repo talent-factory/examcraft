@@ -1809,6 +1809,12 @@ class TestPdfExporterMarkdown:
         assert "a < b & c > d" in text
         assert "alert(1)" in text
 
+    def test_less_than_before_a_letter_does_not_truncate_the_text(self):
+        # Python-Markdown 3.5.1 took "<b" for an unclosed tag and dropped the rest
+        from services.exam_export_service import _md_to_html
+
+        assert "if (a&lt;b) { return a; }" in _md_to_html("if (a<b) { return a; }")
+
     def test_unbalanced_inline_html_does_not_break_the_export(self):
         """An author who types a stray ``<b>`` must not make the whole export
         fail — ReportLab parses Paragraph content as XML and would reject

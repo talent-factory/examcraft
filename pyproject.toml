@@ -18,7 +18,7 @@ dependencies = [
     "stripe>=14.2.0",
     "dotenv>=0.9.9",
     "psycopg2>=2.9.11",
-    "python-jose>=3.5.0",
+    "python-jose[cryptography]>=3.5.0",
     "bcrypt>=5.0.0",
     "redis>=7.0.0",
     "python-i18n>=0.3.9",
@@ -40,7 +40,6 @@ docs = [
 
 [dependency-groups]
 dev = [
-    "authlib>=1.6.9",
     "pytest>=8.4.2",
 ]
 
