@@ -19,13 +19,9 @@ from api.v1.help import (
     TRACK_ID_PATTERN,
 )
 
-STEPS_FILE = (
-    Path(__file__).resolve().parents[3]
-    / "core"
-    / "frontend"
-    / "public"
-    / "help-onboarding-steps.json"
-)
+# core/ in the private repo, the repository root in the public mirror.
+CORE_ROOT = Path(__file__).resolve().parents[2]
+STEPS_FILE = CORE_ROOT / "frontend" / "public" / "help-onboarding-steps.json"
 
 # The eight routes from TF-625 that appeared in no tour before this ticket,
 # each with the role that actually sees the menu entry.
@@ -42,9 +38,7 @@ REQUIRED_ROUTES = {
 }
 
 
-LOCALES_DIR = (
-    Path(__file__).resolve().parents[3] / "core" / "frontend" / "src" / "locales"
-)
+LOCALES_DIR = CORE_ROOT / "frontend" / "src" / "locales"
 
 # Steps whose popover title names a control the user has to find on screen.
 # Keyed by highlight_selector, valued by the dotted i18n path of the label that

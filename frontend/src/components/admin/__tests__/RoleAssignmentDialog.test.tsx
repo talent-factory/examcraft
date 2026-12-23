@@ -51,11 +51,11 @@ jest.mock('react-i18next', () => {
 
 const mockUser = {
   id: 42,
-  email: 'user@bwz-lyss.example',
+  email: 'user@musterschule.example',
   first_name: 'Test',
   last_name: 'User',
   institution_id: 1,
-  institution_name: 'BWZ Lyss',
+  institution_name: 'Musterschule',
   roles: [
     {
       id: 2,

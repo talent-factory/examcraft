@@ -46,9 +46,9 @@ jest.mock('react-i18next', () => {
 
 const institution = {
   id: 4,
-  name: 'BWZ Lyss',
-  slug: 'bwz-lyss',
-  domain: 'bwzlyss.ch',
+  name: 'Musterschule',
+  slug: 'musterschule',
+  domain: 'musterschule.example',
   subscription_tier: 'enterprise',
   max_users: -1,
   max_documents: -1,
@@ -75,7 +75,7 @@ const schemes = {
     {
       id: 9,
       institution_id: 4,
-      name: 'BWZ Custom',
+      name: 'Muster Custom',
       display_format: 'pass_fail',
       config: { type: 'stepped', steps: [] },
       is_default_for_institution: false,
@@ -116,7 +116,7 @@ test('lists system + institution schemes and submits the chosen default', async 
     await screen.findByRole('option', { name: 'Swiss 1.0–6.0' }),
   ).toBeInTheDocument();
   expect(
-    screen.getByRole('option', { name: 'BWZ Custom' }),
+    screen.getByRole('option', { name: 'Muster Custom' }),
   ).toBeInTheDocument();
 
   fireEvent.change(select, { target: { value: '1' } });

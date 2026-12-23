@@ -1,7 +1,7 @@
 """Parser: derives structured competencies from rendered_text (TF-400).
 
 The ``rendered_text`` of a CompetencyFramework is the complete HKP text
-(BWZ format). The individual competencies (HK) are extracted from it, so
+(vocational school format). The individual competencies (HK) are extracted from it, so
 structured tagging (competency_code → competency_id) has a data basis —
 without having to capture the HKs by hand separately.
 

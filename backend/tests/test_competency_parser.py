@@ -29,7 +29,7 @@ Irgendein Beschreibungstext.
 - Sie treten verkaufswirksam auf. (LN 3)
 """
 
-# Non-contiguous codes (like BWZ Modul A: A1, A2, A6).
+# Non-contiguous codes (as in real modules: A1, A2, A6).
 MODUL_A = """## Handlungskompetenz
 
 ### A1 Regeln vereinbaren

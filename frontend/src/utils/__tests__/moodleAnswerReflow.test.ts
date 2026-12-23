@@ -61,7 +61,7 @@ describe('reflowMoodleAnswer (TF-430)', () => {
   });
 
   it('reflowt einen realen, run-on-Antwortausschnitt in mehrere Segmente', () => {
-    // Signatures from the real demo corpus (BWZ Modul B, Jennifer Meyer):
+    // Signatures from a real answer export:
     // NBSP+spaces before the first marker, then 6-space runs before further
     // markers, arrows, run-on blob.
     const real =

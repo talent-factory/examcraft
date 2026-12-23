@@ -13,8 +13,8 @@ def _institution(test_db):
     from models.auth import Institution
 
     inst = Institution(
-        name="HKP Test BWZ",
-        slug="hkp-test-bwz",
+        name="HKP Testschule",
+        slug="hkp-testschule",
         subscription_tier="professional",
         max_users=10,
         max_documents=100,

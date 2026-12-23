@@ -27,8 +27,10 @@ import enTranslations from '../locales/en/translation.json';
 import frTranslations from '../locales/fr/translation.json';
 import itTranslations from '../locales/it/translation.json';
 
-const REPO_ROOT = path.resolve(__dirname, '../../../..');
-const SEED_FILE = path.resolve(REPO_ROOT, 'core/backend/utils/seed_help_hints.py');
+// Relative to the directory that holds backend/ and frontend/: that is core/ in
+// the private monorepo and the repository root in the public mirror.
+const CORE_ROOT = path.resolve(__dirname, '../../..');
+const SEED_FILE = path.resolve(CORE_ROOT, 'backend/utils/seed_help_hints.py');
 
 const LOCALES: Record<string, unknown> = {
   de: deTranslations,

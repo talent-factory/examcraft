@@ -59,8 +59,8 @@ def redact_text(text: str) -> str:
 def _name_pattern(name: str) -> re.Pattern | None:
     """Full name with the separators found in file names, case-insensitive.
 
-    Matches "Jennifer Meyer", "Meyer, Jennifer", "jennifer_meyer",
-    "JenniferMeyer", and for double names "anna_lena_meyer" or
+    Matches "Martina Muster", "Muster, Martina", "martina_muster",
+    "MartinaMuster", and for double names "anna_lena_muster" or
     "Müller-Schmid, Hans". All token orders are tried for names of up to
     four parts, plus first + last part. Single-token names return ``None``:
     a lone "Koch" or "Weber" is just as likely an ordinary word, and

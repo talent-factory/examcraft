@@ -36,7 +36,7 @@ SWISS_SCHEME = {
 
 def _data(scheme=SWISS_SCHEME) -> GradeExportData:
     return GradeExportData(
-        institution_name="FFHS",
+        institution_name="Testschule",
         exam_title="Statistik FS26",
         exam_course="Statistik",
         exam_date=date(2026, 5, 15),
@@ -203,7 +203,7 @@ def test_pdf_export_returns_valid_pdf() -> None:
 
     reader = PdfReader(io.BytesIO(pdf_bytes))
     text = "\n".join(page.extract_text() or "" for page in reader.pages)
-    assert "FFHS" in text
+    assert "Testschule" in text
     assert "Statistik FS26" in text
     # External IDs should appear (not display names alone) so the
     # auditor can match rows back to the import.
@@ -215,7 +215,7 @@ def test_pdf_export_returns_valid_pdf() -> None:
 def test_pdf_export_handles_empty_rows() -> None:
     pytest.importorskip("reportlab")
     empty = GradeExportData(
-        institution_name="FFHS",
+        institution_name="Testschule",
         exam_title="Empty",
         exam_course=None,
         exam_date=None,
@@ -283,7 +283,7 @@ def test_csv_export_neutralises_formula_injection() -> None:
         ),
     ]
     data = GradeExportData(
-        institution_name="FFHS",
+        institution_name="Testschule",
         exam_title="X",
         exam_course=None,
         exam_date=None,
@@ -321,7 +321,7 @@ def test_moodle_csv_neutralises_formula_injection() -> None:
         ),
     ]
     data = GradeExportData(
-        institution_name="FFHS",
+        institution_name="Testschule",
         exam_title="X",
         exam_course=None,
         exam_date=None,

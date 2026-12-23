@@ -52,7 +52,7 @@ const mockUser = {
   first_name: 'Max',
   last_name: 'Muster',
   institution_id: 1,
-  institution_name: 'BWZ Lyss',
+  institution_name: 'Musterschule',
   roles: [],
   status: 'active',
   is_superuser: false,

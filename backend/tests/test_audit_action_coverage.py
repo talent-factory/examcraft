@@ -22,18 +22,26 @@ their qualified ``AuditService.ACTION_X`` form, so a mere *mention* of a
 constant name in prose (a comment or docstring) can no longer make a
 never-emitted action look reachable.
 
+The two reachability tests need every tier: some actions are defined in core but
+emitted only by a sibling tier. Without the siblings (core-only mirror, api
+container) they skip. The private CI sets ``I18N_REQUIRE_ALL_TIERS``, which turns
+that skip into a failure, so an incomplete checkout cannot switch them off.
+
 Pure filesystem + import — no DB required.
 """
 
 import io
+import os
 import re
 import tokenize
 from pathlib import Path
 
+import pytest
+
 from services.audit_service import ACTIONS_BY_CATEGORY, AuditService
 
 _BACKEND = Path(__file__).resolve().parents[1]
-_REPO_ROOT = _BACKEND.parents[1]
+_REPO_ROOT = _BACKEND.parent.parent
 _SCAN_DIRS = ("api", "services", "tasks", "middleware")
 # Sibling tiers with their own call sites (e.g. premium prompt endpoints,
 # enterprise OAuth). Absent in the core-only mirror, hence the exists() guard
@@ -168,7 +176,26 @@ def _is_reachable(name: str, value: str, sources: str) -> bool:
     return bool(wrapper and wrapper in sources)
 
 
+def _require_sibling_tiers() -> None:
+    """Skip when a sibling tier is missing, fail where all tiers are expected."""
+    missing = [
+        str(backend.relative_to(_REPO_ROOT))
+        for backend in _SIBLING_BACKENDS
+        if not backend.is_dir()
+    ]
+    if not missing:
+        return
+    reason = (
+        f"{', '.join(missing)} not in this checkout: actions emitted only there "
+        "would be reported as orphaned"
+    )
+    if os.environ.get("I18N_REQUIRE_ALL_TIERS"):
+        pytest.fail(f"I18N_REQUIRE_ALL_TIERS is set, but {reason}")
+    pytest.skip(reason)
+
+
 def test_every_audit_action_is_reachable_or_reserved():
+    _require_sibling_tiers()
     sources = _call_site_source()
     orphaned = [
         (name, value)
@@ -187,6 +214,7 @@ def test_categorised_actions_are_reachable_or_reserved():
     (or reserved). This extends the contract to the raw-string exam actions
     (``"update_exam"`` etc.) that are categorised but not backed by an
     ``ACTION_*`` constant, so they cannot silently become dead entries."""
+    _require_sibling_tiers()
     sources = _call_site_source()
     value_to_name = {value: name for name, value in _action_constants().items()}
     orphaned = []

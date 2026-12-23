@@ -26,7 +26,7 @@ jest.mock('../../../services/orgUnitsService', () => ({
 
 let mockUser: { institution_id: number | null; institution?: { name: string } } = {
   institution_id: 1,
-  institution: { name: 'BWZ' },
+  institution: { name: 'Musterschule' },
 };
 jest.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({ user: mockUser }),
@@ -169,7 +169,7 @@ describe('GitRepoImport', () => {
 
     beforeEach(() => {
       jest.useFakeTimers();
-      mockUser = { institution_id: 1, institution: { name: 'BWZ' } };
+      mockUser = { institution_id: 1, institution: { name: 'Musterschule' } };
     });
     afterEach(() => jest.useRealTimers());
 

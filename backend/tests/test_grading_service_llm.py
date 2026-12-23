@@ -627,9 +627,9 @@ def test_open_ended_grading_redacts_student_identifiers(
 ) -> None:
     submission, answer = _seed_open_ended_submission(
         test_db,
-        given_answer=("Ich, Jennifer Meyer (s@example.org), erkläre OOP: Kapselung."),
+        given_answer=("Ich, Martina Muster (s@example.org), erkläre OOP: Kapselung."),
     )
-    submission.student.display_name = "Jennifer Meyer"
+    submission.student.display_name = "Martina Muster"
     test_db.commit()
 
     fake_llm = MagicMock(spec=LlmGrader)
@@ -648,9 +648,9 @@ def test_open_ended_grading_redacts_student_identifiers(
         service.precompute_open_ended_outcomes([submission.id])
 
     sent = fake_llm.grade.call_args.kwargs["given_answer"]
-    assert "Jennifer" not in sent and "Meyer" not in sent
+    assert "Martina" not in sent and "Muster" not in sent
     assert "s@example.org" not in sent
     assert "Kapselung" in sent
     # Only the prompt is redacted, the stored answer stays verbatim.
     test_db.refresh(answer)
-    assert "Jennifer Meyer" in answer.given_answer
+    assert "Martina Muster" in answer.given_answer

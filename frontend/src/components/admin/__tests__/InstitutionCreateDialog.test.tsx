@@ -37,10 +37,10 @@ jest.mock('react-i18next', () => {
 
 function fillRequiredFields() {
   fireEvent.change(screen.getByPlaceholderText('admin.institutionCreate.namePlaceholder'), {
-    target: { value: 'BWZ Lyss' },
+    target: { value: 'Musterschule' },
   });
   fireEvent.change(screen.getByPlaceholderText('admin.institutionCreate.domainPlaceholder'), {
-    target: { value: 'bwz-lyss.example' },
+    target: { value: 'musterschule.example' },
   });
 }
 

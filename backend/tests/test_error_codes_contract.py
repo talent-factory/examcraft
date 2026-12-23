@@ -33,9 +33,39 @@ import json
 import pathlib
 import re
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
-LOCALES_DIR = pathlib.Path(__file__).resolve().parents[1] / "locales"
-TIERS = ("core", "premium", "enterprise")
+import pytest
+
+# Privates Repo: ``core/backend/tests``. Öffentlicher Mirror: ``backend/tests``
+# direkt im Root (``git subtree split --prefix=core``). ``CORE_ROOT`` ist in
+# beiden Layouts das Verzeichnis, das ``backend/`` und ``frontend/`` enthält.
+CORE_ROOT = pathlib.Path(__file__).resolve().parents[2]
+LOCALES_DIR = CORE_ROOT / "backend" / "locales"
+if not LOCALES_DIR.is_dir():
+    # Im api-Container liegt nur das Backend, direkt unter /app.
+    pytest.skip(
+        "Checkout ohne backend/ und frontend/ (api-Container)",
+        allow_module_level=True,
+    )
+TIER_ROOTS = {
+    "core": CORE_ROOT,
+    "premium": CORE_ROOT.parent / "premium",
+    "enterprise": CORE_ROOT.parent / "enterprise",
+}
+
+
+def _source(rel: str) -> pathlib.Path:
+    """``core/backend/errors.py`` -> Datei auf der Platte, in beiden Layouts."""
+    tier, _, rest = rel.partition("/")
+    return TIER_ROOTS[tier] / rest
+
+
+def _label(path: pathlib.Path) -> str:
+    """Umkehrung von ``_source``: ``<tier>/backend/...``, unabhängig vom Layout."""
+    for tier, root in TIER_ROOTS.items():
+        if path.is_relative_to(root):
+            return f"{tier}/{path.relative_to(root).as_posix()}"
+    raise ValueError(f"{path} liegt in keinem Tier")
+
 
 # Von den Framework-Handlern in main.py erzeugt, nie aus Endpunkt-Code
 # geworfen — der Scan sieht sie deshalb nicht, der Vertrag umfasst sie aber.
@@ -49,17 +79,16 @@ FACTORY_MODULE = "core/backend/errors.py"
 
 
 def _iter_source_files():
-    for tier in TIERS:
-        root = REPO_ROOT / tier
+    for root in TIER_ROOTS.values():
         if not root.is_dir():
             # core/-Mirror: premium/ und enterprise/ fehlen dort komplett.
             # Kein Grund, den Test rot zu färben — er prüft dann eben nur core.
             continue
         for path in sorted(root.rglob("*.py")):
-            s = str(path)
+            s = f"/{path.relative_to(root).as_posix()}"
             if "/tests/" in s or "/.venv" in s or "/node_modules/" in s:
                 continue
-            if str(path.relative_to(REPO_ROOT)) == FACTORY_MODULE:
+            if _label(path) == FACTORY_MODULE:
                 continue
             yield path
 
@@ -75,7 +104,7 @@ def _collect_codes():
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except SyntaxError:  # pragma: no cover - defekte Datei bricht anderswo
             continue
-        rel = str(path.relative_to(REPO_ROOT))
+        rel = _label(path)
 
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
@@ -119,8 +148,8 @@ def _locale_dirs() -> list[pathlib.Path]:
     the core mirror has neither the code nor the locales.
     """
     dirs = [LOCALES_DIR]
-    for tier in TIERS:
-        candidate = REPO_ROOT / tier / "backend" / "locales"
+    for tier, root in TIER_ROOTS.items():
+        candidate = root / "backend" / "locales"
         if tier != "core" and candidate.is_dir():
             dirs.append(candidate)
     return dirs
@@ -218,8 +247,8 @@ def test_erlaubte_dynamische_quellen_liefern_nur_echte_schluessel():
     # admin.py: TransferError.code — endlich viele Literale, extrahiert aus
     # jedem `TransferError("...", ...)`-Aufruf im Service selbst statt von
     # Hand abgeschrieben, damit ein neuer Code hier automatisch mitläuft.
-    transfer_service = (
-        REPO_ROOT / "core/backend/services/user_institution_transfer_service.py"
+    transfer_service = _source(
+        "core/backend/services/user_institution_transfer_service.py"
     )
     tree = ast.parse(transfer_service.read_text(encoding="utf-8"))
     transfer_codes = {
@@ -246,8 +275,8 @@ def test_erlaubte_dynamische_quellen_liefern_nur_echte_schluessel():
     # `PortfolioAssessmentValidationError("...", ...)`-Aufruf im Service
     # extrahiert (TF-921). Im core/-Mirror fehlt premium/ — dann entfällt
     # dieser Teil, weil es auch keinen Aufrufer gibt.
-    assessment_service = (
-        REPO_ROOT / "premium/backend/services/portfolio_assessment_service.py"
+    assessment_service = _source(
+        "premium/backend/services/portfolio_assessment_service.py"
     )
     if assessment_service.is_file():
         tree = ast.parse(assessment_service.read_text(encoding="utf-8"))
@@ -275,7 +304,7 @@ def test_erlaubte_dynamische_quellen_liefern_nur_echte_schluessel():
     # geprüft wird der Default UND, dass niemand im Repo ihn überschreibt;
     # würde das doch jemand tun, soll dieser Test rot werden statt den neuen
     # Wert lautlos ungeprüft zu lassen.
-    visibility_module = REPO_ROOT / "core/backend/utils/document_visibility.py"
+    visibility_module = _source("core/backend/utils/document_visibility.py")
     tree = ast.parse(visibility_module.read_text(encoding="utf-8"))
     default_value = None
     for node in ast.walk(tree):
@@ -297,11 +326,10 @@ def test_erlaubte_dynamische_quellen_liefern_nur_echte_schluessel():
     )
 
     override_sites = [
-        f"{path.relative_to(REPO_ROOT)}:{m.start()}"
+        f"{_label(path)}:{m.start()}"
         for path in _iter_source_files()
         for m in re.finditer(r"detail_key\s*=", path.read_text(encoding="utf-8"))
-        if str(path.relative_to(REPO_ROOT))
-        != "core/backend/utils/document_visibility.py"
+        if _label(path) != "core/backend/utils/document_visibility.py"
     ]
     assert not override_sites, (
         "detail_key= wird jetzt irgendwo überschrieben: "
@@ -319,7 +347,7 @@ def test_wizard_service_error_liefert_nur_echte_schluessel():
 
     Im ``core/``-Mirror fehlt ``premium/`` — dann gibt es auch keinen Aufrufer.
     """
-    service = REPO_ROOT / "premium/backend/services/prompt_wizard_service.py"
+    service = _source("premium/backend/services/prompt_wizard_service.py")
     if not service.is_file():
         return
 
@@ -401,7 +429,7 @@ def test_import_fehlercodes_sind_echte_schluessel():
     keys = _locale_keys(_REFERENCE_LANG)
 
     trees = {
-        rel: ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"))
+        rel: ast.parse(_source(rel).read_text(encoding="utf-8"))
         for rel in IMPORT_MODULES
     }
     error_classes = _import_error_classes(trees)
@@ -474,7 +502,7 @@ def test_import_codes_sind_im_frontend_registriert():
     as one), and deciding that per code is not this test's job.
     """
     trees = {
-        rel: ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"))
+        rel: ast.parse(_source(rel).read_text(encoding="utf-8"))
         for rel in IMPORT_MODULES
     }
     error_classes = _import_error_classes(trees)
@@ -499,7 +527,7 @@ def test_import_codes_sind_im_frontend_registriert():
     # counts; a broader net than "dict values under ``code``" on purpose, so a
     # code moved into a helper or a constant stays covered.
     for rel in IMPORT_JOB_LOG_WRITERS:
-        tree = ast.parse((REPO_ROOT / "core/backend" / rel).read_text(encoding="utf-8"))
+        tree = ast.parse((CORE_ROOT / "backend" / rel).read_text(encoding="utf-8"))
         raised |= {
             node.value
             for node in ast.walk(tree)
@@ -508,7 +536,7 @@ def test_import_codes_sind_im_frontend_registriert():
             and re.fullmatch(r"submissions_import_[a-z0-9_]+", node.value)
         }
 
-    registered_source = (REPO_ROOT / FRONTEND_CODES_FILE).read_text(encoding="utf-8")
+    registered_source = _source(FRONTEND_CODES_FILE).read_text(encoding="utf-8")
     registered = set(re.findall(r"'(submissions_[a-z0-9_]+)'", registered_source))
     assert len(registered) > 5, (
         f"{FRONTEND_CODES_FILE} scheint leer oder umgebaut — der Scan findet "

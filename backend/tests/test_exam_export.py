@@ -652,13 +652,13 @@ class TestIliasQtiExporter:
         return [item.get("title") for item in fromstring(xml).iter("item")]
 
     def test_item_title_without_topic_falls_back_to_frage_n(self, sample_exam_data):
-        """No topic on the question: the title stays ``Frage N`` (BWZ EXAMCRAFT-1)."""
+        """No topic on the question: the title stays ``Frage N``."""
         xml = IliasQtiExporter.export(sample_exam_data)
         assert self._item_titles(xml) == ["Frage 1", "Frage 2"]
 
     def test_item_title_contains_position_and_topic(self, sample_exam_data):
         """Topic is appended to the zero-padded position so questions are
-        identifiable (and sorted) in ILIAS (BWZ EXAMCRAFT-1)."""
+        identifiable (and sorted) in ILIAS."""
         sample_exam_data["questions"][0]["topic"] = "Heap-Operationen"
         sample_exam_data["questions"][1]["topic"] = "  Zeit-\n komplexität "
         xml = IliasQtiExporter.export(sample_exam_data)

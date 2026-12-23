@@ -206,17 +206,17 @@ def test_non_json_requests_pass_through_unchanged(captured):
 @pytest.mark.parametrize(
     "text",
     [
-        "Ich, Jennifer Meyer, habe das Projekt geleitet.",
-        "MEYER, JENNIFER — Abschlussbericht",
-        "portfolio/jennifer_meyer/Bericht.pdf",
-        "Phase1/JenniferMeyer-Reflexion.docx",
-        "Kontakt: jennifer.meyer@schule.ch",
+        "Ich, Martina Muster, habe das Projekt geleitet.",
+        "MUSTER, MARTINA — Abschlussbericht",
+        "portfolio/martina_muster/Bericht.pdf",
+        "Phase1/MartinaMuster-Reflexion.docx",
+        "Kontakt: martina.muster@schule.ch",
     ],
 )
 def test_redact_known_removes_full_name_variants(text):
-    out = llm_pii.redact_known(text, ["Jennifer Meyer", "jennifer.meyer@schule.ch"])
-    assert "jennifer" not in out.lower()
-    assert "meyer" not in out.lower()
+    out = llm_pii.redact_known(text, ["Martina Muster", "martina.muster@schule.ch"])
+    assert "martina" not in out.lower()
+    assert "muster" not in out.lower()
 
 
 def test_redact_known_keeps_single_name_tokens_and_unrelated_text():
@@ -255,8 +255,8 @@ def test_redact_known_matches_umlaut_names_in_any_unicode_form(text):
 @pytest.mark.parametrize(
     "name, text",
     [
-        ("Anna-Lena Meyer", "anna_lena_meyer/bericht.pdf"),
-        ("Anna-Lena Meyer", "Meyer Anna-Lena"),
+        ("Anna-Lena Muster", "anna_lena_muster/bericht.pdf"),
+        ("Anna-Lena Muster", "Muster Anna-Lena"),
         ("Hans Müller-Schmid", "Müller-Schmid, Hans"),
         ("Ana Maria Garcia", "Garcia Ana Maria"),
         ("Ana Maria Garcia", "Ana Garcia"),
@@ -322,17 +322,24 @@ def test_no_llm_client_is_built_outside_the_gateway_factories():
     """Redaction lives in the factories; a direct client would bypass it."""
     import pathlib
 
-    repo = pathlib.Path(__file__).resolve().parents[3]
+    core_backend = pathlib.Path(__file__).resolve().parents[1]
+    # The sibling tiers exist in the private repo only.
+    siblings = core_backend.parent.parent
+    backends = [core_backend]
+    for tier in ("premium", "enterprise"):
+        backends.append(siblings / tier / "backend")
     pattern = re.compile(r"\b(?:Async)?OpenAI\(|\b(?:Async)?Anthropic\(")
     offenders = []
-    for tier in ("core", "premium", "enterprise"):
-        root = repo / tier / "backend"
-        if not root.exists():
-            continue
-        for path in root.rglob("*.py"):
-            rel = path.relative_to(repo).as_posix()
-            if "/tests/" in rel or rel.endswith("services/llm_gateway.py"):
+    factories_seen = False
+    for backend in backends:
+        for path in backend.rglob("*.py"):
+            rel = path.relative_to(backend).as_posix()
+            if rel.startswith("tests/") or "/tests/" in rel:
+                continue
+            if rel == "services/llm_gateway.py":
+                factories_seen = True
                 continue
             if pattern.search(path.read_text(encoding="utf-8", errors="ignore")):
-                offenders.append(rel)
+                offenders.append(str(path))
+    assert factories_seen, "scan did not reach services/llm_gateway.py"
     assert offenders == []

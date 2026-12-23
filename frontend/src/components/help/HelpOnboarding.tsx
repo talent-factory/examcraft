@@ -268,7 +268,7 @@ const HelpOnboarding: React.FC<HelpOnboardingProps> = ({
    *     tour behind a "completed" flag. console.warn makes it visible to
    *     anyone with devtools open; reportHandledError (same pattern as
    *     Aktivitaeten.tsx) makes it visible without anyone needing to be
-   *     looking — the BWZ-Lyss workshop bug went unnoticed precisely because
+   *     looking — a workshop bug went unnoticed precisely because
    *     nobody was.
    */
   const skipAndAdvance = useCallback(

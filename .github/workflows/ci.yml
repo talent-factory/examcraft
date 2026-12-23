@@ -48,7 +48,8 @@ jobs:
   test-backend:
     name: Test Backend
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The serial suite takes about 12.5 minutes on a standard runner.
+    timeout-minutes: 30
 
     services:
       postgres:

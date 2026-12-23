@@ -423,7 +423,7 @@ _ILIAS_TITLE_MAX_TOPIC_CHARS = 120
 
 
 def _ilias_item_title(q: dict, order: int) -> str:
-    """Question title shown in ILIAS after import (BWZ EXAMCRAFT-1).
+    """Question title shown in ILIAS after import.
 
     ILIAS takes the ``<item title>`` attribute as the question title. A bare
     ``"Frage N"`` made imported questions indistinguishable in the question

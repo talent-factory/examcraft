@@ -38,14 +38,14 @@ jest.mock('react-i18next', () => {
 describe('InstitutionList', () => {
   it('renders institutions once loaded', async () => {
     (AdminService.listInstitutions as jest.Mock).mockResolvedValue([
-      { id: 1, name: 'BWZ Lyss', domain: 'bwz-lyss.example', subscription_tier: 'free', is_active: true, max_users: 10, max_documents: 10, max_questions_per_month: 10 },
+      { id: 1, name: 'Musterschule', domain: 'musterschule.example', subscription_tier: 'free', is_active: true, max_users: 10, max_documents: 10, max_questions_per_month: 10 },
     ]);
 
     render(
       <InstitutionList onEditInstitution={jest.fn()} onCreateInstitution={jest.fn()} />,
     );
 
-    expect(await screen.findByText('BWZ Lyss')).toBeInTheDocument();
+    expect(await screen.findByText('Musterschule')).toBeInTheDocument();
   });
 
   it('shows the translated message when listInstitutions rejects with a specific code', async () => {

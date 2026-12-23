@@ -63,9 +63,9 @@ def test_maps_answers_by_question_text_not_position():
     )
     # JSON order is REVERSED vs exam position: frage1=essay(Q102), frage2=MC(Q101)
     student = {
-        "nachname": "Meyer",
-        "vorname": "Jennifer",
-        "e-mail-adresse": "j.meyer@example.ch",
+        "nachname": "Muster",
+        "vorname": "Martina",
+        "e-mail-adresse": "m.muster@example.ch",
         "begonnen": "12. Juni 2026 10:30",
         "beendet": "12. Juni 2026 11:55",
         "frage1": "Beschreibe die Kommunikation im Projekt.",
@@ -150,9 +150,9 @@ def test_mc_stem_is_prefix_of_rendered_frage_with_options():
 def test_parses_student_and_attempt_fields():
     exam = _exam([_question(1, 1, "Frage A")])
     student = {
-        "nachname": "Meyer",
-        "vorname": "Jennifer",
-        "e-mail-adresse": "j.meyer@example.ch",
+        "nachname": "Muster",
+        "vorname": "Martina",
+        "e-mail-adresse": "m.muster@example.ch",
         "begonnen": "12. Juni 2026 10:30",
         "beendet": "12. Juni 2026 11:55",
         "frage1": "Frage A",
@@ -163,10 +163,10 @@ def test_parses_student_and_attempt_fields():
     assert payload.exam_id == 1
     assert len(payload.students) == 1
     s = payload.students[0]
-    assert s.external_id == "j.meyer@example.ch"
-    assert "Jennifer" in s.display_name and "Meyer" in s.display_name
+    assert s.external_id == "m.muster@example.ch"
+    assert "Martina" in s.display_name and "Muster" in s.display_name
     a = payload.attempts[0]
-    assert a.student_external_id == "j.meyer@example.ch"
+    assert a.student_external_id == "m.muster@example.ch"
     assert a.started_at is not None
     assert a.submitted_at is not None
     assert a.source_attempt_id  # deterministic, non-empty
@@ -642,14 +642,14 @@ def sid_content_hash(exam, student):
 def test_source_attempt_id_contains_no_email(with_start):
     exam = _exam([_question(1, 1, "Frage A")])
     student = {
-        "e-mail-adresse": "jennifer.meyer@schule.ch",
+        "e-mail-adresse": "martina.muster@schule.ch",
         "frage1": "Frage A",
         "antwort1": "x",
     }
     if with_start:
         student["begonnen"] = "12. Juni 2026 10:30"
     sid = _parse([student], exam).attempts[0].source_attempt_id
-    assert "@" not in sid and "jennifer" not in sid
+    assert "@" not in sid and "martina" not in sid
     assert re.fullmatch(r"sha256:[0-9a-f]{64}", sid)
 
 
