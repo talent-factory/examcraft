@@ -4317,6 +4317,7 @@
       "security": "Sicherheit & Zuverlässigkeit"
     },
     "entries": {
+      "v1_23_0_no_passwords": "Anmeldung: ExamCraft AI speichert keine Passwörter mehr. Die Daten des früheren Logins (Passwort-Hashes, Tokens für Passwort-Reset und E-Mail-Bestätigung, alte Sitzungen) sind gelöscht. Die Anmeldung läuft wie bisher über den zentralen Login von Talent Factory.",
       "v1_22_0_multiple_choice": "Mehrfachauswahl: Der Fragetyp «Mehrfachauswahl» (2–3 richtige Antworten von 4, mit Teilpunkten) lässt sich im Wizard wieder erzeugen. Der bisherige Standard-Prompt für Einfachauswahl heisst neu «default_prompt_single_choice»; für Mehrfachauswahl gibt es einen eigenen Standard-Prompt.",
       "v1_22_0_import_dnd": "Resultate importieren: Die JSON-Datei lässt sich im Datei-Schritt per Drag & Drop ablegen.",
       "v1_22_0_team_visibility": "Dokumentenbibliothek: Karten und Kontextmenü zeigen die Team-Sichtbarkeit samt Name der Org-Unit. Im Dialog «Sichtbarkeit ändern» steht die Org-Unit-Auswahl direkt unter «Team».",

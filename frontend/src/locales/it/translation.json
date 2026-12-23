@@ -4317,6 +4317,7 @@
       "security": "Sicurezza e affidabilità"
     },
     "entries": {
+      "v1_23_0_no_passwords": "Accesso: ExamCraft AI non memorizza più alcuna password. I dati del login precedente (hash delle password, token per il ripristino della password e la conferma dell'e-mail, vecchie sessioni) sono stati eliminati. L'accesso avviene come finora tramite il login centrale di Talent Factory.",
       "v1_22_0_multiple_choice": "Scelta multipla: il tipo di domanda «Scelta multipla» (2–3 risposte corrette su 4, con punteggio parziale) può di nuovo essere generato nella procedura guidata. Il precedente prompt predefinito per la scelta singola si chiama ora «default_prompt_single_choice»; la scelta multipla ha un proprio prompt predefinito.",
       "v1_22_0_import_dnd": "Importare i risultati: il file JSON può essere trascinato nel passaggio del file con drag and drop.",
       "v1_22_0_team_visibility": "Libreria dei documenti: le schede e il menu contestuale mostrano la visibilità del team con il nome dell'unità organizzativa. Nella finestra «Modifica visibilità» la scelta dell'unità organizzativa si trova direttamente sotto «Team».",

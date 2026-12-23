@@ -9,6 +9,52 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-23
+
+### Removed
+
+- **Alter Login entfernt, Migration `ex132_drop_legacy_auth`
+  (EXAMCRAFT-132):** Die Anmeldung läuft seit 1.16.0 über tessera/Zitadel;
+  jetzt entfallen die Reste des früheren Logins. Die Migration löscht die
+  Spalten `password_hash`, `password_reset_token`, `password_reset_expires`,
+  `email_verification_token` und `email_verification_expires` der Tabelle
+  `users` sowie die Tabellen `password_reset_tokens`,
+  `email_verification_tokens` und `user_sessions`. **Destruktiv:** Das
+  Downgrade stellt nur das leere Schema wieder her. Vor dem Update ein
+  Datenbank-Backup erstellen und alle Dienste (API und Celery) gemeinsam
+  aktualisieren, weil ältere Versionen die gelöschten Spalten erwarten.
+- **Nicht mehr verwendete Umgebungsvariablen (EXAMCRAFT-132):**
+  `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`,
+  `REFRESH_TOKEN_EXPIRE_DAYS`, `GOOGLE_CLIENT_ID` und
+  `GOOGLE_CLIENT_SECRET`. `SECRET_KEY` bleibt nötig (Verschlüsselung
+  gespeicherter Zugangsdaten, z. B. Moodle-Tokens).
+- JWT-, Passwort- und Lockout-Code in `AuthService`, der Task
+  `session_cleanup`, die Skripte `zitadel_bulk_import.py` und
+  `provision_workshop_accounts.py` sowie die Abhängigkeit `passlib`
+  (EXAMCRAFT-132).
+
+### Changed
+
+- **Sofortige Konto-Löschung verlangt einen frischen Login
+  (EXAMCRAFT-132):** `DELETE /api/v1/gdpr/delete-account-now` nimmt keinen
+  Parameter `password` mehr entgegen. Die Anmeldung darf höchstens 10 Minuten
+  zurückliegen, sonst antwortet der Endpunkt mit 403 `auth_reauth_required`
+  und schreibt einen Audit-Eintrag. Die Logs nennen die Benutzer-ID statt der
+  E-Mail-Adresse.
+- **TOM-Anlage (EXAMCRAFT-132):** Der Abschnitt «Zugangskontrolle»
+  beschreibt die Anmeldung über tessera/Zitadel und die serverseitige
+  Sitzung statt Passwort-Hashes und JWT.
+- **`just stop-volumes` fragt nach (EXAMCRAFT-338):** Das Rezept löscht die
+  lokalen Daten erst nach der Eingabe `yes`. `--yes` oder
+  `EXAMCRAFT_STOP_VOLUMES_YES=1` überspringen die Rückfrage; ohne Terminal
+  und ohne diese Schalter bricht es ab.
+
+### CI
+
+- Die Tests laufen auch im Layout des öffentlichen Repositorys, in dem
+  `backend/` und `frontend/` im Root liegen (EXAMCRAFT-345). Das Zeitlimit
+  für «Test Backend» steigt von 15 auf 30 Minuten.
+
 ## [1.22.0] - 2026-12-15
 
 ### Added

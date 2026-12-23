@@ -96,6 +96,16 @@ export const resolveScreenshotSrc = (
  */
 export const RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
   {
+    version: '1.23.0',
+    date: '2026-12-23',
+    groups: [
+      {
+        kind: 'security',
+        items: [{ id: 'v1_23_0_no_passwords' }],
+      },
+    ],
+  },
+  {
     version: '1.22.0',
     date: '2026-12-15',
     groups: [
