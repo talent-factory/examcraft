@@ -8,10 +8,6 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# Build arguments
-ARG BUILD_TIMESTAMP
-ENV BUILD_TIMESTAMP=${BUILD_TIMESTAMP}
-
 # Install system dependencies
 # Note: PyMuPDF (fitz) requires mupdf libraries for PDF processing.
 # Tesseract (+ deu/eng) enables PyMuPDF OCR for scanned PDFs (TF-360).

@@ -1079,10 +1079,14 @@ def test_rag_retry_already_succeeded(test_db: Session) -> None:
     )
 
 
-def test_specula_dev_only(monkeypatch) -> None:
+@pytest.mark.parametrize("environment", ["production", None])
+def test_specula_dev_only(monkeypatch, environment) -> None:
     import api.specula_test as mod
 
-    monkeypatch.setenv("ENVIRONMENT", "production")
+    if environment is None:
+        monkeypatch.delenv("ENVIRONMENT", raising=False)
+    else:
+        monkeypatch.setenv("ENVIRONMENT", environment)
     if mod.router not in app.router.routes:
         app.include_router(mod.router)
     resp = TestClient(app, raise_server_exceptions=True).post("/api/specula-test/error")

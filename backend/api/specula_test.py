@@ -71,7 +71,7 @@ async def trigger_error():
         AppHTTPException: If not in development environment
         Exception: Test exception to be recorded on the current OTel span
     """
-    environment = os.getenv("ENVIRONMENT", "development")
+    environment = os.getenv("ENVIRONMENT")
 
     if environment != "development":
         raise AppHTTPException(
@@ -116,7 +116,7 @@ async def trigger_message():
     Raises:
         AppHTTPException: If not in development environment
     """
-    environment = os.getenv("ENVIRONMENT", "development")
+    environment = os.getenv("ENVIRONMENT")
 
     if environment != "development":
         raise AppHTTPException(
@@ -157,7 +157,7 @@ async def trigger_performance():
     Raises:
         AppHTTPException: If not in development environment
     """
-    environment = os.getenv("ENVIRONMENT", "development")
+    environment = os.getenv("ENVIRONMENT")
 
     if environment != "development":
         raise AppHTTPException(

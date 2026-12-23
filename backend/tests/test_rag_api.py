@@ -93,6 +93,13 @@ def auth_client(mock_user, mock_db):
     app.dependency_overrides.clear()
 
 
+@pytest.fixture
+def superuser_client(auth_client, mock_user):
+    """Authenticated client whose user is a superuser"""
+    mock_user.is_superuser = True
+    return auth_client
+
+
 # Unauthenticated client for public endpoints
 client = TestClient(app)
 
@@ -763,8 +770,22 @@ class TestRAGAPI:
         assert "de" in languages
         assert "en" in languages
 
-    def test_rag_service_health_healthy(self):
-        """Test RAG Service Health Check - Healthy (no auth required)"""
+    def test_rag_service_health_rejects_anonymous(self):
+        """EXAMCRAFT-8: dependency details are not public"""
+        response = client.get("/api/v1/rag/health")
+
+        assert response.status_code == 401
+        assert "components" not in response.json()
+
+    def test_rag_service_health_rejects_non_superuser(self, auth_client):
+        """EXAMCRAFT-8: a plain login is not enough"""
+        response = auth_client.get("/api/v1/rag/health")
+
+        assert response.status_code == 403
+        assert "components" not in response.json()
+
+    def test_rag_service_health_healthy(self, superuser_client):
+        """Test RAG Service Health Check - Healthy"""
 
         mock_vector_stats = {"total_chunks": 10, "embedding_model": "mock-model"}
 
@@ -780,7 +801,7 @@ class TestRAGAPI:
                 "tf": "template",
             }
 
-            response = client.get("/api/v1/rag/health")
+            response = superuser_client.get("/api/v1/rag/health")
 
         assert response.status_code == 200
         data = response.json()
@@ -792,12 +813,12 @@ class TestRAGAPI:
         assert data["components"]["rag_templates"]["template_count"] == 3
         assert "supported_features" in data
 
-    def test_rag_service_health_unhealthy(self):
+    def test_rag_service_health_unhealthy(self, superuser_client):
         """Test RAG Service Health Check - Unhealthy"""
 
         with patch("services.vector_service_factory.vector_service") as mock_vs:
             mock_vs.get_collection_stats.side_effect = Exception("Vector Service Error")
-            response = client.get("/api/v1/rag/health")
+            response = superuser_client.get("/api/v1/rag/health")
 
         assert response.status_code == 503
         data = response.json()
@@ -810,7 +831,7 @@ class TestRAGAPI:
         assert data["error_params"]["service"] == "RAG Service"
         assert isinstance(data["detail"], str)
 
-    def test_rag_service_health_claude_unavailable(self):
+    def test_rag_service_health_claude_unavailable(self, superuser_client):
         """Test RAG Service Health Check - Claude Unavailable"""
 
         mock_vector_stats = {"total_chunks": 5, "embedding_model": "mock"}
@@ -823,7 +844,7 @@ class TestRAGAPI:
             mock_rag.claude_service = None
             mock_rag.question_templates = {"mc": "template"}
 
-            response = client.get("/api/v1/rag/health")
+            response = superuser_client.get("/api/v1/rag/health")
 
         assert response.status_code == 200
         data = response.json()

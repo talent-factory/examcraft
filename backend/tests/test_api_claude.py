@@ -145,8 +145,14 @@ def test_generate_exam_endpoint_missing_topic(client, development):
         ("POST", "/api/v1/generate-exam"),
     ],
 )
-def test_endpoints_are_hidden_outside_development(client, monkeypatch, method, path):
-    monkeypatch.setenv("ENVIRONMENT", "production")
+@pytest.mark.parametrize("environment", ["production", "", None])
+def test_endpoints_are_hidden_outside_development(
+    client, monkeypatch, environment, method, path
+):
+    if environment is None:
+        monkeypatch.delenv("ENVIRONMENT", raising=False)
+    else:
+        monkeypatch.setenv("ENVIRONMENT", environment)
     service = _mock_service()
 
     with patch("main.get_claude_service", return_value=service):

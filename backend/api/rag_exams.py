@@ -36,9 +36,10 @@ from schemas.active_tasks import (
     ActiveTasksResponse,
     TaskResultResponse,
 )
-from services.translation_service import DEFAULT_LOCALE, t, get_request_locale
+from services.translation_service import t, get_request_locale
 from utils.auth_utils import (
     get_current_active_user,
+    get_current_superuser,
     require_permission,
 )
 from utils.document_visibility import (
@@ -859,9 +860,15 @@ async def get_supported_question_types():
 
 
 @router.get("/health")
-async def rag_service_health():
+async def rag_service_health(
+    request: Request,
+    current_user: User = Depends(get_current_superuser),
+):
     """
     Health check for the RAG service
+
+    **Required:** SuperUser, because the response names the embedding model,
+    the index size and the state of the dependencies (EXAMCRAFT-8).
 
     Checks:
     - RAG service status
@@ -918,12 +925,11 @@ async def rag_service_health():
         # The dict ``detail`` this used to send violates the envelope's
         # string-``detail`` rule (ADR 0005). ``status`` and ``service`` are
         # not lost — they move to ``error_params``, which is where a monitor
-        # should have been reading them anyway. No request-scoped locale is
-        # available here: the endpoint takes no ``Request`` and needs no auth.
+        # should have been reading them anyway.
         raise api_error(
             503,
             "rag_service_unhealthy",
-            DEFAULT_LOCALE,
+            get_request_locale(request, current_user),
             service="RAG Service",
             status="unhealthy",
         ) from e

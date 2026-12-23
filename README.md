@@ -312,7 +312,8 @@ just
 
 | Methode | Pfad | Beschreibung |
 |---------|------|-------------|
-| `GET` | `/health` | Health Check |
+| `GET` | `/health` | Health Check (öffentlich, nur `{"status": "ok"}`) |
+| `GET` | `/api/v1/health` | Detailstatus; Header `X-Health-Token` muss `HEALTH_CHECK_TOKEN` entsprechen, sonst 404 |
 | `POST` | `/api/v1/auth/login` | Benutzer-Login |
 | `POST` | `/api/v1/auth/register` | Benutzer-Registrierung |
 | `GET` | `/api/v1/documents` | Dokumente auflisten |

@@ -73,6 +73,29 @@ def _app_routers_registered():
         pass
 
 
+@pytest.mark.parametrize(
+    ("environment", "registered"),
+    [("development", True), ("production", False), (None, False)],
+)
+def test_public_smoke_routes_need_explicit_development(
+    monkeypatch, environment, registered
+):
+    """EXAMCRAFT-8: an unset ENVIRONMENT must not mount the public routes."""
+    if environment is None:
+        monkeypatch.delenv("ENVIRONMENT", raising=False)
+    else:
+        monkeypatch.setenv("ENVIRONMENT", environment)
+    # The app is shared and every startup appends its routers again, so only
+    # look at what this startup adds.
+    before = len(app.router.routes)
+
+    with TestClient(app):
+        added = {route.path for route in app.router.routes[before:]}
+
+    assert "/api/admin/specula-test/worker-error" in added
+    assert ("/api/specula-test/status" in added) is registered
+
+
 # ---------------------------------------------------------------------------
 # config/observability.py — instrumentation wiring + enable guard
 # ---------------------------------------------------------------------------

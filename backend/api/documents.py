@@ -746,13 +746,8 @@ async def list_documents(
 # Health check endpoint (must come before parameterized routes)
 @router.get("/health")
 async def health_check():
-    """Health check for document service"""
-    return {
-        "status": "healthy",
-        "service": "Document Upload Service",
-        "supported_formats": list(document_service.supported_formats.values()),
-        "max_file_size_mb": document_service.max_file_size // (1024 * 1024),
-    }
+    """Public liveness check without service details (EXAMCRAFT-8)."""
+    return {"status": "ok"}
 
 
 @router.get("/tags", response_model=List[DocumentTagOut])

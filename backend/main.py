@@ -5,13 +5,14 @@ AI-powered platform for automatically generating exam questions
 
 import asyncio
 
-from fastapi import FastAPI, HTTPException, Request, Depends
+from fastapi import FastAPI, Header, HTTPException, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from contextlib import asynccontextmanager
+from hmac import compare_digest
 import os
 import logging
 from dotenv import load_dotenv
@@ -448,8 +449,9 @@ async def lifespan(app: FastAPI):
         # deliverability tracking shouldn't take down exam-generation with it.
         logger.error(f"Error loading email webhooks: {e}", exc_info=True)
 
-    # Specula Smoke-Test Router (only in development), TF-868.
-    if os.getenv("ENVIRONMENT", "development") == "development":
+    # Specula Smoke-Test Router (only in development), TF-868. No default: the
+    # routes need no login, so an unset ENVIRONMENT keeps them out.
+    if os.getenv("ENVIRONMENT") == "development":
         app.include_router(specula_test.router)
 
     # SuperAdmin worker-pipeline trigger (TF-359): registered in ALL
@@ -1011,55 +1013,35 @@ async def root():
     return {
         "message": "ExamCraft AI API",
         "status": "running",
-        "version": "0.1.0",
         "docs": "/docs",
     }
 
 
 @app.get("/health")
 async def health_check():
-    """Health check endpoint with version and deployment info"""
-    from datetime import datetime
-    import tomllib
-    from pathlib import Path
-
-    # Read version from pyproject.toml
-    version = "unknown"
-    try:
-        pyproject_path = Path(__file__).parent / "pyproject.toml"
-        with open(pyproject_path, "rb") as f:
-            pyproject = tomllib.load(f)
-            version = pyproject.get("project", {}).get("version", "unknown")
-    except Exception:
-        # Fallback to default version
-        version = "0.1.0"
-
-    # Get processor type
-    processor_type = os.getenv("DOCUMENT_PROCESSOR_TYPE", "auto")
-
-    # Get actual processor in use
-    try:
-        from services.document_processors.processor_factory import document_processor
-
-        processor_class = document_processor.__class__.__name__
-    except Exception:
-        processor_class = "unknown"
-
-    # Build timestamp (set during Docker build)
-    build_timestamp = os.getenv("BUILD_TIMESTAMP", "unknown")
-
-    return {
-        "status": "healthy",
-        "service": "ExamCraft AI Backend",
-        "version": version,
-        "environment": os.getenv("ENVIRONMENT", "development"),
-        "build_timestamp": build_timestamp,
-        "processor": {"configured": processor_type, "active": processor_class},
-        "timestamp": datetime.utcnow().isoformat() + "Z",
-    }
+    """Public liveness check: no version, no dependency details (EXAMCRAFT-8)."""
+    return {"status": "ok"}
 
 
-@app.get("/api/v1/health")
+def require_health_token(
+    x_health_token: Optional[str] = Header(default=None),
+) -> None:
+    """Guard the detailed health endpoint with a shared secret (EXAMCRAFT-8).
+
+    Fail-closed: without ``HEALTH_CHECK_TOKEN`` the endpoint stays shut. All
+    rejections look the same, so a caller cannot tell whether a token is set.
+    """
+    expected = os.getenv("HEALTH_CHECK_TOKEN")
+    # .encode(): compare_digest rejects non-ASCII str with a TypeError.
+    if (
+        not expected
+        or not x_health_token
+        or not compare_digest(x_health_token.encode(), expected.encode())
+    ):
+        raise HTTPException(status_code=404, detail="Not found")
+
+
+@app.get("/api/v1/health", dependencies=[Depends(require_health_token)])
 async def api_health_check():
     """Detailed health check endpoint for production monitoring"""
     from services.vector_service_factory import vector_service
@@ -1068,7 +1050,7 @@ async def api_health_check():
 
     health_status = {
         "status": "healthy",
-        "version": os.getenv("APP_VERSION", "1.1.0"),
+        "version": os.getenv("APP_VERSION", "unknown"),
         "environment": os.getenv("ENVIRONMENT", "development"),
         "services": {},
     }
@@ -1161,20 +1143,26 @@ async def api_health_check():
     return health_status
 
 
-@app.get("/api/v1/claude/usage")
+def require_development() -> None:
+    """Hide development-only endpoints everywhere else (EXAMCRAFT-8).
+
+    Fail-closed: they need no login, so an unset ``ENVIRONMENT`` must not
+    open them. The compose files set it to ``development`` explicitly.
+    """
+    if os.getenv("ENVIRONMENT") != "development":
+        raise HTTPException(status_code=404, detail="Not found")
+
+
+@app.get("/api/v1/claude/usage", dependencies=[Depends(require_development)])
 async def get_claude_usage():
     """Get Claude API usage statistics (development only)"""
-    if os.getenv("ENVIRONMENT", "development") != "development":
-        raise HTTPException(status_code=404, detail="Not found")
     claude_service = get_claude_service()
     return claude_service.get_usage_stats()
 
 
-@app.get("/api/v1/claude/health")
+@app.get("/api/v1/claude/health", dependencies=[Depends(require_development)])
 async def get_claude_health():
     """Get Claude API health status (development only)"""
-    if os.getenv("ENVIRONMENT", "development") != "development":
-        raise HTTPException(status_code=404, detail="Not found")
     from services import llm_gateway
 
     claude_service = get_claude_service()
@@ -1192,15 +1180,17 @@ async def get_claude_health():
 
 
 # Demo endpoints for Workshop (development only)
-@app.post("/api/v1/generate-exam", response_model=ExamResponse)
+@app.post(
+    "/api/v1/generate-exam",
+    response_model=ExamResponse,
+    dependencies=[Depends(require_development)],
+)
 async def generate_exam(request: ExamRequest):
     """
     Generate an exam with AI-powered questions using Claude API
     Falls back to demo questions if Claude API is not available
     (development only - disabled in production)
     """
-    if os.getenv("ENVIRONMENT", "development") != "development":
-        raise HTTPException(status_code=404, detail="Not found")
     try:
         # Use Claude service to generate questions
         claude_service = get_claude_service()

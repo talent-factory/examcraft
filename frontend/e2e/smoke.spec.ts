@@ -95,8 +95,7 @@ test.describe('Smoke Tests - API', () => {
     expect(response.ok()).toBeTruthy();
 
     const body = await response.json();
-    expect(body).toHaveProperty('status');
-    expect(body.status).toBe('healthy');
+    expect(body).toEqual({ status: 'ok' });
   });
 
   test('should reach OpenAPI docs', async ({ request }) => {
