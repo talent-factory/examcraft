@@ -70,17 +70,39 @@ class TestNormalize:
         # tolerance for lossy codecs and colour conversion
         assert red > 150 and green < 90 and blue < 90 and alpha == 255
 
+    @pytest.mark.parametrize("mode", ["RGBA", "P"])
+    def test_keeps_transparency(self, mode):
+        buf = BytesIO()
+        source = Image.new("RGBA", (50, 50), (200, 30, 30, 0))
+        source.convert(mode).save(buf, format="PNG")
+        with Image.open(BytesIO(normalize_avatar_image(buf.getvalue()))) as img:
+            assert img.getpixel((AVATAR_SIZE // 2, AVATAR_SIZE // 2))[3] == 0
+
+    def test_crops_centre_without_distortion(self):
+        # blue bands left and right of a red centre square: only red may remain
+        source = Image.new("RGB", (600, 300), (0, 0, 255))
+        source.paste((255, 0, 0), (150, 0, 450, 300))
+        buf = BytesIO()
+        source.save(buf, format="PNG")
+        with Image.open(BytesIO(normalize_avatar_image(buf.getvalue()))) as img:
+            for x in (10, AVATAR_SIZE // 2, AVATAR_SIZE - 10):
+                assert img.getpixel((x, AVATAR_SIZE // 2)) == (255, 0, 0, 255)
+
     def test_applies_exif_orientation(self):
-        # left half red, right half blue; orientation 3 = rotated by 180 degrees
-        source = Image.new("RGB", (200, 200), (255, 0, 0))
-        source.paste((0, 0, 255), (100, 0, 200, 200))
+        # orientation 6 (phone portrait): the stored image is shown rotated by
+        # 90 degrees clockwise, so bottom left becomes top left
+        source = Image.new("RGB", (200, 200), (255, 255, 255))
+        source.paste((255, 0, 0), (0, 0, 100, 100))  # top left
+        source.paste((0, 0, 255), (0, 100, 100, 200))  # bottom left
         exif = Image.Exif()
-        exif[0x0112] = 3
+        exif[0x0112] = 6
         buf = BytesIO()
         source.save(buf, format="JPEG", exif=exif)
+        low, high = AVATAR_SIZE // 4, AVATAR_SIZE * 3 // 4
         with Image.open(BytesIO(normalize_avatar_image(buf.getvalue()))) as img:
-            left = img.getpixel((AVATAR_SIZE // 4, AVATAR_SIZE // 2))
-        assert left[2] > 200 and left[0] < 60
+            top_left, top_right = img.getpixel((low, low)), img.getpixel((high, low))
+        assert top_left[2] > 200 and top_left[0] < 60  # blue
+        assert top_right[0] > 200 and top_right[2] < 60  # red
 
     def test_animated_gif_keeps_first_frame(self):
         frames = [Image.new("RGB", (50, 50), c) for c in ((255, 0, 0), (0, 0, 255))]
