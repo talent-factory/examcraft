@@ -49,6 +49,46 @@ class TestNormalize:
         with pytest.raises(InvalidAvatarImage):
             normalize_avatar_image(b"<svg onload=alert(1)/>")
 
+    @pytest.mark.parametrize(
+        ("fmt", "mode"),
+        [
+            ("PNG", "RGBA"),
+            ("PNG", "P"),
+            ("JPEG", "RGB"),
+            ("JPEG", "CMYK"),
+            ("WEBP", "RGB"),
+            ("GIF", "P"),
+        ],
+    )
+    def test_accepts_supported_formats(self, fmt, mode):
+        buf = BytesIO()
+        Image.new("RGB", (600, 300), (200, 30, 30)).convert(mode).save(buf, format=fmt)
+        with Image.open(BytesIO(normalize_avatar_image(buf.getvalue()))) as img:
+            assert img.format == "PNG"
+            assert img.size == (AVATAR_SIZE, AVATAR_SIZE)
+            red, green, blue, alpha = img.getpixel((AVATAR_SIZE // 2, AVATAR_SIZE // 2))
+        # tolerance for lossy codecs and colour conversion
+        assert red > 150 and green < 90 and blue < 90 and alpha == 255
+
+    def test_applies_exif_orientation(self):
+        # left half red, right half blue; orientation 3 = rotated by 180 degrees
+        source = Image.new("RGB", (200, 200), (255, 0, 0))
+        source.paste((0, 0, 255), (100, 0, 200, 200))
+        exif = Image.Exif()
+        exif[0x0112] = 3
+        buf = BytesIO()
+        source.save(buf, format="JPEG", exif=exif)
+        with Image.open(BytesIO(normalize_avatar_image(buf.getvalue()))) as img:
+            left = img.getpixel((AVATAR_SIZE // 4, AVATAR_SIZE // 2))
+        assert left[2] > 200 and left[0] < 60
+
+    def test_animated_gif_keeps_first_frame(self):
+        frames = [Image.new("RGB", (50, 50), c) for c in ((255, 0, 0), (0, 0, 255))]
+        buf = BytesIO()
+        frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:])
+        with Image.open(BytesIO(normalize_avatar_image(buf.getvalue()))) as img:
+            assert img.getpixel((10, 10)) == (255, 0, 0, 255)
+
 
 class TestNormalizeLimits:
     def test_rejects_too_many_pixels_before_decoding(self, monkeypatch):
