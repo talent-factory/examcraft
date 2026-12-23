@@ -55,9 +55,9 @@ pyyaml>=6.0.2                       # YAML Configuration
 Jinja2>=3.1.0
 
 # Environment and configuration
-python-dotenv==1.0.0
+python-dotenv==1.2.2
 pydantic==2.13.4                    # pydantic-ai 1.x floor (ag-ui-protocol dep; war 2.10.3)
-pydantic-settings==2.14.1          # bumped mit pydantic (war 2.7.0)
+pydantic-settings==2.14.2          # bumped mit pydantic (war 2.7.0)
 pydantic-ai==1.0.15                 # PydanticAI for ChatBot (Gateway-Pfad: OpenAIChatModel + OpenAIProvider)
 anthropic==0.97.0                   # TF-440: Pin auf 0.79.0 (UserLocation-Symbol) war nur noetig, solange
                                      # pydantic_ai.models.anthropic (AnthropicModel/AnthropicProvider) irgendwo
@@ -125,7 +125,7 @@ PyMuPDF==1.24.14                    # Fast PDF Processing with fitz
 
 # Document Processing
 python-docx==1.1.2                  # DOCX Processing
-markdown==3.5.1                     # Markdown Processing
+markdown==3.10.2                    # Markdown Processing
 
 # Legacy/Alternative Processors (Optional)
 pypdf>=6.1.0                        # PDF Processing Fallback
