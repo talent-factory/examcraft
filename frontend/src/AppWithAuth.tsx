@@ -430,7 +430,10 @@ export const AppWithAuth: React.FC = () => {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <GenerationTasksProvider>
-          <RouterProvider router={router} />
+          {/* Without transitions a URL change renders at once. As a transition, a
+              second quick filter click would still read the old search params and
+              overwrite the first one. */}
+          <RouterProvider router={router} useTransitions={false} />
           </GenerationTasksProvider>
         </AuthProvider>
       </QueryClientProvider>

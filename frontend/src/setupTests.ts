@@ -3,6 +3,11 @@
 // expect(element).toHaveTextContent(/react/i)
 // learn more: https://github.com/testing-library/jest-dom
 import '@testing-library/jest-dom';
+import { TextEncoder } from 'util';
+
+// react-router 7 creates a TextEncoder when it is loaded. Every browser has one,
+// the jsdom version of Jest 27 does not.
+global.TextEncoder = TextEncoder as typeof global.TextEncoder;
 
 // Mock IntersectionObserver
 global.IntersectionObserver = class IntersectionObserver {

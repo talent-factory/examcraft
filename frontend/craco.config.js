@@ -55,6 +55,13 @@ module.exports = {
         '@examcraft/core': path.resolve(__dirname, 'src/lib'),
         '@examcraft/premium': premiumPath,
         '@examcraft/enterprise': enterprisePath,
+        // react-router 7 has no "production" condition in its "exports" field, so
+        // webpack would bundle the development build. Alias both entry points:
+        // a mix of the two builds would create separate React contexts.
+        ...(isProd && {
+          'react-router$': path.resolve(__dirname, 'node_modules/react-router/dist/production/index.mjs'),
+          'react-router/dom$': path.resolve(__dirname, 'node_modules/react-router/dist/production/dom-export.mjs'),
+        }),
       };
 
       // Configure module resolution to prefer .tsx over .ts for entry points
@@ -111,6 +118,9 @@ module.exports = {
         '^react-markdown$': '<rootDir>/src/__mocks__/react-markdown.js',
         '^remark-gfm$': '<rootDir>/src/__mocks__/remark-gfm.js',
         '^react-syntax-highlighter(.*)$': '<rootDir>/src/__mocks__/react-syntax-highlighter.js',
+        // react-router-dom 7 requires the subpath `react-router/dom`, which exists
+        // only in the package's "exports" field; Jest 27 does not read that field.
+        '^react-router/dom$': '<rootDir>/node_modules/react-router/dist/development/dom-export.js',
       },
     },
   },

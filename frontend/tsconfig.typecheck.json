@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "paths": {
+      "react-router/dom": ["./node_modules/react-router/dist/development/dom-export.d.ts"],
       "@examcraft/core": ["./src/lib"],
       "@examcraft/core/*": ["./src/*"]
     }
