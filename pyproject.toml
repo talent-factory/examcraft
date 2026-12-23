@@ -3,7 +3,7 @@ name = "examcraft"
 version = "1.1.0"
 description = "AI-powered exam question generation platform with PyMuPDF fast document processing"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 dependencies = [
     "fastapi>=0.117.1",
     "sqlalchemy>=2.0.43",
@@ -41,6 +41,13 @@ docs = [
 [dependency-groups]
 dev = [
     "pytest>=8.4.2",
+]
+
+[tool.uv]
+# Transitive security floor (EXAMCRAFT-347): uv otherwise keeps an older
+# transformers together with huggingface-hub 1.x.
+constraint-dependencies = [
+    "transformers>=5.25.0",
 ]
 
 [tool.uv.workspace]

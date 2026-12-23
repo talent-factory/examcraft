@@ -58,18 +58,18 @@ Jinja2>=3.1.0
 python-dotenv==1.2.2
 pydantic==2.13.4                    # pydantic-ai 1.x floor (ag-ui-protocol dep; war 2.10.3)
 pydantic-settings==2.14.2          # bumped mit pydantic (war 2.7.0)
-pydantic-ai==1.0.15                 # PydanticAI for ChatBot (Gateway-Pfad: OpenAIChatModel + OpenAIProvider)
+# Nur das OpenAI-Extra (Gateway-Pfad: OpenAIChatModel + OpenAIProvider). Das Gesamtpaket
+# pydantic-ai zieht ungenutzte Provider-SDKs mit und über mcp ein neueres uvicorn als hier gepinnt.
+# 1.107.4+ behebt CVE-2026-107295 (EXAMCRAFT-347).
+pydantic-ai-slim[openai]==1.107.12
 anthropic==0.97.0                   # TF-440: Pin auf 0.79.0 (UserLocation-Symbol) war nur noetig, solange
                                      # pydantic_ai.models.anthropic (AnthropicModel/AnthropicProvider) irgendwo
                                      # importiert wurde — der Legacy-Anthropic-Direktpfad ist jetzt vollstaendig
                                      # entfernt (kein `import anthropic`/`pydantic_ai.models.anthropic` mehr im
                                      # Code), das lazy-submodule triggert also nie mehr. `from pydantic_ai import
                                      # Agent` (Gateway-Pfad) importiert dieses Submodul nachweislich nicht mit.
-opentelemetry-api==1.43.0           # Exakter Pin: pydantic-ai-slim 1.0.15 importiert intern opentelemetry._events
-                                     # (pydantic_ai/messages.py), das Events-API/-SDK wurde in opentelemetry-api/-sdk
-                                     # 1.44.0 komplett entfernt -> ModuleNotFoundError beim Test-Collect. pydantic-ai
-                                     # deklariert nur einen offenen Floor (>=1.28.0), daher hier explizit gedeckelt.
-opentelemetry-sdk==1.43.0           # Muss mit opentelemetry-api im Lockstep bleiben (gleiches Release, s.o.)
+opentelemetry-api==1.46.1
+opentelemetry-sdk==1.46.1           # Muss mit opentelemetry-api im Lockstep bleiben (gleiches Release)
 email-validator>=2.3.0              # Email validation for Pydantic EmailStr
 
 # Security
@@ -138,7 +138,7 @@ reportlab>=4.2.0                    # PDF Generation für GradePdfExporter
 
 # Vector Database & Embeddings (Premium Features)
 qdrant-client==1.16.2             # Qdrant Vector Database Client (Premium)
-openai==1.109.1                   # OpenAI API for Embeddings (Premium; war 1.59.5)
+openai==2.54.0                    # LLM-Gateway-Client und Embeddings (pydantic-ai-slim verlangt >=2.29)
 # sentence-transformers==2.7.0      # Sentence Embeddings (Premium)
 
 numpy>=2.1.0                        # Numerische Operations (für Embeddings)
