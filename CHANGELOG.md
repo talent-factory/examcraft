@@ -26,8 +26,11 @@ and this project adheres to
 - **Nicht mehr verwendete Umgebungsvariablen (EXAMCRAFT-132):**
   `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`,
   `REFRESH_TOKEN_EXPIRE_DAYS`, `GOOGLE_CLIENT_ID` und
-  `GOOGLE_CLIENT_SECRET`. `SECRET_KEY` bleibt nötig (Verschlüsselung
-  gespeicherter Zugangsdaten, z. B. Moodle-Tokens).
+  `GOOGLE_CLIENT_SECRET`. Die Variablen erst nach dem Update entfernen:
+  Ältere Versionen starten in Produktion ohne `JWT_SECRET_KEY` nicht.
+  `SECRET_KEY` bleibt: Daraus wird der Schlüssel für gespeicherte
+  Zugangsdaten (z. B. Moodle-Tokens) abgeleitet, sofern
+  `MOODLE_TOKEN_ENCRYPTION_KEY` nicht gesetzt ist.
 - JWT-, Passwort- und Lockout-Code in `AuthService`, der Task
   `session_cleanup`, die Skripte `zitadel_bulk_import.py` und
   `provision_workshop_accounts.py` sowie die Abhängigkeit `passlib`
@@ -39,8 +42,7 @@ and this project adheres to
   (EXAMCRAFT-132):** `DELETE /api/v1/gdpr/delete-account-now` nimmt keinen
   Parameter `password` mehr entgegen. Die Anmeldung darf höchstens 10 Minuten
   zurückliegen, sonst antwortet der Endpunkt mit 403 `auth_reauth_required`
-  und schreibt einen Audit-Eintrag. Die Logs nennen die Benutzer-ID statt der
-  E-Mail-Adresse.
+  und schreibt einen Audit-Eintrag.
 - **TOM-Anlage (EXAMCRAFT-132):** Der Abschnitt «Zugangskontrolle»
   beschreibt die Anmeldung über tessera/Zitadel und die serverseitige
   Sitzung statt Passwort-Hashes und JWT.

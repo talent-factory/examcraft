@@ -4317,7 +4317,7 @@
       "security": "Sécurité et fiabilité"
     },
     "entries": {
-      "v1_23_0_no_passwords": "Connexion : ExamCraft AI n'enregistre plus aucun mot de passe. Les données de l'ancienne connexion (hachages de mots de passe, jetons de réinitialisation et de confirmation d'e-mail, anciennes sessions) ont été supprimées. La connexion passe toujours par le login central de Talent Factory.",
+      "v1_23_0_no_passwords": "Connexion : ExamCraft AI n'enregistre plus aucun mot de passe. Les données de l'ancienne connexion (hachages de mots de passe, jetons de réinitialisation du mot de passe et de confirmation de l'e-mail, anciennes sessions) ont été supprimées. La connexion passe toujours par le login central de Talent Factory.",
       "v1_22_0_multiple_choice": "Choix multiple : le type de question « Choix multiple » (2 à 3 réponses correctes sur 4, avec points partiels) peut de nouveau être généré dans l'assistant. L'ancien prompt par défaut pour le choix unique s'appelle désormais « default_prompt_single_choice » ; le choix multiple dispose de son propre prompt par défaut.",
       "v1_22_0_import_dnd": "Importer les résultats : le fichier JSON peut être déposé par glisser-déposer à l'étape du fichier.",
       "v1_22_0_team_visibility": "Bibliothèque de documents : les cartes et le menu contextuel affichent la visibilité d'équipe avec le nom de l'unité organisationnelle. Dans la boîte de dialogue « Modifier la visibilité », le choix de l'unité organisationnelle se trouve directement sous « Équipe ».",
