@@ -157,9 +157,12 @@ describe('RolePermissionsEditor', () => {
       expect(screen.getByRole('button', { name: 'Speichern' })).toBeDisabled();
     }
 
-    fireEvent.change(nameField, { target: { value: 'ilias' } });
-    expect(nameField).toHaveAttribute('aria-invalid', 'false');
-    expect(screen.getByRole('button', { name: 'Speichern' })).not.toBeDisabled();
+    // Second value: every allowed character class at the maximum length.
+    for (const valid of ['ilias', 'ec81_max-'.padEnd(50, '0')]) {
+      fireEvent.change(nameField, { target: { value: valid } });
+      expect(nameField).toHaveAttribute('aria-invalid', 'false');
+      expect(screen.getByRole('button', { name: 'Speichern' })).not.toBeDisabled();
+    }
   });
 
   it('renders admin_role_invalid_name when the backend rejects the name', async () => {
