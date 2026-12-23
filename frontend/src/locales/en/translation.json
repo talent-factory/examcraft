@@ -1880,6 +1880,7 @@
       "fieldDisplayName": "Display name",
       "fieldDescription": "Description",
       "fieldPermissions": "Permissions",
+      "nameFormatHint": "Only lowercase letters (a–z), digits, '-' and '_', at most 50 characters.",
       "nameLockedHint": "Name cannot be changed after the role has been created.",
       "btnSave": "Save",
       "btnSaving": "Saving..."
@@ -3389,6 +3390,7 @@
     "admin_role_create_failed": "Failed to create role.",
     "admin_role_delete_failed": "Failed to delete role.",
     "admin_role_has_users": "Role is still assigned to {{count}} user(s)",
+    "admin_role_invalid_name": "Invalid role name: use 1 to 50 characters from lowercase letters (a–z), digits, '-' and '_'.",
     "admin_role_is_system": "System roles cannot be deleted",
     "admin_role_not_found": "Role not found",
     "admin_role_remove_failed": "Failed to remove the role",

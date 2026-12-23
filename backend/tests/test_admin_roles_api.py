@@ -345,6 +345,30 @@ def test_create_role_rejects_unknown_permission(client_superuser):
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "name", ["ILIAS", "ec81 role", "ec81-rölle", "ec81-role\n", "", "a" * 51]
+)
+def test_create_role_rejects_invalid_name(client_superuser, test_db, name):
+    """EXAMCRAFT-81: a specific error_code, not the generic validation_error."""
+    response = client_superuser.post(
+        "/api/admin/roles",
+        json={"name": name, "display_name": "Invalid", "permissions": []},
+    )
+    assert response.status_code == 422
+    assert response.json()["error_code"] == "admin_role_invalid_name"
+    assert test_db.query(Role).filter(Role.name == name).first() is None
+
+
+def test_create_role_accepts_name_with_max_length(client_superuser):
+    name = "ec81_max-".ljust(50, "0")
+    response = client_superuser.post(
+        "/api/admin/roles",
+        json={"name": name, "display_name": "Max", "permissions": []},
+    )
+    assert response.status_code == 201
+    assert response.json()["name"] == name
+
+
 def test_create_role_rejects_duplicate_name(client_superuser, test_db):
     """Test that POST /api/admin/roles rejects duplicate role names."""
     existing = Role(

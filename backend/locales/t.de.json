@@ -24,6 +24,7 @@
     "admin_transfer_audit_failed": "Benutzer-Transfer fehlgeschlagen — Audit-Log konnte nicht geschrieben werden",
     "admin_unknown_permissions": "Unbekannte Permission(s): %{permissions}",
     "admin_role_already_exists": "Rolle '%{name}' existiert bereits",
+    "admin_role_invalid_name": "Ungültiger Rollenname: Erlaubt sind 1 bis 50 Zeichen aus Kleinbuchstaben (a–z), Ziffern, «-» und «_».",
     "admin_role_is_system": "Systemrollen können nicht gelöscht werden",
     "admin_role_has_users": "Rolle ist noch %{count} Benutzer(n) zugewiesen",
     "impersonation_self_not_allowed": "Selbst-Impersonation ist nicht möglich",

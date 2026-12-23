@@ -141,6 +141,65 @@ describe('RolePermissionsEditor', () => {
     expect(mockedService.create).not.toHaveBeenCalled();
   });
 
+  // EXAMCRAFT-81
+  it('create mode: explains the name format and blocks saving an invalid name', async () => {
+    renderEditor();
+
+    const nameField = await screen.findByLabelText('Name');
+    await screen.findByRole('checkbox', { name: /Organisationseinheiten verwalten/ });
+    expect(screen.getByText(/^Nur Kleinbuchstaben/)).toBeInTheDocument();
+    expect(nameField).toHaveAttribute('aria-invalid', 'false');
+
+    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'ILIAS' } });
+    for (const invalid of ['ILIAS', 'ilias export', 'a'.repeat(51)]) {
+      fireEvent.change(nameField, { target: { value: invalid } });
+      expect(nameField).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+    }
+
+    fireEvent.change(nameField, { target: { value: 'ilias' } });
+    expect(nameField).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.getByRole('button', { name: 'Speichern' })).not.toBeDisabled();
+  });
+
+  it('renders admin_role_invalid_name when the backend rejects the name', async () => {
+    mockedService.create.mockRejectedValueOnce(
+      new ApiError({
+        kind: 'validation',
+        status: 422,
+        message: 'ROHER BACKEND-TEXT',
+        detail: 'ROHER BACKEND-TEXT',
+        errorCode: 'admin_role_invalid_name',
+      }),
+    );
+    renderEditor();
+
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'ilias' } });
+    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'ILIAS' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+
+    expect(await screen.findByText(/^Ungültiger Rollenname/)).toBeInTheDocument();
+    expect(screen.queryByText('ROHER BACKEND-TEXT')).not.toBeInTheDocument();
+  });
+
+  it('edit mode: a legacy name that breaks the format does not block saving', async () => {
+    renderEditor({
+      role: {
+        id: 2,
+        name: 'Legacy Role',
+        display_name: 'Legacy',
+        description: null,
+        permissions: [],
+        is_system_role: false,
+        created_at: '2026-08-10T00:00:00Z',
+      },
+    });
+
+    await screen.findByRole('checkbox', { name: /Organisationseinheiten verwalten/ });
+    expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.getByRole('button', { name: 'Speichern' })).not.toBeDisabled();
+  });
+
   it('edit mode on a system role: name field is disabled, permissions remain editable', async () => {
     renderEditor({
       role: {

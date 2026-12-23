@@ -28,6 +28,9 @@ import { RolesService } from '../../services/rolesService';
 import { appErrorFromApiError, translateError } from '../../errors';
 import { RoleOut, PermissionOut } from '../../types/role';
 
+// Keep in sync with _ROLE_NAME_PATTERN in core/backend/api/admin.py.
+const ROLE_NAME_PATTERN = /^[a-z0-9_-]{1,50}$/;
+
 interface RolePermissionsEditorProps {
   open: boolean;
   role: RoleOut | null;
@@ -51,6 +54,10 @@ const RolePermissionsEditor: React.FC<RolePermissionsEditorProps> = ({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Create mode only: an existing role's name is locked, so a name that breaks
+  // the rule must not block editing that role.
+  const nameInvalid = !isEdit && name !== '' && !ROLE_NAME_PATTERN.test(name);
 
   const loadPermissions = useCallback(async () => {
     try {
@@ -114,9 +121,9 @@ const RolePermissionsEditor: React.FC<RolePermissionsEditorProps> = ({
       }
       onSaved();
     } catch (e) {
-      // On 409 (duplicate) / 422 (unknown permission) the backend sends a
-      // specific error_code (admin_role_already_exists,
-      // admin_unknown_permissions) — rendered translated instead of the
+      // On 409 (duplicate) / 422 (invalid name, unknown permission) the backend
+      // sends a specific error_code (admin_role_already_exists,
+      // admin_role_invalid_name, admin_unknown_permissions) — rendered translated instead of the
       // generic fallback, but never as ApiError.detail (TF-772 PR 7).
       setError(
         isEdit
@@ -153,7 +160,8 @@ const RolePermissionsEditor: React.FC<RolePermissionsEditorProps> = ({
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={isEdit}
-            helperText={isEdit ? t('admin.roles.nameLockedHint') : undefined}
+            error={nameInvalid}
+            helperText={t(isEdit ? 'admin.roles.nameLockedHint' : 'admin.roles.nameFormatHint')}
             fullWidth
           />
           <TextField
@@ -203,7 +211,7 @@ const RolePermissionsEditor: React.FC<RolePermissionsEditorProps> = ({
         <Button
           onClick={handleSave}
           variant="contained"
-          disabled={saving || !name || !displayName}
+          disabled={saving || !name || nameInvalid || !displayName}
         >
           {saving ? t('admin.roles.btnSaving') : t('admin.roles.btnSave')}
         </Button>

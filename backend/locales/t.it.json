@@ -24,6 +24,7 @@
     "admin_transfer_audit_failed": "Trasferimento utente fallito — impossibile scrivere il log di audit",
     "admin_unknown_permissions": "Permessi sconosciuti: %{permissions}",
     "admin_role_already_exists": "Il ruolo '%{name}' esiste già",
+    "admin_role_invalid_name": "Nome del ruolo non valido: da 1 a 50 caratteri tra lettere minuscole (a–z), cifre, '-' e '_'.",
     "admin_role_is_system": "I ruoli di sistema non possono essere eliminati",
     "admin_role_has_users": "Il ruolo è ancora assegnato a %{count} utente/i",
     "impersonation_self_not_allowed": "L'auto-impersonazione non è possibile",

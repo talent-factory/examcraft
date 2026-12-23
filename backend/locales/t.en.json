@@ -24,6 +24,7 @@
     "admin_transfer_audit_failed": "User transfer failed — audit log could not be written",
     "admin_unknown_permissions": "Unknown permission(s): %{permissions}",
     "admin_role_already_exists": "Role '%{name}' already exists",
+    "admin_role_invalid_name": "Invalid role name: use 1 to 50 characters from lowercase letters (a–z), digits, '-' and '_'.",
     "admin_role_is_system": "System roles cannot be deleted",
     "admin_role_has_users": "Role is still assigned to %{count} user(s)",
     "impersonation_self_not_allowed": "Self-impersonation is not possible",

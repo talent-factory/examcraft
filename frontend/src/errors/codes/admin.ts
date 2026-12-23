@@ -27,6 +27,7 @@
  * `ApiError.detail`. PR 7 registers the four and adds three fallbacks for the
  * role operations: `admin_role_create_failed`, `admin_role_update_failed`,
  * `admin_role_delete_failed`. The role list reuses `admin_roles_load_failed`.
+ * `admin_role_invalid_name` (POST `/roles`) followed with EXAMCRAFT-81.
  *
  * FRONTEND-ONLY FALLBACKS — thirteen of the codes below have no backend
  * counterpart, because `admin.py` (like `auth.py`, unlike `documents.py`)
@@ -76,6 +77,7 @@ export const ADMIN_ERROR_CODES = [
   'admin_role_create_failed',
   'admin_role_delete_failed',
   'admin_role_has_users',
+  'admin_role_invalid_name',
   'admin_role_is_system',
   'admin_role_not_found',
   'admin_role_remove_failed',

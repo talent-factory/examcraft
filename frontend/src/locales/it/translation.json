@@ -1880,6 +1880,7 @@
       "fieldDisplayName": "Nome visualizzato",
       "fieldDescription": "Descrizione",
       "fieldPermissions": "Permessi",
+      "nameFormatHint": "Solo lettere minuscole (a–z), cifre, '-' e '_', al massimo 50 caratteri.",
       "nameLockedHint": "Il nome non può più essere modificato dopo la creazione del ruolo.",
       "btnSave": "Salva",
       "btnSaving": "Salvataggio..."
@@ -3389,6 +3390,7 @@
     "admin_role_create_failed": "Impossibile creare il ruolo.",
     "admin_role_delete_failed": "Impossibile eliminare il ruolo.",
     "admin_role_has_users": "Il ruolo è ancora assegnato a {{count}} utente/i",
+    "admin_role_invalid_name": "Nome del ruolo non valido: da 1 a 50 caratteri tra lettere minuscole (a–z), cifre, '-' e '_'.",
     "admin_role_is_system": "I ruoli di sistema non possono essere eliminati",
     "admin_role_not_found": "Ruolo non trovato",
     "admin_role_remove_failed": "Impossibile rimuovere il ruolo",

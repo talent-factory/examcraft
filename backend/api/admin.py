@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from typing import Optional, List
 import logging
 import os
+import re
 
 from database import get_db
 from middleware.rate_limit import ImpersonationRateLimiter
@@ -185,7 +186,9 @@ class PermissionResponse(BaseModel):
 class CreateRoleRequest(BaseModel):
     """Request body for creating a new role (TF-603)."""
 
-    name: str = Field(..., min_length=1, max_length=50, pattern="^[a-z0-9_-]+$")
+    # Format is checked in the handler (_validate_role_name): a Field constraint
+    # would answer with the generic ``validation_error`` (EXAMCRAFT-81).
+    name: str
     display_name: str = Field(..., min_length=1, max_length=100)
     description: Optional[str] = None
     permissions: List[str] = Field(default_factory=list)
@@ -1177,6 +1180,16 @@ def _validate_known_permissions(permissions: List[str], locale: str = "de") -> N
         )
 
 
+# Keep in sync with ROLE_NAME_PATTERN in RolePermissionsEditor.tsx.
+_ROLE_NAME_PATTERN = re.compile(r"[a-z0-9_-]{1,50}")
+
+
+def _validate_role_name(name: str, locale: str = "de") -> None:
+    # fullmatch, not match with "$": the latter accepts a trailing newline.
+    if not _ROLE_NAME_PATTERN.fullmatch(name):
+        raise api_error(422, "admin_role_invalid_name", locale)
+
+
 @router.get("/roles", response_model=List[RoleResponse])
 async def list_roles(
     request: Request,
@@ -1225,6 +1238,7 @@ async def create_role(
 ):
     """Creates a new role (superuser only). See TF-603 design doc."""
     locale = get_request_locale(request, current_user)
+    _validate_role_name(role_data.name, locale)
     _validate_known_permissions(role_data.permissions, locale)
 
     existing = db.query(Role).filter(Role.name == role_data.name).first()

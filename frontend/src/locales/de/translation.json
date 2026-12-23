@@ -1880,6 +1880,7 @@
       "fieldDisplayName": "Anzeigename",
       "fieldDescription": "Beschreibung",
       "fieldPermissions": "Berechtigungen",
+      "nameFormatHint": "Nur Kleinbuchstaben (a–z), Ziffern, «-» und «_», höchstens 50 Zeichen.",
       "nameLockedHint": "Name kann nach dem Anlegen nicht mehr geändert werden.",
       "btnSave": "Speichern",
       "btnSaving": "Speichert..."
@@ -3389,6 +3390,7 @@
     "admin_role_create_failed": "Rolle konnte nicht erstellt werden.",
     "admin_role_delete_failed": "Rolle konnte nicht gelöscht werden.",
     "admin_role_has_users": "Rolle ist noch {{count}} Benutzer(n) zugewiesen",
+    "admin_role_invalid_name": "Ungültiger Rollenname: Erlaubt sind 1 bis 50 Zeichen aus Kleinbuchstaben (a–z), Ziffern, «-» und «_».",
     "admin_role_is_system": "Systemrollen können nicht gelöscht werden",
     "admin_role_not_found": "Rolle nicht gefunden",
     "admin_role_remove_failed": "Rolle konnte nicht entfernt werden",
