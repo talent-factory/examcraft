@@ -22,6 +22,7 @@ from main import app
 from models.auth import AuditLog, Institution, User, UserStatus
 from tests.conftest import login_headers as _login_headers
 from services.question_version_service import create_question
+from services.translation_service import t
 
 client = TestClient(app)
 
@@ -120,6 +121,14 @@ def gdpr_test_user(db):
     return user
 
 
+@pytest.fixture
+def linked_gdpr_user(gdpr_test_user, db):
+    """Konto mit ``zitadel_sub``: Voraussetzung für einen Löschantrag."""
+    gdpr_test_user.zitadel_sub = "sub-gdpr-linked"
+    db.commit()
+    return gdpr_test_user
+
+
 @pytest.fixture(autouse=True)
 def _zitadel_delete_mocked():
     """Zitadel-Löschung mocken: das Test-Konto hat eine ``zitadel_sub``."""
@@ -172,8 +181,8 @@ def test_export_data_marks_zitadel_profile_unavailable_on_error(
     _assert_export_audit_marker(test_db, gdpr_test_user.id, ["zitadel_profile"])
 
 
-def test_request_deletion_returns_200_and_sets_schedule(test_client, gdpr_test_user):
-    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+def test_request_deletion_returns_200_and_sets_schedule(test_client, linked_gdpr_user):
+    headers = _login_headers(test_client, linked_gdpr_user.email, "testpassword123")
 
     response = test_client.post("/api/v1/gdpr/request-deletion", headers=headers)
 
@@ -184,8 +193,8 @@ def test_request_deletion_returns_200_and_sets_schedule(test_client, gdpr_test_u
     assert "deletion_date" in data
 
 
-def test_request_deletion_twice_returns_400(test_client, gdpr_test_user):
-    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+def test_request_deletion_twice_returns_400(test_client, linked_gdpr_user):
+    headers = _login_headers(test_client, linked_gdpr_user.email, "testpassword123")
 
     first = test_client.post("/api/v1/gdpr/request-deletion", headers=headers)
     assert first.status_code == 200
@@ -194,8 +203,85 @@ def test_request_deletion_twice_returns_400(test_client, gdpr_test_user):
     assert second.status_code == 400
 
 
-def test_cancel_deletion_returns_200(test_client, gdpr_test_user):
+# Im Runbook als Suchbegriff für den Betrieb dokumentiert.
+REFUSAL_MARKER = "Account deletion refused (missing zitadel_sub)"
+
+
+def _assert_refused_without_sub(response, db, user_id, action):
+    assert response.status_code == 409
+    body = response.json()
+    assert body["error_code"] == "gdpr_deletion_account_not_linked"
+    assert body["detail"] == t("gdpr_deletion_account_not_linked", "fr")
+
+    db.expire_all()
+    assert db.get(User, user_id) is not None
+    entry = db.query(AuditLog).filter_by(user_id=user_id, action=action).one()
+    assert entry.status == "failure"
+    assert entry.error_message == "Account has no zitadel_sub"
+    assert entry.resource_id == str(user_id)
+
+
+@pytest.mark.parametrize("sub", [None, ""])
+def test_request_deletion_without_sub_is_refused(test_client, gdpr_test_user, db, sub):
+    """Ohne ``zitadel_sub`` wird keine Löschung zugesagt, die nie läuft."""
+    gdpr_test_user.zitadel_sub = sub
+    gdpr_test_user.preferred_language = "fr"
+    db.commit()
+    user_id = gdpr_test_user.id
     headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    with patch("api.gdpr.logger") as log:
+        response = test_client.post("/api/v1/gdpr/request-deletion", headers=headers)
+
+    _assert_refused_without_sub(response, db, user_id, "deletion_requested")
+    assert REFUSAL_MARKER in log.critical.call_args.args[0]
+    user = db.get(User, user_id)
+    assert user.deletion_requested_at is None
+    assert user.scheduled_deletion_date is None
+
+
+def test_request_deletion_without_sub_wins_over_already_pending(
+    test_client, gdpr_test_user, db
+):
+    """Ein Altantrag ohne ``zitadel_sub`` erhält den eindeutigen Fehler und
+    bleibt für den Sweep vorgemerkt."""
+    from datetime import datetime, timedelta, timezone
+
+    gdpr_test_user.deletion_requested_at = datetime.now(timezone.utc)
+    gdpr_test_user.scheduled_deletion_date = datetime.now(timezone.utc) + timedelta(
+        days=30
+    )
+    db.commit()
+    user_id = gdpr_test_user.id
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.post("/api/v1/gdpr/request-deletion", headers=headers)
+
+    assert response.status_code == 409
+    assert response.json()["error_code"] == "gdpr_deletion_account_not_linked"
+    db.expire_all()
+    user = db.get(User, user_id)
+    assert user.deletion_requested_at is not None
+    assert user.scheduled_deletion_date is not None
+
+
+def test_refusal_without_sub_survives_failed_audit_write(test_client, gdpr_test_user):
+    """Scheitert der Audit-Eintrag, bleibt es beim 409 und das Log meldet beides."""
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    with (
+        patch("api.gdpr.AuditService.log_action", return_value=None),
+        patch("api.gdpr.logger") as log,
+    ):
+        response = test_client.post("/api/v1/gdpr/request-deletion", headers=headers)
+
+    assert response.status_code == 409
+    assert REFUSAL_MARKER in log.critical.call_args.args[0]
+    assert "could not be written" in log.error.call_args.args[0]
+
+
+def test_cancel_deletion_returns_200(test_client, linked_gdpr_user):
+    headers = _login_headers(test_client, linked_gdpr_user.email, "testpassword123")
     test_client.post("/api/v1/gdpr/request-deletion", headers=headers)
 
     response = test_client.post("/api/v1/gdpr/cancel-deletion", headers=headers)
@@ -306,25 +392,46 @@ def test_delete_account_now_success(test_client, gdpr_test_user, db):
     assert db.get(User, user_id) is None
 
 
-def test_delete_account_now_returns_500_without_zitadel_sub(
-    test_client, gdpr_test_user, db
-):
-    """Ohne ``zitadel_sub`` bricht die Löschung ab, das Konto bleibt bestehen."""
+def test_delete_account_now_without_sub_is_refused(test_client, gdpr_test_user, db):
+    """Der Fehler kommt vor der Anmeldeprüfung: ohne ``zitadel_sub`` ist keine
+    frische Anmeldung möglich, ``auth_reauth_required`` wäre eine Sackgasse."""
     gdpr_test_user.zitadel_sub = None
+    gdpr_test_user.preferred_language = "fr"
     db.commit()
-    headers = _fresh_login_headers(db, gdpr_test_user)
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
     user_id = gdpr_test_user.id
 
-    response = test_client.request(
-        "DELETE",
-        "/api/v1/gdpr/delete-account-now",
-        headers=headers,
-    )
+    with patch("api.gdpr.logger") as log:
+        response = test_client.request(
+            "DELETE",
+            "/api/v1/gdpr/delete-account-now",
+            headers=headers,
+        )
 
-    assert response.status_code == 500
-    assert response.json()["error_code"] == "gdpr_deletion_failed"
-    db.expire_all()
-    assert db.get(User, user_id) is not None
+    _assert_refused_without_sub(response, db, user_id, "account_deleted_immediately")
+    assert REFUSAL_MARKER in log.critical.call_args.args[0]
+
+
+def test_delete_account_now_missing_sub_from_service_is_refused(
+    test_client, linked_gdpr_user, db
+):
+    """Meldet erst der Löschservice die fehlende ``zitadel_sub``, gilt derselbe
+    Fehler statt des Zitadel-Ausfall-Zweigs."""
+    from services.zitadel_user_service import ZitadelMissingSubError
+
+    linked_gdpr_user.preferred_language = "fr"
+    db.commit()
+    headers = _fresh_login_headers(db, linked_gdpr_user)
+    user_id = linked_gdpr_user.id
+
+    with patch(
+        "api.gdpr.delete_user_and_gdpr_data", side_effect=ZitadelMissingSubError("x")
+    ):
+        response = test_client.delete(
+            "/api/v1/gdpr/delete-account-now", headers=headers
+        )
+
+    _assert_refused_without_sub(response, db, user_id, "account_deleted_immediately")
 
 
 def test_delete_account_now_returns_500_when_fail_closed_audit_log_fails(
@@ -545,10 +652,10 @@ def test_export_data_returns_500_on_unexpected_error(
 
 
 def test_request_deletion_returns_500_on_unexpected_error(
-    test_client, gdpr_test_user, db, monkeypatch
+    test_client, linked_gdpr_user, db, monkeypatch
 ):
     # Login itself calls db.commit(), so patch only after authenticating.
-    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+    headers = _login_headers(test_client, linked_gdpr_user.email, "testpassword123")
 
     def failing_commit():
         raise RuntimeError("commit boom")
@@ -562,9 +669,9 @@ def test_request_deletion_returns_500_on_unexpected_error(
 
 
 def test_cancel_deletion_returns_500_on_unexpected_error(
-    test_client, gdpr_test_user, db, monkeypatch
+    test_client, linked_gdpr_user, db, monkeypatch
 ):
-    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+    headers = _login_headers(test_client, linked_gdpr_user.email, "testpassword123")
     test_client.post("/api/v1/gdpr/request-deletion", headers=headers)
 
     def failing_commit():
@@ -579,7 +686,7 @@ def test_cancel_deletion_returns_500_on_unexpected_error(
 
 
 def test_delete_account_now_returns_500_on_unexpected_non_runtime_error(
-    test_client, gdpr_test_user, db, monkeypatch
+    test_client, linked_gdpr_user, db, monkeypatch
 ):
     """Der generische `except Exception`-Fallback (nicht der Fail-Closed-
     RuntimeError-Pfad, siehe test_delete_account_now_returns_500_when_fail_closed_audit_log_fails
@@ -592,7 +699,7 @@ def test_delete_account_now_returns_500_on_unexpected_non_runtime_error(
         "delete_user_and_gdpr_data",
         lambda *a, **k: (_ for _ in ()).throw(ValueError("unexpected boom")),
     )
-    headers = _fresh_login_headers(db, gdpr_test_user)
+    headers = _fresh_login_headers(db, linked_gdpr_user)
 
     response = test_client.request(
         "DELETE",
@@ -627,6 +734,7 @@ def test_delete_account_now_zitadel_failure_keeps_user(
         )
 
     assert response.status_code == 500
+    assert response.json()["error_code"] == "gdpr_deletion_failed"
     test_db.expire_all()
     assert test_db.get(User, user_id) is not None
 

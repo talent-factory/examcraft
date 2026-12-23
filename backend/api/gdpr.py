@@ -31,6 +31,7 @@ from starlette.concurrency import run_in_threadpool
 
 from services.zitadel_user_service import (
     ZitadelError,
+    ZitadelMissingSubError,
     ZitadelTransientError,
     fetch_zitadel_profile,
 )
@@ -377,6 +378,42 @@ async def export_user_data(
         raise api_error(500, "gdpr_export_failed", locale)
 
 
+def _refuse_deletion_without_sub(
+    db: Session, user_id: int, action: str, request: Request, locale: str
+) -> HTTPException:
+    """Protokolliert die Ablehnung und liefert den Fehler für ein Konto ohne
+    ``zitadel_sub``.
+
+    Ein neu abgelehnter Antrag erreicht den Sweep nicht. Log-Marker und
+    Audit-Eintrag sind deshalb die Spur, über die der Betrieb das Konto manuell
+    klären kann (Art. 17 DSGVO). Bereits vorgemerkte Altanträge bleiben im Sweep.
+    ``critical`` wie im Sweep (tasks/gdpr_tasks.py) für denselben Zustand: die
+    Meldung kommt hier nur einmal, nicht täglich.
+    """
+    logger.critical(
+        "Account deletion refused (missing zitadel_sub) for user %s: "
+        "manual clarification required",
+        user_id,
+    )
+    audit_entry = AuditService.log_action(
+        db=db,
+        action=action,
+        status=AuditService.STATUS_FAILURE,
+        user_id=user_id,
+        resource_type=AuditService.RESOURCE_USER,
+        resource_id=str(user_id),
+        error_message="Account has no zitadel_sub",
+        request=request,
+    )
+    if audit_entry is None:
+        logger.error(
+            "Audit entry for refused account deletion (missing zitadel_sub) "
+            "could not be written for user %s",
+            user_id,
+        )
+    return api_error(409, "gdpr_deletion_account_not_linked", locale)
+
+
 @router.post("/request-deletion")
 async def request_account_deletion(
     background_tasks: BackgroundTasks,
@@ -392,12 +429,23 @@ async def request_account_deletion(
     Initiates a 30-day grace period before permanent deletion.
     User can cancel deletion within this period.
 
+    Accounts without ``zitadel_sub`` are refused with 409
+    ``gdpr_deletion_account_not_linked``: the scheduled deletion could never
+    be carried out for them.
+
     Returns:
         Confirmation message with deletion date
     """
     locale = get_request_locale(request, current_user)
     try:
         logger.info(f"Account deletion requested by user: {current_user.email}")
+
+        # Vor der Pending-Prüfung: auch ein Altantrag ohne ``zitadel_sub``
+        # kann nicht ausgeführt werden und soll den eindeutigen Fehler sehen.
+        if not current_user.zitadel_sub:
+            raise _refuse_deletion_without_sub(
+                db, current_user.id, "deletion_requested", request, locale
+            )
 
         # Check if deletion is already pending
         if (
@@ -520,6 +568,9 @@ async def delete_account_immediately(
     ``auth_reauth_required`` (the client sends the user through
     ``/api/v1/auth/login?reauth=true`` first).
 
+    Accounts without ``zitadel_sub`` are refused with 409
+    ``gdpr_deletion_account_not_linked``, regardless of the login age.
+
     Returns:
         Confirmation message
     """
@@ -528,6 +579,13 @@ async def delete_account_immediately(
         logger.warning(
             f"Immediate account deletion requested by user: {current_user.id}"
         )
+
+        # Vor dem Step-up: ohne ``zitadel_sub`` scheitert die erneute Anmeldung
+        # (``account_not_migrated``), das Konto sähe den Fehler sonst nie.
+        if not current_user.zitadel_sub:
+            raise _refuse_deletion_without_sub(
+                db, current_user.id, "account_deleted_immediately", request, locale
+            )
 
         login_session = session_service.get_active_session(db, session_token)
         if login_session is None:
@@ -570,6 +628,15 @@ async def delete_account_immediately(
 
     except HTTPException:
         raise
+    except ZitadelMissingSubError:
+        # Absicherung, falls die ``zitadel_sub`` erst nach der Prüfung oben
+        # wegfällt. Unterklasse von ZitadelError, daher vor dem Zweig unten:
+        # kein Zitadel-Ausfall, erneut versuchen hilft nicht.
+        user_id = current_user.id
+        db.rollback()
+        raise _refuse_deletion_without_sub(
+            db, user_id, "account_deleted_immediately", request, locale
+        )
     except (ZitadelError, ZitadelTransientError) as e:
         # Zitadel-User nicht löschbar: lokal wurde nichts gelöscht, der User
         # kann es später erneut versuchen. Eigener Marker, damit On-Call das

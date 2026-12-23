@@ -179,6 +179,7 @@
     "gdpr_no_pending_deletion": "Aucune demande de suppression en attente",
     "gdpr_cancellation_failed": "Échec de l'annulation de la demande de suppression",
     "gdpr_deletion_failed": "Échec de la suppression du compte",
+    "gdpr_deletion_account_not_linked": "Ton compte ne peut pas être supprimé automatiquement, car il n'est pas lié au service de connexion. Contacte le support pour que nous le supprimions manuellement.",
     "billing_service_not_configured": "Le service de paiement n'est pas configuré. Contacte le support.",
     "billing_no_institution": "L'utilisateur doit être associé à une institution",
     "billing_already_subscribed": "Ton institution a déjà un abonnement actif. Utilise la page de gestion pour changer de plan.",

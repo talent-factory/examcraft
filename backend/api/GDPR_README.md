@@ -54,7 +54,7 @@ curl -X GET "http://localhost:8000/api/v1/gdpr/export-data" \
 
 **Endpoint:** `POST /api/v1/gdpr/request-deletion`
 
-**Description:** Initiates account deletion with a 30-day grace period. User can cancel within this period.
+**Description:** Initiates account deletion with a 30-day grace period. User can cancel within this period. Accounts without a linked login (`zitadel_sub` missing) are refused with `409 gdpr_deletion_account_not_linked`, because the scheduled deletion could never be carried out; support has to delete them manually.
 
 **Example Request:**
 ```bash
@@ -98,7 +98,7 @@ curl -X POST "http://localhost:8000/api/v1/gdpr/cancel-deletion" \
 
 **Endpoint:** `DELETE /api/v1/gdpr/delete-account-now`
 
-**Description:** Immediately deletes the account. Requires a fresh IdP login (at most 10 minutes old); otherwise `403 auth_reauth_required` and the client sends the user through `/api/v1/auth/login?reauth=true`. **This action is irreversible!**
+**Description:** Immediately deletes the account. Requires a fresh IdP login (at most 10 minutes old); otherwise `403 auth_reauth_required` and the client sends the user through `/api/v1/auth/login?reauth=true`. Accounts without a linked login (`zitadel_sub` missing) are refused with `409 gdpr_deletion_account_not_linked`. **This action is irreversible!**
 
 **Example Request:**
 ```bash

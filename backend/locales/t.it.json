@@ -179,6 +179,7 @@
     "gdpr_no_pending_deletion": "Nessuna richiesta di eliminazione in attesa",
     "gdpr_cancellation_failed": "Impossibile annullare la richiesta di eliminazione",
     "gdpr_deletion_failed": "Eliminazione dell'account fallita",
+    "gdpr_deletion_account_not_linked": "Il tuo account non può essere eliminato automaticamente perché manca il collegamento al servizio di accesso. Contatta il supporto affinché possiamo eliminarlo manualmente.",
     "billing_service_not_configured": "Il servizio di pagamento non è configurato. Contatta il supporto.",
     "billing_no_institution": "L'utente deve essere associato a un'istituzione",
     "billing_already_subscribed": "La tua istituzione ha già un abbonamento attivo. Usa la pagina di gestione per cambiare piano.",

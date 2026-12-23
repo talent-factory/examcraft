@@ -179,6 +179,7 @@
     "gdpr_no_pending_deletion": "No pending deletion request found",
     "gdpr_cancellation_failed": "Failed to cancel deletion request",
     "gdpr_deletion_failed": "Account deletion failed",
+    "gdpr_deletion_account_not_linked": "Your account cannot be deleted automatically because its link to the login service is missing. Please contact support so that we can delete it manually.",
     "billing_service_not_configured": "The payment service is not configured. Please contact support.",
     "billing_no_institution": "User must be associated with an institution",
     "billing_already_subscribed": "Your institution already has an active subscription. Use the subscription management page to change plans.",

@@ -179,6 +179,7 @@
     "gdpr_no_pending_deletion": "Keine ausstehende Löschanfrage gefunden",
     "gdpr_cancellation_failed": "Abbruch der Löschanfrage fehlgeschlagen",
     "gdpr_deletion_failed": "Kontolöschung fehlgeschlagen",
+    "gdpr_deletion_account_not_linked": "Dein Konto kann nicht automatisch gelöscht werden, weil die Verknüpfung mit dem Anmeldedienst fehlt. Bitte wende dich an den Support, damit wir es manuell löschen.",
     "billing_service_not_configured": "Der Zahlungsdienst ist nicht konfiguriert. Bitte kontaktiere den Support.",
     "billing_no_institution": "Benutzer muss einer Institution zugeordnet sein",
     "billing_already_subscribed": "Deine Institution hat bereits ein aktives Abonnement. Nutze die Abonnementverwaltung, um den Plan zu wechseln.",
