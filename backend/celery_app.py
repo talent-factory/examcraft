@@ -205,11 +205,11 @@ def _dispose_inherited_db_pool(**_kwargs):
     """Give every forked pool child its own SQLAlchemy connection pool (TF-963).
 
     ``database.engine`` is created at import time, and the worker parent imports
-    all task modules before the prefork pool forks its children — some of them
-    already open a connection at import (verified locally: the parent holds one
-    checked-out connection before the fork). Without this hook every child, and
-    every replacement child after ``worker_max_tasks_per_child`` recycles,
-    inherits the parent's pool including its live psycopg2 sockets. Two
+    all task modules before the prefork pool forks its children. Task
+    modules must not open a connection at import (EXAMCRAFT-75); this hook is
+    the safeguard in case one does. Without it, every child, and every
+    replacement child after ``worker_max_tasks_per_child`` recycles, would
+    inherit the parent's pool including its live psycopg2 sockets. Two
     processes speaking over one libpq connection surface as ``DatabaseError:
     error with status PGRES_TUPLES_OK and no message from the libpq`` (the
     v1.13.1 production symptom).

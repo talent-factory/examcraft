@@ -795,7 +795,7 @@ class TestRAGAPI:
         ):
             mock_vs.get_collection_stats.return_value = mock_vector_stats
             mock_rag.claude_service = Mock()
-            mock_rag.question_templates = {
+            mock_rag.cached_question_templates = {
                 "mc": "template",
                 "oe": "template",
                 "tf": "template",
@@ -810,8 +810,34 @@ class TestRAGAPI:
         assert "components" in data
         assert data["components"]["vector_service"]["status"] == "available"
         assert data["components"]["claude_service"]["status"] == "available"
+        assert data["components"]["rag_templates"]["status"] == "loaded"
         assert data["components"]["rag_templates"]["template_count"] == 3
         assert "supported_features" in data
+
+    def test_rag_service_health_does_not_load_templates(self, superuser_client):
+        """The health check reports the cache and never triggers the lazy load,
+        which would query the database (EXAMCRAFT-75)."""
+
+        class LazyService:
+            claude_service = Mock()
+            cached_question_templates = {}
+
+            @property
+            def question_templates(self):
+                raise AssertionError("health check triggered the template load")
+
+        with (
+            patch("services.vector_service_factory.vector_service") as mock_vs,
+            patch("services.rag_service.rag_service", LazyService()),
+        ):
+            mock_vs.get_collection_stats.return_value = {}
+            response = superuser_client.get("/api/v1/rag/health")
+
+        assert response.status_code == 200
+        assert response.json()["components"]["rag_templates"] == {
+            "status": "not_loaded",
+            "template_count": 0,
+        }
 
     def test_rag_service_health_unhealthy(self, superuser_client):
         """Test RAG Service Health Check - Unhealthy"""
@@ -842,7 +868,7 @@ class TestRAGAPI:
         ):
             mock_vs.get_collection_stats.return_value = mock_vector_stats
             mock_rag.claude_service = None
-            mock_rag.question_templates = {"mc": "template"}
+            mock_rag.cached_question_templates = {"mc": "template"}
 
             response = superuser_client.get("/api/v1/rag/health")
 

@@ -881,6 +881,10 @@ async def rag_service_health(
 
         vector_stats = vector_service.get_collection_stats()
 
+        # Templates load on first use. Only read what is cached: this endpoint
+        # must not query the database or write usage logs (EXAMCRAFT-75).
+        cached_templates = rag_service_module.rag_service.cached_question_templates
+
         # Test the Claude service (simplified)
         claude_available = True
         try:
@@ -906,10 +910,8 @@ async def rag_service_health(
                     "status": "available" if claude_available else "unavailable",
                 },
                 "rag_templates": {
-                    "status": "loaded",
-                    "template_count": len(
-                        rag_service_module.rag_service.question_templates
-                    ),
+                    "status": "loaded" if cached_templates else "not_loaded",
+                    "template_count": len(cached_templates),
                 },
             },
             "supported_features": [

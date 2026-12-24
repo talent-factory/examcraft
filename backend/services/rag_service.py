@@ -72,6 +72,8 @@ class RAGServicePlaceholder:
     """
 
     question_templates: Dict[str, str] = {}
+    # Templates loaded so far, readable without any database access.
+    cached_question_templates: Dict[str, str] = {}
 
     async def generate_exam(
         self, request: RAGExamRequest, user_id: Optional[str] = None
