@@ -436,13 +436,17 @@ def test_error_types_expose_structured_fields():
 # --- reconcile_stuck -----------------------------------------------------------
 
 
+@pytest.mark.parametrize("may_be_queued", [False, True])
 @pytest.mark.parametrize("state", ["SUCCESS", "FAILURE", "REVOKED"])
-def test_reconcile_mirrors_terminal_celery_state(bound, make_job, state):
+def test_reconcile_mirrors_terminal_celery_state(bound, make_job, state, may_be_queued):
     task_id = make_job("PENDING")
     celery = InMemoryCelery()
     celery.set(task_id, state)
 
-    assert reconcile_stuck(task_id, celery=celery) is Reconciliation.RECONCILED
+    assert (
+        reconcile_stuck(task_id, celery=celery, may_be_queued=may_be_queued)
+        is Reconciliation.RECONCILED
+    )
     assert _status(bound, task_id) == state
     assert celery.failed == []
 
@@ -461,13 +465,29 @@ def test_reconcile_marks_broker_lost_task_failed_and_mirrors_into_celery(
     assert isinstance(celery.failed[0][1], WatchdogReconciliationFailure)
 
 
+def test_reconcile_leaves_a_possibly_queued_task_alone(bound, make_job):
+    """EXAMCRAFT-55: Celery PENDING only says that no worker started it."""
+    task_id = make_job("PENDING")
+    celery = InMemoryCelery()
+
+    outcome = reconcile_stuck(task_id, celery=celery, may_be_queued=True)
+
+    assert outcome is Reconciliation.QUEUED
+    assert _status(bound, task_id) == "PENDING"
+    assert celery.failed == []
+
+
+@pytest.mark.parametrize("may_be_queued", [False, True])
 @pytest.mark.parametrize("state", sorted(IN_PROGRESS_STATES))
-def test_reconcile_leaves_running_tasks_alone(bound, make_job, state):
+def test_reconcile_leaves_running_tasks_alone(bound, make_job, state, may_be_queued):
     task_id = make_job("PENDING")
     celery = InMemoryCelery()
     celery.set(task_id, state)
 
-    assert reconcile_stuck(task_id, celery=celery) is Reconciliation.IN_PROGRESS
+    assert (
+        reconcile_stuck(task_id, celery=celery, may_be_queued=may_be_queued)
+        is Reconciliation.IN_PROGRESS
+    )
     assert _status(bound, task_id) == "PENDING"
     assert celery.failed == []
 

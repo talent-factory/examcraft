@@ -114,7 +114,8 @@ class Reconciliation(enum.Enum):
     """Outcome of ``reconcile_stuck`` for one job."""
 
     RECONCILED = "reconciled"  # Celery's terminal state written to the DB
-    LOST = "lost"  # Celery PENDING: task lost from the broker, marked FAILURE
+    LOST = "lost"  # Celery PENDING, too old to be queued: marked FAILURE
+    QUEUED = "queued"  # Celery PENDING, may still wait in the queue, left alone
     IN_PROGRESS = "in_progress"  # still running, left alone
     KEPT_SUCCESS = "kept_success"  # task committed SUCCESS meanwhile (TF-964)
     UNEXPECTED = "unexpected"  # Celery state outside the known vocabulary
@@ -373,7 +374,10 @@ def record_terminal(
 
 
 def reconcile_stuck(
-    task_id: str, *, celery: CeleryStatePort | None = None
+    task_id: str,
+    *,
+    celery: CeleryStatePort | None = None,
+    may_be_queued: bool = False,
 ) -> Reconciliation:
     """Decide and apply what to do with a job the DB still shows as PENDING.
 
@@ -381,9 +385,13 @@ def reconcile_stuck(
     function does not re-check it.
 
     Compares the job against Celery's state: a terminal Celery state is
-    mirrored into the DB, a Celery ``PENDING`` means the task was lost from the
-    broker (marked FAILURE and mirrored into Celery's backend so the WebSocket
-    doesn't wait for the pending timeout), a running task is left alone.
+    mirrored into the DB, a running task is left alone. A Celery ``PENDING``
+    only says that the backend has no entry for the task, usually because no
+    worker has started it yet: while ``may_be_queued`` is
+    set, the job is left alone, because its message may still wait behind other
+    tasks and the task drops the message of a FAILURE job. Otherwise the task
+    counts as lost from the broker (marked FAILURE and mirrored into Celery's
+    backend so the WebSocket doesn't wait for the pending timeout).
     ``record_terminal`` keeps a SUCCESS row that the task committed meanwhile.
     """
     celery = celery or CeleryBackendAdapter()
@@ -409,8 +417,16 @@ def reconcile_stuck(
             return Reconciliation.KEPT_SUCCESS
         return Reconciliation.WRITE_FAILED
 
+    if state == "PENDING" and may_be_queued:
+        logger.warning(
+            "Watchdog: task %s not started yet (celery=PENDING) — may still be "
+            "queued, skipping",
+            task_id,
+        )
+        return Reconciliation.QUEUED
+
     if state == "PENDING":
-        # Task is lost from the broker — no worker ever saw it, or the
+        # Too old to be queued: lost from the broker — no worker ever saw it, or the
         # result-backend entry expired. Mark FAILURE and mirror the state
         # into the Celery backend.
         logger.warning(

@@ -286,7 +286,11 @@ def test_generate_questions_task_rejects_when_rag_service_unavailable():
     from tasks.question_tasks import generate_questions_task
     from celery.exceptions import Reject
 
-    with patch("tasks.question_tasks.RAGService", None):
+    with (
+        patch("tasks.question_tasks.RAGService", None),
+        patch("tasks.question_tasks.record_terminal"),
+        patch("tasks.question_tasks.celery_app.backend.mark_as_failure") as mark,
+    ):
         generate_questions_task.update_state = MagicMock()
 
         request_data = {
@@ -300,11 +304,22 @@ def test_generate_questions_task_rejects_when_rag_service_unavailable():
             "prompt_config": None,
         }
 
+        generate_questions_task.push_request(id="no-rag")
         try:
             generate_questions_task.run(request_data, "42")
             assert False, "Reject hätte geworfen werden sollen"
         except Reject as e:
             assert e.requeue is False
+        finally:
+            generate_questions_task.pop_request()
+
+    # EXAMCRAFT-55: the progress WebSocket reads Celery's state, so the task
+    # marks the FAILURE itself instead of relying on Celery's Reject handling.
+    from tasks.question_tasks import GenerationRejected
+
+    mark.assert_called_once()
+    assert mark.call_args.args[0] == "no-rag"
+    assert isinstance(mark.call_args.args[1], GenerationRejected)
 
 
 def test_generate_questions_task_writes_success_in_the_save_commit():
@@ -393,6 +408,7 @@ def test_generate_questions_task_records_failure_on_reject():
 
     with (
         patch("tasks.question_tasks.RAGService", None),  # forces Reject
+        patch("tasks.question_tasks.celery_app.backend.mark_as_failure"),
         patch("tasks.question_tasks.record_terminal") as mock_safe,
     ):
         generate_questions_task.update_state = MagicMock()
@@ -2114,9 +2130,9 @@ def test_third_redelivery_without_questions_fails_job_and_rejects(tf964_job_sess
 
 
 def _assert_marked_failure(mark):
-    """Celery's Reject writes nothing to the result backend; without this
-    mirror the result stays STARTED and the progress WebSocket shows a
-    running task forever."""
+    """The task mirrors the FAILURE into the result backend itself; Celery
+    does that for a Reject only since 5.7, and without it the progress
+    WebSocket shows a running task forever."""
     from tasks.question_tasks import GenerationRejected
 
     mark.assert_called_once()
@@ -2430,3 +2446,238 @@ def test_failure_after_commit_on_last_retry_keeps_success(tf964_job_session):
 
     assert _tf964_job(session).status == "SUCCESS"
     assert _tf964_review_count(session) == 3
+
+
+# === EXAMCRAFT-55: redelivery count, errors before the generation ===
+
+
+@pytest.fixture
+def memory_backend():
+    """Celery's real result-backend code on a dict instead of Redis, for the
+    task as well as for ``AsyncResult``."""
+    from celery.backends.cache import CacheBackend
+
+    from celery_app import celery_app
+
+    backend = CacheBackend(app=celery_app, url="memory://")
+    backend.delete(backend.get_key_for_task(_TF964_TASK_ID))
+    with patch.object(type(celery_app), "backend", backend):
+        yield backend
+    backend.delete(backend.get_key_for_task(_TF964_TASK_ID))
+
+
+def _trace_tf964(user, institution, *, redelivered):
+    """Runs the task through Celery's own tracer, as a worker child does.
+
+    ``.run()`` skips ``task_prerun`` and the STARTED write, and the count
+    depends on the order of the two. Returns the number of generations and
+    the tracer's outcome."""
+    from celery.app.trace import build_tracer
+
+    from celery_app import celery_app
+    from tasks.question_tasks import generate_questions_task
+
+    task = generate_questions_task._get_current_object()
+    vars(task).pop("update_state", None)  # left behind by tests using a mock
+    rag = MagicMock()
+    with (
+        patch("tasks.question_tasks.run_async", return_value=_tf964_result()),
+        patch("tasks.question_tasks.RAGService", rag),
+    ):
+        outcome = build_tracer(task.name, task, app=celery_app)(
+            _TF964_TASK_ID,
+            [_TF736_REQUEST, str(user.id)],
+            {"institution_id": institution.id},
+            {
+                "id": _TF964_TASK_ID,
+                "retries": 0,
+                "delivery_info": {"redelivered": redelivered},
+            },
+        )
+    # The tracer swallows task errors; ``info`` is None only for a clean run.
+    return SimpleNamespace(
+        generations=rag.return_value.generate_rag_exam.call_count, outcome=outcome
+    )
+
+
+@pytest.mark.parametrize(
+    ("state_before", "expected_count"),
+    [
+        pytest.param(None, 0, id="only-prefetched"),
+        pytest.param("RETRY", 0, id="waiting-for-countdown"),
+        pytest.param("CANCELLED", 1, id="cancelled-on-broker-loss"),
+        pytest.param("STARTED", 1, id="lost-after-start"),
+        pytest.param("PROGRESS", 1, id="lost-while-generating"),
+    ],
+)
+def test_only_redeliveries_of_a_started_run_count(
+    tf964_job_session, memory_backend, state_before, expected_count
+):
+    """RabbitMQ flags every unacknowledged message as redelivered, also one a
+    worker only held. Three deploys must not use up a waiting job's limit."""
+    from celery.exceptions import Retry
+
+    session, _, user, institution = tf964_job_session
+    if state_before == "RETRY":
+        memory_backend.mark_as_retry(_TF964_TASK_ID, RuntimeError("later"))
+    elif state_before == "CANCELLED":
+        # What Request._announce_cancelled stores when the broker connection drops.
+        memory_backend.mark_as_retry(
+            _TF964_TASK_ID, Retry(message="cancelled by Celery")
+        )
+    elif state_before is not None:
+        memory_backend.store_result(_TF964_TASK_ID, {"progress": 0}, state_before)
+
+    run = _trace_tf964(user, institution, redelivered=True)
+
+    assert run.generations == 1
+    job = _tf964_job(session)
+    assert job.redelivery_count == expected_count
+    assert job.status == "SUCCESS"
+
+
+def test_waiting_job_at_the_limit_survives_another_deploy(
+    tf964_job_session, memory_backend
+):
+    """One count below the limit, redelivered without having run: generates."""
+    session, bound, user, institution = tf964_job_session
+    db = bound()
+    db.query(type(_tf964_job(session))).filter_by(task_id=_TF964_TASK_ID).update(
+        {"redelivery_count": 2}
+    )
+    db.commit()
+    db.close()
+
+    _trace_tf964(user, institution, redelivered=True)
+
+    job = _tf964_job(session)
+    assert (job.status, job.redelivery_count) == ("SUCCESS", 2)
+
+
+def test_redelivery_limit_through_the_tracer(tf964_job_session, memory_backend):
+    """Third lost run: no generation, FAILURE in the DB and in Celery."""
+    session, bound, user, institution = tf964_job_session
+    db = bound()
+    db.query(type(_tf964_job(session))).filter_by(task_id=_TF964_TASK_ID).update(
+        {"redelivery_count": 2}
+    )
+    db.commit()
+    db.close()
+    memory_backend.store_result(_TF964_TASK_ID, {"progress": 0}, "STARTED")
+
+    run = _trace_tf964(user, institution, redelivered=True)
+
+    assert run.generations == 0
+    job = _tf964_job(session)
+    assert (job.status, job.redelivery_count) == ("FAILURE", 3)
+    assert memory_backend.get_state(_TF964_TASK_ID) == "FAILURE"
+
+
+def test_unreadable_celery_state_counts_the_redelivery():
+    """Without Redis the loop guard must still hold."""
+    from services.generation_job_state import CeleryKnown, CeleryUnknown
+    from tasks.question_tasks import _previous_delivery_ran
+
+    assert _previous_delivery_ran(CeleryUnknown(cause=ConnectionError())) is True
+    assert _previous_delivery_ran(None) is True
+    assert _previous_delivery_ran(CeleryKnown(state="PENDING")) is False
+
+
+def test_start_check_locks_the_job_row(_no_job_row):
+    """Two deliveries starting at once must not lose a count."""
+    from tasks.question_tasks import _check_job_at_start
+
+    _check_job_at_start("locked", True)
+
+    query = _no_job_row.query.return_value.filter_by.return_value
+    query.with_for_update.assert_called_once_with()
+    query.first.assert_not_called()
+
+
+def test_redelivery_of_a_finished_job_keeps_the_full_celery_result(
+    tf964_job_session, memory_backend
+):
+    """The rebuilt result has no retrieval context. Celery's backend keeps a
+    stored SUCCESS, so the redelivery must not replace the full one."""
+    _, _, user, institution = tf964_job_session
+
+    _trace_tf964(user, institution, redelivered=False)
+    full = memory_backend.get_result(_TF964_TASK_ID)
+    assert full["generation_time"] == 1.0
+
+    run = _trace_tf964(user, institution, redelivered=True)
+
+    assert run.generations == 0
+    assert run.outcome.info is None  # returned the rebuilt result, no error
+    assert memory_backend.get_state(_TF964_TASK_ID) == "SUCCESS"
+    assert memory_backend.get_result(_TF964_TASK_ID) == full
+
+
+def _run_with_failing_start_check(error, max_retries):
+    """Runs the task while the start check raises; returns record_terminal's mock."""
+    from tasks.question_tasks import generate_questions_task
+
+    task = generate_questions_task
+    with (
+        patch("tasks.question_tasks._check_job_at_start", side_effect=error),
+        patch("tasks.question_tasks.RAGService", MagicMock()),
+        patch("tasks.question_tasks.record_terminal") as mock_record,
+        patch.dict(task.retry_kwargs, {"max_retries": max_retries}),
+    ):
+        task.update_state = MagicMock()
+        try:
+            with pytest.raises(type(error)):
+                task.run(_TF736_REQUEST, "42")
+        finally:
+            # See test_generate_questions_task_records_failure_on_final_retry_failure.
+            vars(task._get_current_object()).pop("override_max_retries", None)
+    return mock_record
+
+
+@pytest.mark.parametrize(("max_retries", "recorded"), [(0, True), (5, False)])
+def test_db_error_in_start_check_fails_the_job_on_the_last_retry(max_retries, recorded):
+    """Outside the try, the row stayed PENDING until the watchdog and a retry
+    was refused with rag_retry_only_failed."""
+    from sqlalchemy.exc import OperationalError
+
+    mock_record = _run_with_failing_start_check(
+        OperationalError("SELECT", {}, Exception("db down")), max_retries
+    )
+
+    if recorded:
+        mock_record.assert_called_once_with(ANY, "FAILURE")
+    else:
+        mock_record.assert_not_called()
+
+
+def test_invalid_request_data_fails_the_job():
+    """Raised before the generation, never retried: must reach the row."""
+    from pydantic import ValidationError
+
+    from tasks.question_tasks import generate_questions_task
+
+    with (
+        patch("tasks.question_tasks.RAGService", MagicMock()),
+        patch("tasks.question_tasks.record_terminal") as mock_record,
+        pytest.raises(ValidationError),
+    ):
+        generate_questions_task.run({"topic": None}, "42")
+
+    mock_record.assert_called_once_with(ANY, "FAILURE")
+
+
+def test_parallel_revoke_is_not_overwritten_with_failure(tf964_job_session):
+    """The start check's Reject has settled the row already."""
+    from celery.exceptions import Reject
+
+    session, bound, user, institution = tf964_job_session
+
+    with (
+        patch("tasks.question_tasks.celery_app.backend.mark_as_failure"),
+        pytest.raises(Reject),
+    ):
+        _run_tf964_with_parallel_save(
+            user, institution, lambda: _set_tf964_status(session, bound, "REVOKED")
+        )
+
+    assert _tf964_job(session).status == "REVOKED"

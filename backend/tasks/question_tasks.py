@@ -9,7 +9,8 @@ import dataclasses
 import logging
 from typing import TYPE_CHECKING, Any, Dict, List, NoReturn, Optional
 
-from celery.exceptions import Ignore, Reject
+from celery.exceptions import Ignore, Reject, Retry
+from celery.signals import task_prerun
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
@@ -22,7 +23,12 @@ from celery_app import celery_app
 from models.question_generation_job import QuestionGenerationJob
 from schemas.task import ProgressCode
 from services.claude_service import ModelUnavailableError
-from services.generation_job_state import record_terminal
+from services.generation_job_state import (
+    CeleryBackendAdapter,
+    CeleryKnown,
+    CeleryReading,
+    record_terminal,
+)
 from services.question_version_service import create_question
 from services.structured_text import structured_to_markdown
 from tasks.document_tasks import ProgressTask, run_async
@@ -55,15 +61,16 @@ except ImportError as _import_err:
     RAGService = None  # type: ignore[assignment,misc]
 
 
-# TF-964: the Nth redelivery of a job's message (N = _MAX_REDELIVERIES) is
-# rejected without running, i.e. the original run plus at most N-1
-# redelivered runs. A redelivery happens whenever the worker is lost
-# mid-task (see reject_on_worker_lost on the task): an OOM kill of the
-# prefork child or a worker restart during a deploy. RabbitMQ also
-# redelivers when the broker connection drops; Celery then cancels the
-# original run (TF-1009). Guards against a
-# loop where every attempt is killed the same way.
+# TF-964: the Nth counted redelivery of a job's message (N = _MAX_REDELIVERIES)
+# is rejected without running. A redelivery counts if the run before it was
+# lost: an OOM kill of the prefork child, a worker killed during a deploy
+# (see reject_on_worker_lost on the task) or a run Celery cancelled because
+# the broker connection dropped (TF-1009). Messages that were only prefetched
+# don't count, see ``_previous_delivery_ran``. Guards against a loop where
+# every attempt is lost the same way.
 _MAX_REDELIVERIES = 3
+
+_TASK_NAME = "tasks.question_tasks.generate_questions"
 
 
 class GenerationRejected(RuntimeError):
@@ -81,11 +88,13 @@ def _is_context_limited(quality_metrics: Any) -> bool:
 def _reject_generation(task_id: str, reason: str) -> NoReturn:
     """Drop the message without requeue and mark the Celery result FAILURE.
 
-    Celery's ``Reject`` writes nothing to the result backend
-    (``handle_reject`` in celery/app/trace.py only logs). With
-    ``task_track_started`` the result would stay STARTED, and the progress
-    WebSocket would report a running task forever. Best-effort, like the
-    watchdog's mirror: the DB row already carries the outcome.
+    Before Celery 5.7 a ``Reject`` wrote nothing to the result backend: with
+    ``task_track_started`` the result stayed STARTED, and the progress
+    WebSocket reported a running task forever. Celery 5.7 records FAILURE
+    itself, afterwards and with the ``Reject`` as exception, so don't rely on
+    finding ``GenerationRejected`` there; writing it here keeps the outcome
+    independent of that. Celery never replaces a stored SUCCESS. Best-effort, like the watchdog's mirror:
+    the DB row already carries the outcome.
     """
     try:
         celery_app.backend.mark_as_failure(task_id, GenerationRejected(reason))
@@ -99,8 +108,58 @@ def _reject_generation(task_id: str, reason: str) -> NoReturn:
     raise Reject(reason, requeue=False)
 
 
+@task_prerun.connect
+def _remember_state_before_run(
+    sender: Any = None, task_id: Optional[str] = None, task: Any = None, **_: Any
+) -> None:
+    """Keep what Celery knew about a redelivered generation before this run.
+
+    ``task_prerun`` fires before Celery stores STARTED for the new run
+    (celery/app/trace.py); in the task body the previous state is gone.
+    """
+    if getattr(sender, "name", None) != _TASK_NAME or task_id is None:
+        return
+    if (task.request.delivery_info or {}).get("redelivered"):
+        before = CeleryBackendAdapter().read(task_id)
+        task.request.state_before_run = before
+        if isinstance(before, CeleryKnown):
+            logger.info(
+                "Task %s redelivered, Celery state before this run: %s",
+                task_id,
+                before.state,
+            )
+        else:
+            logger.warning(
+                "Task %s redelivered, previous Celery state unreadable (%r) — "
+                "counting it as a lost run",
+                task_id,
+                before.cause,
+            )
+
+
+def _previous_delivery_ran(before: Optional[CeleryReading]) -> bool:
+    """Whether the delivery before this redelivery was lost mid-run.
+
+    RabbitMQ sets ``redelivered`` on every message that was handed to a
+    worker and not acknowledged, including messages that were only
+    prefetched when a deploy or broker restart hit. Those leave Celery's
+    state at PENDING, or at RETRY while an autoretry waits for its countdown.
+    A run that died leaves STARTED/PROGRESS behind. A run Celery cancelled
+    because the broker connection was lost leaves RETRY too, but with a
+    ``Retry`` as its info, where an autoretry stores the original exception;
+    it counts, or a flapping broker would repeat the generation without limit.
+
+    An unknown state counts, so the loop guard also holds without Redis.
+    """
+    if not isinstance(before, CeleryKnown):
+        return True
+    if before.state == "RETRY":
+        return isinstance(before.info, Retry)
+    return before.state != "PENDING"
+
+
 def _check_job_at_start(
-    task_id: str, redelivered: bool
+    task_id: str, redelivered: bool, previous_ran: bool = True
 ) -> tuple[bool, Optional[Dict[str, Any]]]:
     """Idempotency guard, run before anything is generated (TF-964).
 
@@ -123,16 +182,24 @@ def _check_job_at_start(
     e.g. one the watchdog gave up on while it waited in the queue. Running
     it would add a second set next to the user's retry.
 
-    Counts redeliveries on the row. Once ``_MAX_REDELIVERIES`` is reached
-    without saved questions, the job goes to FAILURE and the message is
-    rejected the same way, so it can't loop.
+    Counts a redelivery on the row if the run before it was lost
+    (``previous_ran``, see ``_previous_delivery_ran``). Once ``_MAX_REDELIVERIES`` is reached without saved
+    questions, the job goes to FAILURE and the message is rejected the same
+    way, so it can't loop. The row is locked: two deliveries starting at the
+    same time must not lose a count, nor write FAILURE over a SUCCESS that
+    ``_save_generation`` is committing.
     """
     from database import SessionLocal
     from services.generation_job_result import build_job_result, linked_question_ids
 
     db = SessionLocal()
     try:
-        job = db.query(QuestionGenerationJob).filter_by(task_id=task_id).first()
+        job = (
+            db.query(QuestionGenerationJob)
+            .filter_by(task_id=task_id)
+            .with_for_update()
+            .first()
+        )
         if job is None:
             logger.critical(
                 "No QuestionGenerationJob row for task %s at start "
@@ -175,7 +242,15 @@ def _check_job_at_start(
                 task_id, f"Task {task_id} verworfen: Auftrag ist bereits {status}."
             )
 
-        if redelivered:
+        if redelivered and not previous_ran:
+            logger.info(
+                "Generation job for task %s redelivered, but the previous "
+                "delivery was not lost mid-run — not counted (%d/%d)",
+                task_id,
+                job.redelivery_count,
+                _MAX_REDELIVERIES,
+            )
+        elif redelivered:
             job.redelivery_count += 1
             if job.redelivery_count >= _MAX_REDELIVERIES:
                 job.status = "FAILURE"
@@ -655,7 +730,7 @@ def _persist_questions(
 @celery_app.task(
     bind=True,
     base=ProgressTask,
-    name="tasks.question_tasks.generate_questions",
+    name=_TASK_NAME,
     autoretry_for=(Exception,),
     dont_autoretry_for=(
         Ignore,
@@ -713,55 +788,62 @@ def generate_questions_task(
 
     if RAGService is None:
         record_terminal(self.request.id, "FAILURE")
-        raise Reject(
+        _reject_generation(
+            self.request.id,
             "Premium RAGService nicht verfügbar (Core-Deployment). Task wird nicht wiederholt.",
-            requeue=False,
         )
 
-    # TF-964: a redelivery or an autoretry after the commit below must not
-    # generate a second set of questions.
-    redelivered = bool((self.request.delivery_info or {}).get("redelivered"))
-    finished, stored_result = _check_job_at_start(self.request.id, redelivered)
-    if finished:
-        return stored_result
-
-    from services.rag_service import RAGExamRequest
-
-    rag_request = RAGExamRequest(**request_data)
-    # TF-410: thread tenant context so institution-specific default templates win
-    # over the system default (own institution → system precedence).
-    if institution_id is not None:
-        rag_request.institution_id = institution_id
-    question_count = rag_request.question_count
-
-    # Re-raised "No context available" ValueError from TF-358 is raised later in
-    # the service call below; topic is known now, so tag it here.
-    set_span_tag("topic", rag_request.topic)
-    # Progress in N+2 steps, N = the service's EFFECTIVE count:
-    #   Step 0:      task start (emitted by the task)
-    #   Step 1:      context loaded (emitted via callback)
-    #   Steps 2..N+1: questions 1..N (emitted via callback)
-    # The service may cap the question count to the available chunk material
-    # (TF-358); N is only known once the context is loaded. Step 0 therefore
-    # carries no count at all (0 of 1 = 0 %) instead of guessing with the
-    # requested count — that guess made the bar and the "question i of N"
-    # text disagree whenever capping occurred (TF-736, cause 3). From step 1
-    # on, every update reports against the same N.
-    # Updates carry a code plus parameters instead of a German text; the
-    # frontend renders them in the user's language (TF-736).
-    self.update_progress(0, 1, code=ProgressCode.GENERATION_STARTED.value)
-
-    def progress_callback(
-        current: int, total: int, code: str, params: Dict[str, Any]
-    ) -> None:
-        self.update_progress(current, total, code=code, params=params)
-
-    logger.info(
-        f"Starte Fragengenerierung für User {user_id}: "
-        f"{question_count} Fragen zum Thema '{rag_request.topic}'"
-    )
-
+    # Everything from here on runs inside the try: an error before the
+    # generation (DB down in the start check, invalid request_data) must end
+    # the job like any other error, not leave its row PENDING until the watchdog.
     try:
+        # TF-964: a redelivery or an autoretry after the commit below must not
+        # generate a second set of questions.
+        redelivered = bool((self.request.delivery_info or {}).get("redelivered"))
+        finished, stored_result = _check_job_at_start(
+            self.request.id,
+            redelivered,
+            _previous_delivery_ran(getattr(self.request, "state_before_run", None)),
+        )
+        if finished:
+            return stored_result
+
+        from services.rag_service import RAGExamRequest
+
+        rag_request = RAGExamRequest(**request_data)
+        # TF-410: thread tenant context so institution-specific default templates win
+        # over the system default (own institution → system precedence).
+        if institution_id is not None:
+            rag_request.institution_id = institution_id
+        question_count = rag_request.question_count
+
+        # Re-raised "No context available" ValueError from TF-358 is raised later in
+        # the service call below; topic is known now, so tag it here.
+        set_span_tag("topic", rag_request.topic)
+        # Progress in N+2 steps, N = the service's EFFECTIVE count:
+        #   Step 0:      task start (emitted by the task)
+        #   Step 1:      context loaded (emitted via callback)
+        #   Steps 2..N+1: questions 1..N (emitted via callback)
+        # The service may cap the question count to the available chunk material
+        # (TF-358); N is only known once the context is loaded. Step 0 therefore
+        # carries no count at all (0 of 1 = 0 %) instead of guessing with the
+        # requested count — that guess made the bar and the "question i of N"
+        # text disagree whenever capping occurred (TF-736, cause 3). From step 1
+        # on, every update reports against the same N.
+        # Updates carry a code plus parameters instead of a German text; the
+        # frontend renders them in the user's language (TF-736).
+        self.update_progress(0, 1, code=ProgressCode.GENERATION_STARTED.value)
+
+        def progress_callback(
+            current: int, total: int, code: str, params: Dict[str, Any]
+        ) -> None:
+            self.update_progress(current, total, code=code, params=params)
+
+        logger.info(
+            f"Starte Fragengenerierung für User {user_id}: "
+            f"{question_count} Fragen zum Thema '{rag_request.topic}'"
+        )
+
         rag_service = RAGService()
         result = run_async(
             rag_service.generate_rag_exam(
@@ -809,10 +891,11 @@ def generate_questions_task(
             "quality_metrics": result.quality_metrics,
             "review_question_ids": review_question_ids,
         }
-    except Ignore:
+    except (Ignore, Reject):
+        # Reject only comes from _check_job_at_start, which has already
+        # settled the row; writing FAILURE here would replace a REVOKED.
         raise
     except (
-        Reject,
         ValidationError,
         TypeError,
         ImportError,
@@ -824,12 +907,17 @@ def generate_questions_task(
         record_terminal(self.request.id, "FAILURE")
         raise
     except Exception as generation_err:
+        max_retries = self.retry_kwargs.get("max_retries", 0)
         logger.error(
-            f"Fragengenerierung fehlgeschlagen für User {user_id}: {generation_err}",
+            "Fragengenerierung fehlgeschlagen für User %s (Task %s, Retry %d/%d): %s",
+            user_id,
+            self.request.id,
+            self.request.retries,
+            max_retries,
+            generation_err,
             exc_info=True,
         )
         # Only mark as FAILURE on final retry attempt — autoretry_for may still retry
-        max_retries = self.retry_kwargs.get("max_retries", 0)
         if self.request.retries >= max_retries:
             record_terminal(self.request.id, "FAILURE")
         raise

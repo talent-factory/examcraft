@@ -7,10 +7,12 @@
  * `portfolioAssessmentQueryKey(id)`.
  *
  * A failed poll does not stop a busy assessment's polling unless it is a 4xx
- * (403 permission, 404 deleted — asking again cannot help). A 5xx or network
- * error, e.g. during a deploy, keeps polling with exponential backoff: a job
- * runs for minutes, and a frozen «läuft» would hide exactly the stalled-job
- * hint this hook exists for. `refetch` lets the page offer a manual retry.
+ * other than 429 (403 permission, 404 deleted — asking again cannot help). A
+ * 5xx or a network error (e.g. during a deploy) keeps polling at a longer
+ * interval, a 429 (the rate limit lifts by itself) at the longest one and
+ * without an immediate retry: a job runs for minutes, and a frozen «läuft»
+ * would hide exactly the stalled-job hint this hook exists for. `refetch` lets
+ * the page offer a manual retry.
  *
  * `runningSince` makes a hung job distinguishable from a slow one. It is the
  * job's `started_at`, or `created_at` while the job still waits in the queue
@@ -19,7 +21,7 @@
  * `runningSince.approximate` — the real start can only be earlier.
  */
 import { useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { portfolioApi } from '../api/portfolioApi';
 import { isAppError } from '../errors';
 import type { PortfolioAssessmentDetail, PortfolioAssessmentJob } from '../types/portfolio';
@@ -35,10 +37,14 @@ export function isPortfolioJobActive(job: PortfolioAssessmentJob | null | undefi
   return job?.status === 'queued' || job?.status === 'running';
 }
 
-/** A 4xx will not heal by asking again; anything else (5xx, network) may. */
+function isRateLimited(error: unknown): boolean {
+  return isAppError(error) && error.status === 429;
+}
+
+/** A 4xx except 429 will not heal by asking again; anything else (5xx, network) may. */
 function isPermanentError(error: unknown): boolean {
   const status = isAppError(error) ? error.status : undefined;
-  return status !== undefined && status >= 400 && status < 500;
+  return status !== undefined && status >= 400 && status < 500 && !isRateLimited(error);
 }
 
 /** Whether the assessment still has work in flight, i.e. whether to keep polling. */
@@ -67,18 +73,29 @@ export interface UsePortfolioAssessmentResult {
 }
 
 export function usePortfolioAssessment(id: string | undefined): UsePortfolioAssessmentResult {
+  const defaultRetry = useQueryClient().getDefaultOptions().queries?.retry;
   const query = useQuery({
     queryKey: portfolioAssessmentQueryKey(id ?? ''),
     queryFn: () => portfolioApi.getAssessment(id as string),
     enabled: !!id,
     staleTime: 0,
+    // Every rejected request costs the server an audit entry, so a 429 waits
+    // for the next poll; other errors keep the client's default.
+    retry: (failureCount, error) => {
+      if (isRateLimited(error)) return false;
+      if (typeof defaultRetry === 'function') return defaultRetry(failureCount, error);
+      if (typeof defaultRetry === 'boolean') return defaultRetry;
+      return failureCount < (defaultRetry ?? 3);
+    },
     refetchInterval: (q) => {
       if (!isPortfolioAssessmentBusy(q.state.data)) return false;
       if (q.state.status !== 'error') return PORTFOLIO_POLL_INTERVAL_MS;
       if (isPermanentError(q.state.error)) return false;
+      if (isRateLimited(q.state.error)) return PORTFOLIO_POLL_MAX_BACKOFF_MS;
       return Math.min(
         PORTFOLIO_POLL_MAX_BACKOFF_MS,
-        // fetchFailureCount resets on the next success, errorUpdateCount never.
+        // Counts the failed tries of the last poll only (every fetch resets it),
+        // so the interval gets longer but does not grow from poll to poll.
         PORTFOLIO_POLL_INTERVAL_MS * 2 ** q.state.fetchFailureCount,
       );
     },

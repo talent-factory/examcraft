@@ -8,6 +8,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   PORTFOLIO_POLL_INTERVAL_MS,
+  PORTFOLIO_POLL_MAX_BACKOFF_MS,
   portfolioAssessmentQueryKey,
   usePortfolioAssessment,
 } from '../usePortfolioAssessment';
@@ -63,9 +64,9 @@ function assessment(
 
 let client: QueryClient;
 
-function renderWithClient(id: string | undefined) {
+function renderWithClient(id: string | undefined, retry: number | false = false) {
   client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry } },
   });
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -158,7 +159,7 @@ describe('usePortfolioAssessment', () => {
     expect(getAssessment).toHaveBeenCalledTimes(1);
   });
 
-  it('pollt nach einem 5xx während eines laufenden Jobs mit Backoff weiter', async () => {
+  it('pollt nach einem 502 während eines laufenden Jobs mit Backoff weiter', async () => {
     getAssessment
       .mockResolvedValueOnce(assessment('grading', job()))
       .mockRejectedValueOnce(new AppError('portfolio_assessment_load_failed', 'bad gateway', 502))
@@ -181,6 +182,44 @@ describe('usePortfolioAssessment', () => {
     await waitFor(() => expect(result.current.assessment?.job?.status).toBe('completed'));
     expect(result.current.error).toBeNull();
     expect(result.current.isPolling).toBe(false);
+  });
+
+  it('fragt nach einem 429 erst nach dem längsten Abstand und ohne Sofort-Retry wieder an', async () => {
+    getAssessment
+      .mockResolvedValueOnce(assessment('grading', job()))
+      .mockRejectedValueOnce(new AppError('portfolio_assessment_load_failed', 'too many requests', 429))
+      .mockResolvedValue(assessment('grading', job({ status: 'completed' })));
+
+    // retry: 1 as in AppWithAuth
+    const { result } = renderWithClient('a-1', 1);
+    await waitFor(() => expect(result.current.isPolling).toBe(true));
+
+    await advancePoll();
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+    expect(result.current.isPolling).toBe(true);
+
+    await advance(PORTFOLIO_POLL_MAX_BACKOFF_MS - 1000);
+    expect(getAssessment).toHaveBeenCalledTimes(2);
+
+    await advance(1000);
+    await waitFor(() => expect(result.current.assessment?.job?.status).toBe('completed'));
+    expect(getAssessment).toHaveBeenCalledTimes(3);
+  });
+
+  it('behält bei anderen Fehlern den Retry des Clients', async () => {
+    getAssessment
+      .mockResolvedValueOnce(assessment('grading', job()))
+      .mockRejectedValueOnce(new AppError('portfolio_assessment_load_failed', 'bad gateway', 502))
+      .mockResolvedValue(assessment('grading', job({ status: 'completed' })));
+
+    const { result } = renderWithClient('a-1', 1);
+    await waitFor(() => expect(result.current.isPolling).toBe(true));
+
+    await advancePoll();
+    await advance(1000); // TanStack's first retry delay
+    await waitFor(() => expect(result.current.assessment?.job?.status).toBe('completed'));
+    expect(result.current.error).toBeNull();
+    expect(getAssessment).toHaveBeenCalledTimes(3);
   });
 
   it('hört nach einem 4xx während eines laufenden Jobs auf', async () => {

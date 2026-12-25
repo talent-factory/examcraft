@@ -38,6 +38,7 @@ def _setup_db_query(mock_session: MagicMock, jobs: list[MagicMock]) -> None:
 _ZERO_COUNTERS = {
     "reconciled": 0,
     "lost": 0,
+    "skipped_queued": 0,
     "skipped_in_progress": 0,
     "skipped_succeeded": 0,
     "skipped_unexpected": 0,
@@ -71,6 +72,7 @@ def test_every_reconciliation_outcome_has_a_counter():
             {"reconciled": 1, "lost": 1},
             id="lost-counts-as-reconciled",
         ),
+        pytest.param(Reconciliation.QUEUED, {"skipped_queued": 1}, id="queued"),
         pytest.param(
             Reconciliation.IN_PROGRESS, {"skipped_in_progress": 1}, id="in-progress"
         ),
@@ -104,7 +106,7 @@ def test_reconcile_counts_each_outcome(outcome, expected):
 
         result = reconcile_stuck_jobs.run()
 
-    mock_reconcile.assert_called_once_with("task-1")
+    mock_reconcile.assert_called_once_with("task-1", may_be_queued=True)
     assert result == {**_ZERO_COUNTERS, **expected}
 
 
@@ -619,3 +621,46 @@ def test_reconcile_leaves_success_row_alone_despite_celery_failure(test_db):
     assert counters["reconciled"] == 0
     test_db.expire_all()
     assert job.status == "SUCCESS"
+
+
+@pytest.mark.parametrize(
+    ("past_threshold", "counter"),
+    [
+        pytest.param(timedelta(minutes=-5), "skipped_queued", id="may-still-be-queued"),
+        pytest.param(timedelta(minutes=5), "lost", id="lost"),
+    ],
+)
+def test_watchdog_leaves_a_waiting_job_alone_until_the_queue_threshold(
+    test_db, past_threshold, counter
+):
+    """EXAMCRAFT-55: Celery PENDING after 25 min is a full queue, not a lost
+    message. A FAILURE would make the task drop the message when it arrives.
+
+    Asserts the counters, not the row: all sessions share one connection here,
+    so closing the watchdog's own session discards the nested status commit.
+    The write itself is covered in test_generation_job_state.py."""
+    from services.generation_job_state import CeleryKnown
+    from tasks.maintenance_tasks import _QUEUED_STUCK_THRESHOLD, reconcile_stuck_jobs
+
+    job = _tf964_watchdog_job(test_db, "PENDING")
+    job.created_at = (
+        datetime.now(timezone.utc) - _QUEUED_STUCK_THRESHOLD - past_threshold
+    )
+    test_db.commit()
+    bound = _bound(test_db)
+
+    with (
+        patch("tasks.maintenance_tasks.SessionLocal", bound),
+        patch("database.SessionLocal", bound),
+        patch(
+            "services.generation_job_state.CeleryBackendAdapter.read",
+            return_value=CeleryKnown(state="PENDING"),
+        ),
+        patch("services.generation_job_state.CeleryBackendAdapter.mark_failed"),
+    ):
+        counters = reconcile_stuck_jobs()
+
+    assert counters[counter] == 1
+    assert counters["errors"] == 0
+    other = {"skipped_queued", "lost"} - {counter}
+    assert counters[other.pop()] == 0

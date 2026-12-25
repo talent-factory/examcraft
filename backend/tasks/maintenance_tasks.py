@@ -26,16 +26,16 @@ from services.generation_job_state import Reconciliation, reconcile_stuck
 logger = logging.getLogger(__name__)
 
 
-# Stuck threshold: a PENDING job older than this is considered in need
-# of reconciliation.
-# Worst-case retry chain in question_tasks.generate_questions_task:
-#   max_retries=4, retry_backoff=30, retry_backoff_max=300, retry_jitter=True
-# → cumulative backoff sum up to the last execution reaches ~20 min.
-# Plus task_soft_time_limit=3300s only kicks in for long generation calls.
-# A 25 min threshold gives actively retrying tasks room, so the
-# watchdog doesn't prematurely set a FAILURE that a subsequent retry
-# then overwrites with SUCCESS (status flicker in the UI).
+# A job still PENDING in the DB after this time is compared with Celery's
+# state: a terminal Celery state is mirrored into the row, a running or
+# retrying task is left alone, and one no worker has started yet only counts
+# as lost after _QUEUED_STUCK_THRESHOLD.
 _STUCK_THRESHOLD = timedelta(minutes=25)
+# A job no worker has started yet (Celery PENDING) may legitimately wait
+# behind other long tasks (up to task_time_limit = 1 h each); only a really
+# long wait means the message was lost. Failing it earlier would discard a
+# healthy job: the task drops the message of a FAILURE job when it arrives.
+_QUEUED_STUCK_THRESHOLD = timedelta(hours=3)
 
 # TF-412: ImportJob rows are pre-created in ``queued`` and flipped to
 # ``running`` by the Celery worker. If the message is lost (broker blip,
@@ -91,6 +91,7 @@ _MOODLE_PUSH_NON_TERMINAL_STATUSES = (
 _COUNTER_FOR = {
     Reconciliation.RECONCILED: "reconciled",
     Reconciliation.LOST: "lost",
+    Reconciliation.QUEUED: "skipped_queued",
     Reconciliation.IN_PROGRESS: "skipped_in_progress",
     Reconciliation.KEPT_SUCCESS: "skipped_succeeded",
     Reconciliation.UNEXPECTED: "skipped_unexpected",
@@ -105,11 +106,13 @@ def reconcile_stuck_jobs() -> dict:
 
     Returns:
         dict with counters:
-        ``{reconciled, lost, skipped_in_progress, skipped_succeeded,
-        skipped_unexpected, errors}``.
+        ``{reconciled, lost, skipped_queued, skipped_in_progress,
+        skipped_succeeded, skipped_unexpected, errors}``.
         Counter semantics:
           - ``reconciled``: actual DB status updates that were persisted.
           - ``lost``: subset of ``reconciled`` for broker-lost jobs.
+          - ``skipped_queued``: not started yet and younger than
+            ``_QUEUED_STUCK_THRESHOLD``; may still wait in the queue.
           - ``skipped_in_progress``: still running, nothing to do.
           - ``skipped_succeeded``: the task committed SUCCESS after the row
             was loaded as PENDING; the row is kept (TF-964).
@@ -123,10 +126,13 @@ def reconcile_stuck_jobs() -> dict:
         operationally honest signal during DB outages, instead of
         staying green.
     """
-    cutoff = datetime.now(timezone.utc) - _STUCK_THRESHOLD
+    now = datetime.now(timezone.utc)
+    cutoff = now - _STUCK_THRESHOLD
+    queued_cutoff = now - _QUEUED_STUCK_THRESHOLD
     counters: dict = {
         "reconciled": 0,
         "lost": 0,
+        "skipped_queued": 0,
         "skipped_in_progress": 0,
         "skipped_succeeded": 0,
         "skipped_unexpected": 0,
@@ -145,7 +151,9 @@ def reconcile_stuck_jobs() -> dict:
         )
 
         for job in stuck:
-            outcome = reconcile_stuck(job.task_id)
+            outcome = reconcile_stuck(
+                job.task_id, may_be_queued=job.created_at >= queued_cutoff
+            )
             counters[_COUNTER_FOR[outcome]] += 1
             if outcome is Reconciliation.LOST:
                 counters["reconciled"] += 1
@@ -154,6 +162,7 @@ def reconcile_stuck_jobs() -> dict:
             counters["reconciled"]
             or counters["lost"]
             or counters["errors"]
+            or counters["skipped_queued"]
             or counters["skipped_succeeded"]
             or counters["skipped_unexpected"]
         ):
