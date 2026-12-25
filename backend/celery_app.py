@@ -13,6 +13,7 @@ from celery.signals import (
     worker_process_init,
 )
 from kombu import Exchange, Queue
+from celery_control import ReconnectSafeControl
 import os
 import logging
 import threading
@@ -295,6 +296,7 @@ def _resolve_premium_ops_alert_registration(deployment_mode: str) -> tuple[dict,
 # Celery App Initialization
 celery_app = Celery(
     "examcraft",
+    control=ReconnectSafeControl,  # EXAMCRAFT-357
     broker=os.getenv(
         "CELERY_BROKER_URL",
         "amqp://examcraft:secure_password_here@rabbitmq:5672/",  # pragma: allowlist secret

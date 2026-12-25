@@ -16,6 +16,39 @@ def test_celery_result_backend_uses_redis():
     )
 
 
+def test_worker_control_queue_survives_broker_reconnect():
+    """EXAMCRAFT-357: the dropped connection keeps its exclusive control queue
+    locked for a while. The reconnecting worker needs a queue of its own,
+    otherwise it exits with 405 RESOURCE_LOCKED.
+    """
+    from celery_app import celery_app
+
+    mailbox = celery_app.control.mailbox
+    before, after = (mailbox.get_queue("celery@worker") for _ in range(2))
+
+    assert before.name != after.name
+    for queue in (before, after):
+        assert queue.name.startswith("celery@worker.celery.pidbox.")
+        # Not shared with the dead consumer, and removed with its connection
+        assert queue.exclusive is True
+        assert queue.auto_delete is True
+        # Any queue name receives the commands only because of the fanout
+        assert queue.exchange.type == "fanout"
+
+
+def test_inspect_reply_queue_is_declared_on_every_call():
+    """EXAMCRAFT-357: the reply queue expires after 10 s. If kombu caches its
+    declaration, later inspect() calls lose replies and report no workers.
+    """
+    from celery_app import celery_app
+
+    queue = celery_app.control.mailbox.get_reply_queue()
+
+    assert queue.expires
+    assert queue.can_cache_declaration is False
+    assert queue.exclusive is True
+
+
 def test_all_beat_scheduled_tasks_are_routed_to_a_consumed_queue():
     """Jeder Task in `beat_schedule` MUSS eine explizite `task_routes`-Route
     auf eine Queue haben, die auch in `task_queues` deklariert ist — sonst

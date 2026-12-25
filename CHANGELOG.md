@@ -9,6 +9,15 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- **Celery-Worker überlebt den Broker-Reconnect (EXAMCRAFT-357):** Celery 5.7
+  legt die Control-Queue des Workers (`<hostname>.celery.pidbox`) exklusiv an.
+  Nach einem Verbindungsabbruch hielt RabbitMQ die alte Verbindung samt Sperre
+  noch offen, und der Worker beendete sich beim Reconnect mit
+  `405 RESOURCE_LOCKED`. Der Worker legt jetzt bei jeder Verbindung
+  eine eigene Control-Queue mit eindeutigem Namen an (`celery_control.py`).
+
 ## [1.23.0] - 2026-12-23
 
 ### Removed
