@@ -21,29 +21,16 @@
  * `afterEach`. Jeder Lauf verbraucht mindestens 2 Starts; sind die Limits
  * erschöpft, antwortet das Backend mit 429.
  */
-import { test, expect, request as pwRequest, type Page } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import {
   E2E_TEST_ADMIN,
   E2E_TEST_USER,
   E2E_TEST_USER_B,
   loginUser,
-  testLoginApi,
 } from './fixtures/auth';
+import { clickUserAction, userIdOf } from './fixtures/admin';
 
 const API_URL = process.env.E2E_API_URL ?? 'http://localhost:8000';
-
-/** Id eines Seed-Benutzers; eigener Kontext, damit die Session des Tests unberührt bleibt. */
-async function userIdOf(email: string): Promise<number> {
-  const ctx = await pwRequest.newContext();
-  try {
-    await testLoginApi(ctx, email);
-    const res = await ctx.get(`${API_URL}/api/auth/me`);
-    expect(res.ok(), `/api/auth/me failed for ${email}: ${res.status()}`).toBeTruthy();
-    return (await res.json()).id as number;
-  } finally {
-    await ctx.dispose();
-  }
-}
 
 /** Öffnet im Benutzer-Tab des Admin-Panels den Dialog «Als Nutzer anmelden». */
 async function openImpersonationDialog(
@@ -51,13 +38,12 @@ async function openImpersonationDialog(
   targetId: number,
   targetEmail: string,
 ): Promise<void> {
-  await page.goto('/admin');
-  // Die Liste zeigt 20 Benutzer pro Seite (Superuser: alle Institutionen); die
-  // Suche holt das Ziel sicher auf die erste Seite. Das Feld ist das erste
-  // Textfeld des Benutzer-Tabs (kein data-testid, Placeholder ist übersetzt).
-  await page.locator('input[type="text"]').first().fill(targetEmail);
-  await page.locator(`[data-testid="ul-actions-menu-trigger-${targetId}"]`).click();
-  await page.locator(`[data-testid="ul-btn-impersonate-${targetId}"]`).click();
+  await clickUserAction(
+    page,
+    targetId,
+    targetEmail,
+    page.locator(`[data-testid="ul-btn-impersonate-${targetId}"]`),
+  );
   await expect(page.locator('[data-testid="impersonation-dialog-backdrop"]')).toBeVisible();
 }
 

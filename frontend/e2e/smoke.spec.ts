@@ -34,11 +34,11 @@ test.describe('Smoke Tests - Frontend', () => {
   // TF-657: Das Hilfe-Widget hängt in AppWithAuth ausserhalb von <Routes> und
   // war deshalb auch ausgeloggt sichtbar. HelpWidgetGate gated am Auth-Status.
   //
-  // Der Test steht hier und nicht nur in auth.spec.ts, weil CI ausschliesslich
-  // smoke.spec.ts fährt (ci.yml). Er ist die einzige CI-Absicherung dafür, dass
+  // Der Test steht hier und nicht nur in auth.spec.ts, weil auf PRs in der Regel
+  // nur smoke.spec.ts läuft (ci.yml). Er ist dort die einzige Absicherung dafür, dass
   // das Gate in AppWithAuth verdrahtet ist und der echte AuthContext für einen
-  // ausgeloggten Besucher greift — die Unit-Tests rendern AppWithAuth nicht und
-  // mocken useAuth weg.
+  // ausgeloggten Besucher greift — die Unit-Tests ersetzen HelpWidgetGate oder
+  // useAuth durch Mocks.
   //
   // Selektiert wird über data-testid: das aria-label des FAB kommt aus i18n und
   // ist sprachabhängig ("Hilfe"/"Help"), ein Selektor darauf wäre hier immer

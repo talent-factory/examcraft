@@ -17,12 +17,20 @@ Nach dem Browser-Kompatibilitätsproblem beim Chat-Export (Oktober 2025) haben w
 ```
 frontend/e2e/
 ├── fixtures/
-│   └── auth.ts              # Authentication helpers & fixtures
-├── smoke.spec.ts            # Smoke tests (no auth required, fast)
-├── auth.spec.ts             # Authentication E2E tests (Login-Seite, Test-Login, Logout, Session)
-├── api-connectivity.spec.ts # API connectivity tests (URL fix verification)
-├── README.md                # Diese Datei
-└── .auth/                   # Stored auth state (gitignored)
+│   ├── auth.ts                        # Test-Login, Seed-Benutzer, Fixtures
+│   └── admin.ts                       # Helfer für den Benutzer-Tab im Admin-Panel
+├── smoke.spec.ts                      # Smoke-Tests (ohne Anmeldung, schnell)
+├── auth.spec.ts                       # Login-Seite, Test-Login, Logout, Hilfe-Widget
+├── session.spec.ts                    # Cookie-Session, Impersonation, Step-up
+├── api-connectivity.spec.ts           # Erreichbarkeit der API
+├── auswertungen-api-driver.spec.ts    # Auswertungen, Klassen, Moodle-Verbindung
+├── document-library.spec.ts           # Dokumentbibliothek (Ansicht, Filter, Seiten)
+├── document-visibility.spec.ts        # Sichtbarkeit von Dokumenten
+├── git-import.spec.ts                 # Git-Import (gemockt; echter Import opt-in)
+├── institution-transfer.spec.ts       # Institutionswechsel durch SuperAdmin
+├── docs-screenshots.spec.ts           # Screenshot-Generator, nur mit CAPTURE_DOCS=1
+├── README.md                          # Diese Datei
+└── .auth/                             # Gespeicherte Anmeldung (gitignored)
 ```
 
 ## Tests ausführen
@@ -70,8 +78,12 @@ npx playwright test --project=webkit
 ### 1. Backend muss laufen
 
 ```bash
-docker-compose up -d backend postgres redis
+docker compose up -d api db redis rabbitmq celery-worker
 ```
+
+Für die ganze Suite braucht das Backend `E2E_TEST_LOGIN=true` (Test-Login, nur in
+Dev-Umgebungen) und `RATE_LIMIT_ENABLED=false`, dazu RabbitMQ und einen
+Celery-Worker. Der Job `e2e-full` in der CI zeigt einen vollständigen Aufbau.
 
 ### 2. Frontend muss laufen
 
@@ -84,19 +96,27 @@ docker-compose up -d frontend
 ### 3. Test-Daten einrichten
 
 ```bash
-cd packages/core/backend
-python scripts/setup_e2e_test_data.py
+cd core/backend
+PYTHONPATH=. python scripts/setup_e2e_test_data.py
 ```
+
+Das Backend muss vorher einmal gestartet sein: Es legt Schema und Rollen an.
+Nach einem Wechsel der Datenbank `e2e/.auth/` löschen, sonst verwendet die Suite
+eine Anmeldung, die es dort nicht gibt.
 
 Die Tests verwenden:
 - E2E Test-User: `e2e-test@example.com`; Anmeldung über den Test-Login `POST /api/v1/auth/test-login` (Backend mit `E2E_TEST_LOGIN=true`, nur in Dev-Umgebungen), kein Passwort-Formular mehr
+- Weitere Benutzer: `e2e-test-b@…` (gleiche Institution), `e2e-test-c@…` (andere
+  Institution), `e2e-institution-admin@…` (Rolle Admin), `e2e-admin@…` (Superuser,
+  besteht jede Rechteprüfung) und `e2e-transfer@…`. Letzterer wird von
+  `institution-transfer.spec.ts` wirklich verschoben und gehört nur dieser Spec.
 - Test-Institution: E2E Test Institution (Professional Tier)
 - Test-Dokument: e2e-test-document.pdf
 
 ### 4. Playwright Browser installieren (einmalig)
 
 ```bash
-cd packages/core/frontend
+cd core/frontend
 npx playwright install
 ```
 
@@ -114,7 +134,7 @@ npx playwright install
 ### ✅ Authentication (`auth.spec.ts`)
 
 - **Login Flow** - Test-Login (OIDC-Flow selbst ist nicht automatisierbar)
-- **OAuth Buttons** - Google & Microsoft visibility
+- **Login-Seite** - ein einziger Anmelde-Button, kein Passwortfeld
 - **Logout** - Session termination
 - **Session Persistence** - Stays logged in after reload
 - **Protected Routes** - Redirect to login
@@ -139,10 +159,8 @@ npx playwright install
   laufen asynchron), geseedeter E2E-User.
 - Wegwerf-Stack auf anderen Ports: `E2E_BASE_URL` (Frontend) und `E2E_API_URL`
   (Backend) setzen, Backend mit passendem `CORS_ORIGINS` starten.
-- **CI**: bewusst (noch) nicht aufgenommen. Der Job `e2e-smoke` hat weder
-  RabbitMQ noch Worker; der Test bräuchte beides. Empfehlung: bei Bedarf als
-  eigenes Ticket Broker und Worker im Job ergänzen und nur den gemockten Test
-  laufen lassen; der echte Import bleibt opt-in (Netz, Drittsystem).
+- **CI**: Der gemockte Test läuft im Job `e2e-full`; der echte Import bleibt
+  opt-in (Netz, Drittsystem).
 
 ### 🔜 Geplante Tests
 
@@ -179,9 +197,21 @@ npx playwright test --headed --debug
 Im öffentlichen Mirror-Repo (`talent-factory/examcraft`, siehe
 `core/.github/workflows/ci.yml`) sind die E2E-Tests aktuell **nicht** Teil der
 CI (Scope dort: Backend-/Frontend-Tests, Docker-Build-Test, Security-Scan).
-Im privaten Monorepo läuft die auth-freie Smoke-Suite bereits im Job
-`e2e-smoke` (`.github/workflows/ci.yml`, Root). Ein eigener E2E-Job liesse
-sich im öffentlichen Repo nach diesem Muster ergänzen:
+Im Entwicklungs-Repo gilt diese Aufteilung (`.github/workflows/ci.yml`, Root):
+
+| Job | Umfang | Wann | Pflicht-Check |
+|-----|--------|------|---------------|
+| `e2e-smoke` | `smoke.spec.ts`, ohne Anmeldung und Seed | PRs mit Änderungen in `core/`, `docker-compose.full.yml` oder `ci.yml`; jeder Push auf `develop`/`main` | ja, über «CI gate» |
+| `e2e-full` | alle Specs, mit RabbitMQ, Celery-Worker und Seed | jeder Push auf `develop`/`main`; PRs nur bei Änderungen an `e2e/`, `playwright.config.ts`, dem Seed-Skript oder `ci.yml` | nein |
+
+Die Vollsuite läuft nach dem Merge, damit sie PRs nicht verlängert. Ein Fehlschlag
+macht den CI-Lauf auf `develop` rot. In der CI wiederholt Playwright einen Test bis
+zu zweimal; ein Test, der erst dann besteht, steht im Bericht als «flaky» und
+gehört untersucht. Bericht, Traces, Screenshots und Videos liegen nach jedem Lauf
+im Artefakt `playwright-report-full`, die Logs von Backend und Worker bei einem
+Fehlschlag im Job.
+
+Ein eigener E2E-Job liesse sich im öffentlichen Repo nach diesem Muster ergänzen:
 
 ```yaml
 - name: Run E2E Tests

@@ -35,6 +35,18 @@ export const E2E_TEST_USER_C = {
   password: 'E2ETestPassword123',  // pragma: allowlist secret
 };
 
+// Role `admin`, no superuser. E2E_TEST_ADMIN passes every permission check;
+// use this user when a test should notice a missing permission of the role.
+export const E2E_TEST_INSTITUTION_ADMIN = {
+  email: 'e2e-institution-admin@example.com',
+};
+
+// Only used by institution-transfer.spec.ts, which really moves this user to
+// another institution. Never log in with it elsewhere (EXAMCRAFT-18).
+export const E2E_TEST_TRANSFER_USER = {
+  email: 'e2e-transfer@example.com',
+};
+
 // Storage state file for authenticated sessions
 const AUTH_STATE_PATH = path.join(__dirname, '../.auth/user.json');
 
@@ -88,11 +100,23 @@ export async function testLoginApi(request: APIRequestContext, email: string): P
 }
 
 /**
+ * Users without help progress get the onboarding modal, which covers the page
+ * and swallows every click. On a fresh database that is every seeded user
+ * (EXAMCRAFT-18). Applies to all pages of the context, also later ones.
+ */
+export async function dismissOnboarding(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    localStorage.setItem('ec_onboarding_modal_dismissed', 'true');
+  });
+}
+
+/**
  * Login helper function. There is no password form any more (the real login
  * runs through Zitadel); the browser context gets the session cookie from the
  * test login. `_password` stays for the existing call sites.
  */
 export async function loginUser(page: Page, email: string, _password?: string): Promise<void> {
+  await dismissOnboarding(page.context());
   await testLoginApi(page.request, email);
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });

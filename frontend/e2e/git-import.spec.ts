@@ -23,8 +23,8 @@
  * To run:
  *   just e2e -- git-import.spec.ts
  * Against a throwaway stack on other ports: `E2E_BASE_URL` (frontend) and
- * `E2E_API_URL` (backend). NOT part of the CI smoke run (ci.yml runs
- * smoke.spec.ts only).
+ * `E2E_API_URL` (backend). In CI the mocked test runs in the job `e2e-full`
+ * (ci.yml); the real import stays opt-in.
  */
 /* eslint-disable testing-library/prefer-screen-queries */
 import { test, expect } from './fixtures/auth';

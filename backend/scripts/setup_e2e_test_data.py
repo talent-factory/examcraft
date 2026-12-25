@@ -60,6 +60,35 @@ E2E_TEST_USER_C = {
 }
 
 
+# Institution admin: role ``admin``, no superuser. The superuser above passes every
+# permission check, so only this user shows whether the role has its permissions.
+E2E_TEST_INSTITUTION_ADMIN = {
+    "email": "e2e-institution-admin@example.com",
+    "first_name": "E2E",
+    "last_name": "Institutionadmin",
+}
+
+# Moved to another institution by institution-transfer.spec.ts; no other spec
+# may rely on this user (EXAMCRAFT-18). A re-run of this script moves it back.
+E2E_TEST_TRANSFER_USER = {
+    "email": "e2e-transfer@example.com",
+    "first_name": "E2E",
+    "last_name": "Transfer",
+}
+
+
+def _ensure_role(db, user, role_name):
+    """Give ``user`` the role; without it the user would have no permissions."""
+    role = db.query(Role).filter(Role.name == role_name).first()
+    if role is None:
+        raise RuntimeError(
+            f"Role '{role_name}' not found: start the backend once (it seeds the "
+            "RBAC data) before running this script."
+        )
+    if role not in user.roles:
+        user.roles.append(role)
+
+
 def setup_e2e_institution(db):
     """Create E2E Test Institution"""
     logger.info("Setting up E2E Test Institution...")
@@ -99,11 +128,9 @@ def setup_e2e_user(db, institution):
         logger.info(f"   User already exists: {existing.email}")
         # Make sure the dummy sub is set (login runs via the test-login endpoint)
         existing.zitadel_sub = existing.zitadel_sub or _dummy_sub(existing.email)
+        _ensure_role(db, existing, "dozent")
         db.commit()
         return existing
-
-    # Get dozent role for test user
-    dozent_role = db.query(Role).filter(Role.name == "dozent").first()
 
     user = User(
         email=E2E_TEST_USER["email"],
@@ -119,8 +146,7 @@ def setup_e2e_user(db, institution):
     db.add(user)
     db.flush()
 
-    if dozent_role:
-        user.roles.append(dozent_role)
+    _ensure_role(db, user, "dozent")
 
     db.commit()
     db.refresh(user)
@@ -129,17 +155,17 @@ def setup_e2e_user(db, institution):
     return user
 
 
-def _create_dozent_user(db, creds, institution):
-    """Create (or refresh) a dozent user in ``institution`` — idempotent."""
+def _create_user(db, creds, institution, role_name="dozent"):
+    """Create (or refresh) a user with one role in ``institution`` — idempotent."""
     existing = db.query(User).filter(User.email == creds["email"]).first()
     if existing:
         existing.zitadel_sub = existing.zitadel_sub or _dummy_sub(existing.email)
         existing.institution_id = institution.id
+        _ensure_role(db, existing, role_name)
         db.commit()
         logger.info(f"   User already exists: {existing.email}")
         return existing
 
-    dozent_role = db.query(Role).filter(Role.name == "dozent").first()
     user = User(
         email=creds["email"],
         zitadel_sub=_dummy_sub(creds["email"]),
@@ -152,8 +178,7 @@ def _create_dozent_user(db, creds, institution):
     )
     db.add(user)
     db.flush()
-    if dozent_role:
-        user.roles.append(dozent_role)
+    _ensure_role(db, user, role_name)
     db.commit()
     db.refresh(user)
     logger.info(f"   Created user: {user.email} (ID: {user.id})")
@@ -265,6 +290,8 @@ def cleanup_e2e_data(db):
         E2E_TEST_USER["email"],
         E2E_TEST_USER_B["email"],
         E2E_TEST_USER_C["email"],
+        E2E_TEST_TRANSFER_USER["email"],
+        E2E_TEST_INSTITUTION_ADMIN["email"],
         E2E_TEST_ADMIN["email"],
     ]
     for email in emails:
@@ -300,10 +327,12 @@ def main():
 
         # 2b. Setup additional users for the visibility E2E (TF-354):
         #     a same-institution colleague + a cross-institution outsider.
-        _create_dozent_user(db, E2E_TEST_USER_B, institution)
+        _create_user(db, E2E_TEST_USER_B, institution)
+        _create_user(db, E2E_TEST_TRANSFER_USER, institution)
+        _create_user(db, E2E_TEST_INSTITUTION_ADMIN, institution, role_name="admin")
         _create_e2e_admin(db, institution)
         other_institution = setup_e2e_other_institution(db)
-        _create_dozent_user(db, E2E_TEST_USER_C, other_institution)
+        _create_user(db, E2E_TEST_USER_C, other_institution)
 
         # 3. Setup Documents
         documents = setup_e2e_documents(db, user, institution)
