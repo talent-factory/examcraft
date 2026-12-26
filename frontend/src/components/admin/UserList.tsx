@@ -80,6 +80,8 @@ export const UserList: React.FC<UserListProps> = ({
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
+  // Viewport position of the trigger at the time the menu was positioned.
+  const menuAnchorRef = useRef<{ top: number; left: number } | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -89,12 +91,15 @@ export const UserList: React.FC<UserListProps> = ({
     return () => clearTimeout(timer);
   }, [search]);
 
-  // Close the open actions menu on an outside click, Escape, or
-  // scroll/resize (the portaled menu's position is computed once at open
-  // time — see the layout effect below — and would otherwise drift out of
-  // place) — mirrors the institution/platform scope-switcher pattern in
-  // pages/Admin.tsx, extended for the portal + viewport-relative
-  // positioning this menu needs that the scope switcher doesn't.
+  // Close the open actions menu on an outside click, Escape, resize, or a
+  // scroll that moves its trigger (the portaled menu's position is computed
+  // once at open time — see the layout effect below — and would otherwise
+  // drift out of place). Scroll events that leave the trigger in place are
+  // ignored: the browser fires one right after a search has shortened the
+  // list, which used to close a just-opened menu (EXAMCRAFT-361). Mirrors
+  // the institution/platform scope-switcher pattern in pages/Admin.tsx,
+  // extended for the portal + viewport-relative positioning this menu needs
+  // that the scope switcher doesn't.
   useEffect(() => {
     if (openActionsUserId === null) return undefined;
 
@@ -112,17 +117,27 @@ export const UserList: React.FC<UserListProps> = ({
         actionsTriggerRef.current?.focus();
       }
     };
-    const handleScrollOrResize = () => setOpenActionsUserId(null);
+    const handleResize = () => setOpenActionsUserId(null);
+    const handleScroll = () => {
+      const anchor = menuAnchorRef.current;
+      const rect = actionsTriggerRef.current?.getBoundingClientRect();
+      // Compared with the position at open time, not with the previous event,
+      // so that slow scrolling cannot add up to a visible offset.
+      const triggerInPlace = anchor && rect
+        && Math.abs(rect.top - anchor.top) < 1
+        && Math.abs(rect.left - anchor.left) < 1;
+      if (!triggerInPlace) setOpenActionsUserId(null);
+    };
 
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('scroll', handleScrollOrResize, true);
-    window.addEventListener('resize', handleScrollOrResize);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleResize);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('scroll', handleScrollOrResize, true);
-      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleResize);
     };
   }, [openActionsUserId]);
 
@@ -134,12 +149,14 @@ export const UserList: React.FC<UserListProps> = ({
   useLayoutEffect(() => {
     if (openActionsUserId === null) {
       setMenuPosition(null);
+      menuAnchorRef.current = null;
       return;
     }
     const trigger = actionsTriggerRef.current;
     if (!trigger) return;
 
     const triggerRect = trigger.getBoundingClientRect();
+    menuAnchorRef.current = { top: triggerRect.top, left: triggerRect.left };
     const menuHeight = actionsMenuRef.current?.offsetHeight || 0;
     const menuWidth = actionsMenuRef.current?.offsetWidth || 208; // w-52
     const gap = 4;

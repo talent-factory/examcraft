@@ -31,14 +31,7 @@ export async function showUserInAdminList(page: Page, userId: number, email: str
   await expect(triggers).toHaveAttribute('data-testid', `ul-actions-menu-trigger-${userId}`);
 }
 
-/**
- * Clicks an entry in the actions menu of one user in the admin panel.
- *
- * The menu closes on every scroll event, and the browser still fires one right
- * after the search has shortened the list. A menu opened in that moment closes
- * again at once, so the helper opens it a second time. Only once: a menu that
- * keeps closing is a bug and must fail the test.
- */
+/** Clicks an entry in the actions menu of one user in the admin panel. */
 export async function clickUserAction(
   page: Page,
   userId: number,
@@ -46,12 +39,6 @@ export async function clickUserAction(
   entry: Locator,
 ): Promise<void> {
   await showUserInAdminList(page, userId, email);
-  const trigger = page.locator(`[data-testid="ul-actions-menu-trigger-${userId}"]`);
-  await trigger.click();
-  try {
-    await entry.click({ timeout: 2000 });
-  } catch {
-    if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
-    await entry.click({ timeout: 5000 });
-  }
+  await page.locator(`[data-testid="ul-actions-menu-trigger-${userId}"]`).click();
+  await entry.click();
 }

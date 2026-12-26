@@ -156,6 +156,64 @@ describe('UserList — actions kebab menu (TF-801)', () => {
     expect(screen.queryByText('Bearbeiten')).not.toBeInTheDocument();
   });
 
+  it('stays open on a scroll event that does not move the trigger (EXAMCRAFT-361)', async () => {
+    mockHasPermission.mockReturnValue(false);
+
+    renderList();
+    await openActionsMenu(7);
+    await screen.findByText('Bearbeiten');
+
+    fireEvent.scroll(document);
+
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['vertically', { top: -40, left: 0 }],
+    ['horizontally', { top: 0, left: -40 }],
+  ])('closes the menu when scrolling moves the trigger %s', async (_direction, { top, left }) => {
+    mockHasPermission.mockReturnValue(false);
+
+    renderList();
+    const trigger = await openActionsMenu(7);
+    await screen.findByText('Bearbeiten');
+
+    // jsdom has no layout: every rect is (0, 0) until mocked.
+    jest.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({ top, left } as DOMRect);
+    fireEvent.scroll(document);
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('adds up sub-pixel scroll steps against the position at open time', async () => {
+    mockHasPermission.mockReturnValue(false);
+
+    renderList();
+    const trigger = await openActionsMenu(7);
+    await screen.findByText('Bearbeiten');
+    const rectSpy = jest.spyOn(trigger, 'getBoundingClientRect');
+
+    rectSpy.mockReturnValue({ top: -0.6, left: 0 } as DOMRect);
+    fireEvent.scroll(document);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    rectSpy.mockReturnValue({ top: -1.2, left: 0 } as DOMRect);
+    fireEvent.scroll(document);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('closes the menu on window resize', async () => {
+    mockHasPermission.mockReturnValue(false);
+
+    renderList();
+    await openActionsMenu(7);
+    await screen.findByText('Bearbeiten');
+
+    fireEvent(window, new Event('resize'));
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('keeps only one row menu open at a time', async () => {
     mockHasPermission.mockReturnValue(false);
     mockedAdminService.listUsers.mockResolvedValue(

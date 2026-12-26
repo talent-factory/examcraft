@@ -20,9 +20,15 @@ and this project adheres to
 
 ### Fixed
 
+- **Aktionsmenü der Benutzerliste bleibt nach einer Suche offen
+  (EXAMCRAFT-361):** Das Menü schloss sich bei jedem Scroll-Ereignis, auch bei
+  jenem, das der Browser nach dem Kürzen der Liste auslöst. Es schliesst sich
+  jetzt nur noch, wenn sich sein Auslöser dabei verschiebt.
+
 - **Hinweis bei fehlender Berechtigung (EXAMCRAFT-359):** Wer eine Seite ohne
   Berechtigung öffnet, sieht jetzt «Zugriff verweigert» unter `/unauthorized`.
   Bisher landete man ohne Hinweis auf dem Dashboard.
+
 - **Celery-Worker überlebt den Broker-Reconnect (EXAMCRAFT-357):** Celery 5.7
   legt die Control-Queue des Workers (`<hostname>.celery.pidbox`) exklusiv an.
   Nach einem Verbindungsabbruch hielt RabbitMQ die alte Verbindung samt Sperre
