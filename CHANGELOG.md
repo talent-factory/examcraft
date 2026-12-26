@@ -29,6 +29,8 @@ and this project adheres to
   noch offen, und der Worker beendete sich beim Reconnect mit
   `405 RESOURCE_LOCKED`. Der Worker legt jetzt bei jeder Verbindung
   eine eigene Control-Queue mit eindeutigem Namen an (`celery_control.py`).
+- **Institutionswechsel (EXAMCRAFT-360):** Der Bearbeiten-Dialog zeigt nach
+  dem Wechsel sofort die neue Institution und eine Erfolgsmeldung.
 
 ## [1.23.0] - 2026-12-23
 

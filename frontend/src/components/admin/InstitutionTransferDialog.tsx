@@ -21,7 +21,8 @@ interface InstitutionTransferDialogProps {
   institutions: Institution[];
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (toastMessage: string) => void;
+  /** `updatedUser` is the user as returned by the transfer, in the new institution. */
+  onSuccess: (toastMessage: string, updatedUser: UserDetailResponse) => void;
 }
 
 type DialogStep = 'select' | 'confirm';
@@ -112,13 +113,14 @@ export const InstitutionTransferDialog: React.FC<InstitutionTransferDialogProps>
         transfer_questions: flags.questions,
         transfer_tags: flags.tags,
       };
-      await AdminService.transferUser(user.id, body);
+      const { user: updatedUser } = await AdminService.transferUser(user.id, body);
       const targetName = preview?.target_institution_name || '';
       onSuccess(
         t('admin.institutionTransfer.successToast', {
           user: `${user.first_name} ${user.last_name}`,
           target: targetName,
         }),
+        updatedUser,
       );
       onClose();
     } catch (err) {

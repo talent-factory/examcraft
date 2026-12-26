@@ -32,7 +32,11 @@ export const UserEditDialog: React.FC<UserEditDialogProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [institutions, setInstitutions] = useState<Institution[]>([]);
   const [institutionsError, setInstitutionsError] = useState<string | null>(null);
-  const [showTransferDialog, setShowTransferDialog] = useState(false);
+  const [transferUserId, setTransferUserId] = useState<number | null>(null);
+  const [transferMessage, setTransferMessage] = useState<{
+    userId: number;
+    text: string;
+  } | null>(null);
 
   const [formData, setFormData] = useState({
     first_name: '',
@@ -62,6 +66,9 @@ export const UserEditDialog: React.FC<UserEditDialogProps> = ({
 
   useEffect(() => {
     if (isOpen && userId) {
+      // The component stays mounted while closed, so drop the last transfer.
+      setTransferMessage(null);
+      setTransferUserId(null);
       loadUser();
     }
   }, [isOpen, userId, loadUser]);
@@ -91,6 +98,9 @@ export const UserEditDialog: React.FC<UserEditDialogProps> = ({
       loadInstitutions();
     }
   }, [isOpen, currentUser, loadInstitutions]);
+
+  const closeTransferDialog = (id: number) =>
+    setTransferUserId((prev) => (prev === id ? null : prev));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,6 +180,16 @@ export const UserEditDialog: React.FC<UserEditDialogProps> = ({
                         </div>
                       )}
 
+                      {/* Institution transfer succeeded */}
+                      {transferMessage && transferMessage.userId === userId && (
+                        <div
+                          role="status"
+                          className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg text-sm"
+                        >
+                          {transferMessage.text}
+                        </div>
+                      )}
+
                       {/* First Name */}
                       <div>
                         <label htmlFor="first_name" className="block text-sm font-medium text-gray-700 mb-1">
@@ -227,12 +247,14 @@ export const UserEditDialog: React.FC<UserEditDialogProps> = ({
                                 <span className="text-gray-500">
                                   {t('admin.userEditDialog.institutionLabel')}:
                                 </span>
-                                <span className="ml-2 font-medium">{user.institution_name}</span>
+                                <span className="ml-2 font-medium" data-testid="ued-institution">
+                                  {user.institution_name}
+                                </span>
                               </div>
                               {currentUser?.is_superuser && currentUser.id !== user.id && (
                                 <button
                                   type="button"
-                                  onClick={() => setShowTransferDialog(true)}
+                                  onClick={() => setTransferUserId(user.id)}
                                   disabled={institutionsError !== null || institutions.length === 0}
                                   className="text-sm text-blue-600 hover:underline disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
                                 >
@@ -287,15 +309,29 @@ export const UserEditDialog: React.FC<UserEditDialogProps> = ({
       </div>
     </div>
 
-    {showTransferDialog && user && currentUser?.id !== user.id && (
+    {user && transferUserId === user.id && currentUser?.id !== user.id && (
       <InstitutionTransferDialog
         user={user}
         institutions={institutions}
-        isOpen={showTransferDialog}
-        onClose={() => setShowTransferDialog(false)}
-        onSuccess={(_toast) => {
+        isOpen
+        onClose={() => closeTransferDialog(user.id)}
+        onSuccess={(message, updatedUser) => {
+          // The response can arrive after the admin has opened another user, so
+          // only touch the state that belongs to the transferred one.
+          // Only the institution: handleSubmit compares `user` with the form, so
+          // a newer name from the response would be overwritten on save.
+          setUser((prev) =>
+            prev?.id === updatedUser.id
+              ? {
+                  ...prev,
+                  institution_id: updatedUser.institution_id,
+                  institution_name: updatedUser.institution_name,
+                }
+              : prev,
+          );
+          setTransferMessage({ userId: updatedUser.id, text: message });
           onSuccess();
-          setShowTransferDialog(false);
+          closeTransferDialog(updatedUser.id);
         }}
       />
     )}

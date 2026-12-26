@@ -74,8 +74,13 @@ test.describe('SuperAdmin Institution-Transfer', () => {
     await confirm.getByRole('button', { name: /transfer ausführen|execute/i }).click();
     await expect(confirm).toHaveCount(0, { timeout: 10_000 });
 
-    // The user really belongs to the target institution now. Checked after a
-    // reload: the edit dialog stays open and still shows the old institution.
+    // The edit dialog stays open and is up to date without a reload (EXAMCRAFT-360).
+    await expect(page.getByTestId('ued-institution')).toHaveText(targetName);
+    await expect(
+      page.getByRole('status').filter({ hasText: /wurde nach .* verschoben|was moved to/i }),
+    ).toContainText(targetName);
+
+    // The move is persisted: the reloaded list shows the target institution too.
     await showUserInAdminList(page, userId, E2E_TEST_TRANSFER_USER.email);
     await expect(
       page.getByRole('row').filter({ hasText: E2E_TEST_TRANSFER_USER.email }),
