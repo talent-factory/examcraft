@@ -3742,7 +3742,6 @@
     "prompts_list_failed": "Prompts konnten nicht geladen werden",
     "prompts_load_failed": "Prompt konnte nicht geladen werden",
     "prompts_name_exists": "Ein Prompt mit dem Namen '{{name}}' existiert in dieser Institution bereits.",
-    "prompts_name_not_found": "Prompt '{{name}}' nicht gefunden.",
     "prompts_not_available_in_core": "Die Prompt-Verwaltung ist nur im Premium-Paket verfügbar",
     "prompts_not_found": "Prompt nicht gefunden.",
     "prompts_render_failed": "Vorschau konnte nicht erzeugt werden",

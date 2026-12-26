@@ -1,9 +1,9 @@
 /**
  * EXAMCRAFT-58: "Versionen anzeigen" opens the version history on top of the
- * editor, for the stored prompt name, without dropping unsaved edits.
+ * editor, for exactly this prompt, without dropping unsaved edits.
  */
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -66,7 +66,7 @@ describe('PromptEditor version history (EXAMCRAFT-58)', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  it('opens the versions of the stored name and keeps unsaved edits', async () => {
+  it('opens the versions of this prompt and keeps unsaved edits', async () => {
     renderEditor('p2');
     const nameField = await screen.findByDisplayValue('Stored name');
     await userEvent.type(nameField, ' edited');
@@ -79,7 +79,8 @@ describe('PromptEditor version history (EXAMCRAFT-58)', () => {
     expect(
       screen.getByRole('dialog', { name: 'admin.promptVersionHistory.title' })
     ).toBeInTheDocument();
-    expect(promptsApi.getVersionHistory).toHaveBeenCalledWith('Stored name');
+    expect(promptsApi.getVersionHistory).toHaveBeenCalledWith('p2');
+    expect(within(screen.getByRole('dialog')).getByText('Stored name')).toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole('button', { name: 'admin.promptVersionHistory.btnBack' })

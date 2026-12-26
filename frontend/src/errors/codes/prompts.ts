@@ -61,7 +61,6 @@ export const PROMPTS_ERROR_CODES = [
   'prompts_list_failed',
   'prompts_load_failed',
   'prompts_name_exists',
-  'prompts_name_not_found',
   'prompts_not_available_in_core',
   'prompts_not_found',
   'prompts_render_failed',

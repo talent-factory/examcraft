@@ -127,9 +127,9 @@ class PromptsApiService {
     });
   }
 
-  async getVersionHistory(promptName: string): Promise<Prompt[]> {
+  async getVersionHistory(promptId: string): Promise<Prompt[]> {
     return guarded('prompts_versions_load_failed', async () => {
-      const response = await apiClient.get(`/api/v1/prompts/${promptName}/versions`);
+      const response = await apiClient.get(`/api/v1/prompts/${promptId}/versions`);
       return response.data;
     });
   }

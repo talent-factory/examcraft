@@ -3,7 +3,7 @@
  * (extends the TF-410 private/institution/system badges).
  */
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import { PromptLibrary } from '../PromptLibrary';
@@ -48,5 +48,17 @@ describe('PromptLibrary visibility badges (TF-641)', () => {
 
     await waitFor(() => expect(promptsApi.listPrompts).toHaveBeenCalled());
     expect(await screen.findByText('admin.promptLibrary.visibilityTeam')).toBeInTheDocument();
+  });
+});
+
+describe('PromptLibrary versions button (EXAMCRAFT-58)', () => {
+  it('passes the prompt ID first, then the name', async () => {
+    (promptsApi.listPrompts as jest.Mock).mockResolvedValue([basePrompt]);
+    const onShowVersions = jest.fn();
+    render(<PromptLibrary onShowVersions={onShowVersions} />);
+
+    fireEvent.click(await screen.findByText('admin.promptLibrary.btnVersions'));
+
+    expect(onShowVersions).toHaveBeenCalledWith('p1', 'Team Prompt');
   });
 });

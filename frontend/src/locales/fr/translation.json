@@ -3742,7 +3742,6 @@
     "prompts_list_failed": "Impossible de charger les prompts",
     "prompts_load_failed": "Impossible de charger le prompt",
     "prompts_name_exists": "Un prompt nommé « {{name}} » existe déjà dans cette institution.",
-    "prompts_name_not_found": "Prompt « {{name}} » introuvable.",
     "prompts_not_available_in_core": "La gestion des prompts n'est disponible que dans le paquet Premium",
     "prompts_not_found": "Prompt introuvable.",
     "prompts_render_failed": "Impossible de générer l'aperçu",

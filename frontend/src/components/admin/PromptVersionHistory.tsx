@@ -27,12 +27,14 @@ import { translateError } from '../../errors';
 import MarkdownRenderer from '../MarkdownRenderer';
 
 interface PromptVersionHistoryProps {
+  promptId: string;
   promptName: string;
   onBack?: () => void;
   onActivated?: (promptId: string) => void;
 }
 
 export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
+  promptId,
   promptName,
   onBack,
   onActivated
@@ -47,14 +49,14 @@ export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
     try {
       setLoading(true);
       setError(null);
-      const data = await promptsApi.getVersionHistory(promptName);
+      const data = await promptsApi.getVersionHistory(promptId);
       setVersions(data.sort((a, b) => b.version - a.version));
     } catch (err) {
       setError(translateError(err, t, 'admin.promptVersionHistory.failedLoad'));
     } finally {
       setLoading(false);
     }
-  }, [promptName]);
+  }, [promptId]);
 
   useEffect(() => {
     loadVersions();

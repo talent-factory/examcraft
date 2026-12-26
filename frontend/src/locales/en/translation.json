@@ -3742,7 +3742,6 @@
     "prompts_list_failed": "Failed to load the prompts",
     "prompts_load_failed": "Failed to load the prompt",
     "prompts_name_exists": "A prompt named '{{name}}' already exists in this institution.",
-    "prompts_name_not_found": "Prompt '{{name}}' not found.",
     "prompts_not_available_in_core": "Prompt management is only available in the Premium package",
     "prompts_not_found": "Prompt not found.",
     "prompts_render_failed": "Failed to render the preview",

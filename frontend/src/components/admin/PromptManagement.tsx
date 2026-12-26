@@ -35,7 +35,8 @@ export const PromptManagement: React.FC = () => {
     setSelectedPromptId(undefined);
   };
 
-  const handleShowVersions = (promptName: string) => {
+  const handleShowVersions = (promptId: string, promptName: string) => {
+    setSelectedPromptId(promptId);
     setSelectedPromptName(promptName);
     setViewMode('versions');
   };
@@ -93,8 +94,9 @@ export const PromptManagement: React.FC = () => {
         />
       )}
 
-      {viewMode === 'versions' && (
+      {viewMode === 'versions' && selectedPromptId && (
         <PromptVersionHistory
+          promptId={selectedPromptId}
           promptName={selectedPromptName}
           onBack={handleBackToLibrary}
         />

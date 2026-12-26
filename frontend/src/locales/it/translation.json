@@ -3742,7 +3742,6 @@
     "prompts_list_failed": "Impossibile caricare i prompt",
     "prompts_load_failed": "Impossibile caricare il prompt",
     "prompts_name_exists": "In questa istituzione esiste già un prompt denominato '{{name}}'.",
-    "prompts_name_not_found": "Prompt '{{name}}' non trovato.",
     "prompts_not_available_in_core": "La gestione dei prompt è disponibile solo nel pacchetto Premium",
     "prompts_not_found": "Prompt non trovato.",
     "prompts_render_failed": "Impossibile generare l'anteprima",

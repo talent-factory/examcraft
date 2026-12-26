@@ -94,7 +94,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
   const [success, setSuccess] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState(0);
   const [showVersions, setShowVersions] = useState(false);
-  // Versions are looked up by the stored name; the name field may hold an unsaved edit.
+  // Heading of the version dialog; the name field may hold an unsaved edit.
   const [savedName, setSavedName] = useState('');
   // TF-397: managed prompt-tags selected via the autocomplete (Tag | PendingTag).
   const [selectedTags, setSelectedTags] = useState<TagValue[]>([]);
@@ -556,25 +556,28 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
       </Grid>
 
       {/* A dialog keeps unsaved edits in the form while browsing versions */}
-      <Dialog
-        open={showVersions}
-        onClose={() => setShowVersions(false)}
-        maxWidth="lg"
-        fullWidth
-        // MUI puts aria-label on the wrapper and generates a dangling aria-labelledby.
-        PaperProps={{
-          'aria-label': t('admin.promptVersionHistory.title'),
-          'aria-labelledby': undefined,
-        }}
-      >
-        <PromptVersionHistory
-          promptName={savedName}
-          onBack={() => setShowVersions(false)}
-          onActivated={(id) => {
-            if (id === promptId) setFormData((prev) => ({ ...prev, is_active: true }));
+      {promptId && (
+        <Dialog
+          open={showVersions}
+          onClose={() => setShowVersions(false)}
+          maxWidth="lg"
+          fullWidth
+          // MUI puts aria-label on the wrapper and generates a dangling aria-labelledby.
+          PaperProps={{
+            'aria-label': t('admin.promptVersionHistory.title'),
+            'aria-labelledby': undefined,
           }}
-        />
-      </Dialog>
+        >
+          <PromptVersionHistory
+            promptId={promptId}
+            promptName={savedName}
+            onBack={() => setShowVersions(false)}
+            onActivated={(id) => {
+              if (id === promptId) setFormData((prev) => ({ ...prev, is_active: true }));
+            }}
+          />
+        </Dialog>
+      )}
     </Container>
   );
 };

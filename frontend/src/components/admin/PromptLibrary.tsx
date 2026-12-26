@@ -78,7 +78,7 @@ const renderVisibilityChip = (prompt: Prompt, t: TFunction) => {
 interface PromptLibraryProps {
   onEditPrompt?: (promptId: string) => void;
   onCreateNew?: () => void;
-  onShowVersions?: (promptName: string) => void;
+  onShowVersions?: (promptId: string, promptName: string) => void;
 }
 
 export const PromptLibrary: React.FC<PromptLibraryProps> = ({
@@ -408,7 +408,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                         <Button
                           size="small"
                           startIcon={<History />}
-                          onClick={() => onShowVersions?.(prompt.name)}
+                          onClick={() => onShowVersions?.(prompt.id, prompt.name)}
                         >
                           {t('admin.promptLibrary.btnVersions')}
                         </Button>

@@ -30,6 +30,12 @@ and this project adheres to
 
 ### Fixed
 
+- **Versionsansicht der Prompts (EXAMCRAFT-58):** Die Versionen werden über
+  die Prompt-ID geladen statt über den Namen. SuperAdmins sehen damit nicht
+  mehr die Versionen eines gleichnamigen Prompts einer anderen Institution,
+  und Namen mit `/`, `?` oder `#` führen nicht mehr zu einem Ladefehler. Der
+  Endpunkt heisst jetzt `/api/v1/prompts/{prompt_id}/versions`.
+
 - **Knopf «Versionen anzeigen» im Prompt-Editor (EXAMCRAFT-58):** Der Knopf
   hatte keine Funktion. Er öffnet jetzt die Versionsansicht in einem Dialog,
   ungespeicherte Änderungen im Editor bleiben erhalten.
