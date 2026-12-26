@@ -28,6 +28,11 @@ and this project adheres to
 
 ### Fixed
 
+- **Fehlerseite bei Renderfehlern (EXAMCRAFT-353):** Stürzt eine Seite beim
+  Rendern ab, erscheint wieder die übersetzte Fehlerseite, und der Fehler wird
+  ans Backend gemeldet. Bisher zeigte react-router seine englische
+  Standardanzeige mit Stacktrace, und die Meldung blieb aus.
+
 - **Aktionsmenü der Benutzerliste: Tastatur und Neuladen (EXAMCRAFT-362):**
   Beim Öffnen liegt der Fokus jetzt auf dem ersten Eintrag, Pfeiltasten, Home
   und End funktionieren damit auch im Browser. Tab schliesst das Menü und geht

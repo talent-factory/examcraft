@@ -34,6 +34,24 @@ import { isAppError } from '../errors/AppError';
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 const ENDPOINT = `${API_BASE_URL}/api/v1/monitoring/client-errors`;
 const DEFAULT_MAX_REPORTS = 5;
+/**
+ * Limits of `ClientErrorIn` in `core/backend/api/monitoring.py`. The backend
+ * rejects the whole report if one field is longer, e.g. the component stack of
+ * a deeply nested component.
+ */
+const MAX_MESSAGE_LENGTH = 2000;
+const MAX_STACK_LENGTH = 8000;
+const MAX_COMPONENT_STACK_LENGTH = 4000;
+
+/**
+ * Drops a high surrogate left at the end by the cut (half an emoji): the
+ * backend rejects such a string.
+ */
+function truncate(text: string, maxLength: number): string {
+  return text.length <= maxLength
+    ? text
+    : text.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '');
+}
 
 /**
  * Gilt fuer ALLE Reporting-Pfade dieses Moduls — nicht nur fuer die globalen
@@ -171,7 +189,13 @@ export function createErrorReporter(options: ErrorReporterOptions): ErrorReporte
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, url: safeUrl(payload.url) }),
+        body: JSON.stringify({
+          ...payload,
+          message: truncate(payload.message, MAX_MESSAGE_LENGTH),
+          stack: truncate(payload.stack, MAX_STACK_LENGTH),
+          componentStack: payload.componentStack && truncate(payload.componentStack, MAX_COMPONENT_STACK_LENGTH),
+          url: safeUrl(payload.url),
+        }),
         // Reports, die kurz vor einem Seitenwechsel/Unload gefeuert werden,
         // sollen den Browser ueberleben statt gecancelt zu werden.
         keepalive: true,

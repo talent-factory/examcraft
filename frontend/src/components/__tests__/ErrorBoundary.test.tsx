@@ -99,6 +99,47 @@ describe('AppErrorBoundary', () => {
     expect(screen.getByText('recovered')).toBeInTheDocument();
   });
 
+  // Not in ErrorBoundary.router.test.tsx: replacing `window.location` breaks
+  // `history.back()` in the tests that follow.
+  it('fuehrt mit dem Startseite-Button auf /', () => {
+    render(
+      <AppErrorBoundary>
+        <FlakyChild />
+      </AppErrorBoundary>
+    );
+    const original = window.location;
+    const fakeLocation = { href: original.href };
+    Object.defineProperty(window, 'location', { configurable: true, value: fakeLocation });
+    try {
+      fireEvent.click(screen.getByText('components.errorBoundary.home'));
+      expect(fakeLocation.href).toBe('/');
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: original });
+    }
+  });
+
+  it.each([
+    [null, 'Non-Error thrown: null'],
+    [undefined, 'Non-Error thrown: undefined'],
+    ['', 'Non-Error thrown: '],
+    ['oops', 'Non-Error thrown: oops'],
+    [{ message: 'from object' }, 'from object'],
+    [Object.create(null), 'Non-Error thrown'],
+  ])('zeigt und meldet auch geworfene Werte, die kein Error sind (%#)', (thrown, message) => {
+    function ThrowsValue(): React.ReactElement {
+      throw thrown;
+    }
+    render(
+      <AppErrorBoundary>
+        <ThrowsValue />
+      </AppErrorBoundary>
+    );
+
+    expect(screen.getByText('components.errorBoundary.title')).toBeInTheDocument();
+    expect(mockReportClientError).toHaveBeenCalledTimes(1);
+    expect(mockReportClientError).toHaveBeenCalledWith(expect.objectContaining({ message }));
+  });
+
   it('bricht nicht ab, wenn der onError-Callback selbst wirft', () => {
     mockReportClientError.mockImplementationOnce(() => {
       throw new Error('reporter kaputt');

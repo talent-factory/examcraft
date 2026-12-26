@@ -71,6 +71,34 @@ describe('errorReporting', () => {
       });
     });
 
+    // Backend limits: `ClientErrorIn` in core/backend/api/monitoring.py.
+    it('kuerzt lange Felder auf die Limits des Backends', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: true } as Response);
+      const reporter = createErrorReporter({ endpoint: '/api/v1/monitoring/client-errors' });
+
+      await reporter.reportError({
+        ...payload,
+        message: 'm'.repeat(2001),
+        stack: 's'.repeat(8001),
+        componentStack: 'c'.repeat(4001),
+      });
+
+      const body = JSON.parse(mockFetch.mock.calls[0][1]?.body as string);
+      expect(body.message).toBe('m'.repeat(2000));
+      expect(body.stack).toBe('s'.repeat(8000));
+      expect(body.componentStack).toBe('c'.repeat(4000));
+    });
+
+    it('zerschneidet beim Kuerzen kein Emoji', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: true } as Response);
+      const reporter = createErrorReporter({ endpoint: '/api/v1/monitoring/client-errors' });
+
+      await reporter.reportError({ ...payload, message: `${'m'.repeat(1999)}😀` });
+
+      const body = JSON.parse(mockFetch.mock.calls[0][1]?.body as string);
+      expect(body.message).toBe('m'.repeat(1999));
+    });
+
     it('wirft nie und loggt stattdessen bei einem Netzwerkfehler', async () => {
       const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       mockFetch.mockRejectedValueOnce(new Error('network down'));

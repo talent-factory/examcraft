@@ -131,6 +131,32 @@ interface ErrorBoundaryProps {
    * und haelt sie in Tests trivial isolierbar (gleiches Design wie
    * specula-client-js' `ErrorBoundary`-Helper). */
   onError?: (error: Error, componentStack: string) => void;
+  /** A change of this value clears a caught error, e.g. after a navigation. */
+  resetKey?: string;
+}
+
+/**
+ * Code can throw any value. `null` would look like "no error" here, and a value
+ * without `message` would be rejected by the backend.
+ */
+function toError(thrown: unknown): Error {
+  if (thrown instanceof Error) {
+    return thrown;
+  }
+  if (
+    typeof thrown === 'object' &&
+    thrown !== null &&
+    'message' in thrown &&
+    typeof thrown.message === 'string'
+  ) {
+    return new Error(thrown.message);
+  }
+  try {
+    return new Error(`Non-Error thrown: ${String(thrown)}`);
+  } catch {
+    // `String()` throws for objects without a prototype.
+    return new Error('Non-Error thrown');
+  }
 }
 
 interface ErrorBoundaryState {
@@ -146,18 +172,27 @@ interface ErrorBoundaryState {
 class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { hasError: false, error: null };
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { hasError: true, error };
+  static getDerivedStateFromError(thrown: unknown): ErrorBoundaryState {
+    return { hasError: true, error: toError(thrown) };
   }
 
-  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+  componentDidCatch(thrown: unknown, info: React.ErrorInfo): void {
     try {
-      this.props.onError?.(error, info.componentStack ?? '');
+      this.props.onError?.(toError(thrown), info.componentStack ?? '');
     } catch (onErrorFailure) {
       // Ein werfender onError-Callback darf die Boundary nicht selbst zum
       // Absturz bringen — das waere genau der Fall, vor dem diese
       // Komponente eigentlich schuetzen soll.
       console.error('[ErrorBoundary] onError-Callback ist fehlgeschlagen:', onErrorFailure);
+    }
+  }
+
+  componentDidUpdate(prevProps: ErrorBoundaryProps, prevState: ErrorBoundaryState): void {
+    // `prevState.hasError`: when the navigation itself led to the throwing
+    // page, key and error change in the same update. Resetting then would
+    // render the page again and report the error twice.
+    if (prevState.hasError && this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.resetError();
     }
   }
 
@@ -181,9 +216,13 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
  * (inkl. `component_stack`/`user_agent`, Paritaet zum bisherigen
  * Sentry-Verhalten) an den `/client-errors`-Proxy-Endpoint.
  */
-export const AppErrorBoundary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const AppErrorBoundary: React.FC<{ children: React.ReactNode; resetKey?: string }> = ({
+  children,
+  resetKey,
+}) => {
   return (
     <ErrorBoundary
+      resetKey={resetKey}
       fallback={({ error, resetError }) => <ErrorFallback error={error} resetError={resetError} />}
       onError={(error, componentStack) => {
         void reportClientError({

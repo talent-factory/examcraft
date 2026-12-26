@@ -4,7 +4,14 @@
  */
 
 import React from 'react';
-import { createBrowserRouter, RouterProvider, Routes, Route, Navigate } from 'react-router-dom';
+import {
+  createBrowserRouter,
+  RouterProvider,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+} from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './contexts/AuthContext';
 import { GenerationTasksProvider } from './contexts/GenerationTasksContext';
@@ -437,14 +444,30 @@ const AppRoutes: React.FC = () => (
   </>
 );
 
+/**
+ * A data router catches render errors of its routes itself and shows its own
+ * error screen with a stack trace. This boundary sits inside the route, so it
+ * gets the error first: translated error page plus report to the backend
+ * (EXAMCRAFT-353). Any navigation clears the error.
+ */
+const AppRoutesWithErrorBoundary: React.FC = () => {
+  const { key } = useLocation();
+  return (
+    <AppErrorBoundary resetKey={key}>
+      <AppRoutes />
+    </AppErrorBoundary>
+  );
+};
+
 export const AppWithAuth: React.FC = () => {
   // Created per mount (not at module level) so each render starts from the
   // current window location.
   const [router] = React.useState(() =>
-    createBrowserRouter([{ path: '*', element: <AppRoutes /> }])
+    createBrowserRouter([{ path: '*', element: <AppRoutesWithErrorBoundary /> }])
   );
   return (
     <MuiLocaleThemeProvider>
+    {/* For errors in the providers; pages have their own boundary inside the route. */}
     <AppErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
