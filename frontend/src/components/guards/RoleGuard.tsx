@@ -42,20 +42,11 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
 
   // Redirect to login if not authenticated
   if (!isAuthenticated || !user) {
-    console.log('[RoleGuard] Not authenticated:', { isAuthenticated, hasUser: !!user });
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Debug logging
-  console.log('[RoleGuard] Checking roles:', {
-    userRoles: user.roles?.map(r => r.name),
-    allowedRoles,
-    isSuperuser: user.is_superuser
-  });
-
   // If superuser-only, check is_superuser directly (no role bypass)
   if (requireSuperuser && !user.is_superuser) {
-    console.log('[RoleGuard] Access denied - superuser required');
     if (fallback) return <>{fallback}</>;
     return <Navigate to={redirectTo} state={{ from: location }} replace />;
   }
@@ -67,13 +58,11 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
 
   // Show fallback or redirect if user doesn't have required role
   if (!hasAllowedRole) {
-    console.log('[RoleGuard] Access denied - user does not have required role');
     if (fallback) {
       return <>{fallback}</>;
     }
     return <Navigate to={redirectTo} state={{ from: location }} replace />;
   }
 
-  console.log('[RoleGuard] Access granted');
   return <>{children}</>;
 };

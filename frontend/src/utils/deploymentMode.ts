@@ -46,17 +46,3 @@ export const isPackageAvailable = async (packageName: 'premium' | 'enterprise'):
     return false;
   }
 };
-
-/**
- * Log deployment mode information (for debugging)
- */
-export const logDeploymentInfo = (): void => {
-  const mode = getDeploymentMode();
-  console.log(`🚀 ExamCraft AI - Running in ${mode.toUpperCase()} mode`);
-
-  if (mode === 'full') {
-    console.log('✅ Premium/Enterprise features available (controlled by RBAC)');
-  } else {
-    console.log('ℹ️  Core deployment - Premium/Enterprise features disabled');
-  }
-};

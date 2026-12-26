@@ -38,11 +38,6 @@ export const Exams: React.FC = () => {
     );
   }, [location.state]);
 
-  const handleExamGenerated = (exam: any) => {
-    console.log('Exam generated:', exam);
-    // Do nothing - let RAGExamCreator handle the display
-  };
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -59,7 +54,6 @@ export const Exams: React.FC = () => {
       <div data-testid="exam-config">
         <RAGExamCreator
           selectedDocuments={initialSelectedDocuments}
-          onExamGenerated={handleExamGenerated}
         />
       </div>
     </div>

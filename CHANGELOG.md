@@ -39,6 +39,11 @@ and this project adheres to
 
 ### Removed
 
+- **Debug-Ausgaben in der Browser-Konsole (EXAMCRAFT-58):** Rollenprüfung und
+  Prüfungsseite schreiben keine Benutzer- und Prüfungsdaten mehr in die
+  Konsole. Die Startmeldungen von Fehlermeldung und Session-Replay erscheinen
+  nur noch auf Stufe `debug`.
+
 - **Prompt-Nutzungsdiagramm (EXAMCRAFT-50):** `PromptUsageChart` war über die
   Oberfläche nicht erreichbar und rief einen Endpunkt auf, den es nicht gibt.
 
@@ -49,6 +54,10 @@ and this project adheres to
   nicht mehr an.
 
 ### Fixed
+
+- **Knopf «Versionen anzeigen» im Prompt-Editor (EXAMCRAFT-58):** Der Knopf
+  hatte keine Funktion. Er öffnet jetzt die Versionsansicht in einem Dialog,
+  ungespeicherte Änderungen im Editor bleiben erhalten.
 
 - **Zeitangaben in Ortszeit (EXAMCRAFT-50):** Prüfzeitpunkt und Kommentare im
   Review sowie die Zeiten von Prompts, Chats und Wizard-Sitzungen lagen im

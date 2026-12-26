@@ -88,7 +88,6 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   getProfile.mockReset().mockResolvedValue(DOZENT);
-  jest.spyOn(console, 'log').mockImplementation(() => {});
 });
 
 afterEach(() => {
