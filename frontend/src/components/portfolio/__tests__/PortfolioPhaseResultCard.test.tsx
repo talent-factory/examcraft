@@ -454,18 +454,25 @@ describe('PortfolioPhaseResultCard – Review (TF-992)', () => {
       expect(screen.getByLabelText('Punkte für Zeitplan')).toHaveValue(2);
     });
 
-    it('zeigt einen 422 der API im Dialog an und bleibt offen', async () => {
+    it('zeigt die konkrete Ursache eines 422 im Dialog an und bleibt offen', async () => {
+      // The template was changed after the page loaded: the maximum is 1 now.
       api.overridePhaseResult.mockRejectedValue(
-        new AppError('portfolio_assessment_phase_result_override_invalid', 'x', 422),
+        new AppError('portfolio_assessment_phase_result_override_score_out_of_range', 'roher Backend-Text', 422, {
+          criterion: 'Zeitplan',
+          max: 1,
+        }),
       );
       const { review, dialog } = openDialog();
 
       fireEvent.change(within(dialog).getByLabelText('Punkte für Zeitplan'), {
-        target: { value: '0' },
+        target: { value: '2' },
       });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Anpassung speichern' }));
 
-      expect(await within(dialog).findByText(/Ungültige Kriterien-Überschreibung/)).toBeInTheDocument();
+      expect(
+        await within(dialog).findByText('Die Punkte für «Zeitplan» müssen zwischen 0 und 1 liegen.'),
+      ).toBeInTheDocument();
+      expect(within(dialog).queryByText(/roher Backend-Text/)).not.toBeInTheDocument();
       expect(review.onReviewed).not.toHaveBeenCalled();
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });

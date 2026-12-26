@@ -42,6 +42,11 @@ and this project adheres to
   `submissions_import_row_student_missing` aus. Die gespeicherten Einträge
   bleiben unverändert.
 
+- **Portfolio-Bewertung: Note und Fehlermeldung beim Anpassen (EXAMCRAFT-64):**
+  Die Note hat jetzt dasselbe Dezimalzeichen wie die Prozentangabe daneben.
+  Lehnt die API eine Anpassung ab, nennt der Dialog die Ursache und, wo
+  möglich, das Kriterium, statt nur «Ungültige Kriterien-Überschreibung.».
+
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt
