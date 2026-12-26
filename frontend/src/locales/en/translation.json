@@ -4305,6 +4305,13 @@
       "security": "Security & Reliability"
     },
     "entries": {
+      "v1_24_0_access_denied": "Missing permission: opening a page without permission now shows an “Access Denied” notice. Previously the dashboard appeared without any explanation.",
+      "v1_24_0_user_admin": "User management: the action menu can be operated with the keyboard and stays open after a search. After moving a user to another institution, the dialog shows the new institution immediately. When creating a role, the dialog lists the characters allowed in its name.",
+      "v1_24_0_local_time": "Times: times in the review, for prompts, in chats and in wizard sessions are shown in the correct local time. In Switzerland they used to be one hour early in winter and two hours early in summer.",
+      "v1_24_0_export_text": "Exam export: text after a “<”, for example in “if (a<b)”, is no longer cut off during export.",
+      "v1_24_0_generation_queue": "Question generation: a job that waits a long time to start under heavy load is no longer discarded after 25 minutes but still runs. The questions then appear in the review queue.",
+      "v1_24_0_error_page": "Error page: if a page crashes, a clear error page in the selected language appears again, with the “Try again” and “Go to Home” buttons.",
+      "v1_24_0_import_message": "Import results: if the person for an attempt is missing, the message appears in the selected language instead of always in German.",
       "v1_23_0_no_passwords": "Sign-in: ExamCraft AI no longer stores any passwords. The data of the former login (password hashes, password reset and email verification tokens, old sessions) has been deleted. You still sign in through the central Talent Factory login.",
       "v1_22_0_multiple_choice": "Multiple response: the «Multiple response» question type (2–3 correct answers out of 4, with partial credit) can be generated in the wizard again. The former default prompt for single choice is now named “default_prompt_single_choice”; multiple response has its own default prompt.",
       "v1_22_0_import_dnd": "Import results: the JSON file can be dropped onto the file step by drag and drop.",
