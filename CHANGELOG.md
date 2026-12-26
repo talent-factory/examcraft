@@ -7,9 +7,30 @@ The format is based on
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.24.0] - 2026-12-26
+
+**Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt
+sieben Tabellen, während sie läuft. Ältere Versionen starten auf dem neuen
+Schema nicht. Für einen Rückbau zuerst mit dem Code von 1.24.0
+`alembic downgrade ex132_drop_legacy_auth` ausführen, danach API und Celery
+gemeinsam zurücksetzen.
 
 ### Changed
+
+- **Health-Endpunkte (EXAMCRAFT-8):** `/health` antwortet nur noch mit
+  `{"status": "ok"}`. `/api/v1/health` verlangt den Header `X-Health-Token`
+  mit dem Wert der neuen Umgebungsvariable `HEALTH_CHECK_TOKEN`, sonst
+  antwortet der Endpunkt mit 404. `/api/v1/rag/health` verlangt einen
+  SuperAdmin, `/api/v1/documents/health` meldet nur noch den Status. Eigene
+  Monitore auf `/health` oder auf `/api/v1/health` mit Token umstellen. Wer
+  lokal ohne die mitgelieferten Compose-Dateien arbeitet, setzt für die
+  Entwicklungsrouten `ENVIRONMENT=development`.
+
+- **`just dev` auf leerer Datenbank (EXAMCRAFT-220):** Das Rezept migriert die
+  Datenbank, bevor die API startet, und legt danach Institution und Prompts an.
+  Startet die API nicht, meldet es einen Fehler. Einen Admin-User legt es nicht
+  mehr an: Die erste Person, die sich mit einer bestätigten Adresse der Domain
+  anmeldet, wird Admin.
 
 - **SQLAlchemy 2.1 (EXAMCRAFT-76):** SQLAlchemy steigt von 2.0 auf 2.1
   (`>=2.1.10,<2.2`). Der Datenbanktreiber bleibt psycopg2, eine Anpassung
@@ -39,6 +60,30 @@ and this project adheres to
   nicht mehr an.
 
 ### Fixed
+
+- **Generierung bei langer Warteschlange (EXAMCRAFT-55):** Ein Auftrag, der
+  noch nicht gestartet ist, gilt erst nach 3 Stunden als verloren statt nach
+  25 Minuten. Zustellungen, die nie liefen, zählen nicht mehr zum Limit der
+  Wiederholungen, und ein abgebrochener Auftrag wird nicht mehr als
+  fehlgeschlagen überschrieben. Die Portfolio-Bewertung fragt den Stand nach
+  einer 429-Antwort wieder ab, statt aufzugeben.
+
+- **Text nach `<` im Export (EXAMCRAFT-351):** Aus `if (a<b) { … }` wurde beim
+  Export `if (a`. Mit `markdown` 3.10.2 bleibt der Text vollständig.
+
+- **Konto-Löschung ohne verknüpftes Login-Konto (EXAMCRAFT-305):** Löschantrag
+  und Sofortlöschung antworten mit 409 `gdpr_deletion_account_not_linked`,
+  statt eine Löschung zuzusagen, die nicht ausgeführt werden kann. Der Versuch
+  wird im Audit-Log festgehalten, damit der Betrieb die Löschung von Hand
+  bearbeiten kann.
+
+- **Ungültige Rollennamen (EXAMCRAFT-81):** Der Dialog nennt die erlaubten
+  Zeichen und sperrt «Speichern» bei einem ungültigen Namen. Die API antwortet
+  mit 422 `admin_role_invalid_name` statt mit einem allgemeinen Fehler.
+
+- **Kein Datenbankzugriff beim Import des RAG-Service (EXAMCRAFT-75):** Die
+  Standard-Templates werden erst bei der ersten Verwendung geladen. Der
+  Celery-Worker hält dadurch vor dem Fork keine offene Verbindung mehr.
 
 - **Zeitangaben in Ortszeit (EXAMCRAFT-50):** Prüfzeitpunkt und Kommentare im
   Review sowie die Zeiten von Prompts, Chats und Wizard-Sitzungen lagen im
@@ -73,6 +118,7 @@ and this project adheres to
   noch offen, und der Worker beendete sich beim Reconnect mit
   `405 RESOURCE_LOCKED`. Der Worker legt jetzt bei jeder Verbindung
   eine eigene Control-Queue mit eindeutigem Namen an (`celery_control.py`).
+
 - **Institutionswechsel (EXAMCRAFT-360):** Der Bearbeiten-Dialog zeigt nach
   dem Wechsel sofort die neue Institution und eine Erfolgsmeldung.
 
@@ -81,6 +127,23 @@ and this project adheres to
   immer auf Deutsch. Sie trägt jetzt den Fehlercode
   `submissions_import_row_student_missing` und ist in alle vier Sprachen
   übersetzt.
+
+### Security
+
+- **Frontend-Abhängigkeiten (EXAMCRAFT-347, EXAMCRAFT-352):**
+  `react-router-dom` steigt von 6 auf 7, dazu kommen neue Versionen von
+  `axios`, `lodash`, `postcss` und mehreren indirekten Abhängigkeiten.
+  `rehype-raw` entfällt, `react-scripts` steht neu unter `devDependencies`.
+- **Backend-Abhängigkeiten (EXAMCRAFT-347, EXAMCRAFT-351):** Neue Versionen
+  von `python-jose`, `pillow`, `markdown`, `python-dotenv`,
+  `pydantic-settings`, `openai` und OpenTelemetry. `pydantic-ai` ist durch
+  `pydantic-ai-slim[openai]` 1.107 ersetzt, `authlib` entfällt.
+  `core/pyproject.toml` verlangt mindestens Python 3.11.5.
+
+### CI
+
+- Alle Playwright-Tests laufen bei jedem Push auf `develop` und `main` gegen
+  einen vollständigen Stack (EXAMCRAFT-18).
 
 ## [1.23.0] - 2026-12-23
 
