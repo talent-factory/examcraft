@@ -39,10 +39,10 @@ and this project adheres to
 
 ### Removed
 
-- **Debug-Ausgaben in der Browser-Konsole (EXAMCRAFT-58):** Rollenprüfung und
-  Prüfungsseite schreiben keine Benutzer- und Prüfungsdaten mehr in die
-  Konsole. Die Startmeldungen von Fehlermeldung und Session-Replay erscheinen
-  nur noch auf Stufe `debug`.
+- **Debug-Ausgaben in der Browser-Konsole (EXAMCRAFT-58):** Die Rollenprüfung
+  schreibt Rollen und Superuser-Status nicht mehr in die Konsole. Die
+  Startmeldungen von Fehlermeldung und Session-Replay erscheinen nur noch auf
+  Stufe `debug`.
 
 - **Prompt-Nutzungsdiagramm (EXAMCRAFT-50):** `PromptUsageChart` war über die
   Oberfläche nicht erreichbar und rief einen Endpunkt auf, den es nicht gibt.

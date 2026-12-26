@@ -29,11 +29,13 @@ import MarkdownRenderer from '../MarkdownRenderer';
 interface PromptVersionHistoryProps {
   promptName: string;
   onBack?: () => void;
+  onActivated?: (promptId: string) => void;
 }
 
 export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
   promptName,
-  onBack
+  onBack,
+  onActivated
 }) => {
   const { t, i18n } = useTranslation();
   const [versions, setVersions] = useState<Prompt[]>([]);
@@ -61,6 +63,7 @@ export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
   const handleActivate = async (version: Prompt) => {
     try {
       await promptsApi.toggleActive(version.id, true);
+      onActivated?.(version.id);
       await loadVersions();
     } catch (err) {
       setError(translateError(err, t, 'admin.promptVersionHistory.failedActivate'));

@@ -561,11 +561,18 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
         onClose={() => setShowVersions(false)}
         maxWidth="lg"
         fullWidth
-        aria-label={t('admin.promptVersionHistory.title')}
+        // MUI puts aria-label on the wrapper and generates a dangling aria-labelledby.
+        PaperProps={{
+          'aria-label': t('admin.promptVersionHistory.title'),
+          'aria-labelledby': undefined,
+        }}
       >
         <PromptVersionHistory
           promptName={savedName}
           onBack={() => setShowVersions(false)}
+          onActivated={(id) => {
+            if (id === promptId) setFormData((prev) => ({ ...prev, is_active: true }));
+          }}
         />
       </Dialog>
     </Container>

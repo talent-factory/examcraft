@@ -11,11 +11,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PromptEditor } from '../PromptEditor';
 import { promptsApi } from '../../../api/promptsApi';
 
-jest.mock('react-i18next', () => {
-  // Stable references, as in the real hook: loadPrompt depends on them.
-  const translation = { t: (key: string) => key, i18n: { language: 'de' } };
-  return { useTranslation: () => translation };
-});
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'de' } }),
+}));
 
 jest.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { is_superuser: false }, hasRole: () => false }),
@@ -28,7 +26,7 @@ jest.mock('../../../services/orgUnitsService', () => ({
 }));
 
 jest.mock('../../../api/promptsApi', () => ({
-  promptsApi: { getPrompt: jest.fn(), getVersionHistory: jest.fn() },
+  promptsApi: { getPrompt: jest.fn(), getVersionHistory: jest.fn(), toggleActive: jest.fn() },
 }));
 
 jest.mock('../../../api/tagsApi', () => ({
@@ -66,6 +64,8 @@ describe('PromptEditor version history (EXAMCRAFT-58)', () => {
     (promptsApi.getVersionHistory as jest.Mock).mockResolvedValue([PROMPT]);
   });
 
+  afterEach(() => jest.restoreAllMocks());
+
   it('opens the versions of the stored name and keeps unsaved edits', async () => {
     renderEditor('p2');
     const nameField = await screen.findByDisplayValue('Stored name');
@@ -76,6 +76,9 @@ describe('PromptEditor version history (EXAMCRAFT-58)', () => {
     );
 
     expect(await screen.findByText('v2')).toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: 'admin.promptVersionHistory.title' })
+    ).toBeInTheDocument();
     expect(promptsApi.getVersionHistory).toHaveBeenCalledWith('Stored name');
 
     await userEvent.click(
@@ -83,6 +86,35 @@ describe('PromptEditor version history (EXAMCRAFT-58)', () => {
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByDisplayValue('Stored name edited')).toBeInTheDocument();
+  });
+
+  it('shows the prompt as active after activating it in the dialog', async () => {
+    const inactive = { ...PROMPT, is_active: false };
+    (promptsApi.getPrompt as jest.Mock).mockResolvedValue(inactive);
+    (promptsApi.getVersionHistory as jest.Mock).mockResolvedValue([inactive]);
+    (promptsApi.toggleActive as jest.Mock).mockResolvedValue(PROMPT);
+    renderEditor('p2');
+    const activeSwitch = await screen.findByLabelText('admin.promptEditor.activeLabel');
+    expect(activeSwitch).not.toBeChecked();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'admin.promptEditor.btnShowVersions' })
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'admin.promptVersionHistory.btnActivate' })
+    );
+
+    await waitFor(() => expect(activeSwitch).toBeChecked());
+    expect(promptsApi.toggleActive).toHaveBeenCalledWith('p2', true);
+  });
+
+  it('disables the button when the prompt could not be loaded', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    (promptsApi.getPrompt as jest.Mock).mockRejectedValue(new Error('offline'));
+    renderEditor('p2');
+    expect(
+      await screen.findByRole('button', { name: 'admin.promptEditor.btnShowVersions' })
+    ).toBeDisabled();
   });
 
   it('offers no version history for a new prompt', () => {
