@@ -51,8 +51,7 @@ test('a dozent cannot open the Klassen and Moodle pages', async ({ page }) => {
 
   for (const route of ['/auswertungen/klassen', '/admin/integrations/moodle']) {
     await page.goto(route);
-    // PermissionGuard redirects to /unauthorized. That route is not registered
-    // in AppWithAuth, so today the user ends up on the dashboard.
-    await expect(page).toHaveURL(/\/(unauthorized|dashboard)$/, { timeout: 10000 });
+    await expect(page).toHaveURL(/\/unauthorized$/, { timeout: 10000 });
+    await expect(page.getByTestId('unauthorized-page')).toBeVisible();
   }
 });

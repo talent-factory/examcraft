@@ -3,8 +3,8 @@
  *
  * Renders the real `AppWithAuth` route table, so these tests fail if the
  * wiring there changes; everything around the portfolio pages is stubbed.
- * Without the permission the guard redirects to `/unauthorized`, which the
- * catch-all turns into `/dashboard` (stubbed below).
+ * Without the permission the guard redirects to `/unauthorized`, which shows
+ * `UnauthorizedPage` (EXAMCRAFT-359).
  */
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -65,6 +65,11 @@ function renderAt(path: string) {
   return render(<AppWithAuth />);
 }
 
+async function expectUnauthorized() {
+  expect(await screen.findByTestId('unauthorized-page')).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/unauthorized');
+}
+
 beforeEach(() => {
   // AppWithAuth's QueryClient lives at module level and caches for 5 minutes;
   // without this a later test would read an earlier one's data.
@@ -85,7 +90,7 @@ describe('Portfolio-Routen — Berechtigungen', () => {
     ['/portfolio/3f1c2d9e-0000-4000-8000-000000000000'],
   ])('%s ist ohne Portfolio-Recht nicht erreichbar', async (path) => {
     renderAt(path);
-    expect(await screen.findByText('dashboard')).toBeInTheDocument();
+    await expectUnauthorized();
     expect(api.listAssessments).not.toHaveBeenCalled();
     expect(api.listTemplates).not.toHaveBeenCalled();
     expect(api.getAssessment).not.toHaveBeenCalled();
@@ -94,13 +99,13 @@ describe('Portfolio-Routen — Berechtigungen', () => {
   it('/portfolio braucht portfolio_assessments:read, nicht nur Template-Rechte', async () => {
     mockPermissions = ['portfolio_templates:read'];
     renderAt('/portfolio');
-    expect(await screen.findByText('dashboard')).toBeInTheDocument();
+    await expectUnauthorized();
   });
 
   it('/portfolio/templates braucht portfolio_templates:read', async () => {
     mockPermissions = ['portfolio_assessments:read'];
     renderAt('/portfolio/templates');
-    expect(await screen.findByText('dashboard')).toBeInTheDocument();
+    await expectUnauthorized();
   });
 
   it('zeigt die Liste mit portfolio_assessments:read', async () => {

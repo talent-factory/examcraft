@@ -8,7 +8,13 @@ import { createBrowserRouter, RouterProvider, Routes, Route, Navigate } from 're
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './contexts/AuthContext';
 import { GenerationTasksProvider } from './contexts/GenerationTasksContext';
-import { ProtectedRoute, GuestRoute, PermissionGuard, RoleGuard } from './components/guards';
+import {
+  ProtectedRoute,
+  GuestRoute,
+  PermissionGuard,
+  RoleGuard,
+  UnauthorizedPage,
+} from './components/guards';
 import { AppLayout } from './components/layout';
 import { LoginPage } from './components/auth/LoginPage';
 import { PrivacyPage, TermsPage, ImprintPage, CompliancePage } from './pages/legal';
@@ -404,6 +410,19 @@ const AppRoutes: React.FC = () => (
                   <ProtectedRoute>
                     <AppLayout>
                       <SubscriptionManagementPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Target of PermissionGuard and RoleGuard. Inside AppLayout so the
+                  navigation and the impersonation banner stay available. */}
+              <Route
+                path="/unauthorized"
+                element={
+                  <ProtectedRoute>
+                    <AppLayout>
+                      <UnauthorizedPage />
                     </AppLayout>
                   </ProtectedRoute>
                 }
