@@ -14,6 +14,7 @@ import {
   MenuItem,
   Grid,
   CircularProgress,
+  Dialog,
   Alert,
   Tabs,
   Tab,
@@ -28,6 +29,7 @@ import { PromptCategory, PromptVisibility } from '../../types/prompt';
 import { useAuth } from '../../contexts/AuthContext';
 import { UserRole } from '../../types/auth';
 import MarkdownRenderer from '../MarkdownRenderer';
+import { PromptVersionHistory } from './PromptVersionHistory';
 import TagAutocomplete from '../shared/TagAutocomplete';
 import { tagsApi, type Tag, type TagValue, isPendingTag } from '../../api/tagsApi';
 import { OrgUnitsService } from '../../services/orgUnitsService';
@@ -91,6 +93,9 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState(0);
+  const [showVersions, setShowVersions] = useState(false);
+  // Versions are looked up by the stored name; the name field may hold an unsaved edit.
+  const [savedName, setSavedName] = useState('');
   // TF-397: managed prompt-tags selected via the autocomplete (Tag | PendingTag).
   const [selectedTags, setSelectedTags] = useState<TagValue[]>([]);
 
@@ -131,6 +136,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
       setError(null);
       const data = await promptsApi.getPrompt(promptId);
       setFormData(data);
+      setSavedName(data.name);
       setSelectedTags((data.tags ?? []).map(toTagValue));
     } catch (err: unknown) {
       setError(translateError(err, t, 'admin.promptEditor.failedLoad'));
@@ -539,7 +545,8 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
               <Button
                 variant="outlined"
                 fullWidth
-                onClick={() => console.log('Show versions', promptId)}
+                onClick={() => setShowVersions(true)}
+                disabled={!savedName}
               >
                 {t('admin.promptEditor.btnShowVersions')}
               </Button>
@@ -547,6 +554,20 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
           )}
         </Grid>
       </Grid>
+
+      {/* A dialog keeps unsaved edits in the form while browsing versions */}
+      <Dialog
+        open={showVersions}
+        onClose={() => setShowVersions(false)}
+        maxWidth="lg"
+        fullWidth
+        aria-label={t('admin.promptVersionHistory.title')}
+      >
+        <PromptVersionHistory
+          promptName={savedName}
+          onBack={() => setShowVersions(false)}
+        />
+      </Dialog>
     </Container>
   );
 };
