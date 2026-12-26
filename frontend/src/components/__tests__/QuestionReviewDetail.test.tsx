@@ -135,6 +135,28 @@ describe('QuestionReviewDetail', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ['summer', '2026-07-15T19:21:00Z', /21:21/],
+    ['winter', '2026-01-15T19:21:00Z', /20:21/],
+  ])('shows comment times in local time, %s (EXAMCRAFT-50)', async (_season, moment, local) => {
+    // Zone pinned as in displayTimezone.test.tsx; restored by the file-wide afterEach.
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const original = Date.prototype.toLocaleString;
+    jest
+      .spyOn(Date.prototype, 'toLocaleString')
+      .mockImplementation(function (this: Date, locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
+        return original.call(this, locales, { timeZone: 'Europe/Zurich', ...options });
+      });
+    (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
+    (ReviewService.getComments as jest.Mock).mockResolvedValue([
+      { id: 1, question_id: 42, comment_text: 'Hinweis', comment_type: 'general', author: 'Anna', created_at: moment },
+    ]);
+
+    render(<QuestionReviewDetail />);
+
+    expect(await screen.findByText(/^Anna/)).toHaveTextContent(local);
+  });
+
   it('goes back in the history so the list keeps its filters', async () => {
     (ReviewService.getQuestionDetail as jest.Mock).mockResolvedValue(mockQuestion);
     mockNavigate.mockClear();

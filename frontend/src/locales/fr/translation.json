@@ -1711,20 +1711,6 @@
       "failedLoad": "Erreur lors du chargement des versions",
       "failedActivate": "Erreur lors de l'activation"
     },
-    "promptUsageChart": {
-      "title": "Analyses d'utilisation",
-      "metricUsages": "Utilisations",
-      "metricTotal": "Total",
-      "metricSuccessRate": "Taux de réussite",
-      "metricSuccessOf": "{{success}} / {{total}} réussis",
-      "metricLatency": "Latence moy.",
-      "metricAvg": "Moyenne",
-      "metricTokens": "Tokens total",
-      "metricTokensTotal": "Total utilisé",
-      "recentUsages": "Dernières utilisations",
-      "empty": "Aucune utilisation enregistrée",
-      "failedLoad": "Erreur lors du chargement des analyses"
-    },
     "featureMatrix": {
       "title": "Matrice des permissions de fonctionnalités",
       "subtitle": "Aperçu de toutes les affectations de fonctionnalités aux rôles.",
@@ -3793,7 +3779,6 @@
     "prompts_upload_invalid_use_case": "Cas d'utilisation « {{value}} » invalide. Valeurs autorisées : question_generation_single_choice, question_generation_multiple_choice, question_generation_open_ended, question_generation_true_false, question_generation, chatbot, evaluation, exam_creation.",
     "prompts_upload_no_institution": "Tu dois être rattaché à une institution pour téléverser.",
     "prompts_upload_not_utf8": "Le fichier n'est pas encodé en UTF-8.",
-    "prompts_usage_load_failed": "Impossible de charger les données d'utilisation",
     "prompts_use_case_invalid": "Sélectionne un type de question (cas d'utilisation).",
     "prompts_validation_failed": "Vérifie tes saisies : {{issues}}",
     "prompts_variables_load_failed": "Impossible de charger les variables du modèle",

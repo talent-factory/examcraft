@@ -11,7 +11,6 @@ La Libreria Prompt consente la gestione di Prompt IA riutilizzabili per la gener
 - **Versionamento** – Tutte le modifiche vengono tracciate
 - **Rollback** – Torna a versioni precedenti
 - **Ricerca semantica** – Trova Prompt per significato
-- **Analytics** – Monitora performance e costi
 - **Sistema Template** – Prompt riutilizzabili con variabili
 - **Interfaccia Web** – Nessun cambio di codice necessario
 
@@ -93,19 +92,6 @@ La Libreria Prompt gestisce automaticamente tutte le versioni dei vostri Prompt.
 4. Confermate il rollback
 
 La versione precedente è di nuovo attiva per le nuove generazioni di domande.
-
-## Analytics utilizzo
-
-Monitorate la performance dei vostri Prompt con metriche dettagliate:
-
-| Metrica | Descrizione |
-|---|---|
-| Utilizzi | Numero di richiami dal creazione |
-| Tasso successo | % generazioni riuscite |
-| Latenza media | Tempo medio risposta in secondi |
-| Token totali | Consumo token totale |
-
-Queste metriche vi aiutano a valutare e ottimizzare l'efficienza dei vostri Prompt.
 
 ## Ricerca semantica
 

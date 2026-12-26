@@ -7,7 +7,6 @@ Das Prompt Management System ermöglicht die zentrale Verwaltung aller AI-Prompt
 - **Versionierung** – Alle Änderungen werden getrackt
 - **Rollback** – Zurück zu früheren Versionen
 - **Semantic Search** – Finde Prompts nach Bedeutung
-- **Analytics** – Überwache Performance und Kosten
 - **Template System** – Wiederverwendbare Prompts mit Variablen
 - **Web-Interface** – Keine Code-Änderungen nötig
 
@@ -65,15 +64,6 @@ Variablen werden zur Laufzeit ersetzt. Bei RAG-Prüfungen stehen folgende Variab
 2. Wählen Sie die gewünschte Version
 3. Klicken Sie **Aktivieren**
 4. Bestätigen Sie
-
-## Usage Analytics
-
-| Metrik | Beschreibung |
-|----|-------|
-| Verwendungen | Anzahl Aufrufe |
-| Erfolgsrate | % erfolgreiche Generierungen |
-| Durchschn. Latenz | Durchschnittliche Antwortzeit |
-| Tokens Total | Gesamtverbrauch |
 
 ## Semantic Search
 

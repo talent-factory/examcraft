@@ -11,7 +11,6 @@ La Bibliothèque de prompts permet la gestion des prompts AI réutilisables pour
 - **Versioning** – Toutes les modifications sont suivies
 - **Rollback** – Revenir aux versions antérieures
 - **Recherche sémantique** – Trouver des prompts par signification
-- **Analytics** – Superviser les performances et les coûts
 - **Système de modèles** – Prompts réutilisables avec variables
 - **Interface Web** – Pas de modifications de code nécessaires
 
@@ -93,19 +92,6 @@ La Bibliothèque de prompts gère automatiquement toutes les versions de vos pro
 4. Confirmez le rollback
 
 La version plus ancienne est ensuite à nouveau active pour les nouvelles générations de questions.
-
-## Analytics d'utilisation
-
-Supervisez les performances de vos prompts avec des métriques détaillées:
-
-| Métrique | Description |
-|----|-------|
-| Utilisations | Nombre d'appels depuis la création |
-| Taux de succès | % de générations réussies |
-| Latence moyenne | Temps de réponse moyen en secondes |
-| Jetons totaux | Consommation totale de jetons |
-
-Ces métriques vous aident à évaluer et à optimiser l'efficacité de vos prompts.
 
 ## Recherche sémantique
 

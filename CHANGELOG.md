@@ -29,6 +29,9 @@ and this project adheres to
 
 ### Removed
 
+- **Prompt-Nutzungsdiagramm (EXAMCRAFT-50):** `PromptUsageChart` war über die
+  Oberfläche nicht erreichbar und rief einen Endpunkt auf, den es nicht gibt.
+
 - **Reste von Passwort-Reset und E-Mail-Verifikation (EXAMCRAFT-354):** Beide
   Abläufe liegen bei Zitadel. Entfernt sind die ungenutzten Versandmethoden in
   `email_service.py` und die Vorlagen `verification` und `password-reset` in
@@ -36,6 +39,12 @@ and this project adheres to
   nicht mehr an.
 
 ### Fixed
+
+- **Zeitangaben in Ortszeit (EXAMCRAFT-50):** Prüfzeitpunkt und Kommentare im
+  Review sowie die Zeiten von Prompts, Chats und Wizard-Sitzungen lagen im
+  Schweizer Sommer zwei Stunden, im Winter eine Stunde zu früh. Die
+  betroffenen Spalten sind jetzt `timestamptz`, die API liefert die Zeit mit
+  Offset. Die Migration schreibt die Tabellen neu und sperrt sie währenddessen.
 
 - **Fehlerseite bei Renderfehlern (EXAMCRAFT-353):** Stürzt eine Seite beim
   Rendern ab, erscheint wieder die übersetzte Fehlerseite, und der Fehler wird

@@ -84,7 +84,8 @@ class QuestionReview(Base):
     reviewed_by = Column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )  # User ID
-    reviewed_at = Column(DateTime, nullable=True)
+    # EXAMCRAFT-50: timestamptz, so the API serializes it with an offset.
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
 
     # Multi-Tenancy: Institution association
     institution_id = Column(
@@ -290,7 +291,10 @@ class ReviewComment(Base):
     author_role = Column(String(50), nullable=True)  # reviewer, admin, system
 
     # Timestamps
-    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+    # EXAMCRAFT-50: timestamptz, so the API serializes it with an offset.
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
     updated_at = Column(
         DateTime, server_default=func.now(), onupdate=func.now(), nullable=False
     )

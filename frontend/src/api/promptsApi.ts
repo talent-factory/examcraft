@@ -15,18 +15,6 @@ import { Prompt } from '../types/prompt';
 const DEPLOYMENT_MODE = process.env.REACT_APP_DEPLOYMENT_MODE || 'core';
 const isPremiumAvailable = DEPLOYMENT_MODE === 'full';
 
-export interface PromptUsageLog {
-  id: string;
-  prompt_id: string;
-  prompt_version?: number;
-  use_case?: string;
-  timestamp: string;
-  tokens_used?: number;
-  latency_ms?: number;
-  success: boolean;
-  error_message?: string;
-}
-
 export interface PromptSearchRequest {
   query: string;
   category?: string;
@@ -142,15 +130,6 @@ class PromptsApiService {
   async getVersionHistory(promptName: string): Promise<Prompt[]> {
     return guarded('prompts_versions_load_failed', async () => {
       const response = await apiClient.get(`/api/v1/prompts/${promptName}/versions`);
-      return response.data;
-    });
-  }
-
-  async getUsageLogs(promptId: string, limit?: number): Promise<PromptUsageLog[]> {
-    return guarded('prompts_usage_load_failed', async () => {
-      const response = await apiClient.get(`/api/v1/prompts/${promptId}/usage`, {
-        params: { limit }
-      });
       return response.data;
     });
   }

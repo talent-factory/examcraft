@@ -11,7 +11,6 @@ The Prompt Library enables management of reusable AI prompts for question genera
 - **Versioning** – All changes are tracked
 - **Rollback** – Go back to earlier versions
 - **Semantic Search** – Find prompts by meaning
-- **Analytics** – Monitor performance and costs
 - **Template System** – Reusable prompts with variables
 - **Web Interface** – No code changes needed
 
@@ -93,19 +92,6 @@ The Prompt Library automatically manages all versions of your prompts.
 4. Confirm the rollback
 
 The older version is then active again for new question generations.
-
-## Usage Analytics
-
-Monitor the performance of your prompts with detailed metrics:
-
-| Metric | Description |
-|----|-------|
-| Uses | Number of calls since creation |
-| Success Rate | % of successful generations |
-| Average Latency | Average response time in seconds |
-| Total Tokens | Total token consumption |
-
-These metrics help you evaluate and optimize the efficiency of your prompts.
 
 ## Semantic Search
 

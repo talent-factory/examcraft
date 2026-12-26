@@ -24,6 +24,5 @@ export { default as SubscriptionTierOverview } from './SubscriptionTierOverview'
 export { PromptEditor } from './PromptEditor';
 export { PromptLibrary } from './PromptLibrary';
 export { PromptManagement } from './PromptManagement';
-export { PromptUsageChart } from './PromptUsageChart';
 export { PromptVersionHistory } from './PromptVersionHistory';
 export { SemanticSearchTester } from './SemanticSearchTester';

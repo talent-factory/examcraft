@@ -5,7 +5,7 @@ Business Logic für Question Review Workflow
 
 from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import Session
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 
 from services.question_content import effective_column, join_effective_version
@@ -107,7 +107,7 @@ class ReviewService:
         # Update Question
         question.review_status = ReviewStatus.APPROVED.value
         question.reviewed_by = reviewer_id
-        question.reviewed_at = datetime.utcnow()
+        question.reviewed_at = datetime.now(timezone.utc)
 
         self.db.commit()
         self.db.refresh(question)
@@ -171,7 +171,7 @@ class ReviewService:
         # Update Question
         question.review_status = ReviewStatus.REJECTED.value
         question.reviewed_by = reviewer_id
-        question.reviewed_at = datetime.utcnow()
+        question.reviewed_at = datetime.now(timezone.utc)
 
         self.db.commit()
         self.db.refresh(question)

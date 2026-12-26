@@ -129,7 +129,8 @@ class QuestionVersion(Base):
         ),
         nullable=True,
     )
-    reviewed_at = Column(DateTime, nullable=True)
+    # EXAMCRAFT-50: timestamptz; the review API reads this value.
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
 
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(

@@ -1711,20 +1711,6 @@
       "failedLoad": "Errore nel caricamento delle versioni",
       "failedActivate": "Errore nell'attivazione"
     },
-    "promptUsageChart": {
-      "title": "Analisi di utilizzo",
-      "metricUsages": "Utilizzi",
-      "metricTotal": "Totale",
-      "metricSuccessRate": "Tasso di successo",
-      "metricSuccessOf": "{{success}} / {{total}} riusciti",
-      "metricLatency": "Latenza media",
-      "metricAvg": "Media",
-      "metricTokens": "Token totali",
-      "metricTokensTotal": "Totale utilizzato",
-      "recentUsages": "Utilizzi recenti",
-      "empty": "Nessun utilizzo registrato",
-      "failedLoad": "Errore nel caricamento delle analisi"
-    },
     "featureMatrix": {
       "title": "Matrice dei permessi funzionalità",
       "subtitle": "Panoramica di tutte le assegnazioni di funzionalità ai ruoli.",
@@ -3793,7 +3779,6 @@
     "prompts_upload_invalid_use_case": "Caso d'uso '{{value}}' non valido. Valori consentiti: question_generation_single_choice, question_generation_multiple_choice, question_generation_open_ended, question_generation_true_false, question_generation, chatbot, evaluation, exam_creation.",
     "prompts_upload_no_institution": "Per caricare devi appartenere a un'istituzione.",
     "prompts_upload_not_utf8": "Il file non è codificato in UTF-8.",
-    "prompts_usage_load_failed": "Impossibile caricare i dati di utilizzo",
     "prompts_use_case_invalid": "Seleziona un tipo di domanda (caso d'uso).",
     "prompts_validation_failed": "Controlla i tuoi dati: {{issues}}",
     "prompts_variables_load_failed": "Impossibile caricare le variabili del modello",

@@ -162,9 +162,9 @@ describe('promptsApi im Full-Modus', () => {
     const { promptsApi, apiClient } = load('full');
     apiClient.get.mockRejectedValue(new Error('Network Error'));
 
-    const err = await thrownBy(promptsApi.getUsageLogs('7'));
+    const err = await thrownBy(promptsApi.getPrompt('7'));
 
-    expect(err.code).toBe('prompts_usage_load_failed');
+    expect(err.code).toBe('prompts_load_failed');
     expect(err.status).toBeUndefined();
   });
 });

@@ -13,7 +13,6 @@ Die Prompt-Bibliothek ermöglicht die Verwaltung von wiederverwendbaren KI-Promp
 - **Versionierung** – Alle Änderungen werden getrackt
 - **Rollback** – Zurück zu früheren Versionen
 - **Semantic Search** – Finde Prompts nach Bedeutung
-- **Analytics** – Überwache Performance und Kosten
 - **Template System** – Wiederverwendbare Prompts mit Variablen
 - **Web-Interface** – Keine Code-Änderungen nötig
 
@@ -97,19 +96,6 @@ Die Prompt-Bibliothek verwaltet automatisch alle Versionen Ihrer Prompts.
 4. Bestätigen Sie den Rollback
 
 Die ältere Version ist danach wieder aktiv für neue Fragengenerierungen.
-
-## Verwendungs-Analytics
-
-Überwachen Sie die Performance Ihrer Prompts mit detaillierten Metriken:
-
-| Metrik | Beschreibung |
-|----|-------|
-| Verwendungen | Anzahl Aufrufe seit Erstellung |
-| Erfolgsrate | % erfolgreiche Generierungen |
-| Durchschnittliche Latenz | Durchschnittliche Antwortzeit in Sekunden |
-| Tokens Total | Gesamter Token-Verbrauch |
-
-Diese Metriken helfen Ihnen, die Effizienz Ihrer Prompts zu bewerten und zu optimieren.
 
 ## Semantische Suche
 

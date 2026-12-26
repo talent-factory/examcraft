@@ -43,7 +43,7 @@ mirrored only while no version is current), otherwise the latest version
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from sqlalchemy import func, select
@@ -469,7 +469,7 @@ def start_review(
         raise api_error(400, "review_invalid_status_for_review", locale)
     version.review_status = _IN_REVIEW
     version.reviewed_by = user.id
-    version.reviewed_at = datetime.utcnow()
+    version.reviewed_at = datetime.now(timezone.utc)
     _record(
         db,
         question,
@@ -551,7 +551,7 @@ def approve(
     old_status = version.review_status
     version.review_status = _APPROVED
     version.reviewed_by = user.id
-    version.reviewed_at = datetime.utcnow()
+    version.reviewed_at = datetime.now(timezone.utc)
     question.current_approved_version_id = version.id
     _record(
         db,
@@ -584,7 +584,7 @@ def reject(
     old_status = version.review_status
     version.review_status = _REJECTED
     version.reviewed_by = user.id
-    version.reviewed_at = datetime.utcnow()
+    version.reviewed_at = datetime.now(timezone.utc)
     _record(
         db,
         question,

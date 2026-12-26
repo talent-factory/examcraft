@@ -13,20 +13,19 @@
  * `prompts_team_org_unit_required` and so on.
  *
  * * **Backend codes** (identity rule, copied from
- *   `premium/backend/locales/t.*.json`): every entry below except the eight
+ *   `premium/backend/locales/t.*.json`): every entry below except the seven
  *   listed next. That includes generic operation names: the backend answers an
  *   unexpected 500 with exactly the fallback's name and sentence, so e.g.
  *   `prompts_list_failed` is both a fallback and a backend code, deliberately.
  *   `prompts_upload_*` come from `PromptUploadService`; the bulk endpoint still
  *   answers 200 and reports per-file failures in its body, which
  *   `PromptUploadZone` renders verbatim — those never pass through here.
- * * **Frontend-only (8)**: `prompts_not_available_in_core`,
+ * * **Frontend-only (7)**: `prompts_not_available_in_core`,
  *   `prompts_validation_failed` and `prompts_use_case_invalid` (see below);
  *   `prompts_download_failed`, `prompts_toggle_active_failed` and
  *   `prompts_versions_load_failed`, whose endpoints raise specific codes but
- *   have no generic 500 of their own; `prompts_template_load_failed` and
- *   `prompts_usage_load_failed`, whose routes (`/templates/{id}`,
- *   `/{id}/usage`) do not exist in `prompts.py` at all.
+ *   have no generic 500 of their own; `prompts_template_load_failed`, whose
+ *   route (`/templates/{id}`) does not exist in `prompts.py` at all.
  *
  * `prompts_not_available_in_core` is the one code with no HTTP request behind
  * it. `core/frontend/src/api/promptsApi.ts` is a stub that refuses every call
@@ -102,7 +101,6 @@ export const PROMPTS_ERROR_CODES = [
   'prompts_upload_invalid_use_case',
   'prompts_upload_no_institution',
   'prompts_upload_not_utf8',
-  'prompts_usage_load_failed',
   'prompts_use_case_invalid',
   'prompts_validation_failed',
   'prompts_variables_load_failed',

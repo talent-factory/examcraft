@@ -1711,20 +1711,6 @@
       "failedLoad": "Fehler beim Laden der Versionen",
       "failedActivate": "Fehler beim Aktivieren"
     },
-    "promptUsageChart": {
-      "title": "Usage Analytics",
-      "metricUsages": "Verwendungen",
-      "metricTotal": "Gesamt",
-      "metricSuccessRate": "Erfolgsrate",
-      "metricSuccessOf": "{{success}} / {{total}} erfolgreich",
-      "metricLatency": "Ø Latenz",
-      "metricAvg": "Durchschnitt",
-      "metricTokens": "Tokens Total",
-      "metricTokensTotal": "Gesamt verwendet",
-      "recentUsages": "Letzte Verwendungen",
-      "empty": "Noch keine Verwendungen aufgezeichnet",
-      "failedLoad": "Fehler beim Laden der Analytics"
-    },
     "featureMatrix": {
       "title": "Feature-Permissions-Matrix",
       "subtitle": "Übersicht über alle Feature-Zuordnungen zu Rollen.",
@@ -3793,7 +3779,6 @@
     "prompts_upload_invalid_use_case": "Ungültiger Use Case '{{value}}'. Erlaubt sind: question_generation_single_choice, question_generation_multiple_choice, question_generation_open_ended, question_generation_true_false, question_generation, chatbot, evaluation, exam_creation.",
     "prompts_upload_no_institution": "Für den Upload musst du einer Institution zugeordnet sein.",
     "prompts_upload_not_utf8": "Die Datei ist nicht UTF-8-kodiert.",
-    "prompts_usage_load_failed": "Nutzungsdaten konnten nicht geladen werden",
     "prompts_use_case_invalid": "Bitte wähle einen Fragetyp (Use Case) aus.",
     "prompts_validation_failed": "Bitte prüfe deine Eingaben: {{issues}}",
     "prompts_variables_load_failed": "Template-Variablen konnten nicht geladen werden",

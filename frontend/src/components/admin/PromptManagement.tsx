@@ -3,12 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { PromptLibrary } from './PromptLibrary';
 import { PromptEditor } from './PromptEditor';
 import { PromptVersionHistory } from './PromptVersionHistory';
-import { PromptUsageChart } from './PromptUsageChart';
 import { SemanticSearchTester } from './SemanticSearchTester';
 import { Box, Paper, Tabs, Tab } from '@mui/material';
 import { LibraryBooks, Search } from '@mui/icons-material';
 
-type ViewMode = 'library' | 'editor' | 'versions' | 'analytics' | 'search';
+type ViewMode = 'library' | 'editor' | 'versions' | 'search';
 
 export const PromptManagement: React.FC = () => {
   const { t } = useTranslation();
@@ -99,12 +98,6 @@ export const PromptManagement: React.FC = () => {
           promptName={selectedPromptName}
           onBack={handleBackToLibrary}
         />
-      )}
-
-      {viewMode === 'analytics' && selectedPromptId && (
-        <Box sx={{ p: 4 }}>
-          <PromptUsageChart promptId={selectedPromptId} />
-        </Box>
       )}
     </Box>
   );

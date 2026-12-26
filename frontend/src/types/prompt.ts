@@ -207,22 +207,6 @@ export interface TemplateVariablesResponse {
 }
 
 /**
- * Prompt Usage Log
- * Tracks prompt usage for analytics
- */
-export interface PromptUsageLog {
-  id: string;
-  prompt_id: string;
-  use_case: string;
-  user_id?: string;
-  success: boolean;
-  error_message?: string;
-  execution_time_ms?: number;
-  tokens_used?: number;
-  created_at: string;
-}
-
-/**
  * Prompt Search Filters
  * Filters for searching prompts
  */
