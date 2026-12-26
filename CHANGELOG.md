@@ -18,6 +18,15 @@ and this project adheres to
   des Images keine ungeprüfte Version mit Breaking Changes einspielt; ein
   Test prüft das.
 
+- **`just deploy` nimmt Celery mit (EXAMCRAFT-350):** Celery folgt direkt auf
+  die API, damit nach einer Migration nicht dauerhaft Worker mit altem Code
+  weiterlaufen.
+  Bei uncommitteten oder neuen Dateien bricht der Befehl vor dem Deploy ab.
+  Manuelle Deploys schreiben den Commit als Label `GH_SHA` ins Image.
+  `just deploy`, `just deploy-all` und `just verify-prod` melden einen Fehler,
+  wenn API und Celery nicht belegbar auf demselben Commit laufen. Der
+  GitHub-Token erscheint beim Deploy nicht mehr im Terminal.
+
 ### Removed
 
 - **Reste von Passwort-Reset und E-Mail-Verifikation (EXAMCRAFT-354):** Beide
