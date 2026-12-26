@@ -10,10 +10,12 @@ and this project adheres to
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt
-sieben Tabellen, während sie läuft. Ältere Versionen starten auf dem neuen
-Schema nicht. Für einen Rückbau zuerst mit dem Code von 1.24.0
-`alembic downgrade ex132_drop_legacy_auth` ausführen, danach API und Celery
-gemeinsam zurücksetzen.
+sieben Tabellen, während sie läuft. Ohne `AUTO_MIGRATE=true` ist
+`alembic upgrade head` von Hand auszuführen. Ältere Versionen kennen die neue
+Revision nicht: Mit `AUTO_MIGRATE=true` oder beim Aufruf von
+`alembic upgrade head` brechen sie ab. Für einen Rückbau zuerst mit dem Code
+von 1.24.0 `alembic downgrade ex132_drop_legacy_auth` ausführen, danach API
+und Celery gemeinsam zurücksetzen.
 
 ### Changed
 
@@ -22,9 +24,10 @@ gemeinsam zurücksetzen.
   mit dem Wert der neuen Umgebungsvariable `HEALTH_CHECK_TOKEN`, sonst
   antwortet der Endpunkt mit 404. `/api/v1/rag/health` verlangt einen
   SuperAdmin, `/api/v1/documents/health` meldet nur noch den Status. Eigene
-  Monitore auf `/health` oder auf `/api/v1/health` mit Token umstellen. Wer
-  lokal ohne die mitgelieferten Compose-Dateien arbeitet, setzt für die
-  Entwicklungsrouten `ENVIRONMENT=development`.
+  Monitore und Docker-Healthchecks auf `/health` oder auf `/api/v1/health` mit
+  Token umstellen. Die Entwicklungsrouten sind nur offen, wenn
+  `ENVIRONMENT=development` ausdrücklich gesetzt ist; die mitgelieferten
+  Compose-Dateien setzen die Variable.
 
 - **`just dev` auf leerer Datenbank (EXAMCRAFT-220):** Das Rezept migriert die
   Datenbank, bevor die API startet, und legt danach Institution und Prompts an.
@@ -66,7 +69,8 @@ gemeinsam zurücksetzen.
   25 Minuten. Zustellungen, die nie liefen, zählen nicht mehr zum Limit der
   Wiederholungen, und ein abgebrochener Auftrag wird nicht mehr als
   fehlgeschlagen überschrieben. Die Portfolio-Bewertung fragt den Stand nach
-  einer 429-Antwort wieder ab, statt aufzugeben.
+  einer 429-Antwort wieder ab, statt aufzugeben. Die Aufgabenanzeige meldet
+  einen wartenden Auftrag weiterhin nach 120 Sekunden als nicht gestartet.
 
 - **Text nach `<` im Export (EXAMCRAFT-351):** Aus `if (a<b) { … }` wurde beim
   Export `if (a`. Mit `markdown` 3.10.2 bleibt der Text vollständig.
@@ -142,7 +146,7 @@ gemeinsam zurücksetzen.
 
 ### CI
 
-- Alle Playwright-Tests laufen bei jedem Push auf `develop` und `main` gegen
+- Die Playwright-Vollsuite läuft bei jedem Push auf `develop` und `main` gegen
   einen vollständigen Stack (EXAMCRAFT-18).
 
 ## [1.23.0] - 2026-12-23
