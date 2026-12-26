@@ -3917,6 +3917,7 @@
     "submissions_import_question_texts_missing": "Nell'export mancano i testi delle domande. Senza di essi le risposte non possono essere attribuite alle domande dell'esame — esporta di nuovo i risultati.",
     "submissions_import_quiz_not_found": "Il quiz Moodle {{quiz_id}} non è stato trovato. Controlla l'ID del quiz e se l'accesso salvato può vedere questo quiz.",
     "submissions_import_row_persist_failed": "Questo tentativo non è stato salvato ed è stato saltato.",
+    "submissions_import_row_student_missing": "Non è stato possibile creare o trovare la persona associata a questo tentativo. Il tentativo è stato saltato.",
     "submissions_import_summary_load_failed": "Impossibile caricare il riepilogo.",
     "submissions_import_timeout": "L'import ha superato il limite di tempo ed è stato interrotto. Importa i risultati in più parti.",
     "submissions_list_failed": "Impossibile caricare le consegne.",

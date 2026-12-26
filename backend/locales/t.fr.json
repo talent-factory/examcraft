@@ -226,6 +226,7 @@
     "submissions_import_quiz_id_invalid": "L'identifiant du quiz est invalide. Un entier positif est attendu.",
     "submissions_import_quiz_not_found": "Le quiz Moodle %{quiz_id} est introuvable. Vérifie l'identifiant du quiz et si l'accès enregistré peut voir ce quiz.",
     "submissions_import_row_persist_failed": "Cette tentative n'a pas pu être enregistrée et a été ignorée.",
+    "submissions_import_row_student_missing": "La personne liée à cette tentative n'a pas pu être créée ou trouvée. La tentative a été ignorée.",
     "submissions_import_timeout": "L'import a dépassé le délai imparti et a été interrompu. Importe les résultats en plusieurs parties.",
     "export_course": "Cours",
     "export_date": "Date",

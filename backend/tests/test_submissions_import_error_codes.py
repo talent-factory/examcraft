@@ -1071,6 +1071,43 @@ def test_job_codes_loggen_interna_statt_sie_zu_antworten(
     assert exc_name not in json.dumps(body), f"{code}: {exc_name} in der Antwort"
 
 
+def test_fehlende_person_folgt_der_nutzersprache(
+    test_db: Session, monkeypatch, caplog
+) -> None:
+    """An attempt whose student is missing after the upsert carried only a
+    German sentence, which every UI language then showed (EXAMCRAFT-68)."""
+    client, exam = _job_owner(test_db, "job-row-student-missing")
+    monkeypatch.setattr(
+        "services.import_service.ImportService._upsert_students",
+        lambda self, payload, *, institution_id: {},
+    )
+
+    with caplog.at_level(logging.ERROR):
+        job = _run_commit(test_db, exam)
+
+    assert job is not None
+    assert "student not found after upsert" in caplog.text
+    response = client.get(
+        f"/api/v1/submissions/import-jobs/{job.id}",
+        headers={"Accept-Language": "fr"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["error_log"], "kein Zeilenfehler im Job"
+    for row_index, entry in enumerate(body["error_log"], start=1):
+        assert entry == {
+            "row_index": row_index,
+            "reason": (
+                "La personne liée à cette tentative n'a pas pu être créée ou "
+                "trouvée. La tentative a été ignorée."
+            ),
+            "step": None,
+            "error_code": "submissions_import_row_student_missing",
+            "error_params": None,
+        }
+    _assert_clean(body)
+
+
 def test_unterbrochener_job_nennt_den_watchdog_nicht(test_db: Session) -> None:
     """``submissions_import_interrupted`` comes from the reaper, not from an
     exception — there is no raw exception text to log. What must stay out of
@@ -1326,6 +1363,9 @@ _EIGENE_TESTS = {
     "submissions_import_job_not_found": "test_unbekannter_import_job_hat_eigenen_code",
     "submissions_import_interrupted": (
         "test_unterbrochener_job_nennt_den_watchdog_nicht"
+    ),
+    "submissions_import_row_student_missing": (
+        "test_fehlende_person_folgt_der_nutzersprache"
     ),
     "submissions_import_moodle_connection_invalid": (
         "test_unlesbarer_token_loggt_interna"

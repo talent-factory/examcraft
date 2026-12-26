@@ -76,6 +76,12 @@ and this project adheres to
 - **Institutionswechsel (EXAMCRAFT-360):** Der Bearbeiten-Dialog zeigt nach
   dem Wechsel sofort die neue Institution und eine Erfolgsmeldung.
 
+- **Resultat-Import: Zeilenfehler in der Sprache der Oberfläche
+  (EXAMCRAFT-68):** Fehlt zu einem Versuch die Person, erschien die Meldung
+  immer auf Deutsch. Sie trägt jetzt den Fehlercode
+  `submissions_import_row_student_missing` und ist in alle vier Sprachen
+  übersetzt.
+
 ## [1.23.0] - 2026-12-23
 
 ### Removed

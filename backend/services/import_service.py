@@ -644,9 +644,10 @@ class ImportService:
                 # the operator notices rather than letting the row vanish.
                 # No `student_external_id` (the student's e-mail for the
                 # primary driver) in either message: the log line reaches
-                # log storage/forwarding, and this row's `reason` reaches
-                # the client verbatim — `record_idx` identifies the row
-                # without it (TF-773 PR 2c review).
+                # log storage/forwarding, and `reason` is stored in the
+                # job's `error_log` — `record_idx` identifies the row
+                # without it (TF-773 PR 2c review). The client gets the
+                # translation of `code`, not `reason` (EXAMCRAFT-68).
                 logger.error(
                     "ImportService: student not found after upsert "
                     "(attempt #%s) — recording error and continuing",
@@ -659,6 +660,7 @@ class ImportService:
                             f"Student (Attempt #{record_idx}) konnte nicht "
                             "angelegt/gefunden werden"
                         ),
+                        code="submissions_import_row_student_missing",
                     )
                 )
                 continue

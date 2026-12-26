@@ -3917,6 +3917,7 @@
     "submissions_import_question_texts_missing": "The export is missing the question texts. Without them the answers cannot be matched to the exam questions — please export the results again.",
     "submissions_import_quiz_not_found": "Moodle quiz {{quiz_id}} was not found. Please check the quiz ID and whether the stored access may see this quiz.",
     "submissions_import_row_persist_failed": "This attempt could not be saved and was skipped.",
+    "submissions_import_row_student_missing": "The student for this attempt could not be created or found. The attempt was skipped.",
     "submissions_import_summary_load_failed": "Could not load the summary.",
     "submissions_import_timeout": "The import exceeded the time limit and was stopped. Please import the results in several parts.",
     "submissions_list_failed": "Could not load submissions.",
