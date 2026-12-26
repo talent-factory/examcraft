@@ -4305,6 +4305,13 @@
       "security": "Sicherheit & Zuverlässigkeit"
     },
     "entries": {
+      "v1_24_0_access_denied": "Fehlende Berechtigung: Wer eine Seite ohne Berechtigung öffnet, sieht den Hinweis «Zugriff verweigert». Bisher erschien ohne Erklärung das Dashboard.",
+      "v1_24_0_user_admin": "Benutzerverwaltung: Das Aktionsmenü lässt sich mit der Tastatur bedienen und bleibt nach einer Suche offen. Nach einem Institutionswechsel zeigt der Dialog sofort die neue Institution. Beim Anlegen einer Rolle nennt der Dialog die erlaubten Zeichen für den Namen.",
+      "v1_24_0_local_time": "Zeitangaben: Zeiten im Review, bei Prompts, in Chats und in Wizard-Sitzungen erscheinen in der richtigen Ortszeit. Bisher lagen sie in der Schweiz im Winter eine und im Sommer zwei Stunden zu früh.",
+      "v1_24_0_export_text": "Prüfungsexport: Text nach einem «<», zum Beispiel in «if (a<b)», wird beim Export nicht mehr abgeschnitten.",
+      "v1_24_0_generation_queue": "Fragengenerierung: Wartet ein Auftrag bei hoher Last lange auf den Start, wird er nicht mehr nach 25 Minuten verworfen, sondern noch ausgeführt. Die Fragen erscheinen danach in der Review-Queue.",
+      "v1_24_0_error_page": "Fehlerseite: Stürzt eine Seite ab, erscheint wieder eine verständliche Fehlerseite in der gewählten Sprache, mit den Knöpfen «Erneut versuchen» und «Zur Startseite».",
+      "v1_24_0_import_message": "Resultate importieren: Fehlt zu einem Versuch die Person, erscheint die Meldung in der gewählten Sprache statt immer auf Deutsch.",
       "v1_23_0_no_passwords": "Anmeldung: ExamCraft AI speichert keine Passwörter mehr. Die Daten des früheren Logins (Passwort-Hashes, Tokens für Passwort-Reset und E-Mail-Bestätigung, alte Sitzungen) sind gelöscht. Die Anmeldung läuft wie bisher über den zentralen Login von Talent Factory.",
       "v1_22_0_multiple_choice": "Mehrfachauswahl: Der Fragetyp «Mehrfachauswahl» (2–3 richtige Antworten von 4, mit Teilpunkten) lässt sich im Wizard wieder erzeugen. Der bisherige Standard-Prompt für Einfachauswahl heisst neu «default_prompt_single_choice»; für Mehrfachauswahl gibt es einen eigenen Standard-Prompt.",
       "v1_22_0_import_dnd": "Resultate importieren: Die JSON-Datei lässt sich im Datei-Schritt per Drag & Drop ablegen.",
