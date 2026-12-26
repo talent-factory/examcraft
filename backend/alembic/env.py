@@ -13,13 +13,16 @@ from database import Base, _normalize_db_url
 # access to the values within the .ini file in use.
 config = context.config
 
-# Override sqlalchemy.url with DATABASE_URL environment variable if present.
-# Normalized the same way as the main engine (TF-424 legacy scheme rewrite,
-# TF-938 explicit psycopg2 driver) since this reads DATABASE_URL directly,
-# bypassing database.py's own normalization of its module-level DATABASE_URL.
-database_url = os.getenv("DATABASE_URL")
+# DATABASE_URL takes precedence over sqlalchemy.url from the .ini file. Both are
+# normalized the same way as the app engine (TF-424 legacy scheme rewrite, TF-938
+# explicit psycopg2 driver): SQLAlchemy 2.1 maps a driverless postgresql:// URL to
+# psycopg (v3), which is not installed (EXAMCRAFT-76).
+# "%" is escaped because ConfigParser interpolates the value when it is read.
+database_url = os.getenv("DATABASE_URL") or config.get_main_option("sqlalchemy.url")
 if database_url:
-    config.set_main_option("sqlalchemy.url", _normalize_db_url(database_url))
+    config.set_main_option(
+        "sqlalchemy.url", _normalize_db_url(database_url).replace("%", "%%")
+    )
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

@@ -30,6 +30,7 @@ import pkgutil
 import subprocess
 import sys
 import uuid
+from configparser import ConfigParser
 from pathlib import Path
 
 import pytest
@@ -152,6 +153,38 @@ def empty_db_url(test_engine):
         with admin.connect() as conn:
             conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
         admin.dispose()
+
+
+def test_driverless_ini_url_uses_psycopg2(empty_db_url, tmp_path):
+    """A plain ``postgresql://`` URL in the .ini file works (EXAMCRAFT-76).
+
+    SQLAlchemy 2.1 would load psycopg (v3) for it, which is not installed.
+    """
+    url = empty_db_url.set(drivername="postgresql").render_as_string(
+        hide_password=False
+    )
+    cfg = ConfigParser(interpolation=None)
+    cfg.read(_BACKEND_DIR / "alembic.ini")
+    cfg["alembic"]["script_location"] = str(_BACKEND_DIR / "alembic")
+    cfg["alembic"]["sqlalchemy.url"] = url.replace("%", "%%")
+    ini = tmp_path / "alembic.ini"
+    with ini.open("w") as f:
+        cfg.write(f)
+    # Import database first: it may load DATABASE_URL from a .env file, and this
+    # test must never reach the database configured there.
+    code = (
+        "import os, sys, database; os.environ.pop('DATABASE_URL', None); "
+        "from alembic.config import main; main(['-c', sys.argv[1], 'current'])"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(ini)],
+        cwd=_BACKEND_DIR,
+        env={**os.environ, "DATABASE_URL": url},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr[-4000:]
 
 
 def test_upgrade_head_from_empty_database(empty_db_url):

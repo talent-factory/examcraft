@@ -1,3 +1,9 @@
+# Regel (EXAMCRAFT-76): Jede Abhängigkeit braucht eine Obergrenze (`==` oder
+# `<`), damit ein Neubau des Images keine ungeprüfte Version mit Breaking
+# Changes einspielt (TF-938, TF-963: SQLAlchemy 2.1, ein Minor-Release).
+# `tests/test_requirements_upper_bounds.py` prüft das.
+# Eine Obergrenze nur zusammen mit einem Testlauf anheben.
+
 # FastAPI and ASGI server
 # Upper-Cap (TF-425): FastAPI 0.137.0 führt _IncludedRouter ein und stellt
 # include_router so um, dass Sub-Routes nicht mehr flach in app.routes liegen
@@ -7,14 +13,15 @@ fastapi>=0.117.1,<0.137
 uvicorn[standard]==0.24.0
 
 # Database
-# Upper-Cap (TF-963): SQLAlchemy 2.1.0 kam ungepinnt mit dem v1.13.1-Build
-# (vorher 2.0.54, einzige DB-relevante Abhängigkeitsänderung) und fällt mit
-# sporadischen psycopg2-Fehlern in den Celery-Workern zusammen
-# ("PGRES_TUPLES_OK and no message from the libpq"). Zurück auf die letzte in
-# Prod bewährte Minor-Version. 2.1 erst nach gezielter Prüfung freigeben
-# (Worker-Last, TF-938-Treiber-Normalisierung bleibt kompatibel).
-sqlalchemy>=2.0.43,<2.1
-alembic>=1.17.0
+# SQLAlchemy 2.1 (EXAMCRAFT-76): bewusst freigegeben, nachdem es mit v1.13.1
+# ungepinnt ins Image gelangt und nach sporadischen PGRES_TUPLES_OK-Fehlern in
+# den Celery-Workern zurückgenommen worden war (TF-963). Im Lasttest mit offenen
+# Verbindungen vor dem Fork trat der Fehler ohne den Fork-Hook
+# `_dispose_inherited_db_pool` (celery_app.py) unter 2.0.59 und 2.1.10 auf, mit
+# Hook unter keiner der beiden. Der Treiber psycopg2 wird in database.py
+# explizit gesetzt, weil 2.1 sonst psycopg (v3) erwartet (TF-938).
+sqlalchemy>=2.1.10,<2.2
+alembic>=1.17.0,<2
 psycopg2-binary>=2.9.10,<2.10
 
 # Redis
@@ -23,10 +30,10 @@ psycopg2-binary>=2.9.10,<2.10
 redis==7.4.0
 
 # S3 Storage
-boto3>=1.28.0
+boto3>=1.28.0,<2
 
 # Payment
-stripe>=14.2.0
+stripe>=14.2.0,<18
 
 
 # Message Queue & Task Processing
@@ -36,7 +43,7 @@ kombu==5.7.0                            # Messaging Library for Celery
 amqp==5.4.2                             # AMQP Protocol Implementation
 
 # HTTP client for Claude API
-httpx>=0.28.1
+httpx>=0.28.1,<0.30
 
 # SubscribeFlow SDK (Newsletter Subscription + Transactional Emails, TF-764).
 # Floor raised to the version that introduced client.emails.send()'s
@@ -47,12 +54,12 @@ httpx>=0.28.1
 subscribeflow>=1.4.1,<2
 
 # Internationalization
-python-i18n[YAML]>=0.3.9            # i18n Translation Support
+python-i18n[YAML]>=0.3.9,<0.4       # i18n Translation Support
 
 # Configuration
-pyyaml>=6.0.2                       # YAML Configuration
+pyyaml>=6.0.2,<7                    # YAML Configuration
 # Template Engine (required for Premium features)
-Jinja2>=3.1.0
+Jinja2>=3.1.0,<4
 
 # Environment and configuration
 python-dotenv==1.2.2
@@ -70,7 +77,7 @@ anthropic==0.97.0                   # TF-440: Pin auf 0.79.0 (UserLocation-Symbo
                                      # Agent` (Gateway-Pfad) importiert dieses Submodul nachweislich nicht mit.
 opentelemetry-api==1.46.1
 opentelemetry-sdk==1.46.1           # Muss mit opentelemetry-api im Lockstep bleiben (gleiches Release)
-email-validator>=2.3.0              # Email validation for Pydantic EmailStr
+email-validator>=2.3.0,<3           # Email validation for Pydantic EmailStr
 
 # Security
 python-jose[cryptography]==3.5.0
@@ -128,10 +135,10 @@ python-docx==1.1.2                  # DOCX Processing
 markdown==3.10.2                    # Markdown Processing
 
 # Legacy/Alternative Processors (Optional)
-pypdf>=6.1.0                        # PDF Processing Fallback
+pypdf>=6.1.0,<8                     # PDF Processing Fallback
 
 # PDF Generation (TF-335 Notenexport)
-reportlab>=4.2.0                    # PDF Generation für GradePdfExporter
+reportlab>=4.2.0,<6                 # PDF Generation für GradePdfExporter
 # docling==2.23.0                   # IBM Docling (deprecated - too slow)
 # docling-core==2.48.4              # Docling Core (deprecated)
 # docling-ibm-models==3.9.1         # IBM Models (deprecated)
@@ -141,4 +148,4 @@ qdrant-client==1.16.2             # Qdrant Vector Database Client (Premium)
 openai==2.54.0                    # LLM-Gateway-Client und Embeddings (pydantic-ai-slim verlangt >=2.29)
 # sentence-transformers==2.7.0      # Sentence Embeddings (Premium)
 
-numpy>=2.1.0                        # Numerische Operations (für Embeddings)
+numpy>=2.1.0,<3                     # Numerische Operations (für Embeddings)

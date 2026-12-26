@@ -7,5 +7,5 @@ requires-python = ">=3.13.1"
 dependencies = [
     "psycopg2>=2.9.11",
     "redis>=7.0.0",
-    "sqlalchemy>=2.0.43",
+    "sqlalchemy>=2.1.10,<2.2",
 ]
