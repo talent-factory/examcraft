@@ -11,6 +11,11 @@ and this project adheres to
 
 ### Changed
 
+- **Startmeldungen über das Logging (EXAMCRAFT-57):** Die API gibt ihre
+  Start- und Seed-Meldungen mit Log-Level aus statt per `print()`. Fehler beim
+  Laden eines Routers oder beim Seeden erscheinen als `ERROR` mit Stacktrace,
+  fehlende Pakete als `WARNING`.
+
 - **SQLAlchemy 2.1 (EXAMCRAFT-76):** SQLAlchemy steigt von 2.0 auf 2.1
   (`>=2.1.10,<2.2`). Der Datenbanktreiber bleibt psycopg2, eine Anpassung
   der `DATABASE_URL` ist nicht nötig. Alle Abhängigkeiten in

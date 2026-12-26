@@ -39,7 +39,7 @@ def seed_prompts(institution_id: int | None = None):
         db.close()
         return
     except Exception as e:
-        print(f"❌ Could not import Prompt model: {e}")
+        logger.exception(f"Could not import Prompt model: {e}")
         db.close()
         return
 
@@ -246,13 +246,12 @@ Antworte als JSON:
         db.query(Institution.id).order_by(Institution.id).limit(1).scalar()
     )
     if system_institution_id is None:
-        # Surface to structured logs / Sentry too, not only stdout — a missing
-        # institution at this point is a bootstrap ordering misconfiguration.
+        # A missing institution at this point is a bootstrap ordering
+        # misconfiguration.
         logger.warning(
             "No institution found — skipping prompt seeding (TF-346). "
             "Ensure institutions are seeded before prompts."
         )
-        print("⏭️  No institution found — skipping prompt seeding (TF-346).")
         db.close()
         return
 
@@ -277,7 +276,7 @@ Antworte als JSON:
             .first()
         )
         if existing:
-            print(f"⏭️  Prompt '{prompt_data['name']}' already exists, skipping...")
+            logger.info(f"Prompt '{prompt_data['name']}' already exists, skipping...")
             skipped_count += 1
             continue
 
@@ -293,16 +292,17 @@ Antworte als JSON:
         db.add(prompt)
         db.flush()
 
-        print(f"✅ Created prompt: {prompt.name} (v{prompt.version})")
+        logger.info(f"Created prompt: {prompt.name} (v{prompt.version})")
         created_count += 1
 
     db.commit()
     db.close()
 
-    print(
-        f"\n🎉 Seed completed: {created_count} prompts created, {skipped_count} skipped"
+    logger.info(
+        f"Seed completed: {created_count} prompts created, {skipped_count} skipped"
     )
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     seed_prompts()

@@ -3,6 +3,7 @@ Seed script for RBAC system data
 Creates system roles, features, subscription tiers and default mappings
 """
 
+import logging
 import sys
 import os
 
@@ -18,6 +19,8 @@ from models.rbac import (
     TierQuota,
     TierFeature,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def seed_features(db):
@@ -131,7 +134,7 @@ def seed_features(db):
             db.add(feature)
 
     db.commit()
-    print(f"✅ {len(features)} Features erstellt")
+    logger.info(f"{len(features)} Features erstellt")
 
 
 def seed_rbac_roles(db):
@@ -181,7 +184,7 @@ def seed_rbac_roles(db):
             db.add(role)
 
     db.commit()
-    print(f"✅ {len(roles)} RBAC-Rollen erstellt")
+    logger.info(f"{len(roles)} RBAC-Rollen erstellt")
 
 
 def seed_role_features(db):
@@ -250,7 +253,7 @@ def seed_role_features(db):
             db.add(RoleFeature(role_id="role_viewer", feature_id=feat_id))
 
     db.commit()
-    print("✅ Role-Feature Mappings erstellt")
+    logger.info("Role-Feature Mappings erstellt")
 
 
 def seed_subscription_tiers(db):
@@ -319,7 +322,7 @@ def seed_subscription_tiers(db):
             db.add(tier)
 
     db.commit()
-    print(f"✅ {len(tiers)} Subscription Tiers erstellt")
+    logger.info(f"{len(tiers)} Subscription Tiers erstellt")
 
 
 def seed_tier_quotas(db):
@@ -370,7 +373,7 @@ def seed_tier_quotas(db):
             db.add(quota)
 
     db.commit()
-    print(f"✅ {len(quotas)} Tier-Quotas erstellt")
+    logger.info(f"{len(quotas)} Tier-Quotas erstellt")
 
 
 def seed_tier_features(db):
@@ -439,12 +442,12 @@ def seed_tier_features(db):
             db.add(TierFeature(tier_id="tier_enterprise", feature_id=feature.id))
 
     db.commit()
-    print("✅ Tier-Feature Mappings erstellt")
+    logger.info("Tier-Feature Mappings erstellt")
 
 
 def main():
     """Main function for seeding all RBAC data"""
-    print("🌱 Starte RBAC Seed-Prozess...")
+    logger.info("Starte RBAC Seed-Prozess...")
 
     db = SessionLocal()
     try:
@@ -455,9 +458,9 @@ def main():
         seed_tier_quotas(db)
         seed_tier_features(db)
 
-        print("\n✅ RBAC Seed-Prozess erfolgreich abgeschlossen!")
-    except Exception as e:
-        print(f"\n❌ Fehler beim Seeden: {e}")
+        logger.info("RBAC Seed-Prozess erfolgreich abgeschlossen!")
+    except Exception:
+        # The caller logs the exception; logging it here too would report it twice.
         db.rollback()
         raise
     finally:
@@ -465,4 +468,5 @@ def main():
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     main()

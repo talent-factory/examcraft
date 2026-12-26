@@ -52,11 +52,12 @@ def extract_text_with_pypdf(pdf_path, logger=None):
 
     Args:
         pdf_path (str): Pfad zur PDF-Datei
-        logger: Logger-Instanz für Ausgaben
+        logger: Logger-Instanz für Ausgaben (Standard: Modul-Logger)
 
     Returns:
         str: Extrahierter Text im Markdown-Format
     """
+    logger = logger or logging.getLogger(__name__)
     try:
         reader = PdfReader(pdf_path)
         text_content = []
@@ -76,8 +77,7 @@ def extract_text_with_pypdf(pdf_path, logger=None):
             text_content.append(f"**Anzahl Seiten:** {len(reader.pages)}\n")
             text_content.append("\n---\n\n")
 
-        if logger:
-            logger.info(f"Extrahiere Text aus {len(reader.pages)} Seiten")
+        logger.info(f"Extrahiere Text aus {len(reader.pages)} Seiten")
 
         for page_num, page in enumerate(reader.pages, 1):
             text = page.extract_text()
@@ -106,21 +106,18 @@ def process_pdf_files(input_dir="demo", output_dir=None, force_pypdf=False, logg
         input_dir (str): Pfad zum Verzeichnis mit den PDF-Dateien
         output_dir (str): Pfad zum Ausgabeverzeichnis (Standard: gleiches wie input_dir)
         force_pypdf (bool): Erzwingt die Verwendung von pypdf statt docling
-        logger: Logger-Instanz für Ausgaben
+        logger: Logger-Instanz für Ausgaben (Standard: Modul-Logger)
     """
+    logger = logger or logging.getLogger(__name__)
     input_path = pathlib.Path(input_dir)
     output_path = pathlib.Path(output_dir) if output_dir else input_path
 
-    if logger:
-        logger.info(f"Starte PDF-Verarbeitung in: {input_path}")
-        logger.info(f"Ausgabeverzeichnis: {output_path}")
+    logger.info(f"Starte PDF-Verarbeitung in: {input_path}")
+    logger.info(f"Ausgabeverzeichnis: {output_path}")
 
     if not input_path.exists():
         error_msg = f"Eingabeverzeichnis {input_dir} existiert nicht!"
-        if logger:
-            logger.error(error_msg)
-        else:
-            print(error_msg)
+        logger.error(error_msg)
         return False
 
     # Ausgabeverzeichnis erstellen falls es nicht existiert
@@ -131,31 +128,21 @@ def process_pdf_files(input_dir="demo", output_dir=None, force_pypdf=False, logg
 
     if not pdf_files:
         error_msg = f"Keine PDF-Dateien im Verzeichnis {input_dir} gefunden!"
-        if logger:
-            logger.warning(error_msg)
-        else:
-            print(error_msg)
+        logger.warning(error_msg)
         return False
 
     use_docling = DOCLING_AVAILABLE and converter and not force_pypdf
     method = "docling" if use_docling else "pypdf"
 
-    if logger:
-        logger.info(f"Gefundene PDF-Dateien: {len(pdf_files)}")
-        logger.info(f"Verwendete Methode: {method}")
-    else:
-        print(f"Gefundene PDF-Dateien: {len(pdf_files)}")
-        print(f"Verwendete Methode: {method}")
+    logger.info(f"Gefundene PDF-Dateien: {len(pdf_files)}")
+    logger.info(f"Verwendete Methode: {method}")
 
     success_count = 0
     error_count = 0
 
     for i, pdf_file in enumerate(pdf_files, 1):
         try:
-            if logger:
-                logger.info(f"[{i}/{len(pdf_files)}] Verarbeite: {pdf_file.name}")
-            else:
-                print(f"\n[{i}/{len(pdf_files)}] Verarbeite: {pdf_file.name}")
+            logger.info(f"[{i}/{len(pdf_files)}] Verarbeite: {pdf_file.name}")
 
             # PDF konvertieren - versuche zuerst docling, dann pypdf
             if use_docling:
@@ -163,13 +150,9 @@ def process_pdf_files(input_dir="demo", output_dir=None, force_pypdf=False, logg
                     result = converter.convert(str(pdf_file))
                     document = result.document
                     markdown_output = document.export_to_markdown()
-                    if logger:
-                        logger.info("Erfolgreich mit docling extrahiert")
+                    logger.info("Erfolgreich mit docling extrahiert")
                 except Exception as docling_error:
-                    if logger:
-                        logger.warning(f"Docling fehlgeschlagen, verwende pypdf: {str(docling_error)}")
-                    else:
-                        print(f"Docling fehlgeschlagen, verwende pypdf: {str(docling_error)}")
+                    logger.warning(f"Docling fehlgeschlagen, verwende pypdf: {str(docling_error)}")
                     markdown_output = extract_text_with_pypdf(str(pdf_file), logger)
             else:
                 markdown_output = extract_text_with_pypdf(str(pdf_file), logger)
@@ -183,27 +166,18 @@ def process_pdf_files(input_dir="demo", output_dir=None, force_pypdf=False, logg
                 f.write(markdown_output)
 
             success_msg = f"✓ Gespeichert als: {md_filepath}"
-            if logger:
-                logger.info(success_msg)
-            else:
-                print(success_msg)
+            logger.info(success_msg)
 
             success_count += 1
 
         except Exception as e:
             error_msg = f"✗ Fehler beim Verarbeiten von {pdf_file.name}: {str(e)}"
-            if logger:
-                logger.error(error_msg)
-            else:
-                print(error_msg)
+            logger.exception(error_msg)
             error_count += 1
 
     # Zusammenfassung
     summary = f"Verarbeitung abgeschlossen: {success_count} erfolgreich, {error_count} Fehler"
-    if logger:
-        logger.info(summary)
-    else:
-        print(f"\n{summary}")
+    logger.info(summary)
 
     return error_count == 0
 
