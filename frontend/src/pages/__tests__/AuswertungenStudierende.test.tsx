@@ -28,9 +28,18 @@ const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </ThemeProvider>
 );
 
+// The page debounces loading with a setTimeout. On real timers that delay races
+// the findBy* timeout, so a stalled CI runner fails the test (EXAMCRAFT-363).
+// With fake timers findBy* advances the clock itself.
 beforeEach(() => {
+  jest.useFakeTimers();
   jest.clearAllMocks();
   mockedClasses.list.mockResolvedValue({ items: [], total: 0 });
+});
+
+afterEach(() => {
+  jest.runOnlyPendingTimers();
+  jest.useRealTimers();
 });
 
 describe('AuswertungenStudierende', () => {
