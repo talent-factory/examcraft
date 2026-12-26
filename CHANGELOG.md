@@ -82,6 +82,14 @@ and this project adheres to
   `submissions_import_row_student_missing` und ist in alle vier Sprachen
   übersetzt.
 
+- **Resultat-Import: keine E-Mail-Adresse mehr in alten Meldungen zu fehlenden
+  Personen (EXAMCRAFT-364):**
+  Früher gespeicherte Meldungen zu einer fehlenden Person konnten deren
+  E-Mail-Adresse enthalten und erschienen immer auf Deutsch. Die API gibt
+  dafür jetzt ebenfalls den übersetzten Satz mit dem Fehlercode
+  `submissions_import_row_student_missing` aus. Die gespeicherten Einträge
+  bleiben unverändert.
+
 ## [1.23.0] - 2026-12-23
 
 ### Removed

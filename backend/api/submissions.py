@@ -534,9 +534,14 @@ _LEGACY_UNCODED_STEPS: dict[str, str] = {
     "reaper": "submissions_import_interrupted",
 }
 _LEGACY_UNCODED_FALLBACK = "submissions_import_internal_error"
-# The one row-level sentence that was not fixed: ``_persist_attempts`` used to
-# append the violated constraint (or the exception class) after this prefix.
+# Uncoded ``_persist_attempts`` rows from before TF-971 append the violated
+# constraint (or the exception class) to this prefix.
 _LEGACY_PERSIST_ROW_PREFIX = "DB-Fehler beim Persistieren des Attempts"
+# Uncoded ``_persist_attempts`` rows from before EXAMCRAFT-68 end like this. The
+# oldest name the student by ``student_external_id`` (the e-mail address for the
+# primary driver), later ones by attempt number. Matched by ending, because
+# «Student» at the start would be too broad.
+_LEGACY_STUDENT_MISSING_ROW_SUFFIX = "konnte nicht angelegt/gefunden werden"
 
 
 def _import_job_to_out(job: ImportJob, *, locale: str) -> ImportJobOut:
@@ -547,12 +552,16 @@ def _import_job_to_out(job: ImportJob, *, locale: str) -> ImportJobOut:
     watchdogs — carries a ``code``/``params`` pair (same split as
     ``_import_error``), and ``reason`` is the translation of that code; the
     stored diagnostic never goes on the wire (TF-773 PR 2c, TF-971). Entries
-    without a ``code`` and without a ``step`` are the row-level
-    ``payload.errors`` a driver writes as a fixed, safe German sentence; they
-    pass through. An entry with a ``step`` but no ``code`` predates TF-971 and
-    gets a code here (``_LEGACY_UNCODED_STEPS``), and so does the old
-    ``_persist_attempts`` row error that named a constraint
-    (``_LEGACY_PERSIST_ROW_PREFIX``).
+    without a ``code`` and without a ``step`` are row-level ``payload.errors``
+    from a driver and pass through. Today's drivers write fixed, safe German
+    sentences there; rows stored by the removed CSV driver, or by the API driver
+    before TF-773 PR 2c, may still contain exception text. An entry with a ``step`` but no ``code`` predates TF-971 and
+    gets a code here (``_LEGACY_UNCODED_STEPS``), and so do the two old
+    ``_persist_attempts`` row errors: the one that named a constraint
+    (``_LEGACY_PERSIST_ROW_PREFIX``) and the one for a missing student, whose
+    oldest wording contains an e-mail address
+    (``_LEGACY_STUDENT_MISSING_ROW_SUFFIX``, EXAMCRAFT-364). Only the response
+    changes; the stored entry keeps its ``reason``.
     """
     raw_log = job.error_log or []
     structured = []
@@ -561,12 +570,13 @@ def _import_job_to_out(job: ImportJob, *, locale: str) -> ImportJobOut:
             continue
         code = entry.get("code")
         step = entry.get("step")
+        stored_reason = str(entry.get("reason") or "")
         if not code and step:
             code = _LEGACY_UNCODED_STEPS.get(step, _LEGACY_UNCODED_FALLBACK)
-        elif not code and str(entry.get("reason") or "").startswith(
-            _LEGACY_PERSIST_ROW_PREFIX
-        ):
+        elif not code and stored_reason.startswith(_LEGACY_PERSIST_ROW_PREFIX):
             code = "submissions_import_row_persist_failed"
+        elif not code and stored_reason.endswith(_LEGACY_STUDENT_MISSING_ROW_SUFFIX):
+            code = "submissions_import_row_student_missing"
         raw_params = entry.get("params") if code else None
         params = (
             {
@@ -577,11 +587,7 @@ def _import_job_to_out(job: ImportJob, *, locale: str) -> ImportJobOut:
             if isinstance(raw_params, dict)
             else {}
         )
-        reason = (
-            translate(code, locale, **params)
-            if code
-            else str(entry.get("reason") or "")
-        )
+        reason = translate(code, locale, **params) if code else stored_reason
         structured.append(
             ImportRowErrorOut(
                 row_index=int(entry.get("row_index", 0) or 0),
