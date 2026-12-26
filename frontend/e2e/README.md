@@ -28,6 +28,7 @@ frontend/e2e/
 ├── document-visibility.spec.ts        # Sichtbarkeit von Dokumenten
 ├── git-import.spec.ts                 # Git-Import (gemockt; echter Import opt-in)
 ├── institution-transfer.spec.ts       # Institutionswechsel durch SuperAdmin
+├── user-list-menu.spec.ts             # Aktionsmenü der Benutzerliste (Fokus, Neuladen)
 ├── docs-screenshots.spec.ts           # Screenshot-Generator, nur mit CAPTURE_DOCS=1
 ├── README.md                          # Diese Datei
 └── .auth/                             # Gespeicherte Anmeldung (gitignored)

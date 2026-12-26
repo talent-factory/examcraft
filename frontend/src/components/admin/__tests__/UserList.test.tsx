@@ -156,6 +156,32 @@ describe('UserList — actions kebab menu (TF-801)', () => {
     expect(screen.queryByText('Bearbeiten')).not.toBeInTheDocument();
   });
 
+  it('closes the menu on Tab and hands the focus back for the browser to tab on (EXAMCRAFT-362)', async () => {
+    mockHasPermission.mockReturnValue(false);
+
+    renderList();
+    const trigger = await openActionsMenu(7);
+
+    // `true`: default not prevented, so the browser moves on from the trigger.
+    expect(fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Bearbeiten' }), { key: 'Tab' })).toBe(true);
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('ignores a repeated Enter on the trigger and on an entry (EXAMCRAFT-362)', async () => {
+    mockHasPermission.mockReturnValue(false);
+
+    renderList();
+    const trigger = await openActionsMenu(7);
+
+    // `false`: default prevented, so the browser does not click.
+    for (const element of [trigger, screen.getByRole('menuitem', { name: 'Bearbeiten' })]) {
+      expect(fireEvent.keyDown(element, { key: 'Enter', repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(element, { key: 'Enter' })).toBe(true);
+    }
+  });
+
   it('stays open on a scroll event that does not move the trigger (EXAMCRAFT-361)', async () => {
     mockHasPermission.mockReturnValue(false);
 
@@ -202,16 +228,134 @@ describe('UserList — actions kebab menu (TF-801)', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
+  it('focuses the first entry only once the menu is visible (EXAMCRAFT-362)', async () => {
+    mockHasPermission.mockReturnValue(false);
+    // Browsers ignore focus() on hidden elements, jsdom does not: record the
+    // visibility at the time of the call.
+    const calls: Array<[string | null, string | undefined]> = [];
+    const originalFocus = HTMLElement.prototype.focus;
+    const focusSpy = jest
+      .spyOn(HTMLElement.prototype, 'focus')
+      .mockImplementation(function focus(this: HTMLElement, options?: FocusOptions) {
+        calls.push([this.textContent, screen.queryByRole('menu', { hidden: true })?.style.visibility]);
+        originalFocus.call(this, options);
+      });
+
+    try {
+      renderList();
+      await openActionsMenu(7);
+      expect(calls).toEqual([['Bearbeiten', 'visible']]);
+    } finally {
+      focusSpy.mockRestore();
+    }
+  });
+
+  it('returns the focus to the trigger when scrolling closes the menu (EXAMCRAFT-362)', async () => {
+    mockHasPermission.mockReturnValue(false);
+
+    renderList();
+    const trigger = await openActionsMenu(7);
+    expect(screen.getByRole('menuitem', { name: 'Bearbeiten' })).toHaveFocus();
+
+    jest.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({ top: -40, left: 0 } as DOMRect);
+    const focusSpy = jest.spyOn(trigger, 'focus');
+    fireEvent.scroll(document);
+
+    expect(trigger).toHaveFocus();
+    // Otherwise the page would jump back while the user scrolls.
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it('leaves the focus alone when scrolling closes the menu and the focus is elsewhere', async () => {
+    mockHasPermission.mockReturnValue(false);
+
+    renderList();
+    const trigger = await openActionsMenu(7);
+    const search = screen.getAllByRole('textbox')[0];
+    search.focus();
+
+    jest.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({ top: -40, left: 0 } as DOMRect);
+    fireEvent.scroll(document);
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(search).toHaveFocus();
+  });
+
+  describe('when the list reloads while the menu is open (EXAMCRAFT-362)', () => {
+    const otherRow = { ...memberRow, id: 8, email: 'other@example.com', first_name: 'Erika', last_name: 'Beispiel' };
+
+    /** The role filter reloads the list at once, the search only after 500 ms. */
+    const reload = (role: string) =>
+      fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: role } });
+
+    beforeEach(() => {
+      mockHasPermission.mockReturnValue(false);
+      mockedAdminService.listUsers.mockResolvedValue(makeListResponse([otherRow, memberRow]));
+    });
+
+    it('closes the menu if its row has moved', async () => {
+      renderList();
+      const trigger = await openActionsMenu(7);
+
+      mockedAdminService.listUsers.mockResolvedValue(makeListResponse([memberRow]));
+      jest.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({ top: -40, left: 0 } as DOMRect);
+      reload('dozent');
+
+      await waitFor(() => expect(screen.queryByText('Erika Beispiel')).not.toBeInTheDocument());
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+    });
+
+    it('closes the menu if the error message has moved its row', async () => {
+      renderList();
+      const trigger = await openActionsMenu(7);
+
+      mockedAdminService.listUsers.mockRejectedValue(new Error('boom'));
+      jest.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({ top: 60, left: 0 } as DOMRect);
+      reload('dozent');
+
+      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+      expect(trigger).toHaveFocus();
+    });
+
+    it('keeps the menu and the focused entry if its row has not moved', async () => {
+      renderList();
+      await openActionsMenu(7);
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' });
+
+      mockedAdminService.listUsers.mockResolvedValue(makeListResponse([memberRow]));
+      reload('dozent');
+
+      await waitFor(() => expect(screen.queryByText('Erika Beispiel')).not.toBeInTheDocument());
+      expect(screen.getByRole('menuitem', { name: 'Rollen' })).toHaveFocus();
+    });
+
+    it('does not reopen the menu when its removed row comes back', async () => {
+      renderList();
+      await openActionsMenu(7);
+
+      mockedAdminService.listUsers.mockResolvedValue(makeListResponse([otherRow]));
+      reload('dozent');
+      await waitFor(() => expect(screen.queryByText('Max Muster')).not.toBeInTheDocument());
+
+      mockedAdminService.listUsers.mockResolvedValue(makeListResponse([otherRow, memberRow]));
+      reload('');
+      expect(await screen.findByText('Max Muster')).toBeInTheDocument();
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+  });
+
   it('closes the menu on window resize', async () => {
     mockHasPermission.mockReturnValue(false);
 
     renderList();
-    await openActionsMenu(7);
+    const trigger = await openActionsMenu(7);
     await screen.findByText('Bearbeiten');
 
     fireEvent(window, new Event('resize'));
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 
   it('keeps only one row menu open at a time', async () => {

@@ -20,6 +20,13 @@ and this project adheres to
 
 ### Fixed
 
+- **Aktionsmenü der Benutzerliste: Tastatur und Neuladen (EXAMCRAFT-362):**
+  Beim Öffnen liegt der Fokus jetzt auf dem ersten Eintrag, Pfeiltasten, Home
+  und End funktionieren damit auch im Browser. Tab schliesst das Menü und geht
+  von der Zeile aus weiter. Lädt die Liste bei offenem Menü neu und verschiebt
+  sich dabei die Zeile, schliesst sich das Menü, statt neben einer anderen Zeile
+  stehen zu bleiben.
+
 - **Aktionsmenü der Benutzerliste bleibt nach einer Suche offen
   (EXAMCRAFT-361):** Das Menü schloss sich bei jedem Scroll-Ereignis, auch bei
   jenem, das der Browser nach dem Kürzen der Liste auslöst. Es schliesst sich

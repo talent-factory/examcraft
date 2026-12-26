@@ -3,7 +3,7 @@
  * Displays all users in a table with pagination, search, and filters
  */
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Building2, MoreVertical, Pencil, Power, LogIn, Shield } from 'lucide-react';
@@ -91,6 +91,32 @@ export const UserList: React.FC<UserListProps> = ({
     return () => clearTimeout(timer);
   }, [search]);
 
+  /**
+   * Closes the menu without choosing an entry. Returns focus to the trigger
+   * only if it was inside the menu, where it would get lost with the menu.
+   * If a reload has removed the row, the trigger is gone and the focus is lost.
+   */
+  const dismissActionsMenu = useCallback(() => {
+    if (actionsMenuRef.current?.contains(document.activeElement)) {
+      // Without preventScroll the page would jump back to the trigger while
+      // the user scrolls away from it.
+      actionsTriggerRef.current?.focus({ preventScroll: true });
+    }
+    setOpenActionsUserId(null);
+  }, []);
+
+  /** Closes the menu if its trigger has moved since open time or is gone. */
+  const closeIfTriggerMoved = useCallback(() => {
+    const anchor = menuAnchorRef.current;
+    const rect = actionsTriggerRef.current?.getBoundingClientRect();
+    // Compared with the position at open time, not with the previous event,
+    // so that slow scrolling cannot add up to a visible offset.
+    const triggerInPlace = anchor && rect
+      && Math.abs(rect.top - anchor.top) < 1
+      && Math.abs(rect.left - anchor.left) < 1;
+    if (!triggerInPlace) dismissActionsMenu();
+  }, [dismissActionsMenu]);
+
   // Close the open actions menu on an outside click, Escape, resize, or a
   // scroll that moves its trigger (the portaled menu's position is computed
   // once at open time — see the layout effect below — and would otherwise
@@ -117,29 +143,18 @@ export const UserList: React.FC<UserListProps> = ({
         actionsTriggerRef.current?.focus();
       }
     };
-    const handleResize = () => setOpenActionsUserId(null);
-    const handleScroll = () => {
-      const anchor = menuAnchorRef.current;
-      const rect = actionsTriggerRef.current?.getBoundingClientRect();
-      // Compared with the position at open time, not with the previous event,
-      // so that slow scrolling cannot add up to a visible offset.
-      const triggerInPlace = anchor && rect
-        && Math.abs(rect.top - anchor.top) < 1
-        && Math.abs(rect.left - anchor.left) < 1;
-      if (!triggerInPlace) setOpenActionsUserId(null);
-    };
 
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('scroll', handleScroll, true);
-    window.addEventListener('resize', handleResize);
+    window.addEventListener('scroll', closeIfTriggerMoved, true);
+    window.addEventListener('resize', dismissActionsMenu);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('scroll', handleScroll, true);
-      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('scroll', closeIfTriggerMoved, true);
+      window.removeEventListener('resize', dismissActionsMenu);
     };
-  }, [openActionsUserId]);
+  }, [openActionsUserId, closeIfTriggerMoved, dismissActionsMenu]);
 
   // Position the portaled menu against its trigger, flipping upward when
   // there isn't room below the viewport and clamping horizontally so it
@@ -170,14 +185,48 @@ export const UserList: React.FC<UserListProps> = ({
     );
 
     setMenuPosition({ top, left });
-
-    // Move focus into the menu when it opens (WAI-ARIA menu-button
-    // pattern) — keeps keyboard users from having to tab back in.
-    actionsMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
   }, [openActionsUserId]);
 
-  /** Arrow-key/Home/End roving focus within the open menu (Escape is handled globally above). */
+  // Move focus into the menu when it opens (WAI-ARIA menu-button pattern) —
+  // keeps keyboard users from having to tab back in. Waits for the position:
+  // until then the menu has `visibility: hidden`, and browsers do not focus
+  // hidden elements (EXAMCRAFT-362). The position is set once per opening.
+  useLayoutEffect(() => {
+    if (menuPosition === null) return;
+    actionsMenuRef.current
+      ?.querySelector<HTMLElement>('[role="menuitem"]')
+      ?.focus({ preventScroll: true });
+  }, [menuPosition]);
+
+  // A reload can move or remove the row of the open menu without any scroll
+  // event, and so can the error message above the table (EXAMCRAFT-362). Must
+  // stay below the positioning effect, which records the position to compare.
+  useLayoutEffect(() => {
+    if (openActionsUserId !== null) closeIfTriggerMoved();
+  }, [users, error, openActionsUserId, closeIfTriggerMoved]);
+
+  /**
+   * Keeps a held Enter from clicking again. Enter clicks on keydown, and the
+   * focus moves at once: from the trigger to the first entry on opening, and
+   * back to the trigger on choosing an entry. Without this, the next repeat
+   * would trigger that entry or reopen the menu.
+   */
+  const ignoreRepeatedEnter = (event: React.KeyboardEvent) => {
+    if (event.key === 'Enter' && event.repeat) event.preventDefault();
+  };
+
+  /**
+   * Arrow-key/Home/End roving focus within the open menu; Tab closes it
+   * (Escape is handled globally above).
+   */
   const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    ignoreRepeatedEnter(event);
+    if (event.key === 'Tab') {
+      // The menu is portaled to the end of the page. No preventDefault: with
+      // the focus back on the trigger, the browser tabs on from the row.
+      dismissActionsMenu();
+      return;
+    }
     const items = Array.from(
       actionsMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
     );
@@ -435,6 +484,7 @@ export const UserList: React.FC<UserListProps> = ({
                         type="button"
                         ref={openActionsUserId === user.id ? actionsTriggerRef : undefined}
                         onClick={() => setOpenActionsUserId((prev) => (prev === user.id ? null : user.id))}
+                        onKeyDown={ignoreRepeatedEnter}
                         aria-haspopup="menu"
                         aria-expanded={openActionsUserId === user.id}
                         aria-controls={openActionsUserId === user.id ? `ul-actions-menu-${user.id}` : undefined}
