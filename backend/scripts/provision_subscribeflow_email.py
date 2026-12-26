@@ -57,50 +57,6 @@ WEBHOOK_EVENTS = ["email.sent", "email.delivered", "email.bounced", "email.compl
 
 TEMPLATES: list[dict[str, Any]] = [
     {
-        "name": "verification",
-        "subject": "Verify your ExamCraft AI account",
-        "variables_schema": {"first_name": "string", "verification_url": "string"},
-        "mjml_content": """<mjml>
-  <mj-body background-color="#f9f9f9">
-    <mj-section background-color="#667eea" padding="30px">
-      <mj-column>
-        <mj-text align="center" color="#ffffff" font-size="24px" font-weight="bold">
-          Welcome to ExamCraft AI! 🎓
-        </mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section background-color="#f9f9f9" padding="30px">
-      <mj-column>
-        <mj-text font-size="16px">Hi {{ first_name }},</mj-text>
-        <mj-text font-size="16px">
-          Thank you for signing up for ExamCraft AI! We're excited to have you on board.
-        </mj-text>
-        <mj-text font-size="16px">
-          To get started, please verify your email address by clicking the button below:
-        </mj-text>
-        <mj-button background-color="#667eea" href="{{ verification_url }}" font-weight="bold">
-          Verify Email Address
-        </mj-button>
-        <mj-text font-size="14px" color="#666666">
-          Or copy and paste this link into your browser:<br/>
-          <a href="{{ verification_url }}" style="color:#667eea; word-break: break-all;">{{ verification_url }}</a>
-        </mj-text>
-        <mj-text font-size="14px" color="#666666">
-          This link will expire in 24 hours for security reasons.
-        </mj-text>
-        <mj-text font-size="14px" color="#666666">
-          If you didn't create an account with ExamCraft AI, you can safely ignore this email.
-        </mj-text>
-        <mj-divider border-color="#dddddd" />
-        <mj-text align="center" font-size="12px" color="#999999">
-          © Talent Factory GmbH. All rights reserved.
-        </mj-text>
-      </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>""",
-    },
-    {
         "name": "welcome",
         "subject": "Welcome to ExamCraft AI - Let's Get Started! 🚀",
         "variables_schema": {
@@ -239,53 +195,6 @@ TEMPLATES: list[dict[str, Any]] = [
   </mj-body>
 </mjml>""",
     },
-    {
-        "name": "password-reset",
-        "subject": "Passwort zurücksetzen – ExamCraft AI",
-        "variables_schema": {"first_name": "string", "reset_url": "string"},
-        "mjml_content": """<mjml>
-  <mj-body background-color="#f9f9f9">
-    <mj-section background-color="#667eea" padding="30px">
-      <mj-column>
-        <mj-text align="center" color="#ffffff" font-size="24px" font-weight="bold">
-          ExamCraft AI
-        </mj-text>
-        <mj-text align="center" color="#ffffff" font-size="18px">
-          Passwort zurücksetzen
-        </mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section background-color="#f9f9f9" padding="30px">
-      <mj-column>
-        <mj-text font-size="16px">Hallo {{ first_name }},</mj-text>
-        <mj-text font-size="16px">
-          du hast angefordert, dein Passwort für dein ExamCraft-AI-Konto zurückzusetzen.
-          Klicke auf den Button unten, um ein neues Passwort zu setzen.
-        </mj-text>
-        <mj-button background-color="#667eea" href="{{ reset_url }}" font-weight="bold">
-          Passwort zurücksetzen
-        </mj-button>
-        <mj-text font-size="14px" color="#666666">
-          Falls der Button nicht funktioniert, kopiere diesen Link in deinen Browser:<br/>
-          <a href="{{ reset_url }}" style="color:#667eea; word-break: break-all;">{{ reset_url }}</a>
-        </mj-text>
-        <mj-text font-size="14px" color="#666666">
-          Dieser Link ist aus Sicherheitsgründen nur <strong>1 Stunde</strong> gültig und kann
-          nur einmal verwendet werden.
-        </mj-text>
-        <mj-text font-size="14px" color="#666666">
-          Wenn du kein neues Passwort angefordert hast, kannst du diese E-Mail ignorieren —
-          dein Passwort bleibt unverändert.
-        </mj-text>
-        <mj-divider border-color="#dddddd" />
-        <mj-text align="center" font-size="12px" color="#999999">
-          © Talent Factory GmbH. Alle Rechte vorbehalten.
-        </mj-text>
-      </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>""",
-    },
 ]
 
 
@@ -296,7 +205,7 @@ async def provision(
     *,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Create/update the 4 templates, ensure the scoped emails:send API key
+    """Create/update all TEMPLATES, ensure the scoped emails:send API key
     exists, and create/reuse the outgoing webhook endpoint. Idempotent per
     slug (templates), name (API key -- an existing key is reused, never
     re-minted) and URL (webhook endpoint -- reused, with its subscribed

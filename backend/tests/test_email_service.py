@@ -27,7 +27,7 @@ def _mock_sdk_client():
 
 
 @pytest.mark.asyncio
-async def test_send_verification_email_calls_sdk_with_raw_variables():
+async def test_send_impersonation_started_email_calls_sdk_with_raw_variables():
     mock_client = _mock_sdk_client()
     with (
         patch("services.email_service.SubscribeFlowClient") as mock_client_cls,
@@ -36,20 +36,25 @@ async def test_send_verification_email_calls_sdk_with_raw_variables():
         mock_client_cls.return_value.__aenter__.return_value = mock_client
         mock_client_cls.return_value.__aexit__.return_value = None
 
-        result = await EmailService.send_verification_email(
-            email="target@example.com",
-            first_name='<img src=x onerror="alert(1)">',
-            verification_token="tok123",
+        result = await EmailService.send_impersonation_started_email(
+            to_email="target@example.com",
+            to_name='<img src=x onerror="alert(1)">',
+            admin_name="Admin",
+            reason="Support <b>ticket</b>",
+            started_at="2026-08-30T10:00:00+00:00",
+            session_id=42,
         )
 
     mock_client.emails.send.assert_called_once_with(
-        template_slug="verification",
+        template_slug="impersonation-started",
         to="target@example.com",
         variables={
-            "first_name": '<img src=x onerror="alert(1)">',
-            "verification_url": "http://localhost:3000/verify-email?token=tok123",
+            "to_name": '<img src=x onerror="alert(1)">',
+            "admin_name": "Admin",
+            "reason": "Support <b>ticket</b>",
+            "started_at": "2026-08-30T10:00:00+00:00",
         },
-        idempotency_key=None,
+        idempotency_key="impersonation-started:42",
     )
     assert result == {"id": "es_123", "status": "queued"}
 
@@ -83,8 +88,12 @@ async def test_send_welcome_email_calls_sdk_with_expected_variables():
 @pytest.mark.asyncio
 async def test_send_skips_when_api_key_not_configured():
     with patch("services.email_service.SUBSCRIBEFLOW_EMAILS_API_KEY", ""):
-        result = await EmailService.send_verification_email(
-            email="target@example.com", first_name="A", verification_token="t"
+        result = await EmailService.send_impersonation_started_email(
+            to_email="target@example.com",
+            to_name="A",
+            admin_name="Admin",
+            reason="Support",
+            started_at=None,
         )
     assert result == {"id": "test-email-id", "status": "skipped"}
 
@@ -92,11 +101,11 @@ async def test_send_skips_when_api_key_not_configured():
 @pytest.mark.asyncio
 async def test_send_forwards_idempotency_key_to_sdk():
     """The literal wiring point connecting the impersonation-email
-    idempotency-key feature to the SDK: every impersonation-email test
-    mocks EmailService._send itself, so none of them would catch a
-    typo'd/renamed `idempotency_key` kwarg in the actual SDK call inside
-    _send. This test goes through the mocked SDK client instead, closing
-    that gap."""
+    idempotency-key feature to the SDK: the tests in
+    test_impersonation_*_email.py mock EmailService._send itself, so they
+    would not catch a typo'd/renamed `idempotency_key` kwarg in the actual
+    SDK call inside _send. This test calls _send directly, through the
+    mocked SDK client."""
     mock_client = _mock_sdk_client()
     with (
         patch("services.email_service.SubscribeFlowClient") as mock_client_cls,
@@ -132,16 +141,13 @@ async def test_send_propagates_sdk_errors():
         mock_client_cls.return_value.__aexit__.return_value = None
 
         with pytest.raises(RuntimeError, match="network down"):
-            await EmailService.send_verification_email(
-                email="target@example.com", first_name="A", verification_token="t"
+            await EmailService.send_impersonation_started_email(
+                to_email="target@example.com",
+                to_name="A",
+                admin_name="Admin",
+                reason="Support",
+                started_at=None,
             )
-
-
-def test_generate_verification_token_is_url_safe_and_unique():
-    token_a = EmailService.generate_verification_token()
-    token_b = EmailService.generate_verification_token()
-    assert token_a != token_b
-    assert len(token_a) > 20
 
 
 class TestFormatDuration:

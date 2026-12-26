@@ -3,7 +3,6 @@ Authentication API Endpoints
 Profile, avatar and feature endpoints. Login runs through OIDC (api/auth_oidc.py).
 """
 
-from datetime import timedelta
 from fastapi import APIRouter, Depends, File, UploadFile, status, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
@@ -303,12 +302,6 @@ async def update_current_user_profile(
         if current_user.previous_login_at
         else None,
     )
-
-
-# TF-768: Reset tokens live one hour; at most this many can be issued per user
-# within one hour (silently capped, so the cap itself leaks nothing).
-PASSWORD_RESET_TOKEN_TTL = timedelta(hours=1)
-PASSWORD_RESET_MAX_REQUESTS_PER_HOUR = 3
 
 
 # ============================================================================

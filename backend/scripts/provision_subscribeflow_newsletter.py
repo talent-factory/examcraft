@@ -32,7 +32,7 @@ per-organization. On the `subscribeflow-api` Fly app, neither
 `APP_NAME` nor `COMPANY_ADDRESS` is set (checked via `fly secrets list`
 and the committed `fly.toml` / `.env.example`), so the code defaults
 apply: `app_name="SubscribeFlow"`, `company_address=""`. Every email
-already sent through SubscribeFlow -- the 4 existing transactional
+already sent through SubscribeFlow -- the existing transactional
 templates included -- therefore currently closes with "Sie erhalten
 diese E-Mail, weil Sie bei SubscribeFlow registriert sind." (wrong
 product name, no address, and a "Sie" that clashes with ExamCraft's

@@ -8,7 +8,6 @@ guarantees around the auth tables.
 """
 
 from datetime import timedelta
-from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -253,29 +252,6 @@ def test_get_profile_of_inactive_user_is_rejected(test_client, test_user, db):
     response = test_client.get("/api/auth/me", headers=headers)
 
     assert response.status_code in (401, 403)
-
-
-# ============================================================================
-# Email service
-# ============================================================================
-
-
-@pytest.mark.asyncio
-async def test_send_password_reset_email_uses_template_and_confirm_url():
-    from services.email_service import EmailService
-
-    with patch.object(EmailService, "_send", new_callable=AsyncMock) as send:
-        await EmailService.send_password_reset_email(
-            email="a@example.com", first_name="Ann", reset_token="tok123"
-        )
-
-    kwargs = send.await_args.kwargs
-    assert kwargs["template_slug"] == "password-reset"
-    assert kwargs["to"] == "a@example.com"
-    assert kwargs["variables"]["first_name"] == "Ann"
-    assert kwargs["variables"]["reset_url"].endswith(
-        "/auth/reset-password/confirm?token=tok123"
-    )
 
 
 # ============================================================================

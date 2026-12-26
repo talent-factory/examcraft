@@ -1,9 +1,8 @@
 """
 Email Service using SubscribeFlow API (TF-764)
 
-Handles the transactional email types that are actually wired into the
-app: verification, welcome, password-reset, impersonation-started,
-impersonation-ended.
+Handles the transactional email types impersonation-started and
+impersonation-ended; the welcome email currently has no caller.
 Templates and their HTML rendering (incl. autoescaping of user-supplied
 values, replacing the manual html.escape() calls TF-742/TF-762 added)
 live in SubscribeFlow -- see scripts/provision_subscribeflow_email.py.
@@ -13,7 +12,6 @@ import os
 import logging
 from typing import Optional, Dict, Any
 from datetime import datetime
-import secrets
 
 from subscribeflow import SubscribeFlowClient
 
@@ -77,7 +75,7 @@ class EmailService:
             # never reaches Sentry (config/sentry.py's LoggingIntegration
             # only sends ERROR+ as events), which would make a misconfigured
             # key in production a *total, silent* transactional-email
-            # outage -- every verification/welcome/impersonation send
+            # outage -- every welcome/impersonation send
             # "succeeds" as {"status": "skipped"} with nothing but a
             # scrollback line to notice it. Mirrors the dev/prod split
             # webhooks/subscribeflow_webhooks.py already uses for the
@@ -91,7 +89,7 @@ class EmailService:
                 logger.error(
                     "SUBSCRIBEFLOW_EMAILS_API_KEY not configured in "
                     f"{environment} -- skipping email send. This means "
-                    "verification/welcome/impersonation emails are NOT "
+                    "welcome/impersonation emails are NOT "
                     "being sent."
                 )
             return {"id": "test-email-id", "status": "skipped"}
@@ -123,41 +121,8 @@ class EmailService:
             raise
 
     @staticmethod
-    def generate_verification_token() -> str:
-        """Generate a secure verification token"""
-        return secrets.token_urlsafe(32)
-
-    @staticmethod
-    async def send_verification_email(
-        email: str,
-        first_name: str,
-        verification_token: str,
-    ) -> Dict[str, Any]:
-        """Send email verification email via the "verification" SubscribeFlow template."""
-        verification_url = f"{FRONTEND_URL}/verify-email?token={verification_token}"
-        return await EmailService._send(
-            template_slug="verification",
-            to=email,
-            variables={"first_name": first_name, "verification_url": verification_url},
-        )
-
-    @staticmethod
-    async def send_password_reset_email(
-        email: str,
-        first_name: str,
-        reset_token: str,
-    ) -> Dict[str, Any]:
-        """Send password reset email via the "password-reset" SubscribeFlow template."""
-        reset_url = f"{FRONTEND_URL}/auth/reset-password/confirm?token={reset_token}"
-        return await EmailService._send(
-            template_slug="password-reset",
-            to=email,
-            variables={"first_name": first_name, "reset_url": reset_url},
-        )
-
-    @staticmethod
     async def send_welcome_email(email: str, first_name: str) -> Dict[str, Any]:
-        """Send welcome email after successful verification via the "welcome" template."""
+        """Send welcome email via the "welcome" template."""
         return await EmailService._send(
             template_slug="welcome",
             to=email,

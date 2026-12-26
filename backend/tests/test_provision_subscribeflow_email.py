@@ -9,6 +9,11 @@ from scripts.provision_subscribeflow_email import API_KEY_NAME, TEMPLATES, provi
 WEBHOOK_EVENTS = ["email.sent", "email.delivered", "email.bounced", "email.complained"]
 
 
+def _template(name):
+    """The TEMPLATES entry called ``name`` (independent of list order)."""
+    return next(t for t in TEMPLATES if t["name"] == name)
+
+
 def _request_side_effect(*, existing_keys=None, created_key=None):
     """Build a ``client._request`` side_effect that answers GET (list) and
     POST (create) for /api/v1/api-keys differently, matching the real API."""
@@ -74,7 +79,7 @@ async def test_provision_creates_missing_templates():
 
 @pytest.mark.asyncio
 async def test_provision_updates_existing_template_instead_of_duplicating():
-    existing_template = MagicMock(slug="verification")
+    existing_template = MagicMock(slug="impersonation-started")
     mock_client = AsyncMock()
     mock_client.templates.list = AsyncMock(
         return_value=MagicMock(items=[existing_template], total=1)
@@ -103,19 +108,20 @@ async def test_provision_updates_existing_template_instead_of_duplicating():
             backend_url="https://examcraft-api.fly.dev",
         )
 
-    verification_creates = [
+    impersonation_creates = [
         c
         for c in mock_client.templates.create.call_args_list
-        if c.kwargs.get("name") == "verification"
+        if c.kwargs.get("name") == "impersonation-started"
     ]
-    assert verification_creates == [], (
-        "existing 'verification' template must be updated, not re-created"
+    assert impersonation_creates == [], (
+        "existing 'impersonation-started' template must be updated, not re-created"
     )
+    template = _template("impersonation-started")
     mock_client.templates.update.assert_any_call(
-        slug="verification",
-        subject=TEMPLATES[0]["subject"],
-        mjml_content=TEMPLATES[0]["mjml_content"],
-        variables_schema=TEMPLATES[0]["variables_schema"],
+        slug="impersonation-started",
+        subject=template["subject"],
+        mjml_content=template["mjml_content"],
+        variables_schema=template["variables_schema"],
     )
 
 
@@ -390,18 +396,18 @@ async def test_provision_paginates_beyond_first_page_of_templates():
     """An account with >100 templates must not have its 101st+ template
     missed (and consequently duplicated) just because ``list()`` only reads
     the first page."""
-    existing_verification = MagicMock(slug="verification")
+    existing_impersonation = MagicMock(slug="impersonation-started")
 
     async def _templates_list(*, skip: int = 0, limit: int = 100, **kwargs):
         if skip == 0:
             return MagicMock(
                 items=[MagicMock(slug=f"other-{i}") for i in range(100)], total=101
             )
-        return MagicMock(items=[existing_verification], total=101)
+        return MagicMock(items=[existing_impersonation], total=101)
 
     mock_client = AsyncMock()
     mock_client.templates.list = AsyncMock(side_effect=_templates_list)
-    mock_client.templates.update = AsyncMock(return_value=existing_verification)
+    mock_client.templates.update = AsyncMock(return_value=existing_impersonation)
     mock_client.templates.create = AsyncMock(
         side_effect=lambda **kwargs: MagicMock(slug=kwargs["name"].lower())
     )
@@ -427,20 +433,21 @@ async def test_provision_paginates_beyond_first_page_of_templates():
             backend_url="https://examcraft-api.fly.dev",
         )
 
-    verification_creates = [
+    impersonation_creates = [
         c
         for c in mock_client.templates.create.call_args_list
-        if c.kwargs.get("name") == "verification"
+        if c.kwargs.get("name") == "impersonation-started"
     ]
-    assert verification_creates == [], (
+    assert impersonation_creates == [], (
         "a template on the 2nd page of results must still be found and "
         "updated, not missed and re-created"
     )
+    template = _template("impersonation-started")
     mock_client.templates.update.assert_any_call(
-        slug="verification",
-        subject=TEMPLATES[0]["subject"],
-        mjml_content=TEMPLATES[0]["mjml_content"],
-        variables_schema=TEMPLATES[0]["variables_schema"],
+        slug="impersonation-started",
+        subject=template["subject"],
+        mjml_content=template["mjml_content"],
+        variables_schema=template["variables_schema"],
     )
 
 
@@ -531,20 +538,37 @@ async def test_provision_logs_partial_progress_before_reraising_on_failure():
 
 
 @pytest.mark.asyncio
-async def test_password_reset_template_matches_variables_sent_by_email_service():
-    """The "password-reset" template (TF-768) must be provisioned with exactly
-    the variables ``send_password_reset_email`` passes -- otherwise the live
-    email renders with empty placeholders or SubscribeFlow rejects the send."""
+@pytest.mark.parametrize(
+    "slug,method_name,extra_kwargs",
+    [
+        ("impersonation-started", "send_impersonation_started_email", {}),
+        (
+            "impersonation-ended",
+            "send_impersonation_ended_email",
+            {"ended_at": "2026-08-30T10:05:00+00:00", "end_reason": "manual"},
+        ),
+    ],
+)
+async def test_template_matches_variables_sent_by_email_service(
+    slug, method_name, extra_kwargs
+):
+    """A template must be provisioned with exactly the variables EmailService
+    passes -- otherwise the live email renders with empty placeholders or
+    SubscribeFlow rejects the send."""
     from services.email_service import EmailService
 
-    template = next((t for t in TEMPLATES if t["name"] == "password-reset"), None)
-    assert template is not None, "'password-reset' must be in TEMPLATES"
+    template = _template(slug)
 
     with patch.object(
         EmailService, "_send", new=AsyncMock(return_value={"success": True})
     ) as mock_send:
-        await EmailService.send_password_reset_email(
-            email="user@example.com", first_name="Ada", reset_token="tok"
+        await getattr(EmailService, method_name)(
+            to_email="user@example.com",
+            to_name="Ada",
+            admin_name="Admin",
+            reason="Support",
+            started_at="2026-08-30T10:00:00+00:00",
+            **extra_kwargs,
         )
 
     sent = mock_send.call_args.kwargs
@@ -552,3 +576,10 @@ async def test_password_reset_template_matches_variables_sent_by_email_service()
     assert set(template["variables_schema"]) == set(sent["variables"])
     for variable in sent["variables"]:
         assert f"{{{{ {variable} }}}}" in template["mjml_content"]
+
+
+def test_removed_auth_templates_are_not_provisioned():
+    """Zitadel sends the verification and password-reset emails; a re-run of
+    the script must not recreate the deleted templates (EXAMCRAFT-354)."""
+    names = {t["name"] for t in TEMPLATES}
+    assert names.isdisjoint({"verification", "password-reset"})

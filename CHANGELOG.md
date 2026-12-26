@@ -18,6 +18,14 @@ and this project adheres to
   des Images keine ungeprüfte Version mit Breaking Changes einspielt; ein
   Test prüft das.
 
+### Removed
+
+- **Reste von Passwort-Reset und E-Mail-Verifikation (EXAMCRAFT-354):** Beide
+  Abläufe liegen bei Zitadel. Entfernt sind die ungenutzten Versandmethoden in
+  `email_service.py` und die Vorlagen `verification` und `password-reset` in
+  `provision_subscribeflow_email.py`; ein erneuter Lauf des Skripts legt sie
+  nicht mehr an.
+
 ### Fixed
 
 - **Aktionsmenü der Benutzerliste: Tastatur und Neuladen (EXAMCRAFT-362):**
