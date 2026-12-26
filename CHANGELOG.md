@@ -27,6 +27,11 @@ and this project adheres to
   wenn API und Celery nicht belegbar auf demselben Commit laufen. Der
   GitHub-Token erscheint beim Deploy nicht mehr im Terminal.
 
+- **Automatischer Deploy meldet Celery-Fehler (EXAMCRAFT-365):** Scheitert der
+  Celery-Deploy oder laufen API und Celery danach nicht belegbar auf demselben
+  Commit, endet der Lauf von `deploy.yml` rot. Das Frontend wird trotzdem
+  deployt. Ein reiner Frontend-Deploy wird nicht geprüft.
+
 ### Removed
 
 - **Prompt-Nutzungsdiagramm (EXAMCRAFT-50):** `PromptUsageChart` war über die
