@@ -3954,6 +3954,7 @@
     "wizard_generate_failed": "Vorlage konnte nicht generiert werden",
     "wizard_no_institution": "Zum Speichern musst du einer Institution zugeordnet sein.",
     "wizard_reference_prompt_invalid": "Der Referenz-Prompt ist ungültig.",
+    "wizard_reference_prompt_unavailable": "Die gewählte Vorlage ist für dich nicht verfügbar. Bitte starte eine neue Sitzung mit einer anderen Vorlage.",
     "wizard_save_template_failed": "Vorlage konnte nicht gespeichert werden",
     "wizard_send_message_failed": "Nachricht konnte nicht gesendet werden",
     "wizard_session_load_failed": "Sitzung konnte nicht geladen werden",

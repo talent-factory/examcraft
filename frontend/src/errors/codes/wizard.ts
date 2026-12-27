@@ -7,9 +7,9 @@
  * TF-772 PR 4 registered one fallback per operation and lost nothing worth
  * keeping. The service now raises `WizardServiceError(code, …)` with its own
  * HTTP status, and the router's 500s reuse the seven operation names below;
- * the nine specific codes (AI unavailable, invalid AI response, session not
+ * the ten specific codes (AI unavailable, invalid AI response, session not
  * found / not active, template already saved / not generated, author missing /
- * without institution, malformed reference prompt id) are the sentences the
+ * without institution, malformed or unavailable reference prompt) are the sentences the
  * user can now actually act on.
  */
 export const WIZARD_ERROR_CODES = [
@@ -20,6 +20,7 @@ export const WIZARD_ERROR_CODES = [
   'wizard_generate_failed',
   'wizard_no_institution',
   'wizard_reference_prompt_invalid',
+  'wizard_reference_prompt_unavailable',
   'wizard_save_template_failed',
   'wizard_send_message_failed',
   'wizard_session_load_failed',

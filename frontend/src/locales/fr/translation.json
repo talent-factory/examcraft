@@ -3954,6 +3954,7 @@
     "wizard_generate_failed": "Impossible de générer le modèle",
     "wizard_no_institution": "Tu dois être rattaché à une institution pour enregistrer.",
     "wizard_reference_prompt_invalid": "Le prompt de référence est invalide.",
+    "wizard_reference_prompt_unavailable": "Le modèle choisi n'est pas disponible pour toi. Démarre une nouvelle session avec un autre modèle.",
     "wizard_save_template_failed": "Impossible d'enregistrer le modèle",
     "wizard_send_message_failed": "Impossible d'envoyer le message",
     "wizard_session_load_failed": "Impossible de charger la session",

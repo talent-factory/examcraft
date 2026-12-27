@@ -131,6 +131,15 @@ and this project adheres to
   unter Umständen unbemerkt zu einem anderen Prompt. Die Zähler der einzelnen
   Versionen bleiben unverändert.
 
+- **KI-Assistent für Prompts: keine fremden privaten Vorlagen mehr
+  (EXAMCRAFT-379):** Als Beispiel oder Referenz dienen nur noch Prompts, die
+  der Benutzer lesen darf. Bisher konnte der Inhalt privater Prompts anderer
+  Benutzer, auch aus anderen Institutionen, in eine Sitzung gelangen. Eine
+  nicht verfügbare Referenz lehnt die API mit
+  `wizard_reference_prompt_unavailable` ab, auch in bestehenden Sitzungen beim
+  Chatten und Generieren. Diese verwenden dabei nur noch aktuell lesbare
+  Beispiele; ihre gespeicherten Nachrichten bleiben unverändert.
+
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt
