@@ -9,6 +9,40 @@ and this project adheres to
 
 ## [Unreleased]
 
+**Vor dem Update beachten:** Die Migration `ex386_close_wizard_sessions`
+schliesst alle angefangenen Sitzungen des KI-Assistenten für Prompts und löscht
+die in Sitzungen gespeicherten Kopien von Beispiel- und Referenztexten sowie
+generierte, aber nicht gespeicherte Vorlagen unwiderruflich. Die Prompts in der
+Bibliothek bleiben unverändert. Images mit `docker-entrypoint.sh`
+(`Dockerfile.fly`) führen die Migration beim Start immer aus, unabhängig von
+`AUTO_MIGRATE`. Sonst läuft sie mit `AUTO_MIGRATE=true` automatisch; ohne diese
+Einstellung ist `alembic upgrade head` von Hand auszuführen. Für einen Rückbau
+zuerst mit dem Code dieser Version `alembic downgrade ex50_display_timestamptz`
+ausführen, danach die ältere Version starten. Die gelöschten Inhalte und der
+frühere Status der Sitzungen kommen dabei nicht zurück.
+
+**Nach dem Update prüfen:** Bedient während des Updates noch eine Instanz der
+alten Version Anfragen, kann sie Sitzungen anlegen, welche die Migration nicht
+mehr erfasst. Sobald keine alte Instanz mehr läuft, muss diese Abfrage 0
+ergeben:
+
+```sql
+SELECT count(*) FROM wizard_messages WHERE role = 'system' AND content <> '';
+```
+
+Andernfalls schliesst und leert dieser Block genau die betroffenen Sitzungen:
+
+```sql
+BEGIN;
+UPDATE wizard_sessions SET status = 'cancelled', generated_template = NULL
+WHERE status = 'active' AND id IN (
+    SELECT session_id FROM wizard_messages
+    WHERE role = 'system' AND content <> '');
+UPDATE wizard_messages SET content = ''
+WHERE role = 'system' AND content <> '';
+COMMIT;
+```
+
 ### Changed
 
 - **Startmeldungen über das Logging (EXAMCRAFT-57):** Die API gibt ihre
@@ -151,9 +185,19 @@ and this project adheres to
   der Benutzer lesen darf. Bisher konnte der Inhalt privater Prompts anderer
   Benutzer, auch aus anderen Institutionen, in eine Sitzung gelangen. Eine
   nicht verfügbare Referenz lehnt die API mit
-  `wizard_reference_prompt_unavailable` ab, auch in bestehenden Sitzungen beim
-  Chatten und Generieren. Diese verwenden dabei nur noch aktuell lesbare
-  Beispiele; ihre gespeicherten Nachrichten bleiben unverändert.
+  `wizard_reference_prompt_unavailable` ab, auch beim Chatten und Generieren in
+  einer laufenden Sitzung. Beispiele werden bei jedem Aufruf neu ausgewählt.
+
+- **KI-Assistent für Prompts: angefangene Sitzungen werden geschlossen
+  (EXAMCRAFT-386):** Ältere Sitzungen können Inhalte fremder privater Prompts
+  enthalten. Beim Update werden deshalb alle angefangenen Sitzungen
+  abgebrochen. Sie bleiben in der Liste und ihr Verlauf bleibt lesbar;
+  Chatten, Generieren und Speichern lehnt die API mit
+  `wizard_session_not_active` ab. Wer weiterarbeiten möchte, startet eine neue
+  Sitzung. Beispiele und Referenztext werden nicht mehr in der Sitzung
+  gespeichert, bestehende Kopien werden gelöscht. Dasselbe gilt für
+  generierte Vorlagen, die in einer geschlossenen Sitzung nicht gespeichert
+  wurden.
 
 - **Erste Prompt-Version löschen (EXAMCRAFT-375):** Die übrigen Versionen
   bleiben eine Reihe, die Version mit der tiefsten Nummer wird zur ersten.
