@@ -140,6 +140,13 @@ and this project adheres to
   Chatten und Generieren. Diese verwenden dabei nur noch aktuell lesbare
   Beispiele; ihre gespeicherten Nachrichten bleiben unverändert.
 
+- **Erste Prompt-Version löschen (EXAMCRAFT-375):** Die übrigen Versionen
+  bleiben eine Reihe, die Version mit der tiefsten Nummer wird zur ersten.
+  Bisher zerfiel die Reihe in einzelne Prompts: Die Versionsansicht zeigte den
+  Verlauf nicht mehr, und beim Aktivieren einer Version blieben andere aktiv.
+  War die gelöschte Version die aktive, wird wie bisher keine andere aktiviert.
+  Bereits zerfallene Reihen bleiben unverändert.
+
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt
