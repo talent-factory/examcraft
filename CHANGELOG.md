@@ -88,6 +88,14 @@ and this project adheres to
   entstand eine Version ohne Besitzer, die das Bearbeiten des Prompts
   blockierte. Scheitert eine Datei, werden die folgenden trotzdem verarbeitet.
 
+- **Prompts aus Upload und KI-Assistent haben einen Besitzer (EXAMCRAFT-377):**
+  Wer einen Prompt hochlädt oder im KI-Assistenten speichert, ist jetzt dessen
+  Besitzer und kann ihn sehen, bearbeiten und aktivieren. Bisher konnten nur
+  Superuser einen solchen Prompt ändern. Früher so angelegte Prompts bleiben
+  unverändert. Das Löschen eines Prompts, der aus einer Sitzung des
+  KI-Assistenten stammt oder dort als Vorlage diente, endet nicht mehr mit
+  einem Fehler.
+
 - **System-Prompt des Dokument-Chats (EXAMCRAFT-355):** Der Prompt wird beim
   ersten Chat-Aufruf geladen statt beim Start der API. War die Datenbank beim
   Start nicht erreichbar, verwendete der Chat bisher bis zum Neustart den
