@@ -31,6 +31,11 @@ and this project adheres to
   dieselben Hilfsfunktionen. Ablauf, Wiederholungen und Audit-Einträge bleiben
   gleich, nur der Wortlaut einiger Logmeldungen ist vereinheitlicht.
 
+- **Aufbewahrungsfrist für Resultat-Importe (EXAMCRAFT-369):** Ein täglicher
+  Lauf löscht beendete Importaufträge 90 Tage nach Abschluss, samt
+  Fehlermeldungen und Dateiname. Der erste Lauf erfasst auch alle bestehenden
+  älteren Aufträge. Importierte Resultate und Bewertungen bleiben.
+
 ### Removed
 
 - **Debug-Ausgaben in der Browser-Konsole (EXAMCRAFT-58):** Die Rollenprüfung
@@ -62,6 +67,13 @@ and this project adheres to
   dafür jetzt ebenfalls den übersetzten Satz mit dem Fehlercode
   `submissions_import_row_student_missing` aus. Die gespeicherten Einträge
   bleiben unverändert.
+
+- **Resultat-Import: kein roher Fehlertext mehr in alten Meldungen
+  (EXAMCRAFT-369):** Früher gespeicherte Zeilenfehler des entfernten
+  CSV-Imports und des Moodle-API-Imports konnten den technischen Fehlertext
+  samt importierten Werten enthalten. Die API gibt dafür jetzt den
+  übersetzten Satz mit dem Fehlercode `submissions_import_row_unreadable` aus
+  und lässt die Warnungen alter CSV-Importe weg.
 
 - **Portfolio-Bewertung: Note und Fehlermeldung beim Anpassen (EXAMCRAFT-64):**
   Die Note hat jetzt dasselbe Dezimalzeichen wie die Prozentangabe daneben.

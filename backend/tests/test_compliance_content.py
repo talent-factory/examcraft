@@ -128,6 +128,19 @@ def test_git_import_safeguards_are_documented_in_the_tom() -> None:
     assert "noch nicht festgelegt" in tom_text
 
 
+def test_tom_states_the_retention_of_result_import_jobs() -> None:
+    """EXAMCRAFT-369: the stated period is the one the sweep applies."""
+    from tasks.maintenance_tasks import IMPORT_JOB_RETENTION
+
+    (paragraph,) = [
+        paragraph
+        for section in get_compliance_content().tom.sections
+        for paragraph in section.paragraphs
+        if paragraph.startswith("Resultat-Import:")
+    ]
+    assert f"{IMPORT_JOB_RETENTION.days} Tage nach Abschluss" in paragraph
+
+
 def test_sentry_is_no_longer_referenced_anywhere_in_the_compliance_content() -> None:
     """Regression test (TF-873): Sentry was replaced by the self-hosted
     Specula stack (TF-847 epic) and must no longer appear anywhere in the

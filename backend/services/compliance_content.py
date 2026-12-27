@@ -419,6 +419,14 @@ def _build_tom() -> ComplianceDocument:
                 "keinen Dateipfad; eine allgemeine Aufbewahrungsfrist für "
                 "das Audit-Protokoll ist noch nicht festgelegt und wird "
                 "separat geklärt (EXAMCRAFT-297).",
+                "Resultat-Import: Beendete Importaufträge für "
+                "Prüfungsresultate (Dateiname oder Moodle-Quiz-Angaben, "
+                "auslösende Person, Zähler sowie Warnungen und "
+                "Fehlermeldungen, die importierte Werte enthalten können) "
+                "werden 90 Tage nach Abschluss durch einen "
+                "täglichen, geplanten Systemlauf gelöscht; laufende "
+                "Aufträge bleiben unberührt. Die importierten Resultate und "
+                "Bewertungen sind davon nicht betroffen.",
                 "Über die Kontolöschung hinausgehende, generelle "
                 "Aufbewahrungsfristen für einzelne Datenkategorien während "
                 "der laufenden Vertragslaufzeit sind derzeit nicht separat "

@@ -395,6 +395,11 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.maintenance_tasks.purge_finished_git_import_jobs",
         "schedule": crontab(hour=3, minute=30),
     },
+    # EXAMCRAFT-369: same for finished result ImportJob rows (90 days).
+    "purge-finished-import-jobs-daily": {
+        "task": "tasks.maintenance_tasks.purge_finished_import_jobs",
+        "schedule": crontab(hour=3, minute=40),
+    },
     # EXAMCRAFT-214: same watchdog for RegradeJob rows.
     "reap-stuck-regrade-jobs-every-5-minutes": {
         "task": "tasks.maintenance_tasks.reap_stuck_regrade_jobs",
@@ -573,6 +578,10 @@ celery_app.conf.task_routes = {
         "routing_key": "maintenance.process",
     },
     "tasks.maintenance_tasks.purge_finished_git_import_jobs": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.maintenance_tasks.purge_finished_import_jobs": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
     },

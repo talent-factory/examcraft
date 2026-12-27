@@ -227,6 +227,7 @@
     "submissions_import_quiz_not_found": "Il quiz Moodle %{quiz_id} non è stato trovato. Controlla l'ID del quiz e se l'accesso salvato può vedere questo quiz.",
     "submissions_import_row_persist_failed": "Questo tentativo non è stato salvato ed è stato saltato.",
     "submissions_import_row_student_missing": "Non è stato possibile creare o trovare la persona associata a questo tentativo. Il tentativo è stato saltato.",
+    "submissions_import_row_unreadable": "Non è stato possibile leggere questa riga, che è stata saltata.",
     "submissions_import_timeout": "L'import ha superato il limite di tempo ed è stato interrotto. Importa i risultati in più parti.",
     "export_course": "Corso",
     "export_date": "Data",

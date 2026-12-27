@@ -322,8 +322,8 @@ class ImportService:
         against unexpected raises (e.g. during argument construction, or
         any raise from ``log_action`` itself, though its own body already
         swallows its exceptions) so a committed import is never undone by
-        an audit failure. The job itself is always recorded in
-        ``import_jobs`` regardless.
+        an audit failure. The job itself stays in ``import_jobs``
+        regardless, until the retention sweep removes it (EXAMCRAFT-369).
         """
         audit_status = (
             AuditService.STATUS_FAILURE

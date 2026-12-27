@@ -22,6 +22,7 @@ they hold no FastAPI route defs.
 
 import base64
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -542,6 +543,44 @@ _LEGACY_PERSIST_ROW_PREFIX = "DB-Fehler beim Persistieren des Attempts"
 # primary driver), later ones by attempt number. Matched by ending, because
 # «Student» at the start would be too broad.
 _LEGACY_STUDENT_MISSING_ROW_SUFFIX = "konnte nicht angelegt/gefunden werden"
+# Uncoded API driver rows from before TF-773 PR 2c: «Moodle-Attempt 7
+# fehlgeschlagen: KeyError: 'id'». Today's sentence says «Moodle-Versuch».
+_LEGACY_API_ROW_PATTERN = re.compile(r"Moodle-Attempt .*? fehlgeschlagen: ", re.DOTALL)
+
+
+def _legacy_row_code(job: ImportJob, row_index: Any, stored_reason: str) -> str | None:
+    """Code for an entry stored without one, ``None`` for a fixed sentence.
+
+    ``row_index`` -1 marks the job-level entry of a failed enqueue.
+
+    The removed CSV driver stored exception texts, some without any recognisable
+    wording. Nothing writes ``moodle_csv`` jobs any more (TF-423),
+    so all of their remaining rows count as raw text (EXAMCRAFT-369). Can go once
+    the retention sweep has removed those jobs everywhere.
+    """
+    if row_index == -1:
+        return "submissions_import_enqueue_failed"
+    if stored_reason.startswith(_LEGACY_PERSIST_ROW_PREFIX):
+        return "submissions_import_row_persist_failed"
+    if stored_reason.endswith(_LEGACY_STUDENT_MISSING_ROW_SUFFIX):
+        return "submissions_import_row_student_missing"
+    if job.driver_name == DriverName.MOODLE_CSV.value or _LEGACY_API_ROW_PATTERN.match(
+        stored_reason
+    ):
+        return "submissions_import_row_unreadable"
+    return None
+
+
+def _source_metadata_out(job: ImportJob) -> dict[str, Any] | None:
+    """``source_metadata`` without the warnings of the removed CSV driver.
+
+    Those quote row errors and cell values of the import file
+    (EXAMCRAFT-369). No client reads them from a job.
+    """
+    metadata = job.source_metadata
+    if job.driver_name != DriverName.MOODLE_CSV.value or not isinstance(metadata, dict):
+        return metadata
+    return {k: v for k, v in metadata.items() if k != "warnings"}
 
 
 def _import_job_to_out(job: ImportJob, *, locale: str) -> ImportJobOut:
@@ -553,15 +592,11 @@ def _import_job_to_out(job: ImportJob, *, locale: str) -> ImportJobOut:
     ``_import_error``), and ``reason`` is the translation of that code; the
     stored diagnostic never goes on the wire (TF-773 PR 2c, TF-971). Entries
     without a ``code`` and without a ``step`` are row-level ``payload.errors``
-    from a driver and pass through. Today's drivers write fixed, safe German
-    sentences there; rows stored by the removed CSV driver, or by the API driver
-    before TF-773 PR 2c, may still contain exception text. An entry with a ``step`` but no ``code`` predates TF-971 and
-    gets a code here (``_LEGACY_UNCODED_STEPS``), and so do the two old
-    ``_persist_attempts`` row errors: the one that named a constraint
-    (``_LEGACY_PERSIST_ROW_PREFIX``) and the one for a missing student, whose
-    oldest wording contains an e-mail address
-    (``_LEGACY_STUDENT_MISSING_ROW_SUFFIX``, EXAMCRAFT-364). Only the response
-    changes; the stored entry keeps its ``reason``.
+    from a driver; the fixed German sentences of today's drivers pass through.
+    An entry with a ``step`` but no ``code`` predates TF-971 and gets a code
+    here (``_LEGACY_UNCODED_STEPS``), and so do old row errors that contain
+    exception text or an e-mail address (``_legacy_row_code``). Only the
+    response changes; the stored entry keeps its ``reason``.
     """
     raw_log = job.error_log or []
     structured = []
@@ -573,10 +608,8 @@ def _import_job_to_out(job: ImportJob, *, locale: str) -> ImportJobOut:
         stored_reason = str(entry.get("reason") or "")
         if not code and step:
             code = _LEGACY_UNCODED_STEPS.get(step, _LEGACY_UNCODED_FALLBACK)
-        elif not code and stored_reason.startswith(_LEGACY_PERSIST_ROW_PREFIX):
-            code = "submissions_import_row_persist_failed"
-        elif not code and stored_reason.endswith(_LEGACY_STUDENT_MISSING_ROW_SUFFIX):
-            code = "submissions_import_row_student_missing"
+        elif not code:
+            code = _legacy_row_code(job, entry.get("row_index"), stored_reason)
         raw_params = entry.get("params") if code else None
         params = (
             {
@@ -607,7 +640,7 @@ def _import_job_to_out(job: ImportJob, *, locale: str) -> ImportJobOut:
         graded_total=job.graded_total,
         graded_done=job.graded_done,
         error_log=structured if structured else None,
-        source_metadata=job.source_metadata,
+        source_metadata=_source_metadata_out(job),
         started_at=job.started_at,
         finished_at=job.finished_at,
     )
@@ -830,9 +863,9 @@ async def delete_import(
     """Delete all imported results of an exam, then allow a clean re-import.
 
     Removes attempts + answers + grades (DB cascade) and the now-empty
-    submissions, across every source. Students and import-job history are
-    kept. RBAC: ``submissions:delete`` (Admin / Dozent). Multi-tenant scoped
-    via :func:`_load_exam_for_user`.
+    submissions, across every source. Students and import jobs are not touched
+    (finished jobs expire after 90 days). RBAC: ``submissions:delete`` (Admin /
+    Dozent). Multi-tenant scoped via :func:`_load_exam_for_user`.
 
     Writes an audit-log entry **in the same transaction** as the deletion: if
     the audit write fails, the whole operation rolls back (fail-closed — no

@@ -86,7 +86,7 @@
  * and tables («MoodleApiDriver braucht eine DB-Session …»). Those now go to
  * the log.
  *
- * JOB CODES (TF-971). Six codes that never arrive as `error_code` on a
+ * JOB CODES (TF-971). Seven codes that never arrive as `error_code` on a
  * failed response, but as `error_code` of a row in `ImportJob.error_log` —
  * the async import ran in the worker and the job poll answered 200:
  *
@@ -95,6 +95,7 @@
  *   ..._interrupted          worker gone; set by the two watchdogs
  *   ..._row_persist_failed   one attempt not saved (unexpected constraint)
  *   ..._row_student_missing  one attempt skipped, its student is missing
+ *   ..._row_unreadable       one row skipped; only for rows stored by old drivers
  *   ..._timeout              Celery's soft time limit hit
  *
  * Unlike the portfolio job codes (`PORTFOLIO_JOB_CODES`, see README) they
@@ -160,6 +161,7 @@ export const SUBMISSIONS_ERROR_CODES = [
   'submissions_import_quiz_not_found',
   'submissions_import_row_persist_failed',
   'submissions_import_row_student_missing',
+  'submissions_import_row_unreadable',
   'submissions_import_summary_load_failed',
   'submissions_import_timeout',
   'submissions_list_failed',

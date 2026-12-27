@@ -17,7 +17,8 @@ Retention-Policy:
     ImpersonationSessions, Grades/GradeHistory/ImportJobs/
     MoodleFeedbackPushJobs (Noten-/Import-Audit-Trail), Tags,
     TagMergeLogs, CompetencyFrameworks, Subscriptions, Prompts (Premium),
-    HelpFaqCache (approved_by).
+    HelpFaqCache (approved_by). Beendete ImportJobs löscht unabhängig davon
+    ein täglicher Lauf nach 90 Tagen (EXAMCRAFT-369).
 
   Diese Liste ist der Stand zum Zeitpunkt dieses Reviews, von Hand gegen
   jede ``ForeignKey("users.id", ...)``-Deklaration in core/backend/models

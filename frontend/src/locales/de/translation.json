@@ -3921,6 +3921,7 @@
     "submissions_import_quiz_not_found": "Das Moodle-Quiz {{quiz_id}} wurde nicht gefunden. Bitte prüfe die Quiz-ID und ob der hinterlegte Zugang dieses Quiz sehen darf.",
     "submissions_import_row_persist_failed": "Dieser Versuch konnte nicht gespeichert werden und wurde übersprungen.",
     "submissions_import_row_student_missing": "Zu diesem Versuch konnte die Person nicht angelegt oder gefunden werden. Er wurde übersprungen.",
+    "submissions_import_row_unreadable": "Diese Zeile konnte nicht gelesen werden und wurde übersprungen.",
     "submissions_import_summary_load_failed": "Zusammenfassung konnte nicht geladen werden.",
     "submissions_import_timeout": "Der Import hat das Zeitlimit überschritten und wurde abgebrochen. Bitte importiere die Ergebnisse in mehreren Teilen.",
     "submissions_list_failed": "Submissions konnten nicht geladen werden.",
