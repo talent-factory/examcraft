@@ -83,6 +83,8 @@ La Bibliothèque de prompts gère automatiquement toutes les versions de vos pro
 - Numérotation des versions automatiques (v1, v2, v3...)
 - Une seule version peut être active à la fois
 - Les versions anciennes sont conservées (illimitées)
+- Si vous restreignez la visibilité, l'enregistrement l'applique aussi aux anciennes versions que vous pouvez modifier. que vous pouvez modifier. Si vous changez d'équipe, la nouvelle équipe n'obtient pas pour autant l'accès aux anciennes versions. Une visibilité élargie ne s'applique qu'à la version enregistrée
+- Si quelqu'un a modifié le prompt depuis que vous l'avez ouvert, votre enregistrement est refusé. Ouvrez alors le prompt à nouveau
 
 ### Revenir à une version antérieure
 

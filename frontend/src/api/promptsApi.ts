@@ -59,6 +59,9 @@ export interface PromptWritePayload {
   // TF-641: target Org-Unit for the "team" tier. Only meaningful together
   // with visibility='team'; the editor has sent it since TF-651.
   org_unit_id?: number | null;
+  // EXAMCRAFT-387: state the update is based on (see Prompt.revision).
+  expected_revision?: string;
+  expected_is_active?: boolean;
 }
 
 /**

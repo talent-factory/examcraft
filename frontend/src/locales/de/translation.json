@@ -3785,7 +3785,7 @@
     "prompts_use_case_invalid": "Bitte wähle einen Fragetyp (Use Case) aus.",
     "prompts_validation_failed": "Bitte prüfe deine Eingaben: {{issues}}",
     "prompts_variables_load_failed": "Template-Variablen konnten nicht geladen werden",
-    "prompts_version_conflict": "Versionskonflikt: Ein anderes Update ist bereits in Bearbeitung.",
+    "prompts_version_conflict": "Der Prompt wurde inzwischen geändert. Es wurde nichts gespeichert. Öffne ihn neu und versuche es nochmals.",
     "prompts_version_create_failed": "Neue Version konnte nicht erstellt werden",
     "prompts_version_name_too_long": "Der Prompt-Name ist zu lang für die Versionierung ({{length}} Zeichen, höchstens {{max}}).",
     "prompts_versions_load_failed": "Versionsverlauf konnte nicht geladen werden",

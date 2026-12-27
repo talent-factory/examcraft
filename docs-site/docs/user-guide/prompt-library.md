@@ -87,6 +87,8 @@ Die Prompt-Bibliothek verwaltet automatisch alle Versionen Ihrer Prompts.
 - Automatische Versionsnummern (v1, v2, v3...)
 - Nur eine Version kann gleichzeitig aktiv sein
 - Alte Versionen bleiben erhalten (unbegrenzt)
+- Schränken Sie die Sichtbarkeit ein, gilt das beim Speichern auch für die älteren Versionen, die Sie bearbeiten dürfen. die Sie bearbeiten dürfen. Wechseln Sie zu einem anderen Team, erhält dieses dadurch keinen Zugriff auf die älteren Versionen. Eine erweiterte Sichtbarkeit gilt nur für die gespeicherte Version
+- Hat jemand den Prompt geändert, seit Sie ihn geöffnet haben, wird Ihr Speichern abgelehnt. Öffnen Sie den Prompt dann neu
 
 ### Auf frühere Version zurückwechseln
 

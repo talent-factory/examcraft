@@ -3785,7 +3785,7 @@
     "prompts_use_case_invalid": "Seleziona un tipo di domanda (caso d'uso).",
     "prompts_validation_failed": "Controlla i tuoi dati: {{issues}}",
     "prompts_variables_load_failed": "Impossibile caricare le variabili del modello",
-    "prompts_version_conflict": "Conflitto di versione: è già in corso un altro aggiornamento.",
+    "prompts_version_conflict": "Il prompt è stato modificato nel frattempo. Non è stato salvato nulla. Aprilo di nuovo e riprova.",
     "prompts_version_create_failed": "Impossibile creare la nuova versione",
     "prompts_version_name_too_long": "Il nome del prompt è troppo lungo per il versionamento ({{length}} caratteri, al massimo {{max}}).",
     "prompts_versions_load_failed": "Impossibile caricare la cronologia delle versioni",

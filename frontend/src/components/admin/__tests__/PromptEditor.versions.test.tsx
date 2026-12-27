@@ -26,7 +26,12 @@ jest.mock('../../../services/orgUnitsService', () => ({
 }));
 
 jest.mock('../../../api/promptsApi', () => ({
-  promptsApi: { getPrompt: jest.fn(), getVersionHistory: jest.fn(), toggleActive: jest.fn() },
+  promptsApi: {
+    getPrompt: jest.fn(),
+    getVersionHistory: jest.fn(),
+    toggleActive: jest.fn(),
+    updatePrompt: jest.fn(),
+  },
 }));
 
 jest.mock('../../../api/tagsApi', () => ({
@@ -45,6 +50,7 @@ const PROMPT = {
   is_active: true,
   version: 2,
   visibility: 'private',
+  revision: 'r1',
   created_at: '2026-12-01T10:00:00Z',
   updated_at: '2026-12-01T10:00:00Z',
 };
@@ -126,6 +132,65 @@ describe('PromptEditor version history (EXAMCRAFT-58)', () => {
 
     await waitFor(() => expect(activeSwitch).not.toBeChecked());
     expect(promptsApi.toggleActive).toHaveBeenCalledWith('p1', true);
+  });
+
+  // EXAMCRAFT-387
+  it('sends the loaded state on save and keeps the form after a conflict', async () => {
+    (promptsApi.updatePrompt as jest.Mock).mockRejectedValue(new Error('conflict'));
+    renderEditor('p2');
+    const nameField = await screen.findByDisplayValue('Stored name');
+    await userEvent.type(nameField, ' edited');
+    // The switch does not change the stored prompt.
+    await userEvent.click(screen.getByLabelText('admin.promptEditor.activeLabel'));
+    await userEvent.click(screen.getByRole('button', { name: 'admin.promptEditor.btnSave' }));
+
+    await waitFor(() =>
+      expect(promptsApi.updatePrompt).toHaveBeenCalledWith(
+        'p2',
+        expect.objectContaining({ expected_revision: 'r1', expected_is_active: true })
+      )
+    );
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Stored name edited')).toBeInTheDocument();
+  });
+
+  it('cannot be saved again while it closes after a successful save', async () => {
+    (promptsApi.updatePrompt as jest.Mock).mockResolvedValue({ ...PROMPT, id: 'p3', version: 3 });
+    renderEditor('p2');
+    await screen.findByDisplayValue('Stored name');
+    const save = screen.getByRole('button', { name: 'admin.promptEditor.btnSave' });
+    await userEvent.click(save);
+    expect(
+      await screen.findByText('admin.promptEditor.successVersionCreated')
+    ).toBeInTheDocument();
+    expect(save).toBeDisabled();
+  });
+
+  it('expects the active state that its own version dialog has set', async () => {
+    const older = { ...PROMPT, id: 'p1', version: 1, is_active: false };
+    (promptsApi.getVersionHistory as jest.Mock).mockResolvedValue([PROMPT, older]);
+    (promptsApi.toggleActive as jest.Mock).mockResolvedValue({ ...older, is_active: true });
+    (promptsApi.updatePrompt as jest.Mock).mockRejectedValue(new Error('offline'));
+    renderEditor('p2');
+    await screen.findByDisplayValue('Stored name');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'admin.promptEditor.btnShowVersions' })
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'admin.promptVersionHistory.btnActivate' })
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'admin.promptVersionHistory.btnBack' })
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'admin.promptEditor.btnSave' }));
+
+    await waitFor(() =>
+      expect(promptsApi.updatePrompt).toHaveBeenLastCalledWith(
+        'p2',
+        expect.objectContaining({ expected_revision: 'r1', expected_is_active: false })
+      )
+    );
   });
 
   it('disables the button when the prompt could not be loaded', async () => {

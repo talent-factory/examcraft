@@ -76,6 +76,8 @@ export interface Prompt {
   org_unit_id?: number | null;
   /** Computed for the requesting user: may they edit this prompt? */
   can_edit?: boolean;
+  /** EXAMCRAFT-387: state of the prompt when it was loaded; sent back on save. */
+  revision?: string;
 }
 
 /**

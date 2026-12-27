@@ -219,6 +219,32 @@ COMMIT;
   Die Treffer zeigen den aktuellen Stand der Prompts, gelöschte und deaktivierte
   erscheinen nicht mehr. Systemweite Prompts sind neu für alle auffindbar.
 
+- **Gleichzeitige Änderungen an Prompts (EXAMCRAFT-387):** Ändern zwei Personen
+  denselben Prompt praktisch gleichzeitig, prüft die API das Bearbeitungsrecht
+  erneut, sobald die erste Änderung gespeichert ist. Speichern, Aktivieren,
+  Deaktivieren und Löschen werden abgelehnt, wenn das Recht inzwischen fehlt.
+  Bisher konnte ein Prompt, der gerade auf privat gestellt wurde, durch das
+  Speichern einer anderen Person wieder für die Institution sichtbar werden.
+  Wird die bearbeitete Version während der Anfrage ersetzt oder deaktiviert,
+  meldet auch eine reine Änderung der Angaben den Versionskonflikt. Dasselbe
+  gilt, wenn zwei Personen gleichzeitig die Sichtbarkeit ändern.
+
+- **Veraltetes Formular überschreibt keinen Prompt mehr (EXAMCRAFT-387):** Hat
+  jemand den Prompt geändert, seit er im Editor geöffnet wurde, lehnt die API
+  das Speichern mit einem Versionskonflikt ab. Bisher ersetzte es die neuere
+  Version und konnte einen inzwischen privaten Prompt wieder sichtbar machen.
+  Andere API-Clients können dafür `expected_revision` und `expected_is_active`
+  mitschicken.
+
+- **Ältere Versionen eines privaten Prompts (EXAMCRAFT-387):** Wird die
+  Sichtbarkeit eines Prompts eingeschränkt, gilt das beim Speichern auch für
+  seine älteren Versionen, soweit der Benutzer sie bearbeiten darf. Bisher
+  blieben sie für alle lesbar, die sie vorher sehen durften. Wechselt ein Prompt
+  zu einem Team ohne Bezug zum bisherigen, werden die älteren Versionen privat,
+  sofern der Benutzer sie danach noch bearbeiten darf.
+  Bereits früher eingeschränkte Prompts werden erst beim nächsten Speichern
+  nachgezogen.
+
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt

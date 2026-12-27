@@ -96,6 +96,8 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
   const [showVersions, setShowVersions] = useState(false);
   // Heading of the version dialog; the name field may hold an unsaved edit.
   const [savedName, setSavedName] = useState('');
+  // The form's switch may differ: it has no effect on an existing prompt.
+  const [savedIsActive, setSavedIsActive] = useState<boolean>();
   // TF-397: managed prompt-tags selected via the autocomplete (Tag | PendingTag).
   const [selectedTags, setSelectedTags] = useState<TagValue[]>([]);
 
@@ -137,6 +139,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
       const data = await promptsApi.getPrompt(promptId);
       setFormData(data);
       setSavedName(data.name);
+      setSavedIsActive(data.is_active);
       setSelectedTags((data.tags ?? []).map(toTagValue));
     } catch (err: unknown) {
       setError(translateError(err, t, 'admin.promptEditor.failedLoad'));
@@ -203,9 +206,13 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
           visibility: formData.visibility,
           is_institution_default: formData.is_institution_default,
           org_unit_id: formData.org_unit_id,
+          // Rejected with 409 if someone changed the prompt since it was loaded.
+          expected_revision: formData.revision,
+          expected_is_active: savedIsActive,
         });
         const versionBumped = result.version > (formData.version ?? 1);
         setFormData(result);
+        setSavedIsActive(result.is_active);
         setSelectedTags((result.tags ?? []).map(toTagValue));
         setSuccess(versionBumped
           ? t('admin.promptEditor.successVersionCreated', { version: result.version })
@@ -266,7 +273,8 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
             variant="contained"
             startIcon={saving ? <CircularProgress size={20} /> : <Save />}
             onClick={handleSave}
-            disabled={saving || isIncompleteTeamSelection}
+            // After a successful save the editor closes itself.
+            disabled={saving || !!success || isIncompleteTeamSelection}
           >
             {saving ? t('admin.promptEditor.btnSaving') : t('admin.promptEditor.btnSave')}
           </Button>
@@ -575,6 +583,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
             onActivated={(id) => {
               // Activating a version deactivates all others, including the open one.
               setFormData((prev) => ({ ...prev, is_active: id === promptId }));
+              setSavedIsActive(id === promptId);
             }}
           />
         </Dialog>

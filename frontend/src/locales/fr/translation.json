@@ -3785,7 +3785,7 @@
     "prompts_use_case_invalid": "Sélectionne un type de question (cas d'utilisation).",
     "prompts_validation_failed": "Vérifie tes saisies : {{issues}}",
     "prompts_variables_load_failed": "Impossible de charger les variables du modèle",
-    "prompts_version_conflict": "Conflit de version : une autre mise à jour est déjà en cours.",
+    "prompts_version_conflict": "Le prompt a été modifié entre-temps. Rien n'a été enregistré. Ouvre-le à nouveau et réessaie.",
     "prompts_version_create_failed": "Impossible de créer la nouvelle version",
     "prompts_version_name_too_long": "Le nom du prompt est trop long pour le versionnage ({{length}} caractères, {{max}} au maximum).",
     "prompts_versions_load_failed": "Impossible de charger l'historique des versions",

@@ -3785,7 +3785,7 @@
     "prompts_use_case_invalid": "Please select a question type (Use Case).",
     "prompts_validation_failed": "Please check your input: {{issues}}",
     "prompts_variables_load_failed": "Failed to load the template variables",
-    "prompts_version_conflict": "Version conflict: another update is already in progress.",
+    "prompts_version_conflict": "The prompt has been changed in the meantime. Nothing was saved. Open it again and retry.",
     "prompts_version_create_failed": "Failed to create the new version",
     "prompts_version_name_too_long": "The prompt name is too long for versioning ({{length}} characters, at most {{max}}).",
     "prompts_versions_load_failed": "Failed to load the version history",
