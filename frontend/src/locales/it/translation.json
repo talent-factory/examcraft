@@ -4236,6 +4236,8 @@
     },
     "feedback": {
       "helpful": "Ti è stato utile?",
+      "rateDown": "No, non utile",
+      "rateUp": "Sì, utile",
       "thanks": "Grazie per il tuo riscontro!"
     }
   },

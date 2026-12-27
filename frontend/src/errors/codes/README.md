@@ -49,14 +49,18 @@ in `AppError.ts` grows by one import line.
    `dashboard.ts` is fallback-only because `dashboard.py` raises no
    `HTTPException` at all today. `features.ts` and `compliance.ts` (TF-996)
    are fallback-only too: `GET /api/auth/features` and the public compliance
-   content raise no `error_code`.
+   content raise no code of their own. (`GET /api/auth/features` can still
+   answer the auth dependency's codes, e.g. `auth_account_status_invalid`, but
+   `useFeatures` does not read the body.)
 
-   `rag.ts` holds two groups under one prefix. Its `rag_validation_*` codes
+   `rag.ts` holds four groups under one prefix, described in the file's
+   header: backend codes, task failure codes (TF-967), operation fallbacks
+   (TF-996) and frontend-only codes. Its `rag_validation_*` codes
    are frontend-only: they come from `RAGService.validateRAGRequest`, a check
    that runs in the browser before any request is sent (TF-772 PR 5). The
    backend's own `rag_*` codes from `rag_exams.py` joined them in TF-773
-   Teil D — the reachable ten, with the four unreachable ones named in the
-   file's header. The `validation` infix keeps the two groups apart.
+   Teil D — only the reachable ones; the unreachable ones are named in the
+   file's header. The `validation` infix keeps these two groups apart.
 
    `tags.ts` (TF-773 Teil D) replaced the `apiDetail()` special case: the two
    tag-management surfaces render the backend's codes like every other
@@ -124,5 +128,5 @@ There is no `legacy.ts` any more. It held the dot-notation camelCase codes
 TF-671 invented before ADR 0005 (`rag.examGenerationFailed` …); TF-996 moved
 the last 20 into the prefix files above in the flat form, and resolved their
 nested `errors.rag.*`, `errors.help.*` … locale blocks. Every code is now
-`errors.` + flat snake_case; the only nested keys left under `errors` are
-`errors.oauth.*`, which are plain fallback keys outside the registry.
+`errors.` + flat snake_case, and nothing under `errors` is nested.
+`errors/__tests__/AppErrorCode.i18n.test.ts` enforces both.

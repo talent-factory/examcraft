@@ -1,7 +1,8 @@
 /**
  * Error codes of the premium RAG exam flow.
  *
- * Two groups share the `rag_` prefix and must not be confused.
+ * Four groups share the `rag_` prefix and must not be confused: backend
+ * codes, task failure codes, operation fallbacks and frontend-only codes.
  *
  * BACKEND CODES (TF-773 Teil D), texts verbatim from
  * `core/backend/locales/t.*.json` with `%{x}` rewritten to `{{x}}`. Raised by
@@ -72,7 +73,7 @@
  *   rag_task_dismiss_failed      `dismissTask` is fire-and-forget; the panel
  *                                hides the entry either way (TF-736)
  *
- * (`rag_get_documents_failed` predates both groups and lives in
+ * (`rag_get_documents_failed` predates these groups and lives in
  * `documents.ts`, because `DocumentService` is its only consumer.)
  *
  * OPERATION FALLBACKS (TF-996). One per `RAGService` method that needs a

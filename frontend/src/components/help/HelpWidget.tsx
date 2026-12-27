@@ -725,7 +725,10 @@ const HelpWidget: React.FC = () => {
                 open. Dismissible, and a single short tip by construction. */}
             {!showOnboarding && hasContextHint && contextHint && (
               <Box sx={{ flexShrink: 0 }}>
+                {/* Keyed by hint: a different hint starts collapsed and does
+                    not inherit the previous one's dismiss error. */}
                 <HelpContextHint
+                  key={contextHint.hint_id ?? contextHint.i18n_key}
                   hint={contextHint}
                   onDismiss={dismissCurrentHint}
                   onDismissPermanently={dismissCurrentHint}

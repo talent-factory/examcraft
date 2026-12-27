@@ -17,11 +17,10 @@ import itLocale from '../../locales/it/translation.json';
  * fired. This test makes that a CI failure instead, in all four locales.
  *
  * Deliberately does not check the reverse direction (an `errors.*` locale
- * key with no matching AppErrorCode) — several existing `errors.*` keys
- * (`generic`, `network`, `oauth.callbackFailed`, `oauth.providerError`) are
- * legitimate translateError() fallback keys or direct t() calls, not
- * AppError codes, and distinguishing those from real orphans needs more than
- * a JSON walk — a "forward-only, documented scope" tradeoff.
+ * key with no matching AppErrorCode) — a key such as `errors.network` is a
+ * legitimate translateError() fallback key, not an AppError code, and
+ * distinguishing those from real orphans needs more than a JSON walk — a
+ * "forward-only, documented scope" tradeoff.
  */
 
 const ERROR_KEY_PREFIX = 'errors.';
@@ -51,6 +50,22 @@ for (const [locale, translations] of LOCALES) {
     }
   });
 }
+
+/**
+ * The flat snake_case rule (ADR 0005, addendum TF-996). The lookup above
+ * splits on `.`, so a code `foo.barFailed` with a nested locale entry would
+ * pass it; these two checks are what rejects that form.
+ */
+it('jeder Code ist flacher snake_case', () => {
+  expect(APP_ERROR_CODES.filter((code) => !/^[a-z][a-z0-9_]*$/.test(code))).toEqual([]);
+});
+
+it.each(LOCALES)('der errors-Block ist flach (%s)', (_locale, translations) => {
+  const nested = Object.entries(translations.errors as Record<string, unknown>)
+    .filter(([, value]) => typeof value !== 'string')
+    .map(([key]) => key);
+  expect(nested).toEqual([]);
+});
 
 it('APP_ERROR_CODES ist nicht leer (Sanity-Check gegen einen kaputten Import)', () => {
   expect(APP_ERROR_CODES.length).toBeGreaterThan(0);

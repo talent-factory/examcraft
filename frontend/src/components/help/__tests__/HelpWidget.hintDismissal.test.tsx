@@ -6,6 +6,7 @@ import { BrowserRouter } from 'react-router-dom';
 // Safe above the mock factories below: they read `mockAcknowledgeHint` when the
 // hook renders, not when the factory runs, so there is no dead-zone hit.
 import HelpWidget from '../HelpWidget';
+import { useHelpContext } from '../useHelpContext';
 
 jest.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -55,14 +56,15 @@ jest.mock('../useHelpContext', () => ({
 
 const theme = createTheme();
 
-const renderWidget = () =>
-  render(
-    <BrowserRouter>
-      <ThemeProvider theme={theme}>
-        <HelpWidget />
-      </ThemeProvider>
-    </BrowserRouter>
-  );
+const widget = () => (
+  <BrowserRouter>
+    <ThemeProvider theme={theme}>
+      <HelpWidget />
+    </ThemeProvider>
+  </BrowserRouter>
+);
+
+const renderWidget = () => render(widget());
 
 const openPanel = () => fireEvent.click(screen.getByRole('button', { name: /hilfe/i }));
 const expandHint = () => fireEvent.click(screen.getByTestId('help-context-hint-toggle'));
@@ -101,5 +103,34 @@ describe('HelpWidget context hint dismissal', () => {
     await waitFor(() => expect(mockDismissHint).toHaveBeenCalledWith(6));
     // The local hide runs after the awaited server call, so it needs its own wait.
     await waitFor(() => expect(mockAcknowledgeHint).toHaveBeenCalledWith(6));
+  });
+
+  it('starts the next hint collapsed and without the previous error', async () => {
+    const mockedContext = useHelpContext as jest.Mock;
+    const original = mockedContext.getMockImplementation()!;
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockDismissHint.mockRejectedValueOnce(new Error('network error'));
+    try {
+      const { rerender } = renderWidget();
+      openPanel();
+      expandHint();
+      fireEvent.click(screen.getByRole('button', { name: /nicht mehr anzeigen/i }));
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+      mockedContext.mockImplementation(() => ({
+        ...original(),
+        contextHint: { i18n_key: 'help.hints.documents', hint_id: 7 },
+      }));
+      rerender(widget());
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByTestId('help-context-hint-toggle')).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+    } finally {
+      mockedContext.mockImplementation(original);
+      warn.mockRestore();
+    }
   });
 });

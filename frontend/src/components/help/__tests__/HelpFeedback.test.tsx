@@ -20,9 +20,8 @@ const mockedSubmitFeedback = helpService.submitFeedback as jest.Mock;
 const renderFeedback = () =>
   render(<HelpFeedback question="Wie exportiere ich?" answer="So." confidence={0.9} route="/exams" />);
 
-// The two thumb buttons are bare icons without an accessible name; the order
-// in the DOM is up, then down.
-const thumbsUp = () => screen.getAllByRole('button')[0];
+const thumbsUp = () => screen.getByRole('button', { name: 'Ja, hilfreich' });
+const thumbsDown = () => screen.getByRole('button', { name: 'Nein, nicht hilfreich' });
 
 describe('HelpFeedback', () => {
   beforeEach(() => {
@@ -48,6 +47,29 @@ describe('HelpFeedback', () => {
       rating: 'up',
       route: '/exams',
     });
+  });
+
+  it('sends a thumbs-down as rating "down"', async () => {
+    mockedSubmitFeedback.mockResolvedValueOnce(undefined);
+    renderFeedback();
+
+    fireEvent.click(thumbsDown());
+
+    expect(await screen.findByText('Danke für dein Feedback!')).toBeInTheDocument();
+    expect(mockedSubmitFeedback).toHaveBeenCalledWith(
+      expect.objectContaining({ rating: 'down' })
+    );
+  });
+
+  it('thanks at once while the request is still pending, and offers no second click', () => {
+    mockedSubmitFeedback.mockReturnValueOnce(new Promise(() => {}));
+    renderFeedback();
+
+    fireEvent.click(thumbsUp());
+
+    expect(screen.getByText('Danke für dein Feedback!')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(mockedSubmitFeedback).toHaveBeenCalledTimes(1);
   });
 
   it('takes the thanks back and shows the translated reason when the submit fails (TF-996)', async () => {

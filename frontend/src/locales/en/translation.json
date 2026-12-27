@@ -4009,6 +4009,8 @@
     },
     "feedback": {
       "helpful": "Was this helpful?",
+      "rateDown": "No, not helpful",
+      "rateUp": "Yes, helpful",
       "thanks": "Thanks for your feedback!"
     },
     "tour": {

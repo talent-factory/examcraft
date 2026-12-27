@@ -18,7 +18,12 @@
  *
  * `ChatInterface` downloads with its own `fetch` instead of
  * `ChatService.downloadChat`, but it hits the same endpoint, so it throws the
- * same `chat_download_failed`. Until TF-996 it had a TF-671 code of its own
+ * same `chat_download_failed`. It does not read the response body, so the
+ * endpoint's `chat_export_format_invalid` and `chat_session_not_found` never
+ * arrive there. `ChatService.downloadChat` would pass them on, but only tests
+ * call it today.
+ *
+ * Until TF-996 `ChatInterface` had a TF-671 code of its own
  * (`chat.downloadFailed`), and its conversion fallback key was the nested
  * `errors.chat.conversionFailed`; that one is now `errors.chat_export_failed`,
  * which `ChatService.exportToDocument` already throws for the same request.

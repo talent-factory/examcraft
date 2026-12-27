@@ -156,6 +156,27 @@ describe('HelpContextHint — permanent dismissal', () => {
     expect(onDismissPermanently).not.toHaveBeenCalled();
   });
 
+  it('locks the button while the request runs and unlocks it after a failure', async () => {
+    let rejectDismiss: (err: Error) => void = () => {};
+    mockedDismissHint.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectDismiss = reject;
+      })
+    );
+    renderHint();
+    fireEvent.click(screen.getByTestId('help-context-hint-toggle'));
+    const button = screen.getByRole('button', { name: 'Nicht mehr anzeigen' });
+
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(mockedDismissHint).toHaveBeenCalledTimes(1);
+
+    rejectDismiss(new Error('network error'));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(button).toBeEnabled();
+  });
+
   it('clears the error when the next attempt succeeds', async () => {
     mockedDismissHint
       .mockRejectedValueOnce(new Error('network error'))

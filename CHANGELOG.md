@@ -30,6 +30,11 @@ and this project adheres to
 
 ### Fixed
 
+- **Hilfe-Widget (EXAMCRAFT-59):** Die Daumen unter einer Antwort haben jetzt
+  einen Namen für Screenreader. Der Fehler eines Hinweises bleibt nicht mehr
+  stehen, wenn die nächste Seite einen anderen Hinweis zeigt, und «Nicht mehr
+  anzeigen» ist gesperrt, solange die Anfrage läuft.
+
 - **Versionsansicht der Prompts (EXAMCRAFT-58):** Die Versionen werden über
   die Prompt-ID geladen statt über den Namen. SuperAdmins sehen damit nicht
   mehr die Versionen eines gleichnamigen Prompts einer anderen Institution,

@@ -12,9 +12,14 @@
  * `PUT /help/onboarding/track/{track_id}/step` (`updateTrackStep`) can answer
  * `help_track_id_invalid` or `help_too_many_tracks`, and `POST /help/message`
  * (`sendMessage`) can answer `help_rate_limit_exceeded`. The other seven
- * endpoints raise no `error_code`, so their fallback is what a consumer gets.
+ * endpoints raise no code of their own, so their fallback is what a consumer
+ * normally gets. Shared codes can still arrive instead: every endpoint except
+ * `GET /help/status` requires a session, so the auth dependency can answer
+ * `auth_token_invalid`, `auth_token_user_not_found` (401) or
+ * `auth_account_status_invalid` (403), and the framework handlers send
+ * `validation_error` (422) and `internal_error` (500).
  *
- * `help.py` also backs six admin-only endpoints under `/help/admin/*`
+ * `help.py` also backs admin-only endpoints under `/help/admin/*`
  * (feedback moderation, reindexing, FAQ candidates, doc-gap clusters) with
  * seven more real codes — `help_superadmin_required`, `help_feedback_not_found`,
  * `help_reindex_full_mode_only`, `help_reindex_conflict`,
