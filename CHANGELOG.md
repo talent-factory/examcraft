@@ -81,6 +81,12 @@ and this project adheres to
   und die Fragengenerierung verwendete unter Umständen die falsche. Ist eine
   Version aktiv, die der Benutzer nicht bearbeiten darf, lehnt die API die
   Änderung mit `prompts_active_version_not_editable` ab.
+- **Prompt-Upload prüft die Bearbeitungsrechte (EXAMCRAFT-372):** Wer beim
+  Upload einen bestehenden Prompt als neue Version aktualisiert, braucht
+  dieselben Rechte wie beim Bearbeiten im Editor. Die neue Version übernimmt
+  Name, Besitzer und Sichtbarkeit und ist danach als einzige aktiv. Bisher
+  entstand eine Version ohne Besitzer, die das Bearbeiten des Prompts
+  blockierte. Scheitert eine Datei, werden die folgenden trotzdem verarbeitet.
 
 - **System-Prompt des Dokument-Chats (EXAMCRAFT-355):** Der Prompt wird beim
   ersten Chat-Aufruf geladen statt beim Start der API. War die Datenbank beim
