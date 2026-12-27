@@ -213,6 +213,12 @@ COMMIT;
   Frage und die jeweilige Anweisung. Thema und Chatverlauf wurden nie
   übermittelt und sind gestrichen. Am Datenumfang ändert sich nichts.
 
+- **Prompt-Suche zeigt nur lesbare Prompts (EXAMCRAFT-384):** Die semantische
+  Suche findet nur noch Prompts, die der Benutzer auch direkt öffnen darf.
+  Bisher prüfte sie nur die Institution, nicht die Sichtbarkeit (privat, Team).
+  Die Treffer zeigen den aktuellen Stand der Prompts, gelöschte und deaktivierte
+  erscheinen nicht mehr. Systemweite Prompts sind neu für alle auffindbar.
+
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt
