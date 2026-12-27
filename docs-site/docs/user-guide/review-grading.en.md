@@ -5,7 +5,7 @@
 
 The Review Queue shows all AI grading suggestions for open questions, sorted by confidence in ascending order — the most uncertain cases first. Route: **Review** tab in `/auswertungen/:examId/submissions`.
 
-![Review Queue — Overview](../screenshots/review-grading/review-queue-overview.png)
+![Review Queue — Overview](../screenshots/review-grading/review-grading-overview.png)
 
 ## How AI Grading Works
 

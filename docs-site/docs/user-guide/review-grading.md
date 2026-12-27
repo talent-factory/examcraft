@@ -5,7 +5,7 @@
 
 Die Review-Queue zeigt alle KI-Bewertungsvorschläge für offene Fragen, sortiert nach Konfidenz aufsteigend — die unsichersten Fälle zuerst. Route: Tab **Review** in `/auswertungen/:examId/submissions`.
 
-![Review-Queue — Übersicht](../screenshots/review-grading/review-queue-overview.png)
+![Review-Queue — Übersicht](../screenshots/review-grading/review-grading-overview.png)
 
 ## Wie die KI-Bewertung funktioniert
 

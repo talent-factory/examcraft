@@ -5,7 +5,7 @@
 
 La coda di review mostra tutte le proposte di valutazione dell'IA per le domande aperte, ordinate per confidenza in modo crescente — i casi più incerti prima. Route: scheda **Review** in `/auswertungen/:examId/submissions`.
 
-![Coda di review — Panoramica](../screenshots/review-grading/review-queue-overview.png)
+![Coda di review — Panoramica](../screenshots/review-grading/review-grading-overview.png)
 
 ## Come funziona la valutazione dell'IA
 

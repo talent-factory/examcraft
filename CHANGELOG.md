@@ -77,6 +77,11 @@ COMMIT;
   Fragen nennt der Export ihre Anzahl. Fragetext, Typ und Schwierigkeit stehen
   neu unter `versions` statt direkt bei der Frage.
 
+- **Eindeutige Screenshot-Namen in der Dokumentation (EXAMCRAFT-87):** Die
+  Übersicht der Bewertungs-Review heisst jetzt `review-grading-overview.png`.
+  Ein Test prüft, dass alle im README und in der Benutzerdokumentation
+  referenzierten Screenshots existieren und kein Dateiname doppelt vorkommt.
+
 ### Removed
 
 - **Debug-Ausgaben in der Browser-Konsole (EXAMCRAFT-58):** Die Rollenprüfung
