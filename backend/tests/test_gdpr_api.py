@@ -20,8 +20,9 @@ from api.gdpr import _missing_sections
 from database import get_db
 from main import app
 from models.auth import AuditLog, Institution, User, UserStatus
+from models.question_version import QuestionVersion
 from tests.conftest import login_headers as _login_headers
-from services.question_version_service import create_question
+from services.question_version_service import create_question, create_version
 from services.translation_service import t
 
 client = TestClient(app)
@@ -595,7 +596,9 @@ def test_export_data_includes_questions_and_documents(test_client, gdpr_test_use
 
     assert response.status_code == 200
     data = response.json()["data"]
-    assert [q["question_text"] for q in data["questions"]] == ["Was ist ein Export?"]
+    assert [v["question_text"] for q in data["questions"] for v in q["versions"]] == [
+        "Was ist ein Export?"
+    ]
     assert data["questions"][0]["status"] == "approved"
     assert len(data["documents"]) == 1
     assert data["documents"][0]["status"] == DocumentStatus.UPLOADED.value
@@ -648,6 +651,265 @@ def test_export_data_excludes_other_users_data(test_client, gdpr_test_user, db):
 
     assert data["questions"] == []
     assert data["documents"] == []
+
+
+# --- Fragenversionen im Export (EXAMCRAFT-382) ---
+
+VERSION_KEYS = {
+    "version_number",
+    "is_effective",
+    "question_text",
+    "question_type",
+    "options",
+    "correct_answer",
+    "explanation",
+    "difficulty",
+    "topic",
+    "status",
+    "created_at",
+}
+OWN_QUESTION_KEYS = {
+    "id",
+    "is_own_question",
+    "created_at",
+    "status",
+    "versions",
+    "omitted_versions",
+}
+
+
+@pytest.fixture
+def other_user(db, gdpr_test_user):
+    user = User(
+        email="other-author@gdpr-api-test-institution.ch",
+        first_name="Fremde",
+        last_name="Person",
+        institution_id=gdpr_test_user.institution_id,
+        status=UserStatus.ACTIVE.value,
+    )
+    db.add(user)
+    db.commit()
+    return user
+
+
+def _approved_question(db, author, text_v1):
+    question = create_question(
+        db,
+        content={
+            "question_text": text_v1,
+            "question_type": "single_choice",
+            "options": ["A", "B"],
+            "correct_answer": "A",
+            "explanation": "Weil A stimmt.",
+            "difficulty": "medium",
+            "topic": "DSGVO",
+        },
+        institution_id=author.institution_id,
+        created_by=author.id,
+        review_status="approved",
+    )
+    db.commit()
+    return question
+
+
+def _export_questions(test_client, user):
+    headers = _login_headers(test_client, user.email, "testpassword123")
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+    assert response.status_code == 200
+    return response.json()["data"]["questions"]
+
+
+def test_export_data_contains_all_own_versions_in_order(
+    test_client, gdpr_test_user, db
+):
+    question = _approved_question(db, gdpr_test_user, "Text v1")
+    create_version(db, question, gdpr_test_user, updates={"question_text": "Text v2"})
+    db.commit()
+
+    [exported] = _export_questions(test_client, gdpr_test_user)
+
+    assert set(exported) == OWN_QUESTION_KEYS
+    assert exported["is_own_question"] is True
+    assert exported["omitted_versions"] is None
+    v1, v2 = exported["versions"]
+    assert set(v1) == set(v2) == VERSION_KEYS
+    assert v1.pop("created_at") is not None
+    assert v1 == {
+        "version_number": 1,
+        "is_effective": True,
+        "question_text": "Text v1",
+        "question_type": "single_choice",
+        "options": ["A", "B"],
+        "correct_answer": "A",
+        "explanation": "Weil A stimmt.",
+        "difficulty": "medium",
+        "topic": "DSGVO",
+        "status": "approved",
+    }
+    # Die offene Version 2 ist neuer, wirksam bleibt die freigegebene.
+    assert (v2["version_number"], v2["is_effective"]) == (2, False)
+    assert (v2["question_text"], v2["status"]) == ("Text v2", "pending")
+
+
+@pytest.mark.parametrize("author_deleted", [False, True])
+@pytest.mark.parametrize("foreign_is_effective", [False, True])
+def test_export_data_omits_foreign_version_of_own_question(
+    test_client, gdpr_test_user, other_user, db, foreign_is_effective, author_deleted
+):
+    """Auch ohne ``created_by`` (Konto gelöscht) gilt die Version als fremd."""
+    question = _approved_question(db, gdpr_test_user, "Eigener Text")
+    version = create_version(
+        db, question, other_user, updates={"question_text": "Fremder Text"}
+    )
+    if foreign_is_effective:
+        version.review_status = "approved"
+        question.current_approved_version_id = version.id
+    if author_deleted:
+        version.created_by = None
+    db.commit()
+
+    [exported] = _export_questions(test_client, gdpr_test_user)
+
+    assert set(exported) == OWN_QUESTION_KEYS
+    assert exported["id"] == question.id
+    assert exported["status"] == "approved"
+    assert exported["created_at"] is not None
+    assert [(v["question_text"], v["is_effective"]) for v in exported["versions"]] == [
+        ("Eigener Text", not foreign_is_effective)
+    ]
+    assert exported["omitted_versions"] == {
+        "count": 1,
+        "reason": "not_created_by_you",
+        "includes_effective_version": foreign_is_effective,
+    }
+
+
+def test_export_data_mixed_authorship_keeps_all_own_versions_in_order(
+    test_client, gdpr_test_user, other_user, db
+):
+    """Eigene und fremde Versionen im Wechsel, absichtlich in umgekehrter
+    Reihenfolge eingefügt: massgebend ist ``version_number``."""
+    question = _approved_question(db, gdpr_test_user, "Text v1")
+    for number, author in (
+        (5, gdpr_test_user),
+        (4, other_user),
+        (3, gdpr_test_user),
+        (2, other_user),
+    ):
+        db.add(
+            QuestionVersion(
+                question_id=question.id,
+                version_number=number,
+                question_text=f"Text v{number}",
+                question_type="single_choice",
+                difficulty="medium",
+                topic="DSGVO",
+                created_by=author.id,
+                review_status="rejected",
+            )
+        )
+        db.flush()
+    db.commit()
+    db.expire_all()
+
+    [exported] = _export_questions(test_client, gdpr_test_user)
+
+    assert [
+        (v["version_number"], v["question_text"]) for v in exported["versions"]
+    ] == [
+        (1, "Text v1"),
+        (3, "Text v3"),
+        (5, "Text v5"),
+    ]
+    assert exported["omitted_versions"]["count"] == 2
+
+
+def test_export_data_orders_own_and_foreign_questions_by_id(
+    test_client, gdpr_test_user, other_user, db
+):
+    foreign = _approved_question(db, other_user, "Fremd")
+    create_version(db, foreign, gdpr_test_user)
+    own = [_approved_question(db, gdpr_test_user, f"Eigen {i}") for i in range(2)]
+    # Ein UPDATE verschiebt die Zeile physisch ans Tabellenende.
+    foreign.archive_reason = "Test"
+    db.commit()
+    expected = sorted([foreign.id, *(q.id for q in own)])
+
+    exported = _export_questions(test_client, gdpr_test_user)
+
+    assert [q["id"] for q in exported] == expected
+
+
+def test_export_data_marks_questions_when_serialisation_fails(
+    test_client, gdpr_test_user, db
+):
+    _approved_question(db, gdpr_test_user, "Text")
+
+    with patch("api.gdpr._export_question", side_effect=LookupError("no version")):
+        exported = _export_questions(test_client, gdpr_test_user)
+
+    assert exported == {"status": "unavailable", "reason": "export_failed"}
+    _assert_export_audit_marker(db, gdpr_test_user.id, ["questions"])
+
+
+@pytest.mark.parametrize("own_is_effective", [False, True])
+def test_export_data_contains_own_version_of_foreign_question(
+    test_client, gdpr_test_user, other_user, db, own_is_effective
+):
+    question = _approved_question(db, other_user, "Fremder Text")
+    version = create_version(
+        db, question, gdpr_test_user, updates={"question_text": "Eigener Text"}
+    )
+    version.reviewed_by = other_user.id
+    if own_is_effective:
+        version.review_status = "approved"
+        question.current_approved_version_id = version.id
+    db.commit()
+
+    [exported] = _export_questions(test_client, gdpr_test_user)
+
+    # Exakte Schlüssel: keine Personen-Kennungen, von der fremden Frage nur die id.
+    assert set(exported) == {"id", "is_own_question", "versions"}
+    assert exported["is_own_question"] is False
+    [own] = exported["versions"]
+    assert set(own) == VERSION_KEYS
+    assert (own["version_number"], own["question_text"]) == (2, "Eigener Text")
+    assert own["is_effective"] is own_is_effective
+    assert own["status"] == ("approved" if own_is_effective else "pending")
+
+
+def test_export_data_loads_versions_without_query_per_question(gdpr_test_user, db):
+    from sqlalchemy import event
+
+    from api.gdpr import _collect_db_sections
+
+    user_id = gdpr_test_user.id
+
+    def count_queries():
+        db.expunge_all()
+        statements = []
+
+        def record(conn, cursor, statement, *args):
+            statements.append(statement)
+
+        bind = db.connection()
+        event.listen(bind, "before_cursor_execute", record)
+        try:
+            sections = _collect_db_sections(db, user_id)
+        finally:
+            event.remove(bind, "before_cursor_execute", record)
+        return len(sections["questions"]), len(statements)
+
+    _approved_question(db, gdpr_test_user, "Frage 0")
+    count_one, queries_one = count_queries()
+    author = db.get(User, user_id)
+    for i in range(1, 5):
+        _approved_question(db, author, f"Frage {i}")
+    count_many, queries_many = count_queries()
+
+    assert (count_one, count_many) == (1, 5)
+    assert queries_one > 0
+    assert queries_many == queries_one
 
 
 def test_export_data_returns_500_on_unexpected_error(

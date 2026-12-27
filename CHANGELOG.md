@@ -36,6 +36,13 @@ and this project adheres to
   Fehlermeldungen und Dateiname. Der erste Lauf erfasst auch alle bestehenden
   älteren Aufträge. Importierte Resultate und Bewertungen bleiben.
 
+- **DSGVO-Export mit allen Fragenversionen (EXAMCRAFT-382):** Der Datenexport
+  enthält alle selbst erstellten Versionen einer Frage samt Antwortoptionen,
+  Lösung, Erklärung und Thema, auch an Fragen anderer Personen. Die wirksame
+  Version ist gekennzeichnet. Versionen anderer Personen fehlen, bei eigenen
+  Fragen nennt der Export ihre Anzahl. Fragetext, Typ und Schwierigkeit stehen
+  neu unter `versions` statt direkt bei der Frage.
+
 ### Removed
 
 - **Debug-Ausgaben in der Browser-Konsole (EXAMCRAFT-58):** Die Rollenprüfung
