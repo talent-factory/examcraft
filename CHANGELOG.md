@@ -21,6 +21,11 @@ and this project adheres to
   Commit, endet der Lauf von `deploy.yml` rot. Das Frontend wird trotzdem
   deployt. Ein reiner Frontend-Deploy wird nicht geprüft.
 
+- **Dokumentation ohne Deploy der API (EXAMCRAFT-368):** Eine Änderung an der
+  Benutzerdokumentation auf `develop` veröffentlicht nur noch
+  `docs.examcraft.ch` und deployt die Produktions-API nicht mehr. Der LiveBot
+  übernimmt neue Inhalte mit dem nächsten Release.
+
 ### Removed
 
 - **Debug-Ausgaben in der Browser-Konsole (EXAMCRAFT-58):** Die Rollenprüfung
