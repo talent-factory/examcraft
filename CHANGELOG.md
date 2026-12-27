@@ -124,6 +124,13 @@ and this project adheres to
   Datenexport, Löschantrag und Widerruf. Dort steht jetzt nur noch die User-ID.
   Bereits geschriebene Logs bleiben unverändert.
 
+- **Neue Prompt-Version behält ihren Rang (EXAMCRAFT-378):** Ohne ausdrücklich
+  gewählten Prompt entscheidet bei gleichem Vorrang die Nutzung aller Versionen
+  eines Prompts für denselben Anwendungsfall. Bisher begann eine neue Version bei 0, und die
+  Fragengenerierung wechselte nach einer Änderung im Editor oder per Upload
+  unter Umständen unbemerkt zu einem anderen Prompt. Die Zähler der einzelnen
+  Versionen bleiben unverändert.
+
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt
