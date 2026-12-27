@@ -77,6 +77,11 @@ and this project adheres to
   Version aktiv, die der Benutzer nicht bearbeiten darf, lehnt die API die
   Änderung mit `prompts_active_version_not_editable` ab.
 
+- **Portfolio-Bewertung: NUL-Zeichen beim Anpassen (EXAMCRAFT-371):** Enthält
+  die Notiz oder eine Begründung ein NUL-Zeichen, antwortet die API mit 422
+  `validation_error` statt mit 500. Der Dialog bittet dann, die Eingaben zu
+  prüfen, statt einen späteren Versuch zu empfehlen.
+
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt

@@ -476,5 +476,25 @@ describe('PortfolioPhaseResultCard – Review (TF-992)', () => {
       expect(review.onReviewed).not.toHaveBeenCalled();
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
+
+    it('zeigt die Validierungsmeldung, wenn die API ein Textfeld ablehnt', async () => {
+      // E.g. a NUL character in the note (EXAMCRAFT-371).
+      api.overridePhaseResult.mockRejectedValue(
+        new AppError('validation_error', 'roher Backend-Text', 422),
+      );
+      const { review, dialog } = openDialog();
+
+      fireEvent.change(within(dialog).getByLabelText('Punkte für Zeitplan'), {
+        target: { value: '2' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Anpassung speichern' }));
+
+      expect(
+        await within(dialog).findByText('Die Anfrage ist ungültig. Bitte prüf deine Eingaben.'),
+      ).toBeInTheDocument();
+      expect(within(dialog).queryByText(/roher Backend-Text/)).not.toBeInTheDocument();
+      expect(review.onReviewed).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
   });
 });
