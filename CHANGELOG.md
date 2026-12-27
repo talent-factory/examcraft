@@ -63,6 +63,13 @@ and this project adheres to
   Lehnt die API eine Anpassung ab, nennt der Dialog die Ursache und, wo
   möglich, das Kriterium, statt nur «Ungültige Kriterien-Überschreibung.».
 
+- **MCP-Tool `knowledge-search` findet geteilte Dokumente (EXAMCRAFT-72):**
+  Wer in `document_ids` ein geteiltes Dokument nennt, kann es jetzt
+  durchsuchen; bisher kam «not found». Private Dokumente anderer bleiben auch
+  mit `documents:read_all` gesperrt, Superuser durchsuchen weiterhin nur eigene
+  Dokumente. Ohne Auswahl werden wie bisher nur eigene Dokumente durchsucht.
+  Ungültige Werte in `document_ids` ergeben eine verständliche Fehlermeldung.
+
 - **Nur noch eine aktive Prompt-Version (EXAMCRAFT-370):** Wer eine ältere
   Version aktiviert oder eine Inhaltsänderung speichert, deaktiviert damit alle
   anderen Versionen desselben Prompts. Bisher konnten mehrere aktiv bleiben,
