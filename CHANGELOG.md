@@ -82,6 +82,11 @@ and this project adheres to
   Version aktiv, die der Benutzer nicht bearbeiten darf, lehnt die API die
   Änderung mit `prompts_active_version_not_editable` ab.
 
+- **System-Prompt des Dokument-Chats (EXAMCRAFT-355):** Der Prompt wird beim
+  ersten Chat-Aufruf geladen statt beim Start der API. War die Datenbank beim
+  Start nicht erreichbar, verwendete der Chat bisher bis zum Neustart den
+  eingebauten Ersatz-Prompt. Jetzt versucht er es beim nächsten Aufruf erneut.
+
 - **Portfolio-Bewertung: NUL-Zeichen beim Anpassen (EXAMCRAFT-371):** Enthält
   die Notiz oder eine Begründung ein NUL-Zeichen, antwortet die API mit 422
   `validation_error` statt mit 500. Der Dialog bittet dann, die Eingaben zu
