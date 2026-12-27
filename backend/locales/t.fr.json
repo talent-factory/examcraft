@@ -150,6 +150,7 @@
     "review_fetch_history_failed": "Échec du chargement de l'historique",
     "rag_document_not_found": "Document introuvable",
     "rag_document_not_processed": "Le document n'a pas encore été traité",
+    "rag_prompt_unavailable": "Le modèle de prompt choisi n'est pas disponible. Démarre une nouvelle génération avec un autre modèle.",
     "rag_invalid_question_type": "Type de question invalide",
     "rag_no_institution": "L'utilisateur n'est associé à aucune institution",
     "rag_task_queue_unavailable": "File de tâches indisponible",

@@ -150,6 +150,7 @@
     "review_fetch_history_failed": "Failed to load history",
     "rag_document_not_found": "Document not found",
     "rag_document_not_processed": "Document has not been processed yet",
+    "rag_prompt_unavailable": "The selected prompt template is not available. Please start a new generation with a different template.",
     "rag_invalid_question_type": "Invalid question type",
     "rag_no_institution": "User is not associated with an institution",
     "rag_task_not_found": "Generation task not found.",

@@ -22,6 +22,9 @@
  *   rag_generation_failed         500  generate-exam, retry-generation
  *   rag_no_institution            403  generate-exam, retry-generation, and
  *                                      available-documents via DocumentService
+ *   rag_prompt_unavailable        404  generate-exam, retry-generation — a
+ *                                      prompt is gone or not visible to the
+ *                                      user (EXAMCRAFT-385)
  *   rag_retry_already_succeeded   409  retry-generation — the job already saved
  *                                      its questions (TF-964); the panel still
  *                                      showed it as failed
@@ -121,6 +124,7 @@ export const RAG_ERROR_CODES = [
   'rag_health_check_failed',
   'rag_no_institution',
   'rag_not_available_in_core',
+  'rag_prompt_unavailable',
   'rag_question_types_failed',
   'rag_retry_already_succeeded',
   'rag_retry_documents_unavailable',

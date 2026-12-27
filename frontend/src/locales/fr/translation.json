@@ -3806,6 +3806,7 @@
     "rag_health_check_failed": "Le service RAG est actuellement indisponible.",
     "rag_no_institution": "L'utilisateur n'est associé à aucune institution",
     "rag_not_available_in_core": "Cette fonction n'est pas disponible dans l'édition Core.",
+    "rag_prompt_unavailable": "Le modèle de prompt choisi n'est pas disponible. Démarre une nouvelle génération avec un autre modèle.",
     "rag_question_types_failed": "Les types de questions n'ont pas pu être chargés.",
     "rag_retry_already_succeeded": "Cette génération a déjà réussi. Les questions se trouvent dans la file de révision.",
     "rag_retry_documents_unavailable": "Relance impossible : les documents de cette tâche sont manquants ou ne sont plus disponibles. Veuillez lancer une nouvelle génération avec une nouvelle sélection de documents.",

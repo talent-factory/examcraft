@@ -115,6 +115,14 @@ and this project adheres to
   KI-Assistenten stammt oder dort als Vorlage diente, endet nicht mehr mit
   einem Fehler.
 
+- **Fragengenerierung prüft die Prompt-Vorlage (EXAMCRAFT-385):** Die
+  Generierung und die Wiederholung eines Auftrags verwenden nur noch Prompts,
+  die der Benutzer lesen darf. Ist ein Prompt nicht sichtbar oder existiert er
+  nicht, antwortet die API mit 404 `rag_prompt_unavailable`, und es entsteht
+  kein Auftrag. Bisher liess sich mit der ID ein fremder privater Prompt
+  verwenden. Das Formular ersetzt eine Vorlage, die nicht mehr verfügbar ist,
+  durch die erste verfügbare.
+
 - **System-Prompt des Dokument-Chats (EXAMCRAFT-355):** Der Prompt wird beim
   ersten Chat-Aufruf geladen statt beim Start der API. War die Datenbank beim
   Start nicht erreichbar, verwendete der Chat bisher bis zum Neustart den

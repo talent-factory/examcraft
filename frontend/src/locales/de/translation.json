@@ -3806,6 +3806,7 @@
     "rag_health_check_failed": "Der RAG-Dienst ist derzeit nicht verfügbar.",
     "rag_no_institution": "Benutzer ist keiner Institution zugeordnet",
     "rag_not_available_in_core": "Diese Funktion ist in der Core-Version nicht verfügbar.",
+    "rag_prompt_unavailable": "Die gewählte Prompt-Vorlage ist nicht verfügbar. Bitte starte eine neue Generierung mit einer anderen Vorlage.",
     "rag_question_types_failed": "Die Fragetypen konnten nicht geladen werden.",
     "rag_retry_already_succeeded": "Diese Generierung war bereits erfolgreich. Die Fragen liegen in der Review-Queue.",
     "rag_retry_documents_unavailable": "Wiederholung nicht möglich: Die Dokumente dieses Auftrags fehlen oder sind nicht mehr verfügbar. Bitte die Generierung mit einer neuen Dokumentauswahl starten.",

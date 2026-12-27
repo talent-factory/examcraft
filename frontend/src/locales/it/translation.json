@@ -3806,6 +3806,7 @@
     "rag_health_check_failed": "Il servizio RAG non è al momento disponibile.",
     "rag_no_institution": "L'utente non è associato a nessuna istituzione",
     "rag_not_available_in_core": "Questa funzione non è disponibile nell'edizione Core.",
+    "rag_prompt_unavailable": "Il modello di prompt scelto non è disponibile. Avvia una nuova generazione con un altro modello.",
     "rag_question_types_failed": "Non è stato possibile caricare i tipi di domanda.",
     "rag_retry_already_succeeded": "Questa generazione è già riuscita. Le domande si trovano nella coda di revisione.",
     "rag_retry_documents_unavailable": "Nuovo tentativo non possibile: i documenti di questa attività mancano o non sono più disponibili. Avviare una nuova generazione con una nuova selezione di documenti.",

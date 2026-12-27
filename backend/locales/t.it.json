@@ -150,6 +150,7 @@
     "review_fetch_history_failed": "Impossibile caricare la cronologia",
     "rag_document_not_found": "Documento non trovato",
     "rag_document_not_processed": "Il documento non è ancora stato elaborato",
+    "rag_prompt_unavailable": "Il modello di prompt scelto non è disponibile. Avvia una nuova generazione con un altro modello.",
     "rag_invalid_question_type": "Tipo di domanda non valido",
     "rag_no_institution": "L'utente non è associato a nessuna istituzione",
     "rag_task_queue_unavailable": "Coda delle attività non disponibile",

@@ -3806,6 +3806,7 @@
     "rag_health_check_failed": "The RAG service is currently unavailable.",
     "rag_no_institution": "User is not associated with an institution",
     "rag_not_available_in_core": "This feature is not available in the Core edition.",
+    "rag_prompt_unavailable": "The selected prompt template is not available. Please start a new generation with a different template.",
     "rag_question_types_failed": "The question types could not be loaded.",
     "rag_retry_already_succeeded": "This generation already succeeded. The questions are in the review queue.",
     "rag_retry_documents_unavailable": "Retry not possible: this task's documents are missing or no longer available. Please start a new generation with a fresh document selection.",

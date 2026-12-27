@@ -251,6 +251,18 @@ def _documents_usable_by(
     return True
 
 
+def _prompts_usable_by(user: User, prompt_ids: List[str], db: Session) -> bool:
+    """True if ``user`` may use every prompt in ``prompt_ids`` (EXAMCRAFT-385).
+
+    The rag_service singleton decides, because only the edition with the
+    prompt library knows prompts. The Core placeholder raises, which ends the
+    request with a 500 before a job exists.
+    """
+    return not prompt_ids or rag_service_module.rag_service.prompts_usable_by(
+        prompt_ids, user, db
+    )
+
+
 # API Endpoints
 @router.post("/generate-exam", response_model=GenerateExamTaskResponse)
 async def generate_rag_exam(
@@ -320,6 +332,18 @@ async def generate_rag_exam(
             for tag in visible:
                 if tag.is_archived:
                     raise api_error(422, "rag_tag_archived", locale, name=tag.name)
+
+        # Same answer for a missing and an invisible prompt, so that it does
+        # not reveal whether a foreign ID exists (EXAMCRAFT-385).
+        prompt_ids = [c.prompt_id for c in (request.prompt_config or {}).values()]
+        if not _prompts_usable_by(current_user, prompt_ids, db):
+            logger.warning(
+                "Generation rejected: a prompt of %s is missing or not visible "
+                "to user %s",
+                prompt_ids,
+                current_user.id,
+            )
+            raise api_error(404, "rag_prompt_unavailable", locale)
 
         # Serialize the request
         prompt_config_dict = None
@@ -534,6 +558,31 @@ async def retry_generation(
             )
             raise api_error(400, "rag_retry_documents_unavailable", locale)
 
+        # EXAMCRAFT-385: same for the stored prompts. The job may predate the
+        # check in generate_rag_exam, or the prompt was unshared or deleted.
+        # Prompts of types the job does not generate are dropped, not checked:
+        # the form used to store them, and nobody can edit a stored job.
+        request_data = dict(original_job.request_data)
+        question_types = request_data.get("question_types")
+        prompt_config = {
+            question_type: config
+            for question_type, config in (
+                request_data.get("prompt_config") or {}
+            ).items()
+            if not question_types or question_type in question_types
+        }
+        request_data["prompt_config"] = prompt_config or None
+        prompt_ids = [c["prompt_id"] for c in prompt_config.values()]
+        if not _prompts_usable_by(owner_user, prompt_ids, db):
+            logger.warning(
+                "Retry of task %s rejected: a stored prompt of %s is missing or "
+                "not visible to owner %s",
+                task_id,
+                prompt_ids,
+                owner_user.id,
+            )
+            raise api_error(404, "rag_prompt_unavailable", locale)
+
         question_count = original_job.request_data.get("question_count", 5)
         SubscriptionLimits.check_question_limit(
             owner_user.institution,
@@ -550,7 +599,7 @@ async def retry_generation(
             user_id=owner_user.id,
             topic=original_job.topic,
             question_count=original_job.question_count,
-            request_data=original_job.request_data,
+            request_data=request_data,
         )
         db.add(new_job)
         db.commit()
@@ -558,7 +607,7 @@ async def retry_generation(
         try:
             generate_questions_task.apply_async(
                 args=[
-                    original_job.request_data,
+                    request_data,
                     str(owner_user.id),
                     owner_user.institution_id,
                 ],

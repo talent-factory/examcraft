@@ -191,6 +191,7 @@ COVERED: dict[str, str] = {
     # -- rag_exams.py
     "rag_tag_ids_invalid": "tests/test_rag_api.py::test_generate_rag_exam_with_missing_tag_id_returns_422",
     "rag_tag_archived": "tests/test_rag_api.py::test_generate_rag_exam_with_archived_tag_returns_422",
+    "rag_prompt_unavailable": "tests/test_ex385_generation_prompt_visibility.py",
     "rag_service_unhealthy": "test_rag_service_unhealthy",
     "rag_retry_already_succeeded": "test_rag_retry_already_succeeded",
     # -- specula_test.py
