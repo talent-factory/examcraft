@@ -202,6 +202,37 @@ def test_execute_gdpr_deletion_skips_not_due(test_db):
     assert test_db.get(User, user.id) is not None
 
 
+def test_execute_gdpr_deletion_does_not_expose_the_email(test_db):
+    """Celery loggt den Rückgabewert und speichert ihn im Result-Backend: nach
+    der Löschung darf die E-Mail-Adresse dort und im Log nicht mehr stehen."""
+    from tasks import gdpr_tasks
+
+    institution = _make_institution(test_db, "gdpr-tasks-no-email")
+    now = datetime.now(timezone.utc)
+    email = "noleak@gdpr-tasks-no-email.ch"
+    user = _make_user(
+        test_db,
+        institution,
+        email,
+        deletion_requested_at=now - timedelta(days=31),
+        scheduled_deletion_date=now - timedelta(days=1),
+    )
+    test_db.commit()
+
+    with (
+        patch("tasks.gdpr_tasks.SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+        patch("services.gdpr_deletion_service.logger") as service_log,
+        patch("tasks.gdpr_tasks.logger") as task_log,
+    ):
+        result = gdpr_tasks.execute_gdpr_deletion.run(user_id=user.id)
+
+    assert result["status"] == "deleted"
+    assert email not in repr(result)
+    assert service_log.info.called
+    assert email not in repr(service_log.mock_calls + task_log.mock_calls)
+
+
 def test_execute_gdpr_deletion_deletes_due_user(test_db):
     institution = _make_institution(test_db, "gdpr-tasks-due")
     now = datetime.now(timezone.utc)

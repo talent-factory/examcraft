@@ -26,6 +26,11 @@ and this project adheres to
   `docs.examcraft.ch` und deployt die Produktions-API nicht mehr. Der LiveBot
   übernimmt neue Inhalte mit dem nächsten Release.
 
+- **Löschung der Qdrant-Vektoren zusammengeführt (EXAMCRAFT-304):** Die
+  Bereinigung nach einer Konto-Löschung nutzt für Dokumente und Prompts
+  dieselben Hilfsfunktionen. Ablauf, Wiederholungen und Audit-Einträge bleiben
+  gleich, nur der Wortlaut einiger Logmeldungen ist vereinheitlicht.
+
 ### Removed
 
 - **Debug-Ausgaben in der Browser-Konsole (EXAMCRAFT-58):** Die Rollenprüfung
@@ -81,6 +86,12 @@ and this project adheres to
   die Notiz oder eine Begründung ein NUL-Zeichen, antwortet die API mit 422
   `validation_error` statt mit 500. Der Dialog bittet dann, die Eingaben zu
   prüfen, statt einen späteren Versuch zu empfehlen.
+
+- **Keine E-Mail-Adresse mehr im Log bei Konto-Löschung und Datenexport
+  (EXAMCRAFT-304):** Nach einer Löschung stand die E-Mail-Adresse der
+  gelöschten Person im Log und im Ergebnis des Celery-Tasks, ebenso im Log bei
+  Datenexport, Löschantrag und Widerruf. Dort steht jetzt nur noch die User-ID.
+  Bereits geschriebene Logs bleiben unverändert.
 
 ## [1.24.0] - 2026-12-26
 

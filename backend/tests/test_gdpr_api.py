@@ -290,6 +290,25 @@ def test_cancel_deletion_returns_200(test_client, linked_gdpr_user):
     assert response.json()["success"] is True
 
 
+def test_gdpr_requests_log_the_user_id_instead_of_the_email(
+    test_client, linked_gdpr_user
+):
+    """Die Logs überdauern die Löschung des Kontos (EXAMCRAFT-304)."""
+    user_id, email = linked_gdpr_user.id, linked_gdpr_user.email
+    headers = _login_headers(test_client, email, "testpassword123")
+    with patch("api.gdpr.logger") as log:
+        for method, path in [
+            ("GET", "/api/v1/gdpr/export-data"),
+            ("POST", "/api/v1/gdpr/request-deletion"),
+            ("POST", "/api/v1/gdpr/cancel-deletion"),
+        ]:
+            log.reset_mock()
+            response = test_client.request(method, path, headers=headers)
+            assert response.status_code == 200
+            assert str(user_id) in log.info.call_args_list[0].args[0]
+            assert email not in repr(log.mock_calls)
+
+
 def test_cancel_deletion_without_pending_returns_400(test_client, gdpr_test_user):
     headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
 

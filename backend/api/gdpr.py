@@ -292,7 +292,7 @@ async def export_user_data(
     user_id = current_user.id
     zitadel_sub = current_user.zitadel_sub
     try:
-        logger.info(f"Data export requested by user: {current_user.email}")
+        logger.info(f"Data export requested by user: {user_id}")
 
         # Collect all user data
         user_data = {
@@ -438,7 +438,7 @@ async def request_account_deletion(
     """
     locale = get_request_locale(request, current_user)
     try:
-        logger.info(f"Account deletion requested by user: {current_user.email}")
+        logger.info(f"Account deletion requested by user: {current_user.id}")
 
         # Vor der Pending-Prüfung: auch ein Altantrag ohne ``zitadel_sub``
         # kann nicht ausgeführt werden und soll den eindeutigen Fehler sehen.
@@ -512,7 +512,7 @@ async def cancel_account_deletion(
     locale = get_request_locale(request, current_user)
     try:
         logger.info(
-            f"Account deletion cancellation requested by user: {current_user.email}"
+            f"Account deletion cancellation requested by user: {current_user.id}"
         )
 
         # Check if deletion is pending
