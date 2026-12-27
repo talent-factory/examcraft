@@ -221,9 +221,25 @@ def test_llm_subprocessors_document_the_actual_processing_path() -> None:
         assert "Landesspezifika" not in sp.location
     assert "keine EU-Inferenzoption" in anthropic.location
     assert "Fragencheck" in anthropic.purpose
-    assert "Chat-Nachrichten" in anthropic.purpose
-    assert "Musterlösung" in anthropic.purpose
     assert "LLM-Gateway" in fly.purpose
+
+
+def test_anthropic_purpose_lists_the_transmitted_question_fields() -> None:
+    """EXAMCRAFT-383: the list must match what AI editing and the question
+    check actually send: no topic and no chat history. The privacy policy
+    carries the same list in four languages (pinned in LegalPages.test.tsx).
+    """
+    content = get_compliance_content()
+    anthropic = next(sp for sp in content.subprocessors if "Anthropic" in sp.name)
+
+    assert (
+        "übermittelt werden Fragetyp, Schwierigkeit, Fragetext, "
+        "Antwortoptionen, Musterlösung und Erklärung, bei der KI-Bearbeitung "
+        "zusätzlich die Sprache der Frage und die jeweilige Anweisung der "
+        "Lehrperson (Schnellaktion oder Freitext) für den gewählten "
+        "Textblock, nicht aber der bisherige Chatverlauf)"
+    ) in anthropic.purpose
+    assert "Chat-Nachrichten" not in anthropic.purpose
 
 
 def test_every_subprocessor_documents_location_and_change_notice() -> None:

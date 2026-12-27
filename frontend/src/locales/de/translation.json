@@ -561,7 +561,7 @@
           },
           {
             "label": "KI-Bearbeitung und Fragencheck",
-            "description": "In der Fragen-Review: Fragetext, Antwortoptionen, Musterlösung, Erklärung und Thema der Frage sowie die Chat-Nachrichten der Sitzung. Nicht übermittelt werden Quellenauszüge, Generierungs-Metadaten und Angaben zu Autorin oder Prüfer. Der Chatverlauf und die Hinweise des Fragenchecks werden von ExamCraft nicht auf dem Server gespeichert, sondern nur im Browser gehalten; bei Anthropic gelten dessen Aufbewahrungsregeln. Die Ergebnisse sind Vorschläge und Hinweise; sie warnen nur, sperren nie und ersetzen die Genehmigung durch eine Lehrkraft nicht. Bitte geben Sie keine Personendaten ein."
+            "description": "In der Fragen-Review: Fragetyp, Schwierigkeit, Fragetext, Antwortoptionen, Musterlösung und Erklärung der Frage; bei der KI-Bearbeitung zusätzlich die Sprache der Frage und die jeweilige Anweisung der Lehrperson (Schnellaktion oder Freitext) für den gewählten Textblock, nicht aber der bisherige Chatverlauf. Nicht übermittelt werden Quellenauszüge, Generierungs-Metadaten und Angaben zu Autorin oder Prüfer. Der Chatverlauf und die Hinweise des Fragenchecks werden von ExamCraft nicht auf dem Server gespeichert, sondern nur im Browser gehalten; bei Anthropic gelten dessen Aufbewahrungsregeln. Die Ergebnisse sind Vorschläge und Hinweise; sie warnen nur, sperren nie und ersetzen die Genehmigung durch eine Lehrkraft nicht. Bitte geben Sie keine Personendaten ein."
           },
           {
             "label": "Dokumentenindexierung",

@@ -561,7 +561,7 @@
           },
           {
             "label": "Modifica assistita da IA e controllo delle domande",
-            "description": "Nella revisione delle domande: testo della domanda, opzioni di risposta, soluzione modello, spiegazione e argomento della domanda, nonché i messaggi della chat della sessione. Estratti di fonti, metadati di generazione e dati su autore o revisore non vengono trasmessi. La cronologia della chat e gli avvisi del controllo non vengono salvati sul server da ExamCraft, ma solo nel browser; presso il fornitore valgono le regole di conservazione di Anthropic. I risultati sono suggerimenti e avvisi; avvertono soltanto, non bloccano mai e non sostituiscono l'approvazione da parte di un docente. Si prega di non inserire dati personali."
+            "description": "Nella revisione delle domande: tipo di domanda, difficoltà, testo della domanda, opzioni di risposta, soluzione modello e spiegazione della domanda; per la modifica assistita da IA anche la lingua della domanda e la singola istruzione del docente (azione rapida o testo libero) per il blocco di testo selezionato, ma non la cronologia della chat. Estratti di fonti, metadati di generazione e dati su autore o revisore non vengono trasmessi. La cronologia della chat e gli avvisi del controllo non vengono salvati sul server da ExamCraft, ma solo nel browser; presso il fornitore valgono le regole di conservazione di Anthropic. I risultati sono suggerimenti e avvisi; avvertono soltanto, non bloccano mai e non sostituiscono l'approvazione da parte di un docente. Si prega di non inserire dati personali."
           },
           {
             "label": "Indicizzazione dei documenti",

@@ -154,6 +154,13 @@ and this project adheres to
   War die gelöschte Version die aktive, wird wie bisher keine andere aktiviert.
   Bereits zerfallene Reihen bleiben unverändert.
 
+- **Datenschutztexte zu KI-Bearbeitung und Fragencheck (EXAMCRAFT-383):** Die
+  Datenschutzerklärung (vier Sprachen) und die Subprozessoren-Liste nennen
+  jetzt genau die Angaben, die an das KI-Modell gehen: Fragetyp und
+  Schwierigkeit kommen hinzu, bei der KI-Bearbeitung auch die Sprache der
+  Frage und die jeweilige Anweisung. Thema und Chatverlauf wurden nie
+  übermittelt und sind gestrichen. Am Datenumfang ändert sich nichts.
+
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt

@@ -561,7 +561,7 @@
           },
           {
             "label": "AI editing and question check",
-            "description": "In question review: question text, answer options, model answer, explanation and topic of the question, plus the chat messages of the session. Source excerpts, generation metadata and details about author or reviewer are not transmitted. The chat history and the question-check notes are not stored on the server by ExamCraft and are kept in the browser only; Anthropic's retention rules apply at the provider. The results are suggestions and notes; they only warn, never block, and do not replace approval by a teacher. Please do not enter personal data."
+            "description": "In question review: question type, difficulty, question text, answer options, model answer and explanation of the question; for AI editing also the language of the question and the teacher's current instruction (quick action or free text) for the selected text block, but not the previous chat history. Source excerpts, generation metadata and details about author or reviewer are not transmitted. The chat history and the question-check notes are not stored on the server by ExamCraft and are kept in the browser only; Anthropic's retention rules apply at the provider. The results are suggestions and notes; they only warn, never block, and do not replace approval by a teacher. Please do not enter personal data."
           },
           {
             "label": "Document indexing",
