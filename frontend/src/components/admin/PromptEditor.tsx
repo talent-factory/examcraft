@@ -573,7 +573,8 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
             promptName={savedName}
             onBack={() => setShowVersions(false)}
             onActivated={(id) => {
-              if (id === promptId) setFormData((prev) => ({ ...prev, is_active: true }));
+              // Activating a version deactivates all others, including the open one.
+              setFormData((prev) => ({ ...prev, is_active: id === promptId }));
             }}
           />
         </Dialog>

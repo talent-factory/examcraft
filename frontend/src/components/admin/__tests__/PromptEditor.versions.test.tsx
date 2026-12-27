@@ -109,6 +109,25 @@ describe('PromptEditor version history (EXAMCRAFT-58)', () => {
     expect(promptsApi.toggleActive).toHaveBeenCalledWith('p2', true);
   });
 
+  it('shows the prompt as inactive after activating another version', async () => {
+    const older = { ...PROMPT, id: 'p1', version: 1, is_active: false };
+    (promptsApi.getVersionHistory as jest.Mock).mockResolvedValue([PROMPT, older]);
+    (promptsApi.toggleActive as jest.Mock).mockResolvedValue({ ...older, is_active: true });
+    renderEditor('p2');
+    const activeSwitch = await screen.findByLabelText('admin.promptEditor.activeLabel');
+    expect(activeSwitch).toBeChecked();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'admin.promptEditor.btnShowVersions' })
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'admin.promptVersionHistory.btnActivate' })
+    );
+
+    await waitFor(() => expect(activeSwitch).not.toBeChecked());
+    expect(promptsApi.toggleActive).toHaveBeenCalledWith('p1', true);
+  });
+
   it('disables the button when the prompt could not be loaded', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     (promptsApi.getPrompt as jest.Mock).mockRejectedValue(new Error('offline'));

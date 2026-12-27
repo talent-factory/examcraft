@@ -63,6 +63,13 @@ and this project adheres to
   Lehnt die API eine Anpassung ab, nennt der Dialog die Ursache und, wo
   möglich, das Kriterium, statt nur «Ungültige Kriterien-Überschreibung.».
 
+- **Nur noch eine aktive Prompt-Version (EXAMCRAFT-370):** Wer eine ältere
+  Version aktiviert oder eine Inhaltsänderung speichert, deaktiviert damit alle
+  anderen Versionen desselben Prompts. Bisher konnten mehrere aktiv bleiben,
+  und die Fragengenerierung verwendete unter Umständen die falsche. Ist eine
+  Version aktiv, die der Benutzer nicht bearbeiten darf, lehnt die API die
+  Änderung mit `prompts_active_version_not_editable` ab.
+
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt

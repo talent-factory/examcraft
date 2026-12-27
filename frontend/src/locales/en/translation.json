@@ -3731,6 +3731,7 @@
     "portfolio_template_visibility_system_forbidden": "Only superusers may create system-wide templates.",
     "portfolio_template_visibility_team_forbidden": "You are not a member of this organizational unit.",
     "prompts_access_denied": "You do not have access to this prompt.",
+    "prompts_active_version_not_editable": "Another version of this prompt is active and you are not allowed to edit it. Nothing was changed.",
     "prompts_bulk_too_many_files": "Too many files: {{count}}. At most {{max}} are allowed.",
     "prompts_bulk_upload_failed": "Failed to upload the prompts",
     "prompts_create_failed": "Failed to create the prompt",

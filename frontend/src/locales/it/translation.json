@@ -3731,6 +3731,7 @@
     "portfolio_template_visibility_system_forbidden": "Solo i superuser possono creare modelli validi per tutto il sistema.",
     "portfolio_template_visibility_team_forbidden": "Non sei membro di questa unità organizzativa.",
     "prompts_access_denied": "Accesso a questo prompt negato.",
+    "prompts_active_version_not_editable": "Un'altra versione di questo prompt è attiva e non hai il permesso di modificarla. Non è stato cambiato nulla.",
     "prompts_bulk_too_many_files": "Troppi file: {{count}}. Ne sono consentiti al massimo {{max}}.",
     "prompts_bulk_upload_failed": "Impossibile caricare i prompt",
     "prompts_create_failed": "Impossibile creare il prompt",

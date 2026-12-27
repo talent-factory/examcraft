@@ -51,6 +51,7 @@
  */
 export const PROMPTS_ERROR_CODES = [
   'prompts_access_denied',
+  'prompts_active_version_not_editable',
   'prompts_bulk_too_many_files',
   'prompts_bulk_upload_failed',
   'prompts_create_failed',
