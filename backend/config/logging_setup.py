@@ -55,6 +55,33 @@ def describe_without_message(exc: BaseException) -> str:
     return f"{type(exc).__name__} (SQLSTATE {sqlstate})\n{frames}"
 
 
+def describe_migration_failure(exc: BaseException) -> str:
+    """``describe_without_message()`` plus the message where it is harmless.
+
+    Harmless are Alembic's own errors (e.g. an unknown revision) and failed
+    connections: without a statement and an SQLSTATE the server has not
+    reported an error about any row. The statement alone is not enough: it is
+    also missing when a deferred constraint fails at COMMIT.
+    """
+    from alembic.util import CommandError
+    from sqlalchemy.exc import OperationalError
+
+    if isinstance(exc, CommandError):
+        reason = str(exc)
+    elif (
+        isinstance(exc, OperationalError)
+        and exc.statement is None
+        and getattr(exc.orig, "pgcode", None) is None
+    ):
+        reason = str(exc.orig)
+    else:
+        reason = (
+            "Message omitted, it can contain row values. "
+            "Run alembic upgrade head by hand to see it."
+        )
+    return f"{describe_without_message(exc)}{reason}"
+
+
 def configure_console_logging() -> None:
     """Print startup messages to stdout, and WARNING+ of all loggers unless a
     log forwarder is attached.

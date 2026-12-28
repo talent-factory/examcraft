@@ -9,7 +9,7 @@ from sqlalchemy import MetaData, create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 from dotenv import load_dotenv
 
-from config.logging_setup import describe_without_message
+from config.logging_setup import describe_migration_failure, describe_without_message
 
 load_dotenv()
 
@@ -313,10 +313,14 @@ def _run_migrations_or_create_all():
             # half-migrated schema and serve traffic. Re-raise so the deploy
             # pipeline reports the failure instead of producing an inconsistent
             # production state.
+            # uvicorn prints this exception to the container log. "from None"
+            # keeps the original one, with its message, out of that traceback
+            # (EXAMCRAFT-393).
             if auto_migrate:
                 raise RuntimeError(
-                    f"Alembic migration failed under AUTO_MIGRATE=true: {e}"
-                ) from e
+                    "Alembic migration failed under AUTO_MIGRATE=true: "
+                    f"{describe_migration_failure(e)}"
+                ) from None
             # ERROR: the log forwarder drops warnings (EXAMCRAFT-366)
             logger.error(
                 "The database schema may be inconsistent. Fix migrations before proceeding."

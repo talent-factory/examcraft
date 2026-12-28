@@ -150,6 +150,15 @@ nur noch Superuser und Personen mit `prompt:read_all`.
   Neustart. Scheitert eine solche Migration, steht das im Container-Log und in
   Specula, ohne den Text der Datenbankmeldung, der Personendaten enthalten kann.
 
+- **Keine Datenbankinhalte im Log nach einer fehlgeschlagenen Migration
+  (EXAMCRAFT-393):** Bricht der Start unter `AUTO_MIGRATE=true` oder in
+  `docker-entrypoint.sh` wegen einer Migration ab, nennt das Container-Log
+  Revision, Fehlertyp, SQLSTATE und Codestelle, aber nicht mehr den Text der
+  Datenbankmeldung. Er kann Zeilenwerte wie E-Mail-Adressen enthalten. Die
+  vollständige Meldung zeigt `alembic upgrade head`, von Hand ausgeführt.
+  Verbindungsfehler bleiben im Klartext. Bricht eine Migration absichtlich mit
+  einem Hinweis ab, steht dieser an der genannten Codestelle.
+
 - **Hilfe-Widget (EXAMCRAFT-59):** Die Daumen unter einer Antwort haben jetzt
   einen Namen für Screenreader. Der Fehler eines Hinweises bleibt nicht mehr
   stehen, wenn die nächste Seite einen anderen Hinweis zeigt, und «Nicht mehr
