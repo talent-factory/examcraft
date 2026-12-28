@@ -238,7 +238,7 @@ def test_a_waiting_writer_sees_the_success_the_task_commits(test_engine, monkeyp
     it. Needs separate, really committing connections, so it cleans up after
     itself instead of using the savepoint isolation of ``test_db``."""
     if test_engine.dialect.name != "postgresql":
-        pytest.skip("Row locks (FOR UPDATE) need PostgreSQL")
+        pytest.skip("Row locks (FOR UPDATE) need PostgreSQL (TF-964)")
     factory = sessionmaker(bind=test_engine)
     suffix = uuid.uuid4().hex[:8]
     task_id = f"lock-{suffix}"
