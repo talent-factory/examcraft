@@ -13,7 +13,11 @@ import { promptsApi } from '../../../api/promptsApi';
 import { AppError } from '../../../errors';
 
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'de' } }),
+  useTranslation: () => ({
+    t: (key: string, params?: { versions?: string }) =>
+      params?.versions ? `${key}: ${params.versions}` : key,
+    i18n: { language: 'de' },
+  }),
 }));
 
 jest.mock('../../../contexts/AuthContext', () => ({
@@ -39,6 +43,8 @@ jest.mock('../../../api/tagsApi', () => ({
   ...jest.requireActual('../../../api/tagsApi'),
   tagsApi: { listTags: jest.fn().mockResolvedValue([]), createTag: jest.fn() },
 }));
+
+const HINT = /admin\.promptActivation\.stillWider/;
 
 const PROMPT = {
   id: 'p2',
@@ -338,7 +344,7 @@ describe('PromptEditor version history (EXAMCRAFT-58)', () => {
         is_active: true,
         still_wider_versions: [{ id: 'p0', version: 9, visibility: 'institution' }],
       });
-      expect(await screen.findByText('admin.promptActivation.stillWider')).toBeInTheDocument();
+      expect(await screen.findByText(HINT)).toBeInTheDocument();
     });
 
     it.each([
@@ -355,6 +361,30 @@ describe('PromptEditor version history (EXAMCRAFT-58)', () => {
       );
     });
 
+    // EXAMCRAFT-396
+    it('names the active and newer versions after saving an inactive one', async () => {
+      const user = setupFakeTimers();
+      (promptsApi.getPrompt as jest.Mock).mockResolvedValue(older);
+      (promptsApi.updatePrompt as jest.Mock).mockResolvedValue({
+        ...older,
+        still_wider_versions: [
+          { id: 'p2', version: 2, visibility: 'institution' },
+          { id: 'p3', version: 3, visibility: 'team' },
+        ],
+      });
+      const onSave = jest.fn();
+      renderEditor('p1', onSave);
+      await screen.findByDisplayValue('Stored name');
+      await user.click(screen.getByRole('button', { name: 'admin.promptEditor.btnSave' }));
+
+      expect(await screen.findByText(HINT)).toHaveTextContent(
+        'v2 (admin.promptLibrary.visibilityInstitution), v3 (admin.promptLibrary.visibilityTeam)'
+      );
+      // Longer than the editor waits before it closes itself.
+      act(() => jest.advanceTimersByTime(5000));
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
     it('stays open after saving until the hint is closed', async () => {
       const user = setupFakeTimers();
       (promptsApi.updatePrompt as jest.Mock).mockResolvedValue({
@@ -369,7 +399,7 @@ describe('PromptEditor version history (EXAMCRAFT-58)', () => {
       const save = screen.getByRole('button', { name: 'admin.promptEditor.btnSave' });
       await user.click(save);
 
-      expect(await screen.findByText('admin.promptActivation.stillWider')).toBeInTheDocument();
+      expect(await screen.findByText(HINT)).toBeInTheDocument();
       expect(save).toBeDisabled();
       // Longer than the editor waits before it closes itself.
       act(() => jest.advanceTimersByTime(5000));

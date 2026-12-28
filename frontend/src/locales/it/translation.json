@@ -1698,7 +1698,7 @@
       "btnCancel": "Annulla",
       "btnKeep": "Solo attivare",
       "btnRestrict": "Attivare e limitare",
-      "stillWider": "Queste versioni possono ancora essere lette da più persone, perché non hai il permesso di limitarne la visibilità: {{versions}}",
+      "stillWider": "Queste versioni possono ancora essere lette da più persone. La loro visibilità non è stata modificata: {{versions}}",
       "btnClose": "Chiudi"
     },
     "promptVersionHistory": {

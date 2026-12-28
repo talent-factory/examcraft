@@ -133,6 +133,11 @@ nur noch Superuser und Personen mit `prompt:read_all`.
   nimmt dafür optional `wider_versions` an (`ask`, `restrict`, `keep`); ohne die
   Angabe bleibt das Verhalten gleich.
 
+- **Hinweis beim Speichern inaktiver Prompt-Versionen (EXAMCRAFT-396):** Der
+  Editor nennt neu auch dann alle Versionen, die mehr Personen lesen dürfen,
+  wenn die gespeicherte Version inaktiv ist, auch die aktive und neuere. Welche
+  Versionen beim Speichern eingeschränkt werden, bleibt gleich.
+
 - **Ungültige Prompt-ID (EXAMCRAFT-390):** Alle Prompt-Endpunkte antworten auf
   eine ID, die keine UUID ist, mit 404.
 

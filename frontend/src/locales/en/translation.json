@@ -1698,7 +1698,7 @@
       "btnCancel": "Cancel",
       "btnKeep": "Activate only",
       "btnRestrict": "Activate and restrict",
-      "stillWider": "More people can still read these versions, because you are not allowed to restrict their visibility: {{versions}}",
+      "stillWider": "More people can still read these versions. Their visibility was not changed: {{versions}}",
       "btnClose": "Close"
     },
     "promptVersionHistory": {

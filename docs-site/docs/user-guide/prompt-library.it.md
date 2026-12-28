@@ -83,8 +83,9 @@ La Libreria Prompt gestisce automaticamente tutte le versioni dei vostri Prompt.
 - Numeri versione automatici (v1, v2, v3...)
 - Una sola versione può essere attiva contemporaneamente
 - Le versioni precedenti rimangono conservate (illimitate)
-- Se limitate la visibilità, il salvataggio la applica anche alle versioni precedenti che potete modificare. Se passate a un altro team, questo non ottiene l'accesso alle versioni precedenti. Una visibilità più ampia vale solo per la versione salvata
-- Se dopo il salvataggio più persone possono ancora leggere un'altra versione, perché non avete il permesso di limitarne la visibilità, l'editor indica queste versioni
+- Se limitate la visibilità, il salvataggio la applica anche alle altre versioni che potete modificare. Se passate a un altro team, questo non ottiene l'accesso alle altre versioni. Una visibilità più ampia vale solo per la versione salvata
+- Se salvate una versione inattiva senza modificarne il contenuto o la descrizione, le altre versioni restano invariate finché un'altra versione è attiva. Se nessuna versione è attiva, vengono limitate solo le versioni con un numero inferiore
+- Se dopo il salvataggio più persone possono ancora leggere un'altra versione, l'editor indica queste versioni, comprese quella attiva e le versioni più recenti di quella salvata
 - Se qualcuno ha modificato il prompt da quando l'avete aperto, il salvataggio viene rifiutato. In tal caso aprite di nuovo il prompt
 
 ### Ritorno a versione precedente
