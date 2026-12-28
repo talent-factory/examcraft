@@ -43,10 +43,11 @@ WHERE role = 'system' AND content <> '';
 COMMIT;
 ```
 
-**Reihenfolge beim Update:** Die Migration `ex356_job_finished_at` ergänzt eine
-Spalte in `question_generation_jobs` und läuft auf demselben Weg. Der
-Celery-Worker dieser Version braucht die Spalte. Deshalb zuerst die API
-aktualisieren (sie führt die Migration aus), danach den Worker.
+**Reihenfolge beim Update:** Die Migrationen `ex356_job_finished_at` und
+`ex73_job_error_code` ergänzen je eine Spalte in `question_generation_jobs` und
+laufen auf demselben Weg. Der Celery-Worker dieser Version braucht beide
+Spalten. Deshalb zuerst die API aktualisieren (sie führt die Migrationen aus),
+danach den Worker.
 
 **Sichtbarkeit älterer Prompt-Versionen:** Die Migration
 `ex390_restrict_old_versions` läuft auf demselben Weg und lässt sich nicht
@@ -116,6 +117,13 @@ nur noch Superuser und Personen mit `prompt:read_all`.
   Fehlertext aus. Er ist entfernt; der Pfad antwortet mit 404.
 
 ### Fixed
+
+- **Grund einer fehlgeschlagenen Generierung bleibt erhalten (EXAMCRAFT-73):**
+  Der Fehlercode steht neu am Generierungsauftrag. Ist das Celery-Resultat
+  abgelaufen oder nicht erreichbar, nennt die API weiterhin den Grund, zum
+  Beispiel fehlenden Kontext in den gewählten Dokumenten. Für ältere Aufträge
+  bleibt die allgemeine Meldung. Die Liste «Laufende Generierungen» zeigt auch
+  abgebrochene Aufträge mit Fehlersymbol und Fehlertext.
 
 - **Prompt-Suche findet neue und geänderte Prompts (EXAMCRAFT-388):** Anlegen,
   Bearbeiten, Aktivieren, Hochladen, Speichern im KI-Assistenten und Löschen

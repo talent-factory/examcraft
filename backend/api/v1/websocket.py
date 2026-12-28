@@ -425,13 +425,14 @@ async def task_progress_websocket(websocket: WebSocket, task_id: str) -> None:
                     if state.db_status in TERMINAL_STATUSES:
                         # Failed or revoked in the DB (SUCCESS is handled above),
                         # but Celery has no entry: expired, or the watchdog could
-                        # not mirror the status.
+                        # not mirror the status. The row may know the reason.
+                        code = state.error.code if state.error else TASK_FAILED
                         msg = TaskStatusMessage(
                             task_id=task_id,
                             status=TaskStatus(state.db_status),
                             progress=0,
-                            error=t(TASK_FAILED, DEFAULT_LOCALE),
-                            error_code=TASK_FAILED,
+                            error=t(code, DEFAULT_LOCALE),
+                            error_code=code,
                         )
                         await websocket.send_json(msg.model_dump())
                         await websocket.close()

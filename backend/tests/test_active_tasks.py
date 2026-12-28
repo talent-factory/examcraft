@@ -70,6 +70,7 @@ def _make_job(
     job.topic = topic
     job.question_count = question_count
     job.user_id = user_id
+    job.error_code = None
     return job
 
 
@@ -528,7 +529,9 @@ class TestPhantomJobFiltering:
 
         assert response.status_code == 200
         assert response.json() == {"tasks": []}
-        mock_sync.assert_called_once_with("task-phantom", "FAILURE", retry=False)
+        mock_sync.assert_called_once_with(
+            "task-phantom", "FAILURE", error_code="rag_task_failed", retry=False
+        )
 
     @pytest.mark.parametrize("celery_state", ["SUCCESS", "FAILURE", "REVOKED"])
     def test_all_terminal_celery_states_excluded(
@@ -552,7 +555,10 @@ class TestPhantomJobFiltering:
         assert response.status_code == 200
         assert response.json()["tasks"] == []
         mock_sync.assert_called_once_with(
-            f"task-{celery_state.lower()}", celery_state, retry=False
+            f"task-{celery_state.lower()}",
+            celery_state,
+            error_code=None if celery_state == "SUCCESS" else "rag_task_failed",
+            retry=False,
         )
 
     def test_active_celery_states_still_returned(self, auth_client, mock_db):
@@ -676,8 +682,8 @@ class TestPhantomJobFiltering:
         task_ids = [t["task_id"] for t in response.json()["tasks"]]
         assert task_ids == ["active-1"]
         assert mock_sync.call_args_list == [
-            call("phantom-1", "FAILURE", retry=False),
-            call("phantom-2", "REVOKED", retry=False),
+            call("phantom-1", "FAILURE", error_code="rag_task_failed", retry=False),
+            call("phantom-2", "REVOKED", error_code="rag_task_failed", retry=False),
         ]
 
     def test_phantom_sync_never_blocks_on_retry_loop(self, auth_client, mock_db):

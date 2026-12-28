@@ -1264,7 +1264,8 @@ async def get_task_result(
     The status comes from Celery as long as a terminal state is stored
     there; otherwise from the DB. This prevents an expired result entry
     (``result_expires``) from reverting a finished job back to PENDING
-    in the UI.
+    in the UI. The same goes for the error code of a failed job
+    (EXAMCRAFT-73); it is None for rows without a stored code.
 
     Exception (TF-964): a job whose row says SUCCESS is finished, even if
     Celery says FAILURE/REVOKED (worker lost after the commit) or has

@@ -419,9 +419,7 @@ def test_generate_questions_task_records_failure_on_reject():
             pass
 
     # record_terminal MUST be called with FAILURE on the Reject path
-    mock_safe.assert_called_once()
-    args, _ = mock_safe.call_args
-    assert args[1] == "FAILURE"
+    mock_safe.assert_called_once_with(ANY, "FAILURE", error_code="rag_task_failed")
 
 
 def test_generate_questions_task_records_failure_on_model_unavailable():
@@ -2126,6 +2124,7 @@ def test_third_redelivery_without_questions_fails_job_and_rejects(tf964_job_sess
     job = _tf964_job(session)
     assert job.status == "FAILURE"
     assert job.finished_at is not None  # EXAMCRAFT-356
+    assert job.error_code == "rag_task_failed"  # EXAMCRAFT-73
     assert job.redelivery_count == 3
     assert _tf964_review_count(session) == 0
     _assert_marked_failure(mark)
@@ -2669,7 +2668,9 @@ def test_db_error_in_start_check_fails_the_job_on_the_last_retry(max_retries, re
     )
 
     if recorded:
-        mock_record.assert_called_once_with(ANY, "FAILURE")
+        mock_record.assert_called_once_with(
+            ANY, "FAILURE", error_code="rag_task_failed"
+        )
     else:
         mock_record.assert_not_called()
 
@@ -2687,7 +2688,7 @@ def test_invalid_request_data_fails_the_job():
     ):
         generate_questions_task.run({"topic": None}, "42")
 
-    mock_record.assert_called_once_with(ANY, "FAILURE")
+    mock_record.assert_called_once_with(ANY, "FAILURE", error_code="rag_task_failed")
 
 
 def test_parallel_revoke_is_not_overwritten_with_failure(tf964_job_session):

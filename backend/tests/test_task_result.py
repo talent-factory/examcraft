@@ -83,6 +83,7 @@ def _make_job(
     job.question_count = question_count
     job.generated_question_count = generated_question_count
     job.context_limited = context_limited
+    job.error_code = None
     # QuestionGenerationJob has no institution_id column; without this `del`
     # the mock would invent one, and enforce_resource_access' tenant check
     # would test against a value that doesn't exist in production.

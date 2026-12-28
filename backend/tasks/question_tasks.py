@@ -31,6 +31,7 @@ from services.generation_job_state import (
     set_terminal_status,
 )
 from services.question_version_service import create_question
+from services.rag_errors import TASK_FAILED, user_facing_task_error
 from services.structured_text import structured_to_markdown
 from tasks.document_tasks import ProgressTask, run_async
 
@@ -254,7 +255,7 @@ def _check_job_at_start(
         elif redelivered:
             job.redelivery_count += 1
             if job.redelivery_count >= _MAX_REDELIVERIES:
-                set_terminal_status(job, "FAILURE")
+                set_terminal_status(job, "FAILURE", error_code=TASK_FAILED)
                 db.commit()
                 logger.error(
                     "Generation job for task %s redelivered %d times without "
@@ -788,7 +789,7 @@ def generate_questions_task(
     set_span_tag("user_id", str(user_id))
 
     if RAGService is None:
-        record_terminal(self.request.id, "FAILURE")
+        record_terminal(self.request.id, "FAILURE", error_code=TASK_FAILED)
         _reject_generation(
             self.request.id,
             "Premium RAGService nicht verfügbar (Core-Deployment). Task wird nicht wiederholt.",
@@ -904,8 +905,12 @@ def generate_questions_task(
         IntegrityError,
         ValueError,
         ModelUnavailableError,  # TF-438: fail fast, no endless retry like TF-437
-    ):
-        record_terminal(self.request.id, "FAILURE")
+    ) as permanent_err:
+        record_terminal(
+            self.request.id,
+            "FAILURE",
+            error_code=user_facing_task_error(permanent_err).code,
+        )
         raise
     except Exception as generation_err:
         max_retries = self.retry_kwargs.get("max_retries", 0)
@@ -920,5 +925,9 @@ def generate_questions_task(
         )
         # Only mark as FAILURE on final retry attempt — autoretry_for may still retry
         if self.request.retries >= max_retries:
-            record_terminal(self.request.id, "FAILURE")
+            record_terminal(
+                self.request.id,
+                "FAILURE",
+                error_code=user_facing_task_error(generation_err).code,
+            )
         raise
