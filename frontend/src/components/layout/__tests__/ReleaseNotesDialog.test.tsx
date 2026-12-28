@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { ReleaseNotesDialog } from '../ReleaseNotesDialog';
@@ -135,6 +135,21 @@ describe('ReleaseNotesDialog', () => {
   // -------------------------------------------------------------------------
 
   describe('interaction', () => {
+    // Collapsed content leaves the DOM only after MUI's exit transition. On a stalled
+    // CI runner, waitFor's real 1000 ms limit can expire before React has rendered
+    // the result. With fake timers waitFor advances the clock itself and re-checks
+    // after each step, so a stall does not use up the limit.
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      act(() => {
+        jest.runOnlyPendingTimers();
+      });
+      jest.useRealTimers();
+    });
+
     it('expands an older release on click and shows its content', () => {
       renderDialog();
       fireEvent.click(screen.getByRole('button', { name: /1\.8\.4/ }));

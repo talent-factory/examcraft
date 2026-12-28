@@ -392,6 +392,21 @@ describe('Sidebar Component — item rendering', () => {
 });
 
 describe('Sidebar Component — version footer / release notes dialog (TF-802)', () => {
+  // The dialog leaves the DOM only after MUI's exit transition. On a stalled
+  // CI runner, waitFor's real 1000 ms limit can expire before React has rendered
+  // the result. With fake timers waitFor advances the clock itself and re-checks
+  // after each step, so a stall does not use up the limit.
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    jest.useRealTimers();
+  });
+
   // Review fix: the footer button's swap from an external <a> link to a
   // stateful dialog trigger had no coverage anywhere — ReleaseNotesDialog's
   // own tests render it directly with `open` passed as a prop, never
