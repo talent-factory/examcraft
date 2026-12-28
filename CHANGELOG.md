@@ -125,6 +125,11 @@ nur noch Superuser und Personen mit `prompt:read_all`.
 
 ### Fixed
 
+- **Portfolio-Bewertung mit ausführlichen Rahmenbedingungen (EXAMCRAFT-403):**
+  Die Bewertung bricht nicht mehr mit «Die Antwort der KI war zu lang» ab. Der
+  Denkaufwand des Modells ist neu begrenzt (`reasoning_effort: medium`), das
+  Limit steigt von 12'000 auf 14'000 Token pro Phase. Keine Migration.
+
 - **Grund einer fehlgeschlagenen Generierung bleibt erhalten (EXAMCRAFT-73):**
   Der Fehlercode steht neu am Generierungsauftrag. Ist das Celery-Resultat
   abgelaufen oder nicht erreichbar, nennt die API weiterhin den Grund, zum
