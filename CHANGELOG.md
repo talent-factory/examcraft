@@ -270,6 +270,12 @@ COMMIT;
   Bereits früher eingeschränkte Prompts werden erst beim nächsten Speichern
   nachgezogen.
 
+### CI
+
+- Die Workflows des internen Repositorys installieren dieselbe feste
+  uv-Version, und ein Ausfall von raw.githubusercontent.com allein bricht die
+  Installation dort nicht mehr ab (EXAMCRAFT-381).
+
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt
