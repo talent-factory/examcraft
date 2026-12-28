@@ -138,6 +138,16 @@ COMMIT;
   Dokumente. Ohne Auswahl werden wie bisher nur eigene Dokumente durchsucht.
   Ungültige Werte in `document_ids` ergeben eine verständliche Fehlermeldung.
 
+- **MCP-Tool `questions-generate` prüft `document_ids` und `question_count`
+  (EXAMCRAFT-376):** Ist `document_ids` keine Liste von Ganzzahlen, kommt eine
+  verständliche Fehlermeldung.
+  Bisher kam ein technischer Fehler, oder Werte wie `false` und `0` führten
+  ohne Hinweis zu einer Generierung aus allen eigenen Dokumenten. Ohne Auswahl
+  werden wie bisher die eigenen verarbeiteten Dokumente verwendet. Ist
+  `question_count` keine Ganzzahl ab 1, kommt die Fehlermeldung jetzt vor der
+  Kontingentprüfung. `null` gilt als nicht angegeben (5 Fragen); bisher kam ein
+  technischer Fehler. Werte über 20 werden wie bisher auf 20 begrenzt.
+
 - **Nur noch eine aktive Prompt-Version (EXAMCRAFT-370):** Wer eine ältere
   Version aktiviert oder eine Inhaltsänderung speichert, deaktiviert damit alle
   anderen Versionen desselben Prompts. Bisher konnten mehrere aktiv bleiben,
