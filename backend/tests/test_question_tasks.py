@@ -2477,7 +2477,7 @@ def test_failure_after_commit_on_last_retry_keeps_success(tf964_job_session):
 @pytest.fixture
 def memory_backend():
     """Celery's real result-backend code on a dict instead of Redis, for the
-    task as well as for ``AsyncResult``."""
+    task as well as for ``CeleryBackendAdapter``."""
     from celery.backends.cache import CacheBackend
 
     from celery_app import celery_app

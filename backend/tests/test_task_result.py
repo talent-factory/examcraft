@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 from main import app
 from services.rag_errors import NoContextError
 from services.translation_service import t
+from tests.generation_job_fakes import patch_celery_result
 
 # main.py still loads the core API modules via
 # importlib.spec_from_file_location, but since TF-660 under their canonical
@@ -127,7 +128,7 @@ class TestGetTaskResult:
         """The owner gets the full generation result."""
         _wire_job(mock_db, _make_job(status="SUCCESS"))
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "SUCCESS"
             mock_result.info = EXAM_RESULT
@@ -160,7 +161,7 @@ class TestGetTaskResult:
         # unreliable in the full suite (propagation/module-instance quirks,
         # see test_rag_competency_wiring.py for the same pattern).
         with (
-            patch("services.generation_job_state.AsyncResult") as mock_ar_cls,
+            patch_celery_result() as mock_ar_cls,
             patch.object(_job_state_logger, "error") as mock_error,
         ):
             mock_result = Mock()
@@ -200,7 +201,7 @@ class TestGetTaskResult:
         a parity test against the same mapping in the WebSocket recovery path."""
         _wire_job(mock_db, _make_job(status=state))
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = state
             mock_result.info = NoContextError("no context available for topic")
@@ -220,7 +221,7 @@ class TestGetTaskResult:
         running again and wait forever for progress."""
         _wire_job(mock_db, _make_job(status="SUCCESS"))
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "PENDING"  # Result entry already discarded
             mock_result.info = None
@@ -248,7 +249,7 @@ class TestGetTaskResult:
             ),
         )
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "SUCCESS"
             mock_result.info = EXAM_RESULT
@@ -276,7 +277,7 @@ class TestGetTaskResult:
             ),
         )
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "PENDING"  # Result entry already discarded
             mock_result.info = None
@@ -301,10 +302,7 @@ class TestGetTaskResult:
             ),
         )
 
-        with patch(
-            "services.generation_job_state.AsyncResult",
-            side_effect=Exception("Broker unreachable"),
-        ):
+        with patch_celery_result(side_effect=Exception("Broker unreachable")):
             response = auth_client.get("/api/v1/rag/tasks/task-1/result")
 
         data = response.json()
@@ -318,10 +316,7 @@ class TestGetTaskResult:
         bar can keep showing the task."""
         _wire_job(mock_db, _make_job(status="SUCCESS"))
 
-        with patch(
-            "services.generation_job_state.AsyncResult",
-            side_effect=Exception("Broker unreachable"),
-        ):
+        with patch_celery_result(side_effect=Exception("Broker unreachable")):
             response = auth_client.get("/api/v1/rag/tasks/task-1/result")
 
         assert response.status_code == 200
@@ -341,7 +336,7 @@ class TestGetTaskResult:
         """Foreign jobs are rejected (not a superuser)."""
         _wire_job(mock_db, _make_job(user_id=42))
 
-        with patch("services.generation_job_state.AsyncResult"):
+        with patch_celery_result():
             response = auth_client.get("/api/v1/rag/tasks/task-1/result")
 
         assert response.status_code == 403
@@ -378,7 +373,7 @@ class TestGetTaskResultSuperuser:
         _wire_job(mock_db, _make_job(user_id=42))
 
         with (
-            patch("services.generation_job_state.AsyncResult") as mock_ar_cls,
+            patch_celery_result() as mock_ar_cls,
             patch("services.audit_service.AuditService") as mock_audit,
         ):
             mock_result = Mock()

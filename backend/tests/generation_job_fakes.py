@@ -4,7 +4,10 @@ Lets tests put a task into any Celery state (including the ones Celery reports
 for a job that is already SUCCESS in the DB) without a Redis result backend.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any, Callable, Optional
+from unittest.mock import MagicMock, patch
 
 from services.generation_job_state import (
     CeleryKnown,
@@ -55,15 +58,28 @@ class InMemoryCelery:
 def job_state(celery_status: str = "PENDING", **overrides) -> JobState:
     """A ``JobState`` for tests of callers that patch ``read_state``."""
     fields = dict(
-        task_id="task",
-        status=celery_status,
-        db_status=None,
-        celery=CeleryKnown(state=celery_status),
-        celery_status=celery_status,
-        progress=None,
-        result=None,
-        error=None,
-        db_overrode_celery=False,
-        phantom=False,
+        task_id="task", db_status=None, celery=CeleryKnown(state=celery_status)
     )
     return JobState(**{**fields, **overrides})
+
+
+@contextmanager
+def patch_celery_result(**kwargs) -> Iterator[MagicMock]:
+    """Patch what Celery's result backend returns; the real adapter still runs.
+
+    Yields a mock called with the task id for every backend read. It returns an
+    object with ``state`` and ``info``, or raises like an unreachable backend.
+    ``kwargs`` configure the mock (``return_value``, ``side_effect``).
+    """
+    from celery_app import celery_app
+
+    lookup = MagicMock(**kwargs)
+
+    def get_task_meta(_backend, task_id: str) -> dict:
+        found = lookup(task_id)
+        return {"status": found.state, "result": found.info}
+
+    # On the class: Celery keeps one backend instance per thread, and the app
+    # under test reads in another thread than the test.
+    with patch.object(type(celery_app.backend), "get_task_meta", get_task_meta):
+        yield lookup

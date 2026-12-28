@@ -19,7 +19,7 @@ Verifies:
 import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -33,6 +33,7 @@ from api.rag_exams import (
 )
 from models.auth import Institution, User, UserStatus
 from models.question_generation_job import QuestionGenerationJob
+from tests.generation_job_fakes import patch_celery_result
 
 
 def _run(coro):
@@ -342,6 +343,6 @@ class TestDismiss:
 
         test_db.refresh(job)
         assert job.dismissed_at is None
-        with patch("services.generation_job_state.AsyncResult") as async_result:
+        with patch_celery_result() as async_result:
             async_result.return_value = Mock(state="PROGRESS", info={})
             assert stage.tid("tf736-running") in _listed_ids(test_db, stage.owner)

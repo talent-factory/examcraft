@@ -161,6 +161,10 @@ nur noch Superuser und Personen mit `prompt:read_all`.
   und Seiten mit einem `removeChild`-Fehler abstürzen lassen kann. Die
   Fehlerseite empfiehlt neu das Neuladen und bietet dafür einen Knopf an.
 
+- **Fortschritt springt am Ende nicht mehr auf 0 (EXAMCRAFT-105):** Endete eine
+  Generierung genau während einer Statusabfrage, zeigte die Oberfläche kurz 0 %.
+  Zustand und Fortschritt stammen jetzt aus derselben Abfrage.
+
 - **Fragengenerierung: wartende und verlorene Aufträge (EXAMCRAFT-356):** Ein
   Auftrag, der nach langer Wartezeit fertig wird oder nach 3 Stunden als
   verloren gilt, erscheint nach einem Neuladen wieder im Panel und lässt sich

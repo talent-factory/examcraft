@@ -22,12 +22,14 @@ from models.auth import Institution, User
 from models.question_generation_job import QuestionGenerationJob
 from services.generation_job_state import (
     IN_PROGRESS_STATES,
+    JobError,
     Progress,
     TERMINAL_STATUSES,
     CeleryBackendAdapter,
     CeleryKnown,
     CeleryUnknown,
     JobNotFoundError,
+    JobState,
     JobTerminalStatus,
     JobStatusUpdateError,
     Reconciliation,
@@ -38,7 +40,7 @@ from services.generation_job_state import (
     record_terminal,
     sync_phantom,
 )
-from tests.generation_job_fakes import InMemoryCelery
+from tests.generation_job_fakes import InMemoryCelery, job_state
 
 
 @pytest.fixture
@@ -235,6 +237,8 @@ def test_a_waiting_writer_sees_the_success_the_task_commits(test_engine, monkeyp
     the task holds the row, then finds the SUCCESS the task commits and keeps
     it. Needs separate, really committing connections, so it cleans up after
     itself instead of using the savepoint isolation of ``test_db``."""
+    if test_engine.dialect.name != "postgresql":
+        pytest.skip("Row locks (FOR UPDATE) need PostgreSQL")
     factory = sessionmaker(bind=test_engine)
     suffix = uuid.uuid4().hex[:8]
     task_id = f"lock-{suffix}"
@@ -555,33 +559,66 @@ def test_reconcile_keeps_success_the_task_committed_meanwhile(
 # --- Celery adapter ------------------------------------------------------------
 
 
-def test_adapter_reads_state_and_info():
-    result = MagicMock(state="PROGRESS", info={"progress": 40})
+@pytest.fixture
+def get_task_meta():
+    """The backend call of the adapter, on Celery's configured backend."""
+    from celery_app import celery_app
 
-    with patch("services.generation_job_state.AsyncResult", return_value=result):
-        reading = CeleryBackendAdapter().read("task-1")
+    with patch.object(celery_app.backend, "get_task_meta") as mock:
+        yield mock
+
+
+def test_adapter_reads_state_and_info_at_once(get_task_meta):
+    """The task finishes right after the read: a second read would pair
+    PROGRESS with the final result, and the progress would jump to 0."""
+    get_task_meta.side_effect = [
+        {"status": "PROGRESS", "result": {"progress": 40}},
+        {"status": "SUCCESS", "result": {"questions": []}},
+    ]
+
+    reading = CeleryBackendAdapter().read("task-1")
 
     assert reading == CeleryKnown(state="PROGRESS", info={"progress": 40})
+    get_task_meta.assert_called_once_with("task-1")
 
 
-def test_adapter_does_not_read_info_for_pending():
-    """PENDING has nothing to report; skip the second backend round trip."""
-    result = MagicMock(state="PENDING")
-    type(result).info = property(lambda self: pytest.fail("info read"))
+def test_adapter_reports_no_info_for_pending(get_task_meta):
+    get_task_meta.return_value = {"status": "PENDING", "result": {"stale": 1}}
 
-    with patch("services.generation_job_state.AsyncResult", return_value=result):
-        reading = CeleryBackendAdapter().read("task-1")
-
-    assert reading == CeleryKnown(state="PENDING")
+    assert CeleryBackendAdapter().read("task-1") == CeleryKnown(state="PENDING")
 
 
-def test_adapter_turns_backend_errors_into_unknown():
+def test_adapter_turns_backend_errors_into_unknown(get_task_meta):
     boom = ConnectionError("redis down")
+    get_task_meta.side_effect = boom
 
-    with patch("services.generation_job_state.AsyncResult", side_effect=boom):
-        reading = CeleryBackendAdapter().read("task-1")
+    assert CeleryBackendAdapter().read("task-1") == CeleryUnknown(cause=boom)
 
-    assert reading == CeleryUnknown(cause=boom)
+
+def test_adapter_reads_what_a_real_backend_stored():
+    """Celery's own storage code on a dict: the shape of the meta and the
+    decoded exception are Celery's, not a mock's."""
+    from celery.backends.cache import CacheBackend
+
+    from celery_app import celery_app
+
+    backend = CacheBackend(app=celery_app, url="memory://")
+    failed, running = f"meta-{uuid.uuid4().hex}", f"meta-{uuid.uuid4().hex}"
+    with patch.object(type(celery_app), "backend", backend):
+        backend.mark_as_failure(failed, ValueError("boom"))
+        backend.store_result(running, {"progress": 40}, "PROGRESS")
+        try:
+            failure = CeleryBackendAdapter().read(failed)
+            progress = CeleryBackendAdapter().read(running)
+            unknown = CeleryBackendAdapter().read(f"meta-{uuid.uuid4().hex}")
+        finally:
+            for task_id in (failed, running):
+                backend.delete(backend.get_key_for_task(task_id))
+
+    assert failure.state == "FAILURE"
+    assert isinstance(failure.info, ValueError)
+    assert progress == CeleryKnown(state="PROGRESS", info={"progress": 40})
+    assert unknown == CeleryKnown(state="PENDING")
 
 
 def test_adapter_turns_an_unavailable_celery_app_into_unknown():
@@ -606,6 +643,37 @@ def test_adapter_swallows_mirror_errors():
     with patch("celery_app.celery_app") as celery_app:
         celery_app.backend.mark_as_failure.side_effect = RuntimeError("redis down")
         CeleryBackendAdapter().mark_failed("task-1", RuntimeError("x"))  # no raise
+
+
+# --- JobState -------------------------------------------------------------------
+
+
+def test_job_state_accepts_no_derived_value():
+    """Contradictions such as phantom plus db_overrode_celery cannot be built."""
+    for name in ("status", "celery_status", "db_overrode_celery", "phantom"):
+        with pytest.raises(TypeError, match="unexpected keyword"):
+            JobState(
+                task_id="t",
+                db_status=None,
+                celery=CeleryKnown("FAILURE"),
+                **{name: "x"},
+            )
+
+
+@pytest.mark.parametrize("celery_state", ["SUCCESS", "PROGRESS", "PENDING"])
+def test_job_state_rejects_an_error_on_a_job_that_has_not_failed(celery_state):
+    with pytest.raises(ValueError):
+        job_state(celery_state, error=JobError("rag_task_failed", "x"))
+
+
+@pytest.mark.parametrize("celery_state", ["FAILURE", "REVOKED", "PROGRESS", "PENDING"])
+def test_job_state_rejects_a_result_on_a_job_without_success(celery_state):
+    with pytest.raises(ValueError):
+        job_state(celery_state, result={"questions": []})
+
+
+def test_job_state_allows_a_failed_job_without_a_known_reason():
+    assert job_state("PENDING", db_status="FAILURE").error is None
 
 
 # --- read_state ----------------------------------------------------------------
