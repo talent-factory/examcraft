@@ -1687,6 +1687,16 @@
       "failedLoad": "Errore nel caricamento del prompt",
       "failedSave": "Errore nel salvataggio"
     },
+    "promptActivation": {
+      "running": "Attivazione della versione",
+      "title": "Limitare anche le altre versioni?",
+      "text": "Altre versioni di questo prompt possono essere lette da più persone rispetto alla versione che stai attivando. Devono essere leggibili al massimo dalle stesse persone? Questo riguarda solo le versioni che hai il permesso di modificare.",
+      "btnCancel": "Annulla",
+      "btnKeep": "Solo attivare",
+      "btnRestrict": "Attivare e limitare",
+      "stillWider": "Queste versioni possono ancora essere lette da più persone, perché non hai il permesso di limitarne la visibilità: {{versions}}",
+      "btnClose": "Chiudi"
+    },
     "promptVersionHistory": {
       "btnBack": "Indietro",
       "title": "Cronologia versioni",
@@ -3793,6 +3803,7 @@
     "prompts_version_name_too_long": "Il nome del prompt è troppo lungo per il versionamento ({{length}} caratteri, al massimo {{max}}).",
     "prompts_versions_load_failed": "Impossibile caricare la cronologia delle versioni",
     "prompts_versions_not_found": "Nessuna versione trovata per il prompt '{{name}}'.",
+    "prompts_wider_versions_exist": "Altre versioni di questo prompt possono essere lette da più persone rispetto a questa. Non è stato cambiato nulla.",
     "questions_document_ids_invalid": "document_ids non valido: nessun valore intero valido.",
     "questions_has_approved_version_invalid": "Valore non valido per has_approved_version. Consentiti: true, false.",
     "questions_has_open_version_invalid": "Valore non valido per has_open_version. Consentiti: true, false.",

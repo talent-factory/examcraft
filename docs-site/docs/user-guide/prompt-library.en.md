@@ -83,7 +83,8 @@ The Prompt Library automatically manages all versions of your prompts.
 - Automatic version numbers (v1, v2, v3...)
 - Only one version can be active at a time
 - Old versions are retained (unlimited)
-- If you restrict the visibility, saving also applies it to the older versions that you may edit. that you may edit. If you switch to another team, that team does not gain access to the older versions. A wider visibility applies to the saved version only
+- If you restrict the visibility, saving also applies it to the older versions that you may edit. If you switch to another team, that team does not gain access to the older versions. A wider visibility applies to the saved version only
+- If more people can still read another version afterwards, because you may not restrict its visibility, the editor names these versions
 - If someone has changed the prompt since you opened it, your save is rejected. Open the prompt again in that case
 
 ### Revert to Earlier Version
@@ -94,6 +95,8 @@ The Prompt Library automatically manages all versions of your prompts.
 4. Confirm the rollback
 
 The older version is then active again for new question generations.
+
+If other versions can be read by more people than the version you activate, a dialog asks what to do: **Activate and restrict** also restricts the other versions, as far as you may edit them. **Activate only** leaves their visibility unchanged. If more people can still read a version after **Activate and restrict** because you may not restrict it, a hint names it.
 
 ## Semantic Search
 

@@ -25,12 +25,14 @@ import { ArrowBack, CheckCircle, Visibility, Restore } from '@mui/icons-material
 import { promptsApi, Prompt } from '../../api/promptsApi';
 import { translateError } from '../../errors';
 import MarkdownRenderer from '../MarkdownRenderer';
+import { usePromptActivation } from './usePromptActivation';
+import { WiderVersionsAlert } from './WiderVersionsAlert';
 
 interface PromptVersionHistoryProps {
   promptId: string;
   promptName: string;
   onBack?: () => void;
-  onActivated?: (promptId: string) => void;
+  onActivated?: (activated: Prompt) => void;
 }
 
 export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
@@ -44,6 +46,8 @@ export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [previewVersion, setPreviewVersion] = useState<Prompt | null>(null);
+  const [stillWider, setStillWider] = useState<Prompt['still_wider_versions']>();
+  const { activate, activationDialog } = usePromptActivation();
 
   const loadVersions = useCallback(async () => {
     try {
@@ -63,9 +67,12 @@ export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
   }, [loadVersions]);
 
   const handleActivate = async (version: Prompt) => {
+    setStillWider(undefined);
     try {
-      await promptsApi.toggleActive(version.id, true);
-      onActivated?.(version.id);
+      const activated = await activate(version.id);
+      if (!activated) return;
+      setStillWider(activated.still_wider_versions);
+      onActivated?.(activated);
       await loadVersions();
     } catch (err) {
       setError(translateError(err, t, 'admin.promptVersionHistory.failedActivate'));
@@ -116,6 +123,8 @@ export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
           {error}
         </Alert>
       )}
+
+      <WiderVersionsAlert versions={stillWider} onClose={() => setStillWider(undefined)} />
 
       {/* Versions Table */}
       <TableContainer component={Paper} elevation={2}>
@@ -201,6 +210,8 @@ export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
           </Typography>
         </Paper>
       )}
+
+      {activationDialog}
 
       {/* Preview Dialog */}
       <Dialog

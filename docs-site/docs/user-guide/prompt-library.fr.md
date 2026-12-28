@@ -83,7 +83,8 @@ La Bibliothèque de prompts gère automatiquement toutes les versions de vos pro
 - Numérotation des versions automatiques (v1, v2, v3...)
 - Une seule version peut être active à la fois
 - Les versions anciennes sont conservées (illimitées)
-- Si vous restreignez la visibilité, l'enregistrement l'applique aussi aux anciennes versions que vous pouvez modifier. que vous pouvez modifier. Si vous changez d'équipe, la nouvelle équipe n'obtient pas pour autant l'accès aux anciennes versions. Une visibilité élargie ne s'applique qu'à la version enregistrée
+- Si vous restreignez la visibilité, l'enregistrement l'applique aussi aux anciennes versions que vous pouvez modifier. Si vous changez d'équipe, la nouvelle équipe n'obtient pas pour autant l'accès aux anciennes versions. Une visibilité élargie ne s'applique qu'à la version enregistrée
+- Si, après l'enregistrement, plus de personnes peuvent encore lire une autre version, parce que vous n'avez pas le droit d'en restreindre la visibilité, l'éditeur indique ces versions
 - Si quelqu'un a modifié le prompt depuis que vous l'avez ouvert, votre enregistrement est refusé. Ouvrez alors le prompt à nouveau
 
 ### Revenir à une version antérieure
@@ -94,6 +95,8 @@ La Bibliothèque de prompts gère automatiquement toutes les versions de vos pro
 4. Confirmez le rollback
 
 La version plus ancienne est ensuite à nouveau active pour les nouvelles générations de questions.
+
+Si d'autres versions peuvent être lues par plus de personnes que la version que vous activez, une boîte de dialogue vous demande que faire: **Activer et restreindre** restreint aussi les autres versions, dans la mesure où vous pouvez les modifier. **Activer seulement** laisse leur visibilité inchangée. Si, après **Activer et restreindre**, plus de personnes peuvent encore lire une version parce que vous n'avez pas le droit de la restreindre, un message l'indique.
 
 ## Recherche sémantique
 

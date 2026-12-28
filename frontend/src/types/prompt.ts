@@ -47,6 +47,16 @@ export enum PromptVisibility {
 }
 
 /**
+ * EXAMCRAFT-390: version that more people may read than the saved or activated
+ * one. The caller may not be allowed to read it, so it has no name or content.
+ */
+export interface WiderPromptVersion {
+  id: string;
+  version: number;
+  visibility: PromptVisibility;
+}
+
+/**
  * Main Prompt Interface
  * Matches backend Prompt model
  */
@@ -78,6 +88,10 @@ export interface Prompt {
   can_edit?: boolean;
   /** EXAMCRAFT-387: state of the prompt when it was loaded; sent back on save. */
   revision?: string;
+  /** EXAMCRAFT-390: only in the response to saving or activating. */
+  still_wider_versions?: WiderPromptVersion[];
+  /** EXAMCRAFT-390: only in the response to activating. */
+  restricted_version_ids?: string[];
 }
 
 /**

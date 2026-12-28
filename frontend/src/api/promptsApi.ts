@@ -65,6 +65,12 @@ export interface PromptWritePayload {
 }
 
 /**
+ * EXAMCRAFT-390: what to do if other versions can be read by more people than
+ * the activated one. `ask` rejects with `prompts_wider_versions_exist`.
+ */
+export type WiderVersionsMode = 'ask' | 'restrict' | 'keep';
+
+/**
  * Run one prompts request, or refuse it (TF-772).
  *
  * Collects the two things every method below used to repeat: the Core-stub
@@ -144,9 +150,16 @@ class PromptsApiService {
     });
   }
 
-  async toggleActive(id: string, isActive: boolean): Promise<Prompt> {
+  async toggleActive(
+    id: string,
+    isActive: boolean,
+    widerVersions?: WiderVersionsMode
+  ): Promise<Prompt> {
     return guarded('prompts_toggle_active_failed', async () => {
-      const response = await apiClient.patch(`/api/v1/prompts/${id}/active`, { is_active: isActive });
+      const response = await apiClient.patch(`/api/v1/prompts/${id}/active`, {
+        is_active: isActive,
+        wider_versions: widerVersions,
+      });
       return response.data;
     });
   }

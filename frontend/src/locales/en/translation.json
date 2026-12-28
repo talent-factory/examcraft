@@ -1687,6 +1687,16 @@
       "failedLoad": "Error loading prompt",
       "failedSave": "Error saving"
     },
+    "promptActivation": {
+      "running": "Activating version",
+      "title": "Restrict the other versions too?",
+      "text": "Other versions of this prompt can be read by more people than the version you are activating. Should they be readable by the same people at most? This only affects versions you are allowed to edit.",
+      "btnCancel": "Cancel",
+      "btnKeep": "Activate only",
+      "btnRestrict": "Activate and restrict",
+      "stillWider": "More people can still read these versions, because you are not allowed to restrict their visibility: {{versions}}",
+      "btnClose": "Close"
+    },
     "promptVersionHistory": {
       "btnBack": "Back",
       "title": "Version History",
@@ -3793,6 +3803,7 @@
     "prompts_version_name_too_long": "The prompt name is too long for versioning ({{length}} characters, at most {{max}}).",
     "prompts_versions_load_failed": "Failed to load the version history",
     "prompts_versions_not_found": "No versions found for prompt '{{name}}'.",
+    "prompts_wider_versions_exist": "Other versions of this prompt can be read by more people than this one. Nothing was changed.",
     "questions_document_ids_invalid": "Invalid document_ids: no valid integer values.",
     "questions_has_approved_version_invalid": "Invalid value for has_approved_version. Allowed: true, false.",
     "questions_has_open_version_invalid": "Invalid value for has_open_version. Allowed: true, false.",

@@ -30,6 +30,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { UserRole } from '../../types/auth';
 import MarkdownRenderer from '../MarkdownRenderer';
 import { PromptVersionHistory } from './PromptVersionHistory';
+import { WiderVersionsAlert } from './WiderVersionsAlert';
 import TagAutocomplete from '../shared/TagAutocomplete';
 import { tagsApi, type Tag, type TagValue, isPendingTag } from '../../api/tagsApi';
 import { OrgUnitsService } from '../../services/orgUnitsService';
@@ -58,6 +59,24 @@ const toInitialTagValue = (t: string | { id?: number; name: string }): TagValue 
   if (typeof t.id === 'number') return toTagValue({ id: t.id, name: t.name });
   return { __pending: true as const, name: t.name };
 };
+
+/** Whether both states differ in nothing but the visibility (EXAMCRAFT-390). */
+const sameApartFromTier = (a: Prompt, b: Prompt) => {
+  const fields = (p: Prompt) => [
+    p.name, p.content, p.description, p.category, p.use_case,
+    (p.tags ?? []).map((tag) => tag.id).sort((x, y) => x - y),
+  ];
+  return JSON.stringify(fields(a)) === JSON.stringify(fields(b));
+};
+
+const tierOf = (p: Partial<Prompt>) => ({
+  visibility: p.visibility,
+  is_institution_default: !!p.is_institution_default,
+  org_unit_id: p.org_unit_id ?? null,
+});
+
+const sameTier = (a: Partial<Prompt>, b: Partial<Prompt>) =>
+  JSON.stringify(tierOf(a)) === JSON.stringify(tierOf(b));
 
 interface PromptEditorProps {
   promptId?: string;
@@ -94,10 +113,13 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
   const [success, setSuccess] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState(0);
   const [showVersions, setShowVersions] = useState(false);
-  // Heading of the version dialog; the name field may hold an unsaved edit.
-  const [savedName, setSavedName] = useState('');
-  // The form's switch may differ: it has no effect on an existing prompt.
-  const [savedIsActive, setSavedIsActive] = useState<boolean>();
+  // State of the prompt on the server, as far as known; the form may hold
+  // unsaved edits. Its active switch has no effect on an existing prompt.
+  const [stored, setStored] = useState<Prompt>();
+  // Saved: the editor closes itself, or waits until the user has read the hint
+  // about versions that more people can still read.
+  const [isSaved, setIsSaved] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   // TF-397: managed prompt-tags selected via the autocomplete (Tag | PendingTag).
   const [selectedTags, setSelectedTags] = useState<TagValue[]>([]);
 
@@ -138,8 +160,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
       setError(null);
       const data = await promptsApi.getPrompt(promptId);
       setFormData(data);
-      setSavedName(data.name);
-      setSavedIsActive(data.is_active);
+      setStored(data);
       setSelectedTags((data.tags ?? []).map(toTagValue));
     } catch (err: unknown) {
       setError(translateError(err, t, 'admin.promptEditor.failedLoad'));
@@ -164,6 +185,33 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
       }
     }
   }, [promptId, initialData]);
+
+  const handleActivated = async (activated: Prompt) => {
+    // Activating a version deactivates all others, including the open one.
+    const is_active = activated.id === promptId;
+    setFormData((prev) => ({ ...prev, is_active }));
+    setStored((prev) => prev && { ...prev, is_active });
+    if (!promptId || !stored || !activated.restricted_version_ids?.includes(promptId)) return;
+
+    // The open version was restricted too, so its revision has changed. If
+    // someone else changed it as well, keep the old one: saving must fail then.
+    setIsRefreshing(true);
+    try {
+      const current = await promptsApi.getPrompt(promptId);
+      if (!sameApartFromTier(current, stored)) return;
+      setFormData((prev) => ({
+        ...prev,
+        // An unsaved choice of the user stays.
+        ...(sameTier(prev, stored) ? tierOf(current) : {}),
+        revision: current.revision,
+      }));
+      setStored(current);
+    } catch (err: unknown) {
+      setError(translateError(err, t, 'admin.promptEditor.failedLoad'));
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   // TF-641: 'team' visibility requires a target Org-Unit.
   const isIncompleteTeamSelection =
@@ -208,16 +256,18 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
           org_unit_id: formData.org_unit_id,
           // Rejected with 409 if someone changed the prompt since it was loaded.
           expected_revision: formData.revision,
-          expected_is_active: savedIsActive,
+          expected_is_active: stored?.is_active,
         });
         const versionBumped = result.version > (formData.version ?? 1);
         setFormData(result);
-        setSavedIsActive(result.is_active);
+        setStored(result);
         setSelectedTags((result.tags ?? []).map(toTagValue));
         setSuccess(versionBumped
           ? t('admin.promptEditor.successVersionCreated', { version: result.version })
           : t('admin.promptEditor.successUpdated')
         );
+        setIsSaved(true);
+        if (result.still_wider_versions?.length) return;
       } else {
         await promptsApi.createPrompt({
           name: formData.name,
@@ -233,6 +283,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
           org_unit_id: formData.org_unit_id,
         });
         setSuccess(t('admin.promptEditor.successCreated'));
+        setIsSaved(true);
       }
 
       setTimeout(() => {
@@ -273,8 +324,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
             variant="contained"
             startIcon={saving ? <CircularProgress size={20} /> : <Save />}
             onClick={handleSave}
-            // After a successful save the editor closes itself.
-            disabled={saving || !!success || isIncompleteTeamSelection}
+            disabled={saving || isSaved || isRefreshing || isIncompleteTeamSelection}
           >
             {saving ? t('admin.promptEditor.btnSaving') : t('admin.promptEditor.btnSave')}
           </Button>
@@ -291,6 +341,17 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
         <Alert severity="success" sx={{ mb: 3 }} onClose={() => setSuccess(null)}>
           {success}
         </Alert>
+      )}
+
+      {isSaved && (
+        <WiderVersionsAlert
+          versions={stored?.still_wider_versions}
+          action={
+            <Button color="inherit" size="small" onClick={onSave}>
+              {t('admin.promptActivation.btnClose')}
+            </Button>
+          }
+        />
       )}
 
       <Grid container spacing={3}>
@@ -554,7 +615,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
                 variant="outlined"
                 fullWidth
                 onClick={() => setShowVersions(true)}
-                disabled={!savedName}
+                disabled={!stored || isSaved}
               >
                 {t('admin.promptEditor.btnShowVersions')}
               </Button>
@@ -578,13 +639,9 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
         >
           <PromptVersionHistory
             promptId={promptId}
-            promptName={savedName}
+            promptName={stored?.name ?? ''}
             onBack={() => setShowVersions(false)}
-            onActivated={(id) => {
-              // Activating a version deactivates all others, including the open one.
-              setFormData((prev) => ({ ...prev, is_active: id === promptId }));
-              setSavedIsActive(id === promptId);
-            }}
+            onActivated={handleActivated}
           />
         </Dialog>
       )}

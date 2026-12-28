@@ -1687,6 +1687,16 @@
       "failedLoad": "Fehler beim Laden des Prompts",
       "failedSave": "Fehler beim Speichern"
     },
+    "promptActivation": {
+      "running": "Version wird aktiviert",
+      "title": "Übrige Versionen auch einschränken?",
+      "text": "Andere Versionen dieses Prompts können mehr Personen lesen als die Version, die du aktivierst. Sollen sie höchstens für dieselben Personen lesbar sein? Das betrifft nur Versionen, die du bearbeiten darfst.",
+      "btnCancel": "Abbrechen",
+      "btnKeep": "Nur aktivieren",
+      "btnRestrict": "Aktivieren und einschränken",
+      "stillWider": "Diese Versionen können weiterhin mehr Personen lesen, weil du ihre Sichtbarkeit nicht einschränken darfst: {{versions}}",
+      "btnClose": "Schliessen"
+    },
     "promptVersionHistory": {
       "btnBack": "Zurück",
       "title": "Version History",
@@ -3793,6 +3803,7 @@
     "prompts_version_name_too_long": "Der Prompt-Name ist zu lang für die Versionierung ({{length}} Zeichen, höchstens {{max}}).",
     "prompts_versions_load_failed": "Versionsverlauf konnte nicht geladen werden",
     "prompts_versions_not_found": "Keine Versionen für Prompt '{{name}}' gefunden.",
+    "prompts_wider_versions_exist": "Andere Versionen dieses Prompts können mehr Personen lesen als diese. Es wurde nichts geändert.",
     "questions_document_ids_invalid": "Ungültige document_ids: keine gültigen ganzzahligen Werte.",
     "questions_has_approved_version_invalid": "Ungültiger Wert für has_approved_version. Erlaubt: true, false.",
     "questions_has_open_version_invalid": "Ungültiger Wert für has_open_version. Erlaubt: true, false.",

@@ -25,6 +25,8 @@ import { promptsApi, Prompt } from '../../api/promptsApi';
 import { translateError } from '../../errors';
 import { PromptVisibility } from '../../types/prompt';
 import type { TFunction } from 'i18next';
+import { usePromptActivation } from './usePromptActivation';
+import { WiderVersionsAlert } from './WiderVersionsAlert';
 
 /** TF-410/TF-641: small chip describing a prompt's visibility tier. */
 const renderVisibilityChip = (prompt: Prompt, t: TFunction) => {
@@ -94,6 +96,9 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all'); // all, active, inactive
 
+  const [stillWider, setStillWider] = useState<Prompt>();
+  const { activate, activationDialog } = usePromptActivation();
+
   const loadPrompts = useCallback(async () => {
     try {
       setLoading(true);
@@ -151,7 +156,14 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
     }
 
     try {
-      await promptsApi.toggleActive(id, !currentStatus);
+      setStillWider(undefined);
+      if (currentStatus) {
+        await promptsApi.toggleActive(id, false);
+      } else {
+        const activated = await activate(id);
+        if (!activated) return;
+        setStillWider(activated);
+      }
       await loadPrompts();
     } catch (err) {
       setError(translateError(err, t, 'admin.promptLibrary.failedToggle'));
@@ -266,6 +278,13 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
           {error}
         </Alert>
       )}
+
+      <WiderVersionsAlert
+        versions={stillWider?.still_wider_versions}
+        promptName={stillWider?.name}
+        onClose={() => setStillWider(undefined)}
+      />
+      {activationDialog}
 
       {/* Prompts Grid */}
       {!loading && !error && (

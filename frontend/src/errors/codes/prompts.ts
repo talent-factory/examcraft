@@ -110,4 +110,5 @@ export const PROMPTS_ERROR_CODES = [
   'prompts_version_name_too_long',
   'prompts_versions_load_failed',
   'prompts_versions_not_found',
+  'prompts_wider_versions_exist',
 ] as const;

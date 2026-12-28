@@ -48,6 +48,14 @@ Spalte in `question_generation_jobs` und läuft auf demselben Weg. Der
 Celery-Worker dieser Version braucht die Spalte. Deshalb zuerst die API
 aktualisieren (sie führt die Migration aus), danach den Worker.
 
+**Sichtbarkeit älterer Prompt-Versionen:** Die Migration
+`ex390_restrict_old_versions` läuft auf demselben Weg und lässt sich nicht
+rückgängig machen. Ist die aktive Version eines Prompts für weniger Personen
+lesbar als andere Versionen desselben Prompts, schränkt sie diese ein, auch bei
+anderen Besitzern. Die frühere Sichtbarkeit wird nicht gespeichert. Prompts ohne
+aktive Version bleiben unverändert. Private Versionen ohne Besitzer sehen danach
+nur noch Superuser und Personen mit `prompt:read_all`.
+
 ### Added
 
 - **Funktionsprüfung der Produktion (EXAMCRAFT-166):** `just verify-prod` prüft
@@ -108,6 +116,17 @@ aktualisieren (sie führt die Migration aus), danach den Worker.
   Fehlertext aus. Er ist entfernt; der Pfad antwortet mit 404.
 
 ### Fixed
+
+- **Ältere Prompt-Versionen (EXAMCRAFT-390):** Wer eine Version aktiviert, die
+  weniger Personen lesen dürfen als andere Versionen desselben Prompts, wird
+  gefragt, ob diese auch eingeschränkt werden sollen. Bleibt nach dem Speichern
+  oder Aktivieren eine Version für mehr Personen lesbar, weil man ihre
+  Sichtbarkeit nicht einschränken darf, nennt die Oberfläche sie. `PATCH /api/v1/prompts/{id}/active`
+  nimmt dafür optional `wider_versions` an (`ask`, `restrict`, `keep`); ohne die
+  Angabe bleibt das Verhalten gleich.
+
+- **Ungültige Prompt-ID (EXAMCRAFT-390):** Alle Prompt-Endpunkte antworten auf
+  eine ID, die keine UUID ist, mit 404.
 
 - **Browser-Übersetzung und Fehlerseite (EXAMCRAFT-183):** Die automatische
   Seitenübersetzung des Browsers ist abgeschaltet, weil sie Texte im DOM ersetzt
