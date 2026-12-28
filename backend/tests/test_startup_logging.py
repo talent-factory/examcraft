@@ -2,10 +2,11 @@
 
 They used to be ``print()`` calls. As log records they are only visible if the
 API process has a console handler and the startup loggers sit at INFO, also
-after Alembic's ``fileConfig()`` has replaced the root handlers.
+after migrations have run in the same process. Those must not remove the log
+forwarder from the root logger either (EXAMCRAFT-366).
 
 Each case runs in a fresh interpreter: under pytest the root logger already has
-handlers, and ``fileConfig()`` would change global logging state.
+handlers, and the setup would change global logging state.
 """
 
 import ast
@@ -48,6 +49,25 @@ cfg = Config("alembic.ini", output_buffer=io.StringIO())
 command.stamp(cfg, "head", sql=True)
 """
 
+# Stands in for the private specula-client package, which may be missing.
+_OBSERVABILITY = """
+import os
+os.environ.update(
+    OTEL_EXPORTER_ENDPOINT="http://collector.invalid", SPECULA_TEAM_API_KEY="x"
+)
+from config import observability
+forwarded = []
+class FakeSpeculaHandler(logging.Handler):
+    def __init__(self, **kwargs):
+        super().__init__()
+    def emit(self, record):
+        forwarded.append(self.format(record))
+observability.SpeculaLogHandler = FakeSpeculaHandler
+observability.init_tracing = lambda **kwargs: None
+observability.SPECULA_CLIENT_AVAILABLE = True
+observability.init_observability()
+"""
+
 
 def _run(code: str) -> str:
     result = subprocess.run(
@@ -74,11 +94,81 @@ def _run(code: str) -> str:
 def test_startup_messages_are_printed_exactly_once(between, router_warnings):
     output = _run(_SETUP + between + _LOG)
 
-    for name in ("main", "__main__", "utils.seed_prompts", "scripts.seed_rbac_data"):
+    for name in (
+        "main",
+        "__main__",
+        "utils.seed_prompts",
+        "scripts.seed_rbac_data",
+        "database",
+        "alembic.runtime.migration",
+    ):
         assert output.count(f"info from {name}") == 1, output
     assert output.count("warning from router") == router_warnings, output
     assert output.count("tagged") == router_warnings, output
     assert "library info" not in output
+
+
+def test_in_process_migration_keeps_log_forwarder():
+    """EXAMCRAFT-366: env.py must not replace the root handlers of the API."""
+    output = _run(
+        _SETUP
+        + _OBSERVABILITY
+        + _ALEMBIC
+        + _LOG
+        + """
+logging.getLogger("api.some_router").error("error from router")
+handlers = logging.getLogger().handlers
+print("forwarders:", sum(isinstance(h, FakeSpeculaHandler) for h in handlers))
+print("handlers:", len(handlers))
+print("forwarded:", forwarded)
+"""
+    )
+
+    assert "forwarders: 1\n" in output, output
+    assert "handlers: 2\n" in output, output
+    assert "forwarded: ['tagged', 'error from router']" in output, output
+    for name in ("main", "utils.seed_prompts", "alembic.runtime.migration"):
+        assert output.count(f"info from {name}") == 1, output
+    assert "warning from router" not in output
+
+
+def test_failed_migration_is_printed_and_forwarded_without_row_values():
+    """The API starts on a create_all schema: both outputs must report that."""
+    output = _run(
+        _SETUP
+        + _OBSERVABILITY
+        + """
+from unittest.mock import MagicMock
+os.environ.pop("AUTO_MIGRATE", None)
+import database, db_seed
+# assembled at runtime: tracebacks show source lines, which are harmless
+email = "@".join(["anna", "example.ch"])
+def fail(*args):
+    raise RuntimeError(f"[parameters: {email}]")
+database.engine = MagicMock()
+database.engine.connect.side_effect = fail
+database.Base = MagicMock()
+db_seed.seed_system_grading_schemes = fail
+database._run_migrations_or_create_all()
+assert database.Base.metadata.create_all.called
+print("=== forwarded")
+print("\\n".join(forwarded))
+"""
+    )
+
+    for channel in output.split("=== forwarded"):
+        assert channel.count("CRITICAL: Alembic migration failed") == 1, output
+        assert channel.count("schema may be inconsistent") == 1, output
+        assert channel.count("System-Seed übersprungen") == 1, output
+    assert "anna@example.ch" not in output
+
+
+def test_alembic_command_line_prints_its_messages():
+    output = _run(
+        "from alembic.config import main; main(['stamp', 'head', '--sql'])",
+    )
+
+    assert output.count("INFO  [alembic.runtime.migration] Generating") == 1, output
 
 
 def test_logger_of_main_prints_info():

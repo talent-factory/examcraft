@@ -13,16 +13,19 @@ import traceback
 
 # Loggers whose INFO messages report startup progress. The root logger stays at
 # WARNING on purpose: at INFO, libraries such as httpx would log every request
-# URL. The level is set per logger rather than through a handler per logger,
-# because Alembic's fileConfig() replaces the root handlers when migrations run
-# during startup: named levels survive that, and each record is still printed
-# exactly once by whichever console handler the root logger has.
-# "__main__" covers a direct ``python main.py``.
+# URL. The level is set per logger rather than through a handler per logger, so
+# that each record is printed exactly once, by the console handler of the root
+# logger. "__main__" covers a direct ``python main.py``.
+# "alembic.runtime.migration" reports migrations that run during startup; the
+# migrations themselves log through it too. alembic/env.py leaves the logging
+# setup of this process alone (EXAMCRAFT-366).
 STARTUP_LOGGERS = (
     "main",
     "__main__",
     "utils.seed_prompts",
     "scripts.seed_rbac_data",
+    "database",
+    "alembic.runtime.migration",
 )
 
 

@@ -96,6 +96,12 @@ COMMIT;
 
 ### Fixed
 
+- **Fehlermeldungen nach einer Migration beim Start (EXAMCRAFT-366):** Führt die
+  API beim Start selbst Migrationen aus, leitet sie Fehler danach weiterhin an
+  Specula weiter. Bisher entfernte Alembic den Log-Handler bis zum nächsten
+  Neustart. Scheitert eine solche Migration, steht das im Container-Log und in
+  Specula, ohne den Text der Datenbankmeldung, der Personendaten enthalten kann.
+
 - **Hilfe-Widget (EXAMCRAFT-59):** Die Daumen unter einer Antwort haben jetzt
   einen Namen für Screenreader. Der Fehler eines Hinweises bleibt nicht mehr
   stehen, wenn die nächste Seite einen anderen Hinweis zeigt, und «Nicht mehr

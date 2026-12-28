@@ -24,12 +24,14 @@ if database_url:
         "sqlalchemy.url", _normalize_db_url(database_url).replace("%", "%%")
     )
 
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
-# disable_existing_loggers=False: database._run_migrations_or_create_all()
-# runs stamp/upgrade inside the API process; the default would silence every
-# router and service logger created before startup for the process lifetime.
-if config.config_file_name is not None:
+# Apply the logging section of alembic.ini only for the alembic command line,
+# which is the only caller that sets cmd_opts. When
+# database._run_migrations_or_create_all() migrates inside the API process,
+# that process owns the logging setup: fileConfig() replaces the root handlers
+# and would remove the SpeculaLogHandler until the next restart (EXAMCRAFT-366).
+# disable_existing_loggers=False: the default would silence every logger that
+# was created before this point.
+if config.cmd_opts is not None and config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # add your model's MetaData object here
