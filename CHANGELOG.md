@@ -101,6 +101,11 @@ aktualisieren (sie führt die Migration aus), danach den Worker.
 
 ### Fixed
 
+- **Browser-Übersetzung und Fehlerseite (EXAMCRAFT-183):** Die automatische
+  Seitenübersetzung des Browsers ist abgeschaltet, weil sie Texte im DOM ersetzt
+  und Seiten mit einem `removeChild`-Fehler abstürzen lassen kann. Die
+  Fehlerseite empfiehlt neu das Neuladen und bietet dafür einen Knopf an.
+
 - **Fragengenerierung: wartende und verlorene Aufträge (EXAMCRAFT-356):** Ein
   Auftrag, der nach langer Wartezeit fertig wird oder nach 3 Stunden als
   verloren gilt, erscheint nach einem Neuladen wieder im Panel und lässt sich

@@ -2416,6 +2416,8 @@
     "errorBoundary": {
       "title": "An error occurred",
       "message": "Sorry, an unexpected error has occurred. We have been automatically notified and will fix the problem.",
+      "reloadHint": "Reloading the page usually helps. Unsaved input will be lost.",
+      "reload": "Reload page",
       "retry": "Try again",
       "home": "Go to Home",
       "support": "If the problem persists, please contact support."

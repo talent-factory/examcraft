@@ -2416,6 +2416,8 @@
     "errorBoundary": {
       "title": "Une erreur s'est produite",
       "message": "Désolé, une erreur inattendue s'est produite. Nous avons été automatiquement informés et allons résoudre le problème.",
+      "reloadHint": "Recharger la page suffit généralement. Les saisies non enregistrées seront perdues.",
+      "reload": "Recharger la page",
       "retry": "Réessayer",
       "home": "Aller à l'accueil",
       "support": "Si le problème persiste, contacte le support."

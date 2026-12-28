@@ -9,7 +9,7 @@
  */
 
 import React from 'react';
-import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
+import { AlertTriangle, RefreshCw, RotateCcw, Home } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { reportClientError } from '../utils/errorReporting';
 
@@ -24,6 +24,8 @@ interface ErrorFallbackProps {
 const FALLBACK_STRINGS = {
   title: 'An error occurred',
   message: 'An unexpected error occurred. We have been notified.',
+  reloadHint: 'Reloading the page usually helps. Unsaved input will be lost.',
+  reload: 'Reload page',
   retry: 'Try again',
   home: 'Go to home',
   support: 'If the problem persists, please contact support.',
@@ -37,6 +39,8 @@ function TranslatedErrorFallback(props: ErrorFallbackProps) {
       strings={{
         title: t('components.errorBoundary.title'),
         message: t('components.errorBoundary.message'),
+        reloadHint: t('components.errorBoundary.reloadHint'),
+        reload: t('components.errorBoundary.reload'),
         retry: t('components.errorBoundary.retry'),
         home: t('components.errorBoundary.home'),
         support: t('components.errorBoundary.support'),
@@ -54,7 +58,7 @@ function ErrorFallback(props: ErrorFallbackProps) {
 }
 
 function ErrorFallbackInner({ error, resetError, strings }: ErrorFallbackProps & { strings: typeof FALLBACK_STRINGS }) {
-  const { title, message, retry, home, support } = strings;
+  const { title, message, reloadHint, reload, retry, home, support } = strings;
 
   const isDevelopment = process.env.REACT_APP_ENVIRONMENT === 'development';
 
@@ -78,6 +82,9 @@ function ErrorFallbackInner({ error, resetError, strings }: ErrorFallbackProps &
           <p className="text-gray-600 mb-2">
             {message}
           </p>
+          <p className="text-gray-600">
+            {reloadHint}
+          </p>
 
           {/* Show error details in development */}
           {isDevelopment && (
@@ -90,12 +97,19 @@ function ErrorFallbackInner({ error, resetError, strings }: ErrorFallbackProps &
         </div>
 
         {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3">
           <button
-            onClick={resetError}
-            className="flex-1 flex items-center justify-center gap-2 bg-blue-600 text-white py-2 px-4 rounded hover:bg-blue-700 transition-colors"
+            onClick={() => window.location.reload()}
+            className="sm:basis-full flex items-center justify-center gap-2 bg-blue-600 text-white py-2 px-4 rounded hover:bg-blue-700 transition-colors"
           >
             <RefreshCw className="h-4 w-4" />
+            {reload}
+          </button>
+          <button
+            onClick={resetError}
+            className="flex-1 flex items-center justify-center gap-2 bg-gray-200 text-gray-700 py-2 px-4 rounded hover:bg-gray-300 transition-colors"
+          >
+            <RotateCcw className="h-4 w-4" />
             {retry}
           </button>
           <button

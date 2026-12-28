@@ -2416,6 +2416,8 @@
     "errorBoundary": {
       "title": "Si è verificato un errore",
       "message": "Spiacenti, si è verificato un errore imprevisto. Siamo stati automaticamente notificati e risolveremo il problema.",
+      "reloadHint": "Di solito basta ricaricare la pagina. I dati inseriti e non salvati andranno persi.",
+      "reload": "Ricarica la pagina",
       "retry": "Riprova",
       "home": "Vai alla home",
       "support": "Se il problema persiste, contatta il supporto."

@@ -2416,6 +2416,8 @@
     "errorBoundary": {
       "title": "Ein Fehler ist aufgetreten",
       "message": "Entschuldigung, es ist ein unerwarteter Fehler aufgetreten. Wir wurden automatisch benachrichtigt und werden das Problem beheben.",
+      "reloadHint": "Meist hilft es, die Seite neu zu laden. Nicht gespeicherte Eingaben gehen dabei verloren.",
+      "reload": "Seite neu laden",
       "retry": "Erneut versuchen",
       "home": "Zur Startseite",
       "support": "Wenn das Problem weiterhin besteht, kontaktiere bitte den Support."

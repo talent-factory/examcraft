@@ -6,6 +6,8 @@
  * Mockt react-i18next (t gibt den Key zurueck) analog zu den bestehenden
  * Component-Tests (siehe `DocumentLibrary.tags-menu.test.tsx`).
  */
+import fs from 'fs';
+import path from 'path';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -118,6 +120,49 @@ describe('AppErrorBoundary', () => {
     }
   });
 
+  it('laedt mit dem Reload-Button die Seite neu', () => {
+    render(
+      <AppErrorBoundary>
+        <FlakyChild />
+      </AppErrorBoundary>
+    );
+    expect(screen.getByText('components.errorBoundary.reloadHint')).toBeInTheDocument();
+    const original = window.location;
+    const reload = jest.fn();
+    Object.defineProperty(window, 'location', { configurable: true, value: { reload } });
+    try {
+      fireEvent.click(screen.getByText('components.errorBoundary.reload'));
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: original });
+    }
+  });
+
+  // EXAMCRAFT-183: browser translation wraps text nodes in <font>. React then
+  // fails in the commit phase, not while rendering.
+  it('faengt den removeChild-Fehler ab, den eine Browser-Uebersetzung ausloest', () => {
+    function Status({ processing }: { processing: boolean }) {
+      return <p data-testid="status">{processing && 'processing'}<span>file.pdf</span></p>;
+    }
+    const page = (processing: boolean) => (
+      <AppErrorBoundary>
+        <Status processing={processing} />
+      </AppErrorBoundary>
+    );
+    const { rerender } = render(page(true));
+    const textNode = screen.getByTestId('status').firstChild as ChildNode;
+    const font = document.createElement('font');
+    textNode.replaceWith(font);
+    font.appendChild(textNode);
+
+    rerender(page(false));
+
+    expect(screen.getByText('components.errorBoundary.reload')).toBeInTheDocument();
+    expect(screen.queryByTestId('status')).not.toBeInTheDocument();
+    expect(mockReportClientError).toHaveBeenCalledTimes(1);
+    expect(mockReportClientError.mock.calls[0][0].message).toContain('not a child of this node');
+  });
+
   it.each([
     [null, 'Non-Error thrown: null'],
     [undefined, 'Non-Error thrown: undefined'],
@@ -152,5 +197,16 @@ describe('AppErrorBoundary', () => {
     );
 
     expect(screen.getByText('components.errorBoundary.title')).toBeInTheDocument();
+  });
+});
+
+describe('public/index.html', () => {
+  it('schaltet die Browser-Uebersetzung fuer das ganze Dokument ab', () => {
+    const html = fs.readFileSync(path.resolve(__dirname, '../../../public/index.html'), 'utf8');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+
+    // On <html>, not on #root: MUI portals are children of <body>.
+    expect(doc.documentElement.getAttribute('translate')).toBe('no');
+    expect(doc.querySelector('meta[name="google"]')?.getAttribute('content')).toBe('notranslate');
   });
 });
