@@ -16,7 +16,7 @@ import pytest
 CORE_ROOT = Path(__file__).resolve().parents[2]
 if not (CORE_ROOT / "backend").is_dir():
     pytest.skip(
-        "Checkout without backend/ and docs-site/ (api container)",
+        "EXAMCRAFT-87: Checkout without backend/ and docs-site/ (api container)",
         allow_module_level=True,
     )
 

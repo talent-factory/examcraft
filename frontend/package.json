@@ -140,6 +140,8 @@
           "**/__tests__/**"
         ],
         "rules": {
+          "jest/no-disabled-tests": "error",
+          "jest/no-focused-tests": "error",
           "testing-library/no-node-access": "warn"
         }
       }

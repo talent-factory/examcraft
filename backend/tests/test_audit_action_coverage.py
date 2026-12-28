@@ -191,7 +191,7 @@ def _require_sibling_tiers() -> None:
     )
     if os.environ.get("I18N_REQUIRE_ALL_TIERS"):
         pytest.fail(f"I18N_REQUIRE_ALL_TIERS is set, but {reason}")
-    pytest.skip(reason)
+    pytest.skip(f"EXAMCRAFT-345: {reason}")
 
 
 def test_every_audit_action_is_reachable_or_reserved():

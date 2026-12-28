@@ -153,7 +153,7 @@ describe('i18n hardcoded-string ratchet', () => {
   ];
 
   for (const { label, root, min } of SANITY_ROOTS) {
-    // Skip (not fail) when the tier root is absent: the public mirror ships
+    // TF-671: Skip (not fail) when the tier root is absent: the public mirror ships
     // core/ only (git subtree split --prefix=core), so a missing premium/ or
     // enterprise/ root is a Core-only checkout, not a broken scan.
     (fs.existsSync(root) ? it : it.skip)(`scannt überhaupt Dateien (sanity check): ${label}`, () => {

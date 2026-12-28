@@ -48,7 +48,9 @@ def _frontend_codes() -> set[str]:
     return set(CODE_PATTERN.findall(block.group(1)))
 
 
-@pytest.mark.skipif(not PREMIUM_BACKEND.is_dir(), reason="core/-Mirror: premium/ fehlt")
+@pytest.mark.skipif(
+    not PREMIUM_BACKEND.is_dir(), reason="TF-987: core/-Mirror ohne premium/"
+)
 def test_portfolio_jobcodes_backend_und_frontend_gleich():
     backend = _backend_codes()
     frontend = _frontend_codes()

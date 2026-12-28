@@ -43,7 +43,7 @@ LOCALES_DIR = CORE_ROOT / "backend" / "locales"
 if not LOCALES_DIR.is_dir():
     # Im api-Container liegt nur das Backend, direkt unter /app.
     pytest.skip(
-        "Checkout ohne backend/ und frontend/ (api-Container)",
+        "EXAMCRAFT-345: Checkout ohne backend/ und frontend/ (api-Container)",
         allow_module_level=True,
     )
 TIER_ROOTS = {

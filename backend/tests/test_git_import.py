@@ -120,7 +120,7 @@ def _make_repo(path: Path, files: dict[str, bytes], symlink: bool = False):
     git("commit", "-q", "-m", "x")
 
 
-@pytest.mark.skipif(not HAS_GIT, reason="git not installed")
+@pytest.mark.skipif(not HAS_GIT, reason="EXAMCRAFT-274: git not installed")
 def test_list_tree_reads_objects_and_preselects(tmp_path):
     repo = tmp_path / "r"
     _make_repo(
@@ -142,7 +142,7 @@ def test_list_tree_reads_objects_and_preselects(tmp_path):
     assert by["README.md"].size == 2
 
 
-@pytest.mark.skipif(not HAS_GIT, reason="git not installed")
+@pytest.mark.skipif(not HAS_GIT, reason="EXAMCRAFT-274: git not installed")
 def test_list_tree_too_many_files(tmp_path):
     repo = tmp_path / "r"
     _make_repo(repo, {"a": b"", "b": b"", "c": b""})
@@ -151,7 +151,7 @@ def test_list_tree_too_many_files(tmp_path):
     assert exc.value.code == "documents_git_too_many_files"
 
 
-@pytest.mark.skipif(not HAS_GIT, reason="git not installed")
+@pytest.mark.skipif(not HAS_GIT, reason="EXAMCRAFT-274: git not installed")
 def test_list_tree_empty_repo_is_empty(tmp_path):
     repo = tmp_path / "r"
     repo.mkdir()

@@ -97,7 +97,7 @@ test('capture documentation screenshots', async () => {
   // Run manually against the seeded stack via CAPTURE_DOCS=1 (see file header).
   test.skip(
     !process.env.CAPTURE_DOCS,
-    'Screenshot-Generator — nur manuell via CAPTURE_DOCS=1 ausführen (siehe Datei-Header).',
+    'TF-341: Screenshot-Generator — nur manuell via CAPTURE_DOCS=1 ausführen (siehe Datei-Header).',
   );
   const browser = await chromium.launch({ headless: false });
   const context = await browser.newContext({

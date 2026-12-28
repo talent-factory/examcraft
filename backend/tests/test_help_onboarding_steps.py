@@ -68,7 +68,7 @@ def translations():
     for locale in ("de", "en"):
         path = LOCALES_DIR / locale / "translation.json"
         if not path.exists():  # pragma: no cover - only on a broken checkout
-            pytest.skip(f"translation file not found at {path}")
+            pytest.skip(f"TF-625: translation file not found at {path}")
         result[locale] = json.loads(path.read_text(encoding="utf-8"))
     return result
 
@@ -76,7 +76,7 @@ def translations():
 @pytest.fixture(scope="module")
 def steps_data():
     if not STEPS_FILE.exists():  # pragma: no cover - only on a broken checkout
-        pytest.skip(f"steps file not found at {STEPS_FILE}")
+        pytest.skip(f"TF-625: steps file not found at {STEPS_FILE}")
     return json.loads(STEPS_FILE.read_text(encoding="utf-8"))
 
 

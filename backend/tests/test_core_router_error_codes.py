@@ -1454,7 +1454,7 @@ def test_backend_codes_sind_im_frontend_registriert() -> None:
 
     root = _frontend_root()
     if root is None:
-        pytest.skip("Kein Frontend im Baum (core/-Mirror) — nichts zu prüfen.")
+        pytest.skip("TF-773: Kein Frontend im Baum (core/-Mirror) — nichts zu prüfen.")
     registriert = _frontend_accept_list(root)
     assert len(registriert) > 200, (
         f"Nur {len(registriert)} Frontend-Codes gefunden — der Scan greift "
@@ -1496,7 +1496,7 @@ def test_registrierte_codes_haben_einen_frontend_text() -> None:
 
     root = _frontend_root()
     if root is None:
-        pytest.skip("Kein Frontend im Baum (core/-Mirror) — nichts zu prüfen.")
+        pytest.skip("TF-773: Kein Frontend im Baum (core/-Mirror) — nichts zu prüfen.")
     for lang in ("de", "en", "fr", "it"):
         doc = json.loads(
             (root / "locales" / lang / "translation.json").read_text(encoding="utf-8")

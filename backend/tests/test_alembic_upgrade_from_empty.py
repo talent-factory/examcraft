@@ -311,7 +311,8 @@ def test_head_migration_downgrade_restores_previous_schema(empty_db_url):
     previous = scripts.get_revision(head).down_revision
     if not isinstance(previous, str):
         pytest.skip(
-            "head is a merge migration: `downgrade -1` is ambiguous for alembic"
+            "EXAMCRAFT-281: head is a merge migration, `downgrade -1` is ambiguous "
+            "for alembic"
         )
 
     engine = create_engine(empty_db_url)
