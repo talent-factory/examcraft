@@ -60,7 +60,7 @@ describe('Legal pages', () => {
   });
 
   describe('LLM data flow section (TF-766)', () => {
-    it('renders the section heading, all five function entries, and the surrounding explanatory text', () => {
+    it('renders the section heading, all six function entries, and the surrounding explanatory text', () => {
       renderWithRouter(<PrivacyPage />);
       expect(
         screen.getByRole('heading', { name: /Übermittlung von Inhalten an KI-Modelle/i })
@@ -73,6 +73,7 @@ describe('Legal pages', () => {
       expect(screen.getByText(/Hilfe-Chat:/i)).toBeInTheDocument();
       expect(screen.getByText(/Automatische Bewertung:/i)).toBeInTheDocument();
       expect(screen.getByText(/Dokumentenindexierung:/i)).toBeInTheDocument();
+      expect(screen.getByText(/Prompt-Suche \(Premium\):/i)).toBeInTheDocument();
       expect(screen.getByText(/dokumentengestützte Chat-Assistent/i)).toBeInTheDocument();
       expect(screen.getByText(/Nicht übermittelt werden:/i)).toBeInTheDocument();
       expect(screen.getByText(/Ob die Daten die EU verlassen/i)).toBeInTheDocument();
@@ -82,7 +83,7 @@ describe('Legal pages', () => {
       renderWithRouter(<PrivacyPage />);
       const section = screen.getByTestId('ai-data-flows-section');
       const items = within(section).getAllByRole('listitem');
-      expect(items).toHaveLength(5);
+      expect(items).toHaveLength(6);
       expect(within(section).getByText(/KI-Bearbeitung und Fragencheck:/)).toBeInTheDocument();
     });
 
@@ -119,7 +120,7 @@ describe('Legal pages', () => {
         expect(() => renderWithRouter(<PrivacyPage />)).not.toThrow();
         const section = screen.getByTestId('ai-data-flows-section');
         const items = within(section).getAllByRole('listitem');
-        expect(items).toHaveLength(5);
+        expect(items).toHaveLength(6);
         expect(
           within(section).getByText(
             new RegExp(`^${AI_EDIT_LABELS[locale]}:`)

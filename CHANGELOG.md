@@ -117,6 +117,14 @@ nur noch Superuser und Personen mit `prompt:read_all`.
 
 ### Fixed
 
+- **Prompt-Suche findet neue und geänderte Prompts (EXAMCRAFT-388):** Anlegen,
+  Bearbeiten, Aktivieren, Hochladen, Speichern im KI-Assistenten und Löschen
+  führen den Suchindex im Hintergrund nach. Bisher fand die semantische Suche nur
+  vorinstallierte Prompts, und nach einer Inhaltsänderung auch diese nicht mehr.
+  Dafür gehen neu auch die Texte selbst geschriebener Prompts an das
+  Embedding-Modell; die Datenschutzerklärung nennt das. Neue Einträge im Index
+  enthalten keinen Textauszug mehr. Bestehende Prompts erfasst ein Abgleich, der
+  von Hand zu starten ist, sobald API und Celery-Worker aktualisiert sind.
 - **Ältere Prompt-Versionen (EXAMCRAFT-390):** Wer eine Version aktiviert, die
   weniger Personen lesen dürfen als andere Versionen desselben Prompts, wird
   gefragt, ob diese auch eingeschränkt werden sollen. Bleibt nach dem Speichern

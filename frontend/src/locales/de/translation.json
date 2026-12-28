@@ -566,6 +566,10 @@
           {
             "label": "Dokumentenindexierung",
             "description": "Beim Hochladen eines Dokuments wird dessen Inhalt in Textabschnitte zerlegt und zur Volltextsuche (RAG) an ein Embedding-Modell gesendet — unabhängig davon, ob später eine Frage dazu generiert wird."
+          },
+          {
+            "label": "Prompt-Suche (Premium)",
+            "description": "Name, Beschreibung, Kategorie, Anwendungsfall, Tags und Inhalt aktiver Prompts werden an ein Embedding-Modell gesendet, auch bei privaten Prompts. Das geschieht beim Speichern, beim Aktivieren und beim Abgleich des Suchindex. Bei einer Suche wird Ihre Suchanfrage gesendet. Im Suchindex liegen nur der berechnete Vektor und technische Metadaten, kein Text. Der Eintrag wird entfernt, wenn der Prompt deaktiviert oder gelöscht wird, bei privaten Prompts auch bei der Löschung des Benutzerkontos. Bitte geben Sie keine Personendaten ein."
           }
         ],
         "premiumNote": "Bei Institutionen mit Premium-Funktionen kommen ausserdem der dokumentengestützte Chat-Assistent und der Prompt-Assistent hinzu, die nach demselben Prinzip Inhalte an das LLM-Gateway übermitteln.",

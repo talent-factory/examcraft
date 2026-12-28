@@ -566,6 +566,10 @@
           {
             "label": "Indexation des documents",
             "description": "Lors du téléversement d'un document, son contenu est découpé en extraits de texte et envoyé à un modèle d'embedding pour la recherche en texte intégral (RAG) — indépendamment de la génération ultérieure d'une question à ce sujet."
+          },
+          {
+            "label": "Recherche de prompts (Premium)",
+            "description": "Le nom, la description, la catégorie, le cas d'utilisation, les tags et le contenu des prompts actifs sont envoyés à un modèle d'embedding, y compris pour les prompts privés. Cela se produit lors de l'enregistrement, de l'activation et de la synchronisation de l'index de recherche. Lors d'une recherche, votre requête est envoyée. L'index de recherche ne contient que le vecteur calculé et des métadonnées techniques, aucun texte. L'entrée est supprimée lorsque le prompt est désactivé ou supprimé et, pour les prompts privés, également lors de la suppression du compte utilisateur. Veuillez ne pas saisir de données personnelles."
           }
         ],
         "premiumNote": "Pour les établissements disposant des fonctions Premium, l'assistant de chat basé sur les documents et l'assistant de création de prompts s'y ajoutent et transmettent des contenus à la passerelle LLM selon le même principe.",

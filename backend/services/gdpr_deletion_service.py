@@ -40,7 +40,7 @@ Platzhalter wird übersprungen.
 
 Prompt-Vektoren (EXAMCRAFT-299): Private Prompts (Tier ``private``) sind nach
 der Löschung für niemanden mehr lesbar (``user_id`` -> NULL); ihre Vektoren in
-Qdrant tragen Name und Textauszug. Sie werden wie die Dokument-Chunks
+Qdrant sind aus dem Prompt-Text berechnet. Sie werden wie die Dokument-Chunks
 vorgemerkt (``pending_prompt_vector_deletions``) und nach dem Commit entfernt.
 Prompts der Tiers team/institution/institution_default sind geteilte Inhalte
 der Organisation und bleiben (anonymisiert) samt Vektor bestehen.

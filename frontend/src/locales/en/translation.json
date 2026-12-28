@@ -566,6 +566,10 @@
           {
             "label": "Document indexing",
             "description": "When a document is uploaded, its content is split into text chunks and sent to an embedding model for full-text search (RAG) — independent of whether a question is later generated from it."
+          },
+          {
+            "label": "Prompt search (Premium)",
+            "description": "The name, description, category, use case, tags and content of active prompts are sent to an embedding model, including for private prompts. This happens when a prompt is saved or activated and when the search index is reconciled. When you search, your search query is sent. The search index contains only the calculated vector and technical metadata, no text. The entry is removed when the prompt is deactivated or deleted and, for private prompts, also when the user account is deleted. Please do not enter any personal data."
           }
         ],
         "premiumNote": "Institutions with Premium features also use the document-based chat assistant and the prompt wizard, which transmit content to the LLM gateway following the same principle.",

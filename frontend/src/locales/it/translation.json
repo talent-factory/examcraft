@@ -566,6 +566,10 @@
           {
             "label": "Indicizzazione dei documenti",
             "description": "Al momento del caricamento di un documento, il suo contenuto viene suddiviso in blocchi di testo e inviato a un modello di embedding per la ricerca full-text (RAG), indipendentemente dal fatto che in seguito venga generata una domanda a riguardo."
+          },
+          {
+            "label": "Ricerca dei prompt (Premium)",
+            "description": "Nome, descrizione, categoria, caso d'uso, tag e contenuto dei prompt attivi vengono inviati a un modello di embedding, anche per i prompt privati. Ciò avviene al salvataggio, all'attivazione e durante l'allineamento dell'indice di ricerca. Quando si effettua una ricerca, viene inviata la richiesta di ricerca. L'indice di ricerca contiene solo il vettore calcolato e metadati tecnici, nessun testo. La voce viene rimossa quando il prompt viene disattivato o eliminato e, per i prompt privati, anche quando viene eliminato l'account utente. Si prega di non inserire dati personali."
           }
         ],
         "premiumNote": "Per le istituzioni con funzioni Premium si aggiungono anche l'assistente chat basato sui documenti e l'assistente per i prompt, che trasmettono contenuti al gateway LLM secondo lo stesso principio.",
