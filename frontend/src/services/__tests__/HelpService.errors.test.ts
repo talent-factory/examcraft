@@ -68,6 +68,17 @@ describe('HelpService wirft AppError statt englischer Texte', () => {
     expect(err.status).toBeUndefined();
   });
 
+  it('dismissHint wertet eine leere 204-Antwort als Erfolg (EXAMCRAFT-374)', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 204,
+      // Wie im Browser: ein leerer Body ist kein gültiges JSON.
+      json: async () => JSON.parse(''),
+    }) as unknown as typeof fetch;
+
+    await expect(helpService.dismissHint(7)).resolves.toBeUndefined();
+  });
+
   it('jede der neun Methoden ruft appErrorFromResponse mit ihrem eigenen Code auf', async () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) }) as unknown as typeof fetch;
 

@@ -96,6 +96,11 @@ COMMIT;
   stehen, wenn die nächste Seite einen anderen Hinweis zeigt, und «Nicht mehr
   anzeigen» ist gesperrt, solange die Anfrage läuft.
 
+- **«Nicht mehr anzeigen» im Hilfe-Widget (EXAMCRAFT-374):** Der Knopf meldet
+  nach dem Speichern keinen Fehler mehr, der Hinweis verschwindet. Trifft die
+  Antwort erst nach einem Seitenwechsel ein, bleiben der Hinweis der neuen
+  Seite und das Hilfefenster stehen.
+
 - **Versionsansicht der Prompts (EXAMCRAFT-58):** Die Versionen werden über
   die Prompt-ID geladen statt über den Namen. SuperAdmins sehen damit nicht
   mehr die Versionen eines gleichnamigen Prompts einer anderen Institution,
