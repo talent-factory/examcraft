@@ -30,7 +30,7 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { UserList } from '../UserList';
 import AdminService from '../../../services/AdminService';
@@ -91,10 +91,22 @@ const openActionsMenu = async (userId: number) => {
   return trigger;
 };
 
+// On a stalled CI runner, the real 1000 ms limit of waitFor and findBy can expire
+// before React has rendered the loaded list. With fake timers they advance the
+// clock themselves and re-check after each step, so a stall does not use up the
+// limit.
 beforeEach(() => {
+  jest.useFakeTimers();
   jest.clearAllMocks();
   mockCurrentUser = undefined;
   mockedAdminService.listUsers.mockResolvedValue(makeListResponse([memberRow]));
+});
+
+afterEach(() => {
+  act(() => {
+    jest.runOnlyPendingTimers();
+  });
+  jest.useRealTimers();
 });
 
 describe('UserList — actions kebab menu (TF-801)', () => {

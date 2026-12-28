@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ExamBuilderView from '../ExamBuilderView';
@@ -65,10 +65,22 @@ const diff = {
 };
 
 describe('ExamBuilderView — EXAMCRAFT-200 compare and adopt version', () => {
+  // On a stalled CI runner, the real 1000 ms limit of waitFor and findBy can
+  // expire before React has rendered the loaded exam or removed the dialog after
+  // MUI's exit transition. With fake timers they advance the clock themselves and
+  // re-check after each step, so a stall does not use up the limit.
   beforeEach(() => {
+    jest.useFakeTimers();
     jest.clearAllMocks();
     (ComposerService.getExam as jest.Mock).mockResolvedValue(exam);
     (ComposerService.getVersionDiff as jest.Mock).mockResolvedValue(diff);
+  });
+
+  afterEach(() => {
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    jest.useRealTimers();
   });
 
   it('shows the hint with both version numbers', async () => {
