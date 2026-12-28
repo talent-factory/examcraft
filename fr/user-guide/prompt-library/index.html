@@ -2312,7 +2312,8 @@ Route: <code>/prompts</code></p>
 <li>Numérotation des versions automatiques (v1, v2, v3...)</li>
 <li>Une seule version peut être active à la fois</li>
 <li>Les versions anciennes sont conservées (illimitées)</li>
-<li>Si vous restreignez la visibilité, l'enregistrement l'applique aussi aux anciennes versions que vous pouvez modifier. que vous pouvez modifier. Si vous changez d'équipe, la nouvelle équipe n'obtient pas pour autant l'accès aux anciennes versions. Une visibilité élargie ne s'applique qu'à la version enregistrée</li>
+<li>Si vous restreignez la visibilité, l'enregistrement l'applique aussi aux anciennes versions que vous pouvez modifier. Si vous changez d'équipe, la nouvelle équipe n'obtient pas pour autant l'accès aux anciennes versions. Une visibilité élargie ne s'applique qu'à la version enregistrée</li>
+<li>Si, après l'enregistrement, plus de personnes peuvent encore lire une autre version, parce que vous n'avez pas le droit d'en restreindre la visibilité, l'éditeur indique ces versions</li>
 <li>Si quelqu'un a modifié le prompt depuis que vous l'avez ouvert, votre enregistrement est refusé. Ouvrez alors le prompt à nouveau</li>
 </ul>
 <h3 id="revenir-a-une-version-anterieure">Revenir à une version antérieure</h3>
@@ -2323,6 +2324,7 @@ Route: <code>/prompts</code></p>
 <li>Confirmez le rollback</li>
 </ol>
 <p>La version plus ancienne est ensuite à nouveau active pour les nouvelles générations de questions.</p>
+<p>Si d'autres versions peuvent être lues par plus de personnes que la version que vous activez, une boîte de dialogue vous demande que faire: <strong>Activer et restreindre</strong> restreint aussi les autres versions, dans la mesure où vous pouvez les modifier. <strong>Activer seulement</strong> laisse leur visibilité inchangée. Si, après <strong>Activer et restreindre</strong>, plus de personnes peuvent encore lire une version parce que vous n'avez pas le droit de la restreindre, un message l'indique.</p>
 <h2 id="recherche-semantique">Recherche sémantique</h2>
 <p>Trouvez des prompts par signification et pas seulement par mots-clés.</p>
 <h3 id="effectuer-une-recherche-semantique">Effectuer une recherche sémantique</h3>

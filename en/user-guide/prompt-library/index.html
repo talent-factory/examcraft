@@ -2312,7 +2312,8 @@ Route: <code>/prompts</code></p>
 <li>Automatic version numbers (v1, v2, v3...)</li>
 <li>Only one version can be active at a time</li>
 <li>Old versions are retained (unlimited)</li>
-<li>If you restrict the visibility, saving also applies it to the older versions that you may edit. that you may edit. If you switch to another team, that team does not gain access to the older versions. A wider visibility applies to the saved version only</li>
+<li>If you restrict the visibility, saving also applies it to the older versions that you may edit. If you switch to another team, that team does not gain access to the older versions. A wider visibility applies to the saved version only</li>
+<li>If more people can still read another version afterwards, because you may not restrict its visibility, the editor names these versions</li>
 <li>If someone has changed the prompt since you opened it, your save is rejected. Open the prompt again in that case</li>
 </ul>
 <h3 id="revert-to-earlier-version">Revert to Earlier Version</h3>
@@ -2323,6 +2324,7 @@ Route: <code>/prompts</code></p>
 <li>Confirm the rollback</li>
 </ol>
 <p>The older version is then active again for new question generations.</p>
+<p>If other versions can be read by more people than the version you activate, a dialog asks what to do: <strong>Activate and restrict</strong> also restricts the other versions, as far as you may edit them. <strong>Activate only</strong> leaves their visibility unchanged. If more people can still read a version after <strong>Activate and restrict</strong> because you may not restrict it, a hint names it.</p>
 <h2 id="semantic-search">Semantic Search</h2>
 <p>Find prompts by meaning, not just by keywords.</p>
 <h3 id="perform-semantic-search">Perform Semantic Search</h3>
