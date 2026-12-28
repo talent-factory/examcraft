@@ -89,6 +89,11 @@ COMMIT;
   Startmeldungen von Fehlermeldung und Session-Replay erscheinen nur noch auf
   Stufe `debug`.
 
+- **Endpunkt `/api/v1/prompts/stats` (EXAMCRAFT-389):** Der ungenutzte
+  Endpunkt sollte die Zahl der indexierten Prompts über alle Institutionen
+  liefern, gab allen angemeldeten Personen aber nur einen technischen
+  Fehlertext aus. Er ist entfernt; der Pfad antwortet mit 404.
+
 ### Fixed
 
 - **Hilfe-Widget (EXAMCRAFT-59):** Die Daumen unter einer Antwort haben jetzt
