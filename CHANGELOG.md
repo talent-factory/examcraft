@@ -48,6 +48,14 @@ Spalte in `question_generation_jobs` und läuft auf demselben Weg. Der
 Celery-Worker dieser Version braucht die Spalte. Deshalb zuerst die API
 aktualisieren (sie führt die Migration aus), danach den Worker.
 
+### Added
+
+- **Funktionsprüfung der Produktion (EXAMCRAFT-166):** `just verify-prod` prüft
+  zusätzlich, ob alle Fly-Apps laufen, ob `/api/v1/health` samt
+  Zitadel-Löschkonfiguration in Ordnung ist, ob Qdrant, RabbitMQ, Celery-Worker
+  und LLM-Gateway antworten und ob Dokumente oder Importe hängen. Die Prüfung liest
+  nur.
+
 ### Changed
 
 - **Startmeldungen über das Logging (EXAMCRAFT-57):** Die API gibt ihre
