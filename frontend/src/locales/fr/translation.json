@@ -538,7 +538,7 @@
         "items": [
           {
             "name": "GitHub",
-            "description": "Pour la fonctionnalité facultative d'évaluation de portfolio, les enseignant·e·s peuvent relier un dépôt GitHub à une évaluation de portfolio afin de récupérer directement la partie code d'un travail d'étudiant·e, plutôt que de le téléverser sous forme de fichier ZIP. Le dépôt appartient à l'étudiant·e ; l'enseignant·e a besoin de son propre jeton d'accès GitHub personnel, qu'il/elle génère lui/elle-même sur GitHub et enregistre dans son compte ExamCraft (stocké chiffré). Lors de la connexion, ExamCraft AI récupère en lecture les métadonnées et le contenu du dépôt via l'API GitHub. Fournisseur : GitHub, Inc. (Microsoft Corporation), États-Unis. Ne sélectionnant ni ne mandatant ce service, aucun contrat de sous-traitance n'existe avec GitHub ; le transfert de données vers les États-Unis se fait à l'initiative de l'enseignant·e, dans le cadre des propres mécanismes de protection et de transfert de données de GitHub. Si le contenu du dépôt contient des données personnelles (par ex. dans les messages de commit ou les noms de fichiers), celles-ci ne sont pas filtrées. Le jeton d'accès peut être révoqué à tout moment directement depuis votre propre compte GitHub, ce qui met fin immédiatement à l'accès d'ExamCraft."
+            "description": "Pour la fonctionnalité facultative d'évaluation de portfolio, les enseignant·e·s peuvent relier un dépôt GitHub à une évaluation de portfolio afin de récupérer directement la partie code d'un travail d'étudiant·e, plutôt que de le téléverser sous forme de fichier ZIP. Le dépôt appartient à l'étudiant·e ; l'enseignant·e a besoin de son propre jeton d'accès GitHub personnel, qu'il/elle génère lui/elle-même sur GitHub et enregistre dans son compte ExamCraft (stocké chiffré). Lors de la connexion, ExamCraft AI récupère en lecture les métadonnées et le contenu du dépôt via l'API GitHub. Fournisseur : GitHub, Inc. (Microsoft Corporation), États-Unis. Ne sélectionnant ni ne mandatant ce service, aucun contrat de sous-traitance n'existe avec GitHub ; le transfert de données vers les États-Unis se fait à l'initiative de l'enseignant·e, dans le cadre des propres mécanismes de protection et de transfert de données de GitHub. Si le contenu du dépôt contient des données personnelles (par ex. dans les messages de commit ou les noms de fichiers), celles-ci ne sont pas filtrées. Le jeton d'accès peut être révoqué à tout moment directement depuis votre propre compte GitHub, ce qui met fin immédiatement à l'accès d'ExamCraft. Vous pouvez supprimer à tout moment, dans votre profil, le jeton enregistré dans ExamCraft ; il est également supprimé lors de la suppression du compte utilisateur. Les sauvegardes de la base de données peuvent encore le contenir sous forme chiffrée jusqu'à leur expiration."
           }
         ]
       },
@@ -1099,6 +1099,7 @@
         "fully_reviewed": "Vérifié"
       },
       "job": {
+        "tokenProfileLink": "Vers le profil",
         "title": "Tâche d'arrière-plan",
         "status": {
           "queued": "En file d'attente",
@@ -1271,10 +1272,11 @@
         "repository": "Dépôt :",
         "repositoryAlwaysFetched": "Le dépôt est chargé à chaque import, même avec une archive ZIP.",
         "tokenMissing": "L'import depuis GitHub nécessite un jeton GitHub personnel. Enregistre-le ici avant de lancer l'import.",
-        "tokenReplace": "Le jeton GitHub enregistré n'a pas fonctionné. Enregistre un nouveau jeton et relance l'import.",
+        "tokenReplace": "Le dernier import a échoué à cause du jeton GitHub. Enregistre un nouveau jeton si tu ne l'as pas remplacé depuis, puis relance l'import.",
         "tokenLabel": "Jeton GitHub",
         "tokenSave": "Enregistrer le jeton",
         "tokenDelete": "Supprimer le jeton",
+        "tokenProfileLink": "Gérer le jeton GitHub dans ton profil",
         "transfer": {"button": "Transférer à un remplaçant", "title": "Transférer l'évaluation de portfolio", "body": "L'enseignant choisi obtient tous les droits sur cette évaluation et tu les perds. Tu ne peux pas annuler toi-même.", "label": "Enseignant", "none": "Aucun enseignant autorisé à évaluer disponible.", "confirm": "Transférer", "cancel": "Annuler"},
         "tokenHelp": "Un jeton avec accès en lecture au dépôt suffit. Il est stocké chiffré et n'est plus jamais affiché.",
         "zipTitle": "Archive ZIP",
@@ -2934,6 +2936,20 @@
       "avatarUpload": "Téléverser une photo",
       "avatarRemove": "Supprimer la photo",
       "avatarHint": "Images jusqu'à 2 Mo. Une photo téléversée remplace celle de votre fournisseur de connexion."
+    },
+    "githubToken": {
+      "title": "Jeton GitHub",
+      "description": "Pour les évaluations de portfolio avec un dépôt GitHub, ExamCraft télécharge le dépôt avec ton jeton GitHub personnel.",
+      "configured": "Enregistré",
+      "notConfigured": "Non enregistré",
+      "saved": "Le jeton est enregistré.",
+      "addHint": "Enregistre un jeton pour importer des portfolios depuis GitHub.",
+      "replaceHint": "Un nouveau jeton remplace celui qui est enregistré.",
+      "unknownHint": "Un nouveau jeton remplace celui qui est éventuellement enregistré.",
+      "loading": "Chargement du statut",
+      "deleteTitle": "Supprimer le jeton GitHub ?",
+      "deleteBody": "Les imports depuis GitHub échoueront ensuite jusqu'à ce que tu enregistres un nouveau jeton. Le jeton reste valable chez GitHub ; révoque-le là-bas si tu n'en as plus besoin.",
+      "cancel": "Annuler"
     },
     "profileEdit": {
       "header": "Modifier le profil",

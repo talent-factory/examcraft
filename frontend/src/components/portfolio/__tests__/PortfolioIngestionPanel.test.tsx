@@ -343,6 +343,39 @@ describe('PortfolioIngestionPanel', () => {
     await waitFor(() => expect(screen.getByTestId('portfolio-ingestion-github')).toBeEnabled());
   });
 
+  it('behält Token-Eingabe und Fehler, wenn Laden und Speichern scheitern', async () => {
+    api.getAssessment.mockResolvedValue(
+      assessment('uploading', { source_repository_url: 'https://github.com/acme/portfolio' }),
+    );
+    const loadError = new AppError('portfolio_assessment_github_credential_load_failed');
+    // The reload takes a moment, as over a real network: the form must survive it.
+    api.getGithubCredentialStatus
+      .mockRejectedValueOnce(loadError)
+      .mockImplementation(
+        () => new Promise((_, reject) => { setTimeout(() => reject(loadError), 100); }),
+      );
+    api.setGithubCredential.mockRejectedValue(
+      new AppError('portfolio_assessment_github_credential_save_failed'),
+    );
+    renderPage();
+    fireEvent.change(await screen.findByTestId('portfolio-github-token-input'), {
+      target: { value: 'dummy-token' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Token speichern' }));
+    const loadErrorText = 'Der Status des GitHub-Tokens konnte nicht geladen werden.';
+    const expectFormKept = () => {
+      expect(
+        screen.getByText('Der GitHub-Token konnte nicht gespeichert werden.'),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('portfolio-github-token-input')).toHaveValue('dummy-token');
+    };
+    // The load error is gone while the reload runs and back once it failed too.
+    await waitFor(() => expect(screen.queryByText(loadErrorText)).not.toBeInTheDocument());
+    expectFormKept();
+    await screen.findByText(loadErrorText);
+    expectFormKept();
+  });
+
   it('meldet einen Fehler beim Speichern des Tokens', async () => {
     api.getAssessment.mockResolvedValue(
       assessment('uploading', { source_repository_url: 'https://github.com/mia/portfolio' }),
@@ -438,10 +471,74 @@ describe('PortfolioIngestionPanel', () => {
     renderPage();
 
     expect(
-      await screen.findByText(/Der gespeicherte GitHub-Token hat nicht funktioniert/),
+      await screen.findByText(/Der letzte Import ist am GitHub-Token gescheitert/),
     ).toBeInTheDocument();
     // A token is stored, so the retry is not blocked on it.
     expect(screen.getByTestId('portfolio-ingestion-github')).toBeEnabled();
+
+    api.setGithubCredential.mockResolvedValue(undefined);
+    fireEvent.change(screen.getByTestId('portfolio-github-token-input'), {
+      target: { value: 'dummy-token' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Token speichern' }));
+    await waitFor(() =>
+      expect(screen.queryByTestId('portfolio-github-token-form')).not.toBeInTheDocument(),
+    );
+  });
+
+  it.each([
+    'portfolio_github_token_missing',
+    'portfolio_github_auth_failed',
+    'portfolio_github_token_decrypt_failed',
+  ])('verweist bei %s aus Fehlermeldung und Panel auf das Profil', async (code) => {
+    api.getGithubCredentialStatus.mockResolvedValue({
+      configured: code !== 'portfolio_github_token_missing',
+    });
+    api.getAssessment.mockResolvedValue(
+      assessment('failed', {
+        source_repository_url: 'https://github.com/mia/portfolio',
+        job: job({ status: 'failed', error_log: [{ code }] }),
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByRole('link', { name: 'Zum Profil' })).toHaveAttribute(
+      'href',
+      '/profile#github-token',
+    );
+    expect(screen.getByTestId('portfolio-github-token-profile-link')).toHaveAttribute(
+      'href',
+      '/profile#github-token',
+    );
+    expect(await screen.findByTestId('portfolio-github-token-form')).toBeInTheDocument();
+  });
+
+  it('verlangt keinen Ersatz, wenn der fehlende Token inzwischen hinterlegt ist', async () => {
+    api.getAssessment.mockResolvedValue(
+      assessment('failed', {
+        source_repository_url: 'https://github.com/mia/portfolio',
+        job: job({ status: 'failed', error_log: [{ code: 'portfolio_github_token_missing' }] }),
+      }),
+    );
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('portfolio-ingestion-github')).toBeEnabled());
+    expect(screen.queryByTestId('portfolio-github-token-form')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['einer fremden Bewertung', 2, 'portfolio_github_token_missing'],
+    ['einem Fehler ohne Token-Bezug', 1, 'portfolio_ingestion_no_files'],
+  ])('verweist in der Fehlermeldung bei %s nicht auf das Profil', async (_case, createdBy, code) => {
+    api.getAssessment.mockResolvedValue(
+      assessment('failed', {
+        created_by: createdBy,
+        source_repository_url: 'https://github.com/mia/portfolio',
+        job: job({ status: 'failed', error_log: [{ code }] }),
+      }),
+    );
+    renderPage();
+    await screen.findByTestId('portfolio-job-status');
+    expect(screen.queryByRole('link', { name: 'Zum Profil' })).not.toBeInTheDocument();
   });
 
   it('zeigt ohne Repository keinen GitHub-Import und fragt keinen Token ab', async () => {
@@ -449,6 +546,7 @@ describe('PortfolioIngestionPanel', () => {
     renderPage();
     await screen.findByTestId('portfolio-ingestion-panel');
     expect(screen.queryByTestId('portfolio-ingestion-github')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('portfolio-github-token-profile-link')).not.toBeInTheDocument();
     expect(api.getGithubCredentialStatus).not.toHaveBeenCalled();
   });
 });

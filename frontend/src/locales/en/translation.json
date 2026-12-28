@@ -538,7 +538,7 @@
         "items": [
           {
             "name": "GitHub",
-            "description": "For the optional portfolio assessment feature, teachers can link a GitHub repository to a portfolio assessment to retrieve the code portion of a student's work directly, instead of uploading it as a ZIP file. The repository belongs to the student; the teacher needs their own personal GitHub access token, which they generate themselves on GitHub and store in their ExamCraft account (stored encrypted there). When linking, ExamCraft AI reads repository metadata and repository content via the GitHub API. Provider: GitHub, Inc. (Microsoft Corporation), USA. Because we do not select or commission this service, there is no data processing agreement with GitHub; the transfer of data to the USA occurs at the teacher's own initiative, under GitHub's own data protection and transfer mechanisms. If the repository content contains personal data (e.g. in commit messages or file names), it is not filtered out. The access token can be revoked at any time directly in your own GitHub account, which immediately ends ExamCraft's access."
+            "description": "For the optional portfolio assessment feature, teachers can link a GitHub repository to a portfolio assessment to retrieve the code portion of a student's work directly, instead of uploading it as a ZIP file. The repository belongs to the student; the teacher needs their own personal GitHub access token, which they generate themselves on GitHub and store in their ExamCraft account (stored encrypted there). When linking, ExamCraft AI reads repository metadata and repository content via the GitHub API. Provider: GitHub, Inc. (Microsoft Corporation), USA. Because we do not select or commission this service, there is no data processing agreement with GitHub; the transfer of data to the USA occurs at the teacher's own initiative, under GitHub's own data protection and transfer mechanisms. If the repository content contains personal data (e.g. in commit messages or file names), it is not filtered out. The access token can be revoked at any time directly in your own GitHub account, which immediately ends ExamCraft's access. You can delete the token stored in ExamCraft at any time in your profile; it is also deleted when the user account is deleted. Database backups may still contain it in encrypted form until they expire."
           }
         ]
       },
@@ -1099,6 +1099,7 @@
         "fully_reviewed": "Reviewed"
       },
       "job": {
+        "tokenProfileLink": "Go to profile",
         "title": "Background job",
         "status": {
           "queued": "Queued",
@@ -1271,10 +1272,11 @@
         "repository": "Repository:",
         "repositoryAlwaysFetched": "The repository is fetched on every import, also together with a ZIP archive.",
         "tokenMissing": "Importing from GitHub requires a personal GitHub token. Store it here before you start the import.",
-        "tokenReplace": "The stored GitHub token did not work. Store a new token and start the import again.",
+        "tokenReplace": "The last import failed because of the GitHub token. Store a new token if you have not replaced it since, then start the import again.",
         "tokenLabel": "GitHub token",
         "tokenSave": "Save token",
         "tokenDelete": "Delete token",
+        "tokenProfileLink": "Manage GitHub token in your profile",
         "transfer": {"button": "Hand over to a substitute", "title": "Hand over portfolio assessment", "body": "The selected teacher gets all rights to this assessment and you lose them. You cannot undo this yourself.", "label": "Teacher", "none": "No teacher with grading rights available.", "confirm": "Hand over", "cancel": "Cancel"},
         "tokenHelp": "A token with read access to the repository is enough. It is stored encrypted and never shown again.",
         "zipTitle": "ZIP archive",
@@ -2934,6 +2936,20 @@
       "avatarUpload": "Upload picture",
       "avatarRemove": "Remove picture",
       "avatarHint": "Images up to 2 MB are allowed. An uploaded picture replaces the one from your sign-in provider."
+    },
+    "githubToken": {
+      "title": "GitHub token",
+      "description": "For portfolio assessments with a GitHub repository, ExamCraft downloads the repository using your personal GitHub token.",
+      "configured": "Stored",
+      "notConfigured": "Not stored",
+      "saved": "The token has been saved.",
+      "addHint": "Store a token to import portfolios from GitHub.",
+      "replaceHint": "A new token replaces the stored one.",
+      "unknownHint": "A new token replaces any stored one.",
+      "loading": "Loading status",
+      "deleteTitle": "Delete GitHub token?",
+      "deleteBody": "Imports from GitHub will then fail until you store a new token. The token stays valid at GitHub; revoke it there if you no longer need it.",
+      "cancel": "Cancel"
     },
     "profileEdit": {
       "header": "Edit Profile",

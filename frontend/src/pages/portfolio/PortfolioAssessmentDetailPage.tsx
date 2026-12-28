@@ -93,6 +93,10 @@ const PortfolioAssessmentDetailPage: React.FC = () => {
             <PortfolioJobPanel
               job={assessment.job}
               runningSince={runningSince}
+              linkTokenToProfile={
+                hasPermission('portfolio_assessments:manage') &&
+                assessment.created_by === user?.id
+              }
             />
           )}
           {step === 'upload' &&

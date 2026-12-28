@@ -13,7 +13,8 @@
  * only knows the viewer's own token, so the token gate applies to the
  * creator alone: both start buttons wait for a stored token, which can be
  * entered right here (`PUT /portfolio-github-credential`) and removed again
- * (`DELETE`, EXAMCRAFT-61). Anyone else gets a note that the
+ * (`DELETE`, EXAMCRAFT-61); the profile page manages the same token
+ * (EXAMCRAFT-70). Anyone else gets a note that the
  * creator's token is used and cannot fix a token failure from here.
  *
  * Only ingestion ever sets an assessment to `failed` (task, watchdog,
@@ -22,6 +23,7 @@
  */
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -29,9 +31,9 @@ import {
   Button,
   Divider,
   LinearProgress,
+  Link,
   Paper,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material';
 import { portfolioApi } from '../../api/portfolioApi';
@@ -41,89 +43,26 @@ import {
   portfolioAssessmentQueryKey,
   portfolioAssessmentsQueryKey,
 } from '../../hooks/usePortfolioAssessment';
+import { usePortfolioGithubCredentialCache } from '../../hooks/usePortfolioGithubCredentialCache';
 import type {
   PortfolioAssessmentDetail,
   PortfolioAssessmentSummary,
 } from '../../types/portfolio';
+import { PortfolioGithubTokenForm } from './PortfolioGithubTokenForm';
 import { PortfolioMutationError } from './PortfolioMutationError';
+import {
+  PROFILE_GITHUB_TOKEN_PATH,
+  isGithubTokenJobEntry,
+  isGithubTokenRejected,
+} from './portfolioGithubToken';
 
 /** `MAX_ARCHIVE_BYTES` in `portfolio_ingestion_validation.py`. */
 export const PORTFOLIO_MAX_ARCHIVE_MB = 500;
 const MAX_ARCHIVE_BYTES = PORTFOLIO_MAX_ARCHIVE_MB * 1024 * 1024;
 
-export const portfolioGithubCredentialQueryKey = ['portfolioGithubCredential'] as const;
-
-/** Job codes a new token can fix. */
-const TOKEN_JOB_CODES = new Set([
-  'portfolio_github_auth_failed',
-  'portfolio_github_token_decrypt_failed',
-  'portfolio_github_token_missing',
-]);
-
 function formatMegabytes(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1);
 }
-
-interface GithubTokenFormProps {
-  replacing: boolean;
-  onSaved: () => void;
-}
-
-const GithubTokenForm: React.FC<GithubTokenFormProps> = ({ replacing, onSaved }) => {
-  const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const [token, setToken] = useState('');
-
-  const saveMutation = useMutation({
-    mutationFn: () => portfolioApi.setGithubCredential(token.trim()),
-    onSuccess: () => {
-      setToken('');
-      queryClient.setQueryData(portfolioGithubCredentialQueryKey, { configured: true });
-      onSaved();
-    },
-  });
-
-  return (
-    <Box data-testid="portfolio-github-token-form">
-      <Typography variant="body2" sx={{ mb: 1 }}>
-        {t(
-          replacing
-            ? 'pages.portfolio.ingestion.tokenReplace'
-            : 'pages.portfolio.ingestion.tokenMissing',
-        )}
-      </Typography>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-start">
-        <TextField
-          size="small"
-          type="password"
-          autoComplete="off"
-          label={t('pages.portfolio.ingestion.tokenLabel')}
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          // The backend's `CredentialIn` caps at 255.
-          inputProps={{ maxLength: 255, 'data-testid': 'portfolio-github-token-input' }}
-          sx={{ flexGrow: 1 }}
-        />
-        <Button
-          variant="outlined"
-          onClick={() => saveMutation.mutate()}
-          disabled={token.trim() === '' || saveMutation.isPending}
-        >
-          {t('pages.portfolio.ingestion.tokenSave')}
-        </Button>
-      </Stack>
-      <Typography variant="caption" color="textSecondary" component="p" sx={{ mt: 0.5 }}>
-        {t('pages.portfolio.ingestion.tokenHelp')}
-      </Typography>
-      <Box sx={{ mt: 1 }}>
-        <PortfolioMutationError
-          error={saveMutation.error}
-          message={saveMutation.error ? translateError(saveMutation.error, t, 'errors.portfolio_assessment_github_credential_save_failed') : ''}
-        />
-      </Box>
-    </Box>
-  );
-};
 
 interface PortfolioIngestionPanelProps {
   assessment: PortfolioAssessmentDetail;
@@ -140,35 +79,34 @@ export const PortfolioIngestionPanel: React.FC<PortfolioIngestionPanelProps> = (
   const { user } = useAuth();
   const repositoryUrl = assessment.source_repository_url;
   const isCreator = user != null && assessment.created_by === user.id;
+  const credentialCache = usePortfolioGithubCredentialCache();
   const credentialQuery = useQuery({
-    queryKey: portfolioGithubCredentialQueryKey,
+    queryKey: credentialCache.queryKey,
     queryFn: () => portfolioApi.getGithubCredentialStatus(),
     enabled: !!repositoryUrl && isCreator,
   });
   const tokenConfigured = credentialQuery.data?.configured === true;
-  const lastJobFailedOnToken =
-    assessment.job?.status === 'failed' &&
-    (assessment.job.error_log ?? []).some(
-      (entry) => typeof entry.code === 'string' && TOKEN_JOB_CODES.has(entry.code),
-    );
+  const failedEntries =
+    assessment.job?.status === 'failed' ? (assessment.job.error_log ?? []) : [];
+  const lastJobFailedOnToken = failedEntries.some(isGithubTokenJobEntry);
+  // Not for a missing token: if one is stored by now, there is nothing to replace.
+  const storedTokenRejected = failedEntries.some(isGithubTokenRejected);
   // Also on a failed status load: saving a token settles the state either way.
+  // `isFetched` keeps the form, its input and its error while that is reloaded.
   const showTokenForm =
     !!repositoryUrl &&
     isCreator &&
-    (credentialQuery.isError ||
-      (credentialQuery.isSuccess && (!tokenConfigured || (lastJobFailedOnToken && !tokenSaved))));
+    credentialQuery.isFetched &&
+    (credentialQuery.isError || !tokenConfigured || (storedTokenRejected && !tokenSaved));
   const waitingForToken = !!repositoryUrl && isCreator && !tokenConfigured;
 
   const deleteTokenMutation = useMutation({
     mutationFn: () => portfolioApi.deleteGithubCredential(),
-    onSuccess: () => {
+    onSuccess: async () => {
       setTokenSaved(false);
-      queryClient.setQueryData(portfolioGithubCredentialQueryKey, { configured: false });
+      await credentialCache.setConfigured(false);
     },
-    // After a failed call the server state is unclear (timeout): reload it.
-    onError: () => {
-      void queryClient.invalidateQueries({ queryKey: portfolioGithubCredentialQueryKey });
-    },
+    onError: credentialCache.reload,
   });
 
   const onStarted = (summary: PortfolioAssessmentSummary) => {
@@ -269,7 +207,25 @@ export const PortfolioIngestionPanel: React.FC<PortfolioIngestionPanelProps> = (
         )}
 
         {showTokenForm && (
-          <GithubTokenForm replacing={tokenConfigured} onSaved={() => setTokenSaved(true)} />
+          <PortfolioGithubTokenForm
+            intro={
+              tokenConfigured
+                ? t('pages.portfolio.ingestion.tokenReplace')
+                : t('pages.portfolio.ingestion.tokenMissing')
+            }
+            onSaved={() => setTokenSaved(true)}
+          />
+        )}
+
+        {!!repositoryUrl && isCreator && (
+          <Link
+            component={RouterLink}
+            to={PROFILE_GITHUB_TOKEN_PATH}
+            variant="body2"
+            data-testid="portfolio-github-token-profile-link"
+          >
+            {t('pages.portfolio.ingestion.tokenProfileLink')}
+          </Link>
         )}
 
         {!!repositoryUrl && isCreator && tokenConfigured && (

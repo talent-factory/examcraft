@@ -5,11 +5,13 @@
  */
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Box, Chip, LinearProgress, Paper, Stack, Typography } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
+import { Alert, Box, Button, Chip, LinearProgress, Paper, Stack, Typography } from '@mui/material';
 import type { Translate } from '../../errors';
 import type { PortfolioAssessmentJob, PortfolioJobStatus } from '../../types/portfolio';
 import type { PortfolioRunningSince } from '../../hooks/usePortfolioAssessment';
 import { describePortfolioJobEntry, portfolioJobEntryFiles } from './portfolioJobMessages';
+import { PROFILE_GITHUB_TOKEN_PATH, isGithubTokenJobEntry } from './portfolioGithubToken';
 import { JOB_STATUSES, portfolioLabel } from './portfolioLabels';
 
 /**
@@ -69,11 +71,17 @@ function useNow(active: boolean): number {
 interface PortfolioJobPanelProps {
   job: PortfolioAssessmentJob;
   runningSince: PortfolioRunningSince | null;
+  /**
+   * Link a token failure to the viewer's profile. Only for the creator: the
+   * import uses the creator's token, which nobody else can change.
+   */
+  linkTokenToProfile?: boolean;
 }
 
 export const PortfolioJobPanel: React.FC<PortfolioJobPanelProps> = ({
   job,
   runningSince,
+  linkTokenToProfile = false,
 }) => {
   const { t } = useTranslation();
   const now = useNow(runningSince !== null);
@@ -144,7 +152,22 @@ export const PortfolioJobPanel: React.FC<PortfolioJobPanelProps> = ({
             {entries.map((entry, index) => {
               const files = portfolioJobEntryFiles(entry);
               return (
-                <Alert key={index} severity={job.status === 'failed' ? 'error' : 'warning'}>
+                <Alert
+                  key={index}
+                  severity={job.status === 'failed' ? 'error' : 'warning'}
+                  action={
+                    linkTokenToProfile && isGithubTokenJobEntry(entry) ? (
+                      <Button
+                        color="inherit"
+                        size="small"
+                        component={RouterLink}
+                        to={PROFILE_GITHUB_TOKEN_PATH}
+                      >
+                        {t('pages.portfolio.job.tokenProfileLink')}
+                      </Button>
+                    ) : undefined
+                  }
+                >
                   {describePortfolioJobEntry(entry, t)}
                   {files.length > 0 && (
                     <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>

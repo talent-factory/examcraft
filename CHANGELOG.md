@@ -65,6 +65,13 @@ nur noch Superuser und Personen mit `prompt:read_all`.
   und LLM-Gateway antworten und ob Dokumente oder Importe hängen. Die Prüfung liest
   nur.
 
+- **GitHub-Token im Profil verwalten (EXAMCRAFT-70):** Wer Portfolio-Bewertungen
+  verwaltet, sieht im Profil, ob ein GitHub-Token hinterlegt ist, und kann ihn
+  ersetzen oder löschen. Scheitert ein Import am Token, führt die Fehlermeldung
+  dorthin. Löschen geht auch noch, wenn die Berechtigung inzwischen fehlt.
+  Während einer Impersonation sind Ersetzen und Löschen gesperrt. Bei GitHub
+  selbst bleibt ein gelöschter Token gültig, bis er dort widerrufen wird.
+
 ### Changed
 
 - **Startmeldungen über das Logging (EXAMCRAFT-57):** Die API gibt ihre

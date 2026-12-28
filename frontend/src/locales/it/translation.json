@@ -538,7 +538,7 @@
         "items": [
           {
             "name": "GitHub",
-            "description": "Per la funzione facoltativa di valutazione del portfolio, i/le docenti possono collegare un repository GitHub a una valutazione del portfolio per recuperare direttamente la parte di codice del lavoro di uno/a studente, anziché caricarlo come file ZIP. Il repository appartiene allo/alla studente; il/la docente necessita di un proprio token di accesso GitHub personale, generato autonomamente su GitHub e memorizzato nel proprio account ExamCraft (in forma cifrata). Al momento del collegamento, ExamCraft AI recupera in lettura i metadati e il contenuto del repository tramite l'API di GitHub. Fornitore: GitHub, Inc. (Microsoft Corporation), USA. Poiché non scegliamo né incarichiamo questo servizio, non esiste alcun accordo sul trattamento dei dati con GitHub; il trasferimento dei dati negli USA avviene su iniziativa del/della docente, nell'ambito dei meccanismi di protezione e trasferimento dati offerti direttamente da GitHub. Se il contenuto del repository contiene dati personali (ad es. nei messaggi di commit o nei nomi dei file), questi non vengono filtrati. Il token di accesso può essere revocato in qualsiasi momento direttamente dal proprio account GitHub, il che pone fine immediatamente all'accesso di ExamCraft."
+            "description": "Per la funzione facoltativa di valutazione del portfolio, i/le docenti possono collegare un repository GitHub a una valutazione del portfolio per recuperare direttamente la parte di codice del lavoro di uno/a studente, anziché caricarlo come file ZIP. Il repository appartiene allo/alla studente; il/la docente necessita di un proprio token di accesso GitHub personale, generato autonomamente su GitHub e memorizzato nel proprio account ExamCraft (in forma cifrata). Al momento del collegamento, ExamCraft AI recupera in lettura i metadati e il contenuto del repository tramite l'API di GitHub. Fornitore: GitHub, Inc. (Microsoft Corporation), USA. Poiché non scegliamo né incarichiamo questo servizio, non esiste alcun accordo sul trattamento dei dati con GitHub; il trasferimento dei dati negli USA avviene su iniziativa del/della docente, nell'ambito dei meccanismi di protezione e trasferimento dati offerti direttamente da GitHub. Se il contenuto del repository contiene dati personali (ad es. nei messaggi di commit o nei nomi dei file), questi non vengono filtrati. Il token di accesso può essere revocato in qualsiasi momento direttamente dal proprio account GitHub, il che pone fine immediatamente all'accesso di ExamCraft. Potete eliminare in qualsiasi momento, nel vostro profilo, il token memorizzato in ExamCraft; viene eliminato anche con la cancellazione dell'account utente. I backup del database possono ancora contenerlo in forma cifrata fino alla loro scadenza."
           }
         ]
       },
@@ -1099,6 +1099,7 @@
         "fully_reviewed": "Revisionato"
       },
       "job": {
+        "tokenProfileLink": "Vai al profilo",
         "title": "Attività in background",
         "status": {
           "queued": "In coda",
@@ -1271,10 +1272,11 @@
         "repository": "Repository:",
         "repositoryAlwaysFetched": "Il repository viene caricato a ogni importazione, anche insieme a un archivio ZIP.",
         "tokenMissing": "Per importare da GitHub serve un token GitHub personale. Salvalo qui prima di avviare l'importazione.",
-        "tokenReplace": "Il token GitHub salvato non ha funzionato. Salva un nuovo token e avvia di nuovo l'importazione.",
+        "tokenReplace": "L'ultima importazione è fallita a causa del token GitHub. Salva un nuovo token se nel frattempo non l'hai sostituito, poi avvia di nuovo l'importazione.",
         "tokenLabel": "Token GitHub",
         "tokenSave": "Salva token",
         "tokenDelete": "Elimina token",
+        "tokenProfileLink": "Gestisci il token GitHub nel profilo",
         "transfer": {"button": "Trasferisci a un sostituto", "title": "Trasferisci la valutazione del portfolio", "body": "Il docente scelto ottiene tutti i diritti su questa valutazione e tu li perdi. Non puoi annullare da solo.", "label": "Docente", "none": "Nessun docente con diritto di valutazione disponibile.", "confirm": "Trasferisci", "cancel": "Annulla"},
         "tokenHelp": "Basta un token con accesso in lettura al repository. Viene salvato in forma cifrata e non viene più mostrato.",
         "zipTitle": "Archivio ZIP",
@@ -2934,6 +2936,20 @@
       "avatarUpload": "Carica immagine",
       "avatarRemove": "Rimuovi immagine",
       "avatarHint": "Immagini fino a 2 MB. Un'immagine caricata sostituisce quella del tuo provider di accesso."
+    },
+    "githubToken": {
+      "title": "Token GitHub",
+      "description": "Per le valutazioni di portfolio con un repository GitHub, ExamCraft scarica il repository con il tuo token GitHub personale.",
+      "configured": "Salvato",
+      "notConfigured": "Non salvato",
+      "saved": "Il token è stato salvato.",
+      "addHint": "Salva un token per importare portfolio da GitHub.",
+      "replaceHint": "Un nuovo token sostituisce quello salvato.",
+      "unknownHint": "Un nuovo token sostituisce quello eventualmente salvato.",
+      "loading": "Caricamento dello stato",
+      "deleteTitle": "Eliminare il token GitHub?",
+      "deleteBody": "Le importazioni da GitHub falliranno finché non salvi un nuovo token. Il token resta valido presso GitHub; revocalo lì se non ti serve più.",
+      "cancel": "Annulla"
     },
     "profileEdit": {
       "header": "Modifica profilo",
