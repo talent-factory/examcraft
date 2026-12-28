@@ -639,12 +639,12 @@ def test_watchdog_leaves_a_waiting_job_alone_until_the_queue_threshold(
     Asserts the counters, not the row: all sessions share one connection here,
     so closing the watchdog's own session discards the nested status commit.
     The write itself is covered in test_generation_job_state.py."""
-    from services.generation_job_state import CeleryKnown
-    from tasks.maintenance_tasks import _QUEUED_STUCK_THRESHOLD, reconcile_stuck_jobs
+    from services.generation_job_state import QUEUED_STUCK_THRESHOLD, CeleryKnown
+    from tasks.maintenance_tasks import reconcile_stuck_jobs
 
     job = _tf964_watchdog_job(test_db, "PENDING")
     job.created_at = (
-        datetime.now(timezone.utc) - _QUEUED_STUCK_THRESHOLD - past_threshold
+        datetime.now(timezone.utc) - QUEUED_STUCK_THRESHOLD - past_threshold
     )
     test_db.commit()
     bound = _bound(test_db)

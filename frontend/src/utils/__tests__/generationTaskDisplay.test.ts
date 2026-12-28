@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { progressMessageOf } from '../generationTaskDisplay';
+import { isJobStateUnknown, progressMessageOf } from '../generationTaskDisplay';
 import type { GenerationTaskState } from '../../types';
 
 // Returns the key plus interpolation values, so the tests see which branch ran.
@@ -58,7 +58,21 @@ describe('progressMessageOf (TF-736)', () => {
     ['context_loaded', 'components.generationTasks.progress.contextLoaded'],
     ['task_started', 'contexts.generationTasks.started'],
     ['task_retrying', 'contexts.generationTasks.retrying'],
+    ['task_queued', 'components.generationTasks.progress.queued'],
   ])('renders %s', (code, key) => {
     expect(progressMessageOf(task({ messageCode: code }), t)).toBe(key);
+  });
+});
+
+describe('isJobStateUnknown (EXAMCRAFT-356)', () => {
+  it.each([
+    ['rag_task_pending_timeout', true],
+    ['rag_task_status_unavailable', true],
+    ['rag_task_stream_error', true],
+    ['rag_task_failed', false],
+    [null, false],
+    [undefined, false],
+  ])('%s: %s', (code, expected) => {
+    expect(isJobStateUnknown(code)).toBe(expected);
   });
 });

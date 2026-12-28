@@ -106,6 +106,7 @@ PRE_EXISTING: dict[str, str] = {
     "rag_task_dismiss_failed": "tests/test_active_tasks.py",
     "rag_task_not_found": "tests/test_rag_api.py",
     "rag_task_queue_unavailable": "tests/test_rag_api.py",
+    "rag_task_status_unavailable": "tests/test_ex356_waiting_lost_jobs.py",
     "submissions_grade_export_blocked_draft": "tests/test_grade_export_api.py",
     "submissions_grade_export_blocked_pending_review": "tests/test_grade_export_api.py",
     "submissions_grade_export_internal_error": "tests/test_grade_export_api.py",

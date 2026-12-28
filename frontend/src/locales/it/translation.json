@@ -2378,6 +2378,7 @@
       "contextLimitedBody": "È stato possibile creare solo {{generated}} delle {{requested}} domande richieste, perché i documenti selezionati contengono troppo poco contenuto ricercabile.",
       "contextLimitedAction": "Per ottenere più domande, seleziona documenti aggiuntivi o più ampi.",
       "progress": {
+        "queued": "In attesa di avvio. Altre attività sono ancora in corso...",
         "generationStarted": "Avvio della generazione delle domande...",
         "contextLoaded": "Contesto caricato...",
         "questionGenerated": "Domanda {{current}} di {{total}} creata..."

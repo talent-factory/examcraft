@@ -48,6 +48,12 @@ class QuestionGenerationJob(Base):
     # `/active-tasks` skips dismissed jobs, so a closed entry stays closed
     # across reloads, tabs and devices. NULL = never dismissed.
     dismissed_at = Column(DateTime(timezone=True), nullable=True)
+    # EXAMCRAFT-356: when the job reached a terminal status, set together with it
+    # by ``services.generation_job_state.set_terminal_status``. The panel's
+    # window for finished jobs is measured from here, because a job may wait for
+    # hours before it runs. NULL = not finished, or finished before the column
+    # existed (readers fall back to ``created_at``).
+    finished_at = Column(DateTime(timezone=True), nullable=True)
     # TF-964: how often this job's message was redelivered after a run that was
     # lost mid-task; a message that was only prefetched does not count. Bounds the redelivery loop in generate_questions_task;
     # autoretries are not counted here, they have their own max_retries.

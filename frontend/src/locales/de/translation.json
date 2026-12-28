@@ -2378,6 +2378,7 @@
       "contextLimitedBody": "Es konnten nur {{generated}} von {{requested}} angeforderten Fragen erstellt werden, weil die ausgewählten Dokumente zu wenig durchsuchbaren Inhalt enthalten.",
       "contextLimitedAction": "Wähle für mehr Fragen zusätzliche oder umfangreichere Dokumente aus.",
       "progress": {
+        "queued": "Wartet auf den Start. Andere Aufträge sind noch in Arbeit...",
         "generationStarted": "Fragengenerierung wird gestartet...",
         "contextLoaded": "Kontext geladen...",
         "questionGenerated": "Frage {{current}} von {{total}} erstellt..."

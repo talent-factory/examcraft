@@ -20,6 +20,7 @@ import type {
   RAGExamRequest,
   TaskStatusMessage,
 } from '../types';
+import { isJobStateUnknown } from '../utils/generationTaskDisplay';
 import { reportUnexpectedError } from '../utils/errorReporting';
 
 const GenerationTasksContext = createContext<GenerationTasksContextType | undefined>(undefined);
@@ -155,6 +156,38 @@ export const GenerationTasksProvider: React.FC<{ children: React.ReactNode }> = 
     const ws = new WebSocket(`${wsBase}/ws/tasks/${taskId}`);
     wsRef.current[taskId] = ws;
 
+    // Reconnects since the last message from the server. A waiting job keeps its
+    // socket for hours, so the limit applies per outage, not per job.
+    let attempts = retryCount;
+    // The server could not read the job's state and is about to close the socket.
+    let stateUnreadable = false;
+
+    const markUnknown = (reason: string) => {
+      console.warn(
+        `[GenerationTasks] Task ${taskId} marked UNKNOWN: ${reason}`
+      );
+      // A buffered PROGRESS must not flush over the UNKNOWN status.
+      delete progressRef.current[taskId];
+      setTasks((prev) => {
+        const current = prev[taskId];
+        // A task that reached a terminal state meanwhile keeps it.
+        if (!current || TERMINAL_STATUSES.has(current.status)) return prev;
+        return { ...prev, [taskId]: { ...current, status: 'UNKNOWN' } };
+      });
+    };
+
+    const scheduleReconnect = () => {
+      if (attempts >= WS_RECONNECT_MAX_RETRIES) {
+        markUnknown('reconnect attempts exhausted');
+        return;
+      }
+      const delay = WS_RECONNECT_BASE_DELAY_MS * Math.pow(2, attempts);
+      reconnectTimersRef.current[taskId] = setTimeout(() => {
+        delete reconnectTimersRef.current[taskId];
+        connectWebSocket(taskId, attempts + 1);
+      }, delay);
+    };
+
     ws.onmessage = (event) => {
       let data: TaskStatusMessage;
       try {
@@ -171,6 +204,13 @@ export const GenerationTasksProvider: React.FC<{ children: React.ReactNode }> = 
       if (terminalTaskIdsRef.current.has(taskId)) {
         return;
       }
+
+      if (isJobStateUnknown(data.error_code)) {
+        // Not a failure of the job: it may still wait or run (EXAMCRAFT-356).
+        stateUnreadable = true;
+        return;
+      }
+      attempts = 0;
 
       if (data.status === 'SUCCESS') {
         terminalTaskIdsRef.current.add(taskId);
@@ -229,38 +269,17 @@ export const GenerationTasksProvider: React.FC<{ children: React.ReactNode }> = 
         return;
       }
 
+      if (stateUnreadable) {
+        scheduleReconnect();
+        return;
+      }
+
       if (event.code === 1000 || event.code === 1001) return;
-
-      const markUnknown = (reason: string) => {
-        console.warn(
-          `[GenerationTasks] Task ${taskId} marked UNKNOWN (close code ${event.code}): ${reason}`
-        );
-        // A buffered PROGRESS must not flush over the UNKNOWN status.
-        delete progressRef.current[taskId];
-        setTasks((prev) => {
-          const current = prev[taskId];
-          // A task that reached a terminal state meanwhile keeps it.
-          if (!current || TERMINAL_STATUSES.has(current.status)) return prev;
-          return { ...prev, [taskId]: { ...current, status: 'UNKNOWN' } };
-        });
-      };
-
-      const scheduleReconnect = () => {
-        if (retryCount >= WS_RECONNECT_MAX_RETRIES) {
-          markUnknown('reconnect attempts exhausted');
-          return;
-        }
-        const delay = WS_RECONNECT_BASE_DELAY_MS * Math.pow(2, retryCount);
-        reconnectTimersRef.current[taskId] = setTimeout(() => {
-          delete reconnectTimersRef.current[taskId];
-          connectWebSocket(taskId, retryCount + 1);
-        }, delay);
-      };
 
       // Policy violation of a valid session (foreign task/origin): retrying
       // cannot help.
       if (event.code === WS_CLOSE_POLICY) {
-        markUnknown('rejected by the server');
+        markUnknown(`rejected by the server (close code ${event.code})`);
         return;
       }
 
@@ -282,7 +301,7 @@ export const GenerationTasksProvider: React.FC<{ children: React.ReactNode }> = 
             return;
           }
           if (sessionValid) scheduleReconnect();
-          else markUnknown('session no longer valid');
+          else markUnknown(`session no longer valid (close code ${event.code})`);
         });
         return;
       }

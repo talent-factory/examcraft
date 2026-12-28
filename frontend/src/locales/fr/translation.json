@@ -2378,6 +2378,7 @@
       "contextLimitedBody": "Le nombre de questions créées ({{generated}}) est inférieur aux {{requested}} demandées, car les documents sélectionnés contiennent trop peu de contenu exploitable.",
       "contextLimitedAction": "Pour obtenir plus de questions, sélectionne des documents supplémentaires ou plus volumineux.",
       "progress": {
+        "queued": "En attente de démarrage. D'autres tâches sont encore en cours...",
         "generationStarted": "Démarrage de la génération des questions...",
         "contextLoaded": "Contexte chargé...",
         "questionGenerated": "Question {{current}} sur {{total}} créée..."

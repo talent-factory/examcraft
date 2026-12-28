@@ -18,9 +18,12 @@ import services.rag_service as rag_service_module
 from services.rag_service import RAGExamRequest
 from services.document_service import document_service
 from services.generation_job_state import (
+    QUEUED_STUCK_THRESHOLD,
     TERMINAL_STATUSES,
     CeleryUnknown,
+    WriteOutcome,
     read_state,
+    set_terminal_status,
     sync_phantom,
 )
 from models.auth import User
@@ -512,9 +515,30 @@ async def retry_generation(
                     task_id,
                     original_job.status,
                 )
-                original_job.status = "SUCCESS"
+                set_terminal_status(original_job, "SUCCESS")
                 db.commit()
             raise api_error(409, "rag_retry_already_succeeded", locale)
+
+        # EXAMCRAFT-356: the panel offers a retry once Celery reports the task as
+        # failed. If the task could not write its own status (e.g. killed by the
+        # hard time limit), the row stays PENDING until the watchdog runs; settle
+        # it here instead of rejecting the retry until then.
+        if original_job.status not in TERMINAL_STATUSES:
+            state = read_state(task_id, db=db, job=original_job, log_error=False)
+            if isinstance(state.celery, CeleryUnknown):
+                logger.warning(
+                    "Retry of task %s: Celery state unreadable: %r",
+                    task_id,
+                    state.celery.cause,
+                )
+                raise api_error(503, "rag_task_status_unavailable", locale)
+            if state.phantom and state.celery_status in ("FAILURE", "REVOKED"):
+                outcome = sync_phantom(state)
+                if outcome is WriteOutcome.FAILED:
+                    raise api_error(503, "rag_task_status_unavailable", locale)
+                if outcome is WriteOutcome.KEPT_SUCCESS:
+                    raise api_error(409, "rag_retry_already_succeeded", locale)
+                db.refresh(original_job)
 
         if original_job.status not in ("FAILURE", "REVOKED"):
             raise api_error(400, "rag_retry_only_failed", locale)
@@ -602,6 +626,11 @@ async def retry_generation(
             request_data=request_data,
         )
         db.add(new_job)
+        # The new job replaces the failed one in the panel. Otherwise the old
+        # entry would be back after a reload, offering another paid retry.
+        previously_dismissed_at = original_job.dismissed_at
+        if previously_dismissed_at is None:
+            original_job.dismissed_at = datetime.now(timezone.utc)
         db.commit()
 
         try:
@@ -616,6 +645,7 @@ async def retry_generation(
             )
         except Exception as broker_error:
             db.delete(new_job)
+            original_job.dismissed_at = previously_dismissed_at
             db.commit()
             logger.error(
                 "Celery broker unreachable during retry: %s",
@@ -986,12 +1016,17 @@ async def rag_service_health(
         ) from e
 
 
-ACTIVE_TASK_MAX_AGE = timedelta(hours=2)
+# EXAMCRAFT-356: a job may wait QUEUED_STUCK_THRESHOLD before the watchdog gives it
+# up, and one that starts just before that may still run: five attempts (four
+# autoretries) of up to one hour each (task_time_limit).
+ACTIVE_TASK_MAX_AGE = QUEUED_STUCK_THRESHOLD + timedelta(hours=5)
 # TF-608: window for already-completed jobs. A task that finished during a
 # page navigation/reload was reachable neither via `active-tasks` nor via
 # the WebSocket (which died with the page) — its result had vanished from
 # the UI. Deliberately much shorter than ACTIVE_TASK_MAX_AGE, so hour-old
-# generations don't pop back up on every page load.
+# generations don't pop back up on every page load. Measured from
+# ``finished_at`` (EXAMCRAFT-356): measured from the start, a job that waited
+# longer than this in the queue was never listed as finished.
 COMPLETED_TASK_MAX_AGE = timedelta(minutes=30)
 # TF-736: window for the caller's own under-filled generations
 # (context_limited). The panel is where a returning user learns why fewer
@@ -1013,9 +1048,10 @@ async def get_active_tasks(
     """Return all recoverable generation tasks.
 
     That is: active (non-terminal) jobs from the last ``ACTIVE_TASK_MAX_AGE``,
-    plus jobs that already reached a terminal state within the last
+    plus jobs that reached a terminal state within the last
     ``COMPLETED_TASK_MAX_AGE`` (TF-608), plus the caller's own under-filled
-    SUCCESS jobs within ``CONTEXT_LIMITED_TASK_MAX_AGE`` (TF-736). Terminal
+    SUCCESS jobs within ``CONTEXT_LIMITED_TASK_MAX_AGE`` (TF-736), both measured
+    from ``finished_at`` (``created_at`` for rows without it). Terminal
     jobs closed via ``POST /tasks/{task_id}/dismiss`` are skipped. Terminal
     jobs carry no result payload — the frontend pulls it from
     ``GET /tasks/{task_id}/result``.
@@ -1032,13 +1068,16 @@ async def get_active_tasks(
     the HTTP handler never blocks on a retry loop).
     The synced job reappears as a completed task on the next call.
     """
-    from sqlalchemy import and_, or_
+    from sqlalchemy import and_, func, or_
 
     # created_at is timestamptz since TF-972 — use aware cutoffs
     now = datetime.now(timezone.utc)
     cutoff = now - ACTIVE_TASK_MAX_AGE
     completed_cutoff = now - COMPLETED_TASK_MAX_AGE
     context_limited_cutoff = now - CONTEXT_LIMITED_TASK_MAX_AGE
+    finished = func.coalesce(
+        QuestionGenerationJob.finished_at, QuestionGenerationJob.created_at
+    )
     recoverable = or_(
         and_(
             QuestionGenerationJob.status.notin_(TERMINAL_STATUSES),
@@ -1048,14 +1087,14 @@ async def get_active_tasks(
             QuestionGenerationJob.status.in_(TERMINAL_STATUSES),
             QuestionGenerationJob.dismissed_at.is_(None),
             or_(
-                QuestionGenerationJob.created_at > completed_cutoff,
+                finished > completed_cutoff,
                 # TF-736: own jobs only — the superuser listing below must
                 # not fill up with every user's under-filled runs of the day.
                 and_(
                     QuestionGenerationJob.status == "SUCCESS",
                     QuestionGenerationJob.context_limited.is_(True),
                     QuestionGenerationJob.user_id == current_user.id,
-                    QuestionGenerationJob.created_at > context_limited_cutoff,
+                    finished > context_limited_cutoff,
                 ),
             ),
         ),

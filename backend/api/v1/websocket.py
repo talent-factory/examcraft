@@ -7,7 +7,8 @@ services.generation_job_state.read_state)
 import asyncio
 import logging
 import os
-from typing import Dict
+import time
+from typing import Literal
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import joinedload
@@ -15,10 +16,16 @@ from sqlalchemy.orm import joinedload
 from database import SessionLocal
 from models.auth import User, UserStatus
 from models.document import Document
-from schemas.task import TaskStatus, TaskStatusMessage
+from schemas.task import ProgressCode, TaskStatus, TaskStatusMessage
 from services import session_service
-from services.generation_job_state import CeleryUnknown, Progress, read_state
+from services.generation_job_state import (
+    TERMINAL_STATUSES,
+    CeleryUnknown,
+    Progress,
+    read_state,
+)
 from services.rag_errors import (
+    TASK_FAILED,
     TASK_PENDING_TIMEOUT,
     TASK_STATUS_UNAVAILABLE,
     TASK_STREAM_ERROR,
@@ -36,50 +43,77 @@ router = APIRouter(tags=["websocket"])
 # session (foreign Origin, task of another user, unknown task).
 WS_CLOSE_UNAUTHENTICATED = 4401
 
-
-# Module-level singleton — only for single-instance deployment.
-# For horizontal scaling, ConnectionManager must be replaced with Redis Pub/Sub.
-class ConnectionManager:
-    def __init__(self) -> None:
-        self.active_connections: Dict[str, WebSocket] = {}
-
-    async def connect(self, task_id: str, websocket: WebSocket) -> None:
-        existing = self.active_connections.get(task_id)
-        if existing:
-            try:
-                await existing.close(code=1001)
-            except (WebSocketDisconnect, RuntimeError):
-                pass  # Connection already closed — expected
-            except Exception as e:
-                logger.warning(
-                    f"Fehler beim Schliessen der bestehenden WebSocket-Verbindung "
-                    f"für Task {task_id}: {type(e).__name__}: {e}"
-                )
-        await websocket.accept()
-        self.active_connections[task_id] = websocket
-
-    def disconnect(self, task_id: str) -> None:
-        self.active_connections.pop(task_id, None)
-
-
-manager = ConnectionManager()
-
 # 120s is a compromise threshold for both task types this endpoint
 # serves:
 #   - process_document: countdown=60 s (always < 120 s, retry starts
 #     in time).
 #   - generate_questions_task: retry_backoff=30, retry_backoff_max=300
 #     with retry_jitter=True. First retry typically at ~30-60 s,
-#     up to 150 s in the worst case. Past 120 s we hand off to the
-#     TF-329 watchdog, which sets the DB status; the client must reconnect.
+#     up to 150 s in the worst case.
+# A document task is reported as timed out. A generation job may wait for hours
+# behind others (EXAMCRAFT-356): it is reported as queued, and the DB is asked
+# again after each further interval, until it starts or the TF-329 watchdog
+# gives it up.
 PENDING_TIMEOUT_SECONDS = 120
 # 1s balances responsiveness against Redis load; progress updates are step-based.
 POLL_INTERVAL_SECONDS = 1
+# How long a socket may keep streaming progress after its session ended. The
+# result itself is never sent without a fresh check (EXAMCRAFT-356).
+SESSION_CHECK_INTERVAL_SECONDS = 30
 
 
 def _allowed_origins() -> list[str]:
     raw = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000")
     return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+
+
+def _load_session_user(websocket: WebSocket) -> User | None:
+    """The active user behind the handshake's cookies, None without a valid
+    session. Same rules as get_current_user(). Blocking: run it in an executor."""
+    db = SessionLocal()
+    try:
+        auth_session = session_service.resolve_effective_session(
+            db,
+            websocket.cookies.get(session_service.SESSION_COOKIE_NAME),
+            websocket.cookies.get(session_service.IMPERSONATION_COOKIE_NAME),
+        )
+        if auth_session is None:
+            return None
+
+        user = (
+            db.query(User)
+            .options(joinedload(User.roles))
+            .filter(User.id == auth_session.user_id)
+            .first()
+        )
+        # Same rule as get_current_user: only an impersonation may act as a
+        # non-active user (support use case).
+        if (
+            user is not None
+            and auth_session.impersonator_id is None
+            and user.status != UserStatus.ACTIVE.value
+        ):
+            return None
+        return user
+    finally:
+        db.close()
+
+
+async def _session_still_valid(websocket: WebSocket, user: User) -> bool:
+    """Whether the session of the handshake still belongs to ``user``.
+
+    A socket can stay open for hours (EXAMCRAFT-356), longer than an impersonation
+    lasts; a logout or a deactivated account must end it too. Raises if the
+    session cannot be looked up.
+    """
+    current = await asyncio.get_running_loop().run_in_executor(
+        None, _load_session_user, websocket
+    )
+    return (
+        current is not None
+        and current.id == user.id
+        and current.is_superuser == user.is_superuser
+    )
 
 
 async def _authenticate_websocket(websocket: WebSocket) -> User | None:
@@ -102,45 +136,14 @@ async def _authenticate_websocket(websocket: WebSocket) -> User | None:
             await websocket.close(code=1008)
             return None
 
-    session_token = websocket.cookies.get(session_service.SESSION_COOKIE_NAME)
-    impersonation_token = websocket.cookies.get(
-        session_service.IMPERSONATION_COOKIE_NAME
-    )
-    if not session_token:
+    if not websocket.cookies.get(session_service.SESSION_COOKIE_NAME):
         logger.warning("WebSocket Auth: kein Session-Cookie")
         await websocket.close(code=WS_CLOSE_UNAUTHENTICATED)
         return None
 
-    def _db_lookup() -> User | None:
-        db = SessionLocal()
-        try:
-            auth_session = session_service.resolve_effective_session(
-                db, session_token, impersonation_token
-            )
-            if auth_session is None:
-                return None
-
-            user = (
-                db.query(User)
-                .options(joinedload(User.roles))
-                .filter(User.id == auth_session.user_id)
-                .first()
-            )
-            # Same rule as get_current_user: only an impersonation may act as a
-            # non-active user (support use case).
-            if (
-                user is not None
-                and auth_session.impersonator_id is None
-                and user.status != UserStatus.ACTIVE.value
-            ):
-                return None
-            return user
-        finally:
-            db.close()
-
     try:
         loop = asyncio.get_running_loop()
-        user = await loop.run_in_executor(None, _db_lookup)
+        user = await loop.run_in_executor(None, _load_session_user, websocket)
         if not user:
             await websocket.close(code=WS_CLOSE_UNAUTHENTICATED)
             return None
@@ -154,16 +157,24 @@ async def _authenticate_websocket(websocket: WebSocket) -> User | None:
         return None
 
 
-async def _check_task_ownership(websocket: WebSocket, task_id: str, user: User) -> bool:
+TaskKind = Literal["document", "generation_job"]
+
+
+async def _check_task_ownership(
+    websocket: WebSocket, task_id: str, user: User
+) -> TaskKind | None:
     """
     Checks whether the authenticated user is the owner of the task.
     Checks Document.task_id (document tasks) and QuestionGenerationJob.task_id
     (question tasks). Unknown task_ids are rejected.
+
+    Returns the kind of the task, or None if access was refused (WebSocket
+    already closed).
     """
     from models.question_generation_job import QuestionGenerationJob
 
-    def _db_check() -> str:
-        """Returns 'ok', 'denied', or 'unknown'. Runs in executor to avoid blocking."""
+    def _db_check() -> TaskKind | None:
+        """Runs in executor to avoid blocking."""
         db = SessionLocal()
         try:
             from services.audit_service import AuditService
@@ -171,7 +182,7 @@ async def _check_task_ownership(websocket: WebSocket, task_id: str, user: User) 
             document = db.query(Document).filter(Document.task_id == task_id).first()
             if document:
                 if document.user_id == user.id:
-                    return "ok"
+                    return "document"
                 if user.is_superuser:
                     AuditService.log_superuser_bypass(
                         db=db,
@@ -181,12 +192,12 @@ async def _check_task_ownership(websocket: WebSocket, task_id: str, user: User) 
                         action="ws_subscribe",
                         owner_user_id=document.user_id,
                     )
-                    return "ok"
+                    return "document"
                 logger.warning(
                     f"Ownership-Verletzung (Dokument): User {user.id} versucht Task "
                     f"{task_id} (Owner: {document.user_id}) zu überwachen"
                 )
-                return "denied"
+                return None
 
             job = (
                 db.query(QuestionGenerationJob)
@@ -195,7 +206,7 @@ async def _check_task_ownership(websocket: WebSocket, task_id: str, user: User) 
             )
             if job:
                 if job.user_id == user.id:
-                    return "ok"
+                    return "generation_job"
                 if user.is_superuser:
                     AuditService.log_superuser_bypass(
                         db=db,
@@ -205,35 +216,34 @@ async def _check_task_ownership(websocket: WebSocket, task_id: str, user: User) 
                         action="ws_subscribe",
                         owner_user_id=job.user_id,
                     )
-                    return "ok"
+                    return "generation_job"
                 logger.warning(
                     f"Ownership-Verletzung (Fragen): User {user.id} versucht Task "
                     f"{task_id} (Owner: {job.user_id}) zu überwachen"
                 )
-                return "denied"
+                return None
 
             # Unknown task_id — reject (not a legitimate case, since the job is created before apply_async)
             logger.warning(
                 f"Unbekannte task_id {task_id!r} von User {user.id} abgelehnt"
             )
-            return "unknown"
+            return None
         finally:
             db.close()
 
     try:
         loop = asyncio.get_running_loop()
-        result = await loop.run_in_executor(None, _db_check)
-        if result != "ok":
+        kind = await loop.run_in_executor(None, _db_check)
+        if kind is None:
             await websocket.close(code=1008)
-            return False
-        return True
+        return kind
     except Exception as e:
         logger.error(
             f"Ownership-Check Fehler: {type(e).__name__}: {e}",
             exc_info=True,
         )
         await websocket.close(code=1011)
-        return False
+        return None
 
 
 async def _send_success(websocket: WebSocket, task_id: str, result: object) -> None:
@@ -263,16 +273,22 @@ async def task_progress_websocket(websocket: WebSocket, task_id: str) -> None:
        handshake; the client sends no message)
     2. Server validates the session (close 4401 on failure) + ownership
        (close 1008 on failure)
-    3. Server streams TaskStatusMessage JSON until the terminal state
+    3. Server streams TaskStatusMessage JSON until the terminal state; it
+       re-checks the session regularly and before the terminal message
+       (close 4401 once it ended)
     4. Server closes the connection after SUCCESS/FAILURE/REVOKED
     """
-    await manager.connect(task_id, websocket)
+    # Every connection streams on its own: a job can be open in several tabs, or
+    # with its owner and a superuser at once (EXAMCRAFT-356).
+    await websocket.accept()
     try:
+        session_checked_at = time.monotonic()
         user = await _authenticate_websocket(websocket)
         if user is None:
             return
 
-        if not await _check_task_ownership(websocket, task_id, user):
+        task_kind = await _check_task_ownership(websocket, task_id, user)
+        if task_kind is None:
             return
 
         pending_seconds = 0
@@ -280,6 +296,7 @@ async def task_progress_websocket(websocket: WebSocket, task_id: str) -> None:
         max_redis_failures = 3
         loop = asyncio.get_running_loop()
         consult_db = False
+        queued_logged = False
 
         while True:
             state = await loop.run_in_executor(
@@ -308,6 +325,34 @@ async def task_progress_websocket(websocket: WebSocket, task_id: str) -> None:
                 await asyncio.sleep(POLL_INTERVAL_SECONDS)
                 continue
             redis_failures = 0
+
+            # Checked after reading the state, so nothing read for an ended
+            # session is sent, whichever branch below handles it.
+            is_final = (
+                state.db_overrode_celery
+                or state.celery_status in TERMINAL_STATUSES
+                or state.db_status in TERMINAL_STATUSES
+            )
+            now = time.monotonic()
+            if is_final or now - session_checked_at >= SESSION_CHECK_INTERVAL_SECONDS:
+                session_checked_at = now
+                try:
+                    session_valid = await _session_still_valid(websocket, user)
+                except Exception:
+                    logger.warning(
+                        "WebSocket: session re-check for task %s failed",
+                        task_id,
+                        exc_info=True,
+                    )
+                    if is_final:
+                        # Never hand out a result unchecked; the client reconnects.
+                        await websocket.close(code=1011)
+                        return
+                    # Progress only: the next interval asks again.
+                    session_valid = True
+                if not session_valid:
+                    await websocket.close(code=WS_CLOSE_UNAUTHENTICATED)
+                    return
 
             # TF-964: SUCCESS in the DB wins over any other Celery state (FAILURE/
             # REVOKED, or an expired entry that reads PENDING).
@@ -373,7 +418,45 @@ async def task_progress_websocket(websocket: WebSocket, task_id: str) -> None:
                     # meanwhile is handled like any other tick.
                     consult_db = True
                     continue
-                if pending_seconds >= PENDING_TIMEOUT_SECONDS:
+                if (
+                    pending_seconds >= PENDING_TIMEOUT_SECONDS
+                    and task_kind == "generation_job"
+                ):
+                    if state.db_status in TERMINAL_STATUSES:
+                        # Failed or revoked in the DB (SUCCESS is handled above),
+                        # but Celery has no entry: expired, or the watchdog could
+                        # not mirror the status.
+                        msg = TaskStatusMessage(
+                            task_id=task_id,
+                            status=TaskStatus(state.db_status),
+                            progress=0,
+                            error=t(TASK_FAILED, DEFAULT_LOCALE),
+                            error_code=TASK_FAILED,
+                        )
+                        await websocket.send_json(msg.model_dump())
+                        await websocket.close()
+                        return
+                    # EXAMCRAFT-356: still queued. Reporting a failure would offer
+                    # a retry that /retry-generation rejects. Also taken when the
+                    # DB could not be read: the next interval asks again.
+                    if not queued_logged:
+                        logger.warning(
+                            "Task %s still PENDING after %ss, reporting it as queued",
+                            task_id,
+                            PENDING_TIMEOUT_SECONDS,
+                        )
+                        queued_logged = True
+                    msg = TaskStatusMessage(
+                        task_id=task_id,
+                        status=TaskStatus.PENDING,
+                        progress=0,
+                        message_code=ProgressCode.TASK_QUEUED.value,
+                        message_params={},
+                    )
+                    await websocket.send_json(msg.model_dump())
+                    pending_seconds = 0
+                    consult_db = False
+                elif pending_seconds >= PENDING_TIMEOUT_SECONDS:
                     # A task that never starts points at a stuck broker or
                     # worker — log it with the task id so operations see it.
                     logger.error(
@@ -420,5 +503,3 @@ async def task_progress_websocket(websocket: WebSocket, task_id: str) -> None:
                 f"WebSocket Cleanup fehlgeschlagen für Task {task_id}: "
                 f"{type(cleanup_err).__name__}: {cleanup_err}"
             )
-    finally:
-        manager.disconnect(task_id)

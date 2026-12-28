@@ -2378,6 +2378,7 @@
       "contextLimitedBody": "Only {{generated}} of {{requested}} requested questions could be created because the selected documents contain too little searchable content.",
       "contextLimitedAction": "For more questions, select additional or larger documents.",
       "progress": {
+        "queued": "Waiting to start. Other jobs are still in progress...",
         "generationStarted": "Starting question generation...",
         "contextLoaded": "Context loaded...",
         "questionGenerated": "Question {{current}} of {{total}} created..."

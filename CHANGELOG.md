@@ -43,6 +43,11 @@ WHERE role = 'system' AND content <> '';
 COMMIT;
 ```
 
+**Reihenfolge beim Update:** Die Migration `ex356_job_finished_at` ergänzt eine
+Spalte in `question_generation_jobs` und läuft auf demselben Weg. Der
+Celery-Worker dieser Version braucht die Spalte. Deshalb zuerst die API
+aktualisieren (sie führt die Migration aus), danach den Worker.
+
 ### Changed
 
 - **Startmeldungen über das Logging (EXAMCRAFT-57):** Die API gibt ihre
@@ -95,6 +100,17 @@ COMMIT;
   Fehlertext aus. Er ist entfernt; der Pfad antwortet mit 404.
 
 ### Fixed
+
+- **Fragengenerierung: wartende und verlorene Aufträge (EXAMCRAFT-356):** Ein
+  Auftrag, der nach langer Wartezeit fertig wird oder nach 3 Stunden als
+  verloren gilt, erscheint nach einem Neuladen wieder im Panel und lässt sich
+  im Fehlerfall wiederholen. Bisher zählte das Zeitfenster ab dem Start des
+  Auftrags statt ab dem Ende. Wartet ein Auftrag länger als 2 Minuten, zeigt das
+  Panel «Wartet auf den Start» statt eines Fehlers. «Erneut versuchen»
+  erscheint nur noch, wenn der Auftrag tatsächlich fehlgeschlagen ist, und wird
+  auch direkt nach einem Abbruch des Workers angenommen. Der wiederholte Auftrag
+  ersetzt den fehlgeschlagenen auch nach einem Neuladen. Ist der Status kurz
+  nicht lesbar, verbindet sich das Panel neu.
 
 - **Fehlermeldungen nach einer Migration beim Start (EXAMCRAFT-366):** Führt die
   API beim Start selbst Migrationen aus, leitet sie Fehler danach weiterhin an

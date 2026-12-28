@@ -52,11 +52,14 @@
  * step — which `translateError` deliberately never renders. They must be
  * registered here: `errorMessageOf` only translates codes that pass
  * `isAppErrorCode()`, and `AppErrorCode.i18n.test.ts` then keeps all four
- * locales complete:
+ * locales complete. The generation panel does not show the three codes that only
+ * say the state could not be read (`isJobStateUnknown`); it reconnects instead.
+ * `rag_task_status_unavailable` is also a 503 of retry-generation:
  *
  *   rag_task_failed                  any unmapped task exception (the common case)
  *   rag_task_no_context              too little searchable document material
- *   rag_task_pending_timeout {{seconds}}  WebSocket only — task never left PENDING
+ *   rag_task_pending_timeout {{seconds}}  WebSocket only — document task never left
+ *                                    PENDING (a generation job is reported as queued)
  *   rag_task_status_unavailable      WebSocket only — result backend unreachable
  *   rag_task_stream_error            WebSocket only — unexpected error in the stream
  *   rag_task_unknown_question_type   question type without a template

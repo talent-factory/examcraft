@@ -26,6 +26,7 @@ import enum
 import logging
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol, get_args
 
 from celery.result import AsyncResult
@@ -48,6 +49,14 @@ IN_PROGRESS_STATES = frozenset({"PROGRESS", "STARTED", "RETRY"})
 # (TF-325): the fourth attempt fires ~17 s after the first failure, comfortably past
 # typical Fly.io managed PG restart durations.
 _STATUS_WRITE_BACKOFFS: tuple[int, ...] = (2, 5, 10)
+
+# A job no worker has started yet (Celery PENDING) may legitimately wait
+# behind other long tasks (up to task_time_limit = 1 h each); only a really
+# long wait means the message was lost. Failing it earlier would discard a
+# healthy job: the task drops the message of a FAILURE job when it arrives.
+# Used by the watchdog; ``/active-tasks`` derives its window from it, so a
+# waiting job stays listed until the watchdog has decided.
+QUEUED_STUCK_THRESHOLD = timedelta(hours=3)
 
 
 class JobStatusUpdateError(Exception):
@@ -208,6 +217,18 @@ class CeleryBackendAdapter:
 # --- Write side --------------------------------------------------------------
 
 
+def set_terminal_status(job: QuestionGenerationJob, status: JobTerminalStatus) -> None:
+    """Set a terminal status on a loaded row, together with ``finished_at``.
+
+    Every writer of a terminal status goes through here (EXAMCRAFT-356). The
+    first finishing time is kept: writing the status again must not extend the
+    time the job stays in the panel. The caller commits.
+    """
+    job.status = status
+    if job.finished_at is None:
+        job.finished_at = datetime.now(UTC)
+
+
 def _write_once(task_id: str, status: JobTerminalStatus) -> bool:
     """Single-attempt status write.
 
@@ -251,7 +272,7 @@ def _write_once(task_id: str, status: JobTerminalStatus) -> bool:
                 task_id,
             )
             return False
-        job.status = status
+        set_terminal_status(job, status)
         session.commit()
         return True
     except Exception:

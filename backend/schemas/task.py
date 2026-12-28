@@ -40,6 +40,7 @@ class ProgressCode(str, Enum):
     GENERATION_STARTED = "generation_started"
     CONTEXT_LOADED = "context_loaded"  # params: total
     QUESTION_GENERATED = "question_generated"  # params: current, total
+    TASK_QUEUED = "task_queued"  # EXAMCRAFT-356: no worker has started it yet
     TASK_STARTED = "task_started"
     TASK_RETRYING = "task_retrying"
 

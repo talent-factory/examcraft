@@ -28,6 +28,7 @@ from services.generation_job_state import (
     CeleryKnown,
     CeleryReading,
     record_terminal,
+    set_terminal_status,
 )
 from services.question_version_service import create_question
 from services.structured_text import structured_to_markdown
@@ -218,7 +219,7 @@ def _check_job_at_start(
                     task_id,
                     job.status,
                 )
-                job.status = "SUCCESS"
+                set_terminal_status(job, "SUCCESS")
                 db.commit()
             logger.info(
                 "Generation job for task %s already finished — not generating "
@@ -253,7 +254,7 @@ def _check_job_at_start(
         elif redelivered:
             job.redelivery_count += 1
             if job.redelivery_count >= _MAX_REDELIVERIES:
-                job.status = "FAILURE"
+                set_terminal_status(job, "FAILURE")
                 db.commit()
                 logger.error(
                     "Generation job for task %s redelivered %d times without "
@@ -344,7 +345,7 @@ def _save_generation(
             # TF-736: the outcome survives the Celery result's expiry.
             job.generated_question_count = len(result.questions)
             job.context_limited = _is_context_limited(result.quality_metrics)
-            job.status = "SUCCESS"
+            set_terminal_status(job, "SUCCESS")
         else:
             logger.critical(
                 "No QuestionGenerationJob row for task %s — questions are "

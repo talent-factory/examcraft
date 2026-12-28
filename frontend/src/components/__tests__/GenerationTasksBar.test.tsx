@@ -88,6 +88,7 @@ describe('GenerationTasksBar', () => {
     ['question_generated', { current: 2, total: 6 }, 'Frage 2 von 6 erstellt...'],
     ['task_started', {}, 'Gestartet...'],
     ['task_retrying', {}, 'Wird wiederholt...'],
+    ['task_queued', {}, 'Wartet auf den Start. Andere Aufträge sind noch in Arbeit...'],
   ])('renders progress code %s in the UI language', (messageCode, messageParams, text) => {
     mockUseGenerationTasks.mockReturnValue({
       activeTasks: [

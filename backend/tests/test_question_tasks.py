@@ -2024,6 +2024,7 @@ def test_single_commit_links_questions_and_finishes_job(tf964_job_session):
 
     job = _tf964_job(session)
     assert job.status == "SUCCESS"
+    assert job.finished_at is not None  # EXAMCRAFT-356
     assert job.generated_question_count == 3
     assert job.redelivery_count == 0
     linked = (
@@ -2124,9 +2125,32 @@ def test_third_redelivery_without_questions_fails_job_and_rejects(tf964_job_sess
     assert excinfo.value.requeue is False
     job = _tf964_job(session)
     assert job.status == "FAILURE"
+    assert job.finished_at is not None  # EXAMCRAFT-356
     assert job.redelivery_count == 3
     assert _tf964_review_count(session) == 0
     _assert_marked_failure(mark)
+
+
+def test_an_unfinished_row_with_linked_questions_is_repaired_at_start(
+    tf964_job_session,
+):
+    from models.question_generation_job import QuestionGenerationJob
+
+    session, bound, user, institution = tf964_job_session
+    _run_tf964(user, institution)
+    db = bound()
+    db.query(QuestionGenerationJob).filter_by(task_id=_TF964_TASK_ID).update(
+        {"status": "PENDING", "finished_at": None}
+    )
+    db.commit()
+    db.close()
+
+    _, rag = _run_tf964(user, institution, redelivered=True)
+
+    assert rag.return_value.generate_rag_exam.call_count == 0
+    job = _tf964_job(session)
+    assert job.status == "SUCCESS"
+    assert job.finished_at is not None
 
 
 def _assert_marked_failure(mark):

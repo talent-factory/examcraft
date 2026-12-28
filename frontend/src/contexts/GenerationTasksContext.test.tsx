@@ -232,9 +232,9 @@ describe('GenerationTasksProvider — sticky terminal state (TF-328)', () => {
       ws.emitMessage({
         status: 'FAILURE',
         progress: 0,
-        error: 'Die Fragengenerierung wurde nach 120 Sekunden noch nicht gestartet.',
-        error_code: 'rag_task_pending_timeout',
-        error_params: { seconds: 120 },
+        error: 'Verarbeitung fehlgeschlagen.',
+        error_code: 'rag_task_failed',
+        error_params: { attempt: 2 },
       });
     });
 
@@ -242,8 +242,66 @@ describe('GenerationTasksProvider — sticky terminal state (TF-328)', () => {
     const task = captured!.getTask('task-1')!;
     // The code is what errorMessageOf renders; the German text stays only as
     // fallback, not as the text of record.
-    expect(task.errorCode).toBe('rag_task_pending_timeout');
-    expect(task.errorParams).toEqual({ seconds: 120 });
+    expect(task.errorCode).toBe('rag_task_failed');
+    expect(task.errorParams).toEqual({ attempt: 2 });
+  });
+
+  it('shows a waiting job as queued (EXAMCRAFT-356)', async () => {
+    renderProvider();
+    const ws = await startTaskAndGetWs();
+    act(() => {
+      ws.emitMessage({ status: 'PENDING', progress: 0, message_code: 'task_queued', message_params: {} });
+    });
+    await waitFor(() => expect(captured!.getTask('task-1')?.messageCode).toBe('task_queued'));
+    expect(captured!.activeTasks).toHaveLength(1);
+  });
+
+  it.each([
+    ['rag_task_status_unavailable', 1000],
+    ['rag_task_stream_error', 1011],
+  ])('reconnects after %s instead of showing the job as failed', async (code, closeCode) => {
+    renderProvider();
+    const ws = await startTaskAndGetWs();
+    act(() => {
+      ws.emitMessage({ status: 'FAILURE', progress: 0, error: 'x', error_code: code });
+      ws.emitClose(closeCode);
+    });
+    expect(captured!.getTask('task-1')?.status).toBe('PENDING');
+
+    await waitFor(() => expect(MockWebSocket.instances.length).toBe(2), { timeout: 3000 });
+    act(() => {
+      MockWebSocket.instances[1].emitMessage({ status: 'SUCCESS', progress: 100, result: null });
+    });
+    await waitFor(() => expect(captured!.getTask('task-1')?.status).toBe('SUCCESS'));
+  });
+
+  it('limits reconnects per outage, not per job', async () => {
+    renderProvider();
+    await startTaskAndGetWs();
+    jest.useFakeTimers();
+    try {
+      const last = () => MockWebSocket.instances[MockWebSocket.instances.length - 1];
+      const drop = () => {
+        act(() => last().emitClose(1011));
+        act(() => {
+          jest.advanceTimersByTime(10_000);
+        });
+      };
+      // Four outages, each followed by a message from the server.
+      for (let i = 0; i < 4; i += 1) {
+        drop();
+        act(() => last().emitMessage({ status: 'PENDING', progress: 0, message_code: 'task_queued' }));
+      }
+      expect(MockWebSocket.instances).toHaveLength(5);
+      expect(captured!.getTask('task-1')?.status).toBe('PENDING');
+
+      // One outage without any message in between: three attempts, then unknown.
+      for (let i = 0; i < 4; i += 1) drop();
+      expect(MockWebSocket.instances).toHaveLength(8);
+      expect(captured!.getTask('task-1')?.status).toBe('UNKNOWN');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('still reconnects on abnormal close when task is non-terminal', async () => {

@@ -21,7 +21,11 @@ from models.question_generation_job import QuestionGenerationJob
 from models.git_import_job import GitImportJob
 from models.submission import ImportJob, MoodleFeedbackPushJob, RegradeJob
 from services.auth_service import AuthService, IMPERSONATION_TOKEN_EXPIRE_MINUTES
-from services.generation_job_state import Reconciliation, reconcile_stuck
+from services.generation_job_state import (
+    QUEUED_STUCK_THRESHOLD,
+    Reconciliation,
+    reconcile_stuck,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +33,8 @@ logger = logging.getLogger(__name__)
 # A job still PENDING in the DB after this time is compared with Celery's
 # state: a terminal Celery state is mirrored into the row, a running or
 # retrying task is left alone, and one no worker has started yet only counts
-# as lost after _QUEUED_STUCK_THRESHOLD.
+# as lost after QUEUED_STUCK_THRESHOLD.
 _STUCK_THRESHOLD = timedelta(minutes=25)
-# A job no worker has started yet (Celery PENDING) may legitimately wait
-# behind other long tasks (up to task_time_limit = 1 h each); only a really
-# long wait means the message was lost. Failing it earlier would discard a
-# healthy job: the task drops the message of a FAILURE job when it arrives.
-_QUEUED_STUCK_THRESHOLD = timedelta(hours=3)
 
 # TF-412: ImportJob rows are pre-created in ``queued`` and flipped to
 # ``running`` by the Celery worker. If the message is lost (broker blip,
@@ -124,7 +123,7 @@ def reconcile_stuck_jobs() -> dict:
           - ``reconciled``: actual DB status updates that were persisted.
           - ``lost``: subset of ``reconciled`` for broker-lost jobs.
           - ``skipped_queued``: not started yet and younger than
-            ``_QUEUED_STUCK_THRESHOLD``; may still wait in the queue.
+            ``QUEUED_STUCK_THRESHOLD``; may still wait in the queue.
           - ``skipped_in_progress``: still running, nothing to do.
           - ``skipped_succeeded``: the task committed SUCCESS after the row
             was loaded as PENDING; the row is kept (TF-964).
@@ -140,7 +139,7 @@ def reconcile_stuck_jobs() -> dict:
     """
     now = datetime.now(timezone.utc)
     cutoff = now - _STUCK_THRESHOLD
-    queued_cutoff = now - _QUEUED_STUCK_THRESHOLD
+    queued_cutoff = now - QUEUED_STUCK_THRESHOLD
     counters: dict = {
         "reconciled": 0,
         "lost": 0,
