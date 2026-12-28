@@ -33,6 +33,15 @@ jest.mock('../../../api/apiClient', () => ({
   apiClient: { interceptors: { request: { use: jest.fn() }, response: { use: jest.fn() } } },
 }));
 
+// AuthProvider loads the profile on mount. Unmocked, that is a real request to
+// localhost:8000: if something accepts the connection there without answering,
+// the open sockets keep the Jest process alive after the last test. The promise
+// stays pending because these tests do not depend on the signed-in user.
+jest.mock('../../../services/AuthService', () => ({
+  __esModule: true,
+  default: { getProfile: jest.fn(() => new Promise(() => {})) },
+}));
+
 // Mock useRoleBasedNavigation so the collapsed-group fixture is deterministic
 // (same pattern as Sidebar.test.tsx) rather than depending on real RBAC data.
 const mockUseRoleBasedNavigation = jest.fn();

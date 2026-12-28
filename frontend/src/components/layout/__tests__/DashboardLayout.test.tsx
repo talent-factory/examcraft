@@ -17,6 +17,17 @@ jest.mock('../../../api/apiClient', () => ({
   apiClient: { interceptors: { request: { use: jest.fn() }, response: { use: jest.fn() } } },
 }));
 
+// On mount, AuthProvider loads the profile and the badge in NavigationBar fetches
+// the subscription tier. Unmocked, both are real requests to localhost:8000: if
+// something accepts the connection there without answering, the open sockets keep
+// the Jest process alive after the last test. The promises stay pending because
+// these tests depend on neither the signed-in user nor the tier.
+jest.mock('../../../services/AuthService', () => ({
+  __esModule: true,
+  default: { getProfile: jest.fn(() => new Promise(() => {})) },
+}));
+global.fetch = jest.fn(() => new Promise<Response>(() => {}));
+
 // NavigationBar deliberately not mocked: the real <nav> must render so the fixed/top-0 test can check it
 // Mock Sidebar — exposes isOpen/onToggle so the collapse-persistence tests
 // below can drive DashboardLayout's real state without rendering the full

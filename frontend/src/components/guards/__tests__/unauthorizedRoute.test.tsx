@@ -5,7 +5,7 @@
  * the guards are stubbed.
  */
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AppWithAuth, queryClient } from '../../../AppWithAuth';
 import AuthService from '../../../services/AuthService';
 import AdminService from '../../../services/AdminService';
@@ -26,10 +26,12 @@ jest.mock('../../../components/GenerationTasksBar', () => () => null);
 jest.mock('../../../components/help/HelpWidgetGate', () => () => null);
 jest.mock('../../../pages/Dashboard', () => {
   const { Link } = jest.requireActual('react-router-dom');
+  const { useAuth } = jest.requireActual('../../../contexts/AuthContext');
   return {
     Dashboard: () => (
       <>
         <div>dashboard</div>
+        <div>{useAuth().user?.email}</div>
         <Link to="/admin">/admin</Link>
         <Link to="/auswertungen/klassen">/auswertungen/klassen</Link>
       </>
@@ -83,7 +85,12 @@ function renderAt(path: string) {
   return render(<AppWithAuth />);
 }
 
+// On a stalled CI runner, the real 1000 ms limit of waitFor and findBy can expire
+// before the guard's redirect has rendered. With fake timers they advance the
+// clock themselves and re-check after each step, so a stall does not use up the
+// limit.
 beforeEach(() => {
+  jest.useFakeTimers();
   queryClient.clear();
   localStorage.clear();
   sessionStorage.clear();
@@ -91,6 +98,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  act(() => {
+    jest.runOnlyPendingTimers();
+  });
+  jest.useRealTimers();
   jest.restoreAllMocks();
 });
 
@@ -191,7 +202,9 @@ describe('/unauthorized', () => {
       window,
       new StorageEvent('storage', { key: 'examcraft_impersonation_expires_at', newValue: null }),
     );
-    await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(2));
+    // Go back only after the new user has rendered. Otherwise the page would
+    // recheck because of the user change and not because of the back navigation.
+    await screen.findByText(ADMIN.email);
     window.history.back();
 
     expect(await screen.findByRole('button', { name: 'impersonate' })).toBeInTheDocument();
@@ -235,7 +248,9 @@ describe('/unauthorized', () => {
 
     await waitFor(() => expect(window.location.pathname).not.toBe('/admin'));
     // Let a late guard redirect happen before looking at the final page.
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await act(async () => {
+      jest.advanceTimersByTime(200);
+    });
     expect(window.location.pathname).toBe('/dashboard');
     expect(screen.getByText('dashboard')).toBeInTheDocument();
     expect(replaceState.mock.calls.map(([, , url]) => String(url))).not.toContain('/unauthorized');
