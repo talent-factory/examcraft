@@ -338,6 +338,9 @@ nur noch Superuser und Personen mit `prompt:read_all`.
 - Die Workflows des internen Repositorys installieren dieselbe feste
   uv-Version, und ein Ausfall von raw.githubusercontent.com allein bricht die
   Installation dort nicht mehr ab (EXAMCRAFT-381).
+- GitHub Actions von Drittanbietern sind per Commit-SHA festgelegt, auch im
+  Workflow dieses Repositorys. Er installiert neu eine feste uv-Version
+  (EXAMCRAFT-392).
 
 ## [1.24.0] - 2026-12-26
 
