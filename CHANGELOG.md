@@ -394,6 +394,9 @@ nur noch Superuser und Personen mit `prompt:read_all`.
 - GitHub Actions von Drittanbietern sind per Commit-SHA festgelegt, auch im
   Workflow dieses Repositorys. Er installiert neu eine feste uv-Version
   (EXAMCRAFT-392).
+- Die Workflows verwenden neue Hauptversionen von `checkout`, `cache`,
+  `setup-python`, `upload-artifact` und `setup-buildx-action`, die auf Node 24
+  laufen (EXAMCRAFT-405).
 
 ## [1.24.0] - 2026-12-26
 
