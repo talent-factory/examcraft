@@ -67,7 +67,7 @@
       "tabStatistik": "Statistiche",
       "tabExport": "Esportazione voti",
       "emptyHint": "Nessun risultato importato finora. Carica ora un export JSON di Moodle.",
-      "colExternalId": "Identificativo",
+      "colExternalId": "Identificativo esterno",
       "colDisplayName": "Nome",
       "colAttempts": "Tentativi",
       "colPoints": "Punti",
@@ -189,7 +189,7 @@
       "rowError": "Riga {{row}}: {{reason}}",
       "fileTooLarge": "File troppo grande ({{actualMb}} MB). Massimo: {{maxMb}} MB.",
       "truncatedTag": "Anteprima ridotta — elenco completo dopo l'importazione",
-      "colExternalId": "Identificativo",
+      "colExternalId": "Identificativo esterno",
       "colDisplayName": "Nome",
       "confirm": "Importa",
       "submitting": "Importazione in corso…",
@@ -336,16 +336,24 @@
       "title": "Studenti",
       "subtitle": "Dati anagrafici e cronologia trasversale agli esami dei singoli studenti.",
       "loadError": "Impossibile caricare gli studenti.",
-      "emptyHint": "Nessuno studente disponibile.",
+      "emptyHint": "Nessuno studente trovato. Puoi aggiungerli qui a mano; l'importazione dei risultati d'esame in «Valutazioni» li crea automaticamente.",
       "searchLabel": "Cerca per e-mail / nome",
       "filterClass": "Filtro classe",
       "filterAllClasses": "Tutte le classi",
-      "colExternalId": "Identificativo",
+      "colExternalId": "Identificativo esterno",
       "colDisplayName": "Nome",
       "colClasses": "Classi",
       "colSubmissions": "Esami",
       "colAvg": "Media",
       "noClasses": "—",
+      "actionCreate": "Aggiungi studente",
+      "createDialog": {
+        "title": "Aggiungi studente",
+        "externalIdLabel": "Identificativo esterno",
+        "externalIdHelper": "Da inserire esattamente come lo fornisce l'importazione dei risultati d'esame: l'indirizzo e-mail per l'importazione da file, l'ID utente Moodle per il collegamento diretto a Moodle. Maiuscole e minuscole contano. Se è diverso, l'importazione crea una seconda voce.",
+        "displayNameLabel": "Nome (facoltativo)",
+        "submit": "Aggiungi"
+      },
       "detail": {
         "loadError": "Impossibile caricare il dettaglio dello studente.",
         "submissionsTitle": "Consegne in ordine cronologico",
@@ -1254,7 +1262,7 @@
         "template": "Modello",
         "noTemplates": "Non esiste ancora alcun modello attivo. Creane prima uno in «Modelli».",
         "student": "Studente",
-        "studentHelp": "Cerca per nome o ID esterno",
+        "studentHelp": "Cerca per nome o identificativo esterno",
         "noStudents": "Nessuno studente trovato",
         "gradingScheme": "Scala di valutazione (facoltativa)",
         "gradingSchemeNone": "Nessuna scala di valutazione",
@@ -3916,6 +3924,9 @@
     "student_classes_remove_member_failed": "Impossibile rimuovere lo studente dalla classe.",
     "student_classes_rename_failed": "Impossibile rinominare la classe.",
     "student_classes_student_not_found": "Studente non trovato",
+    "students_create_failed": "Impossibile aggiungere lo studente.",
+    "students_external_id_busy": "Questo identificativo è in fase di inserimento da parte di un altro processo, ad esempio un'importazione. Riprova più tardi.",
+    "students_external_id_exists": "Questo identificativo esiste già nel tuo istituto.",
     "students_history_load_failed": "Impossibile caricare il dettaglio dello studente.",
     "students_list_failed": "Impossibile caricare gli studenti.",
     "students_not_found": "Studente non trovato",
@@ -4092,7 +4103,7 @@
               },
               "2": {
                 "title": "Studenti",
-                "description": "La vista individuale per studente: tutti i risultati d'esame, punti di forza e lacune a colpo d'occhio. Gli studenti vengono creati automaticamente non appena importi i risultati — non devi inserirli a mano."
+                "description": "La vista individuale per studente: tutti i risultati d'esame, punti di forza e lacune a colpo d'occhio. Gli studenti vengono creati automaticamente non appena importi i risultati; puoi anche aggiungerli qui a mano."
               }
             }
           },
@@ -4186,7 +4197,7 @@
               },
               "2": {
                 "title": "Studenti",
-                "description": "La vista individuale per studente: tutti i risultati d'esame, punti di forza e lacune a colpo d'occhio. Gli studenti vengono creati automaticamente non appena importi i risultati — non devi inserirli a mano."
+                "description": "La vista individuale per studente: tutti i risultati d'esame, punti di forza e lacune a colpo d'occhio. Gli studenti vengono creati automaticamente non appena importi i risultati; puoi anche aggiungerli qui a mano."
               }
             }
           },

@@ -67,7 +67,7 @@
       "tabStatistik": "Statistiques",
       "tabExport": "Export des notes",
       "emptyHint": "Aucun résultat importé pour l'instant. Téléverse dès maintenant un export JSON Moodle.",
-      "colExternalId": "Identifiant",
+      "colExternalId": "Identifiant externe",
       "colDisplayName": "Nom",
       "colAttempts": "Tentatives",
       "colPoints": "Points",
@@ -189,7 +189,7 @@
       "rowError": "Ligne {{row}} : {{reason}}",
       "fileTooLarge": "Fichier trop volumineux ({{actualMb}} Mo). Maximum : {{maxMb}} Mo.",
       "truncatedTag": "Aperçu tronqué — liste complète après l'import",
-      "colExternalId": "Identifiant",
+      "colExternalId": "Identifiant externe",
       "colDisplayName": "Nom",
       "confirm": "Importer",
       "submitting": "Import en cours…",
@@ -336,16 +336,24 @@
       "title": "Étudiants",
       "subtitle": "Données de base et historique inter-examens de chaque étudiant.",
       "loadError": "Impossible de charger les étudiants.",
-      "emptyHint": "Aucun étudiant pour le moment.",
+      "emptyHint": "Aucun·e étudiant·e trouvé·e. Tu peux les ajouter ici à la main ; l'importation de résultats d'examen sous « Évaluations » les crée automatiquement.",
       "searchLabel": "Rechercher par e-mail / nom",
       "filterClass": "Filtre de classe",
       "filterAllClasses": "Toutes les classes",
-      "colExternalId": "Identifiant",
+      "colExternalId": "Identifiant externe",
       "colDisplayName": "Nom",
       "colClasses": "Classes",
       "colSubmissions": "Examens",
       "colAvg": "Moyenne",
       "noClasses": "—",
+      "actionCreate": "Ajouter un·e étudiant·e",
+      "createDialog": {
+        "title": "Ajouter un·e étudiant·e",
+        "externalIdLabel": "Identifiant externe",
+        "externalIdHelper": "À saisir exactement comme l'importation des résultats d'examen le fournit : l'adresse e-mail pour l'import de fichier, l'ID utilisateur Moodle pour la connexion directe à Moodle. Les majuscules et minuscules comptent. En cas de différence, l'importation crée une deuxième entrée.",
+        "displayNameLabel": "Nom (facultatif)",
+        "submit": "Ajouter"
+      },
       "detail": {
         "loadError": "Impossible de charger le détail de l'étudiant.",
         "submissionsTitle": "Soumissions par ordre chronologique",
@@ -3916,6 +3924,9 @@
     "student_classes_remove_member_failed": "Impossible de retirer l'étudiant·e de la classe.",
     "student_classes_rename_failed": "Impossible de renommer la classe.",
     "student_classes_student_not_found": "Étudiant·e introuvable",
+    "students_create_failed": "Impossible d'ajouter l'étudiant·e.",
+    "students_external_id_busy": "Cet identifiant est en cours d'ajout par un autre processus, par exemple une importation. Réessaie plus tard.",
+    "students_external_id_exists": "Cet identifiant existe déjà dans ton institution.",
     "students_history_load_failed": "Impossible de charger le détail de l'étudiant.",
     "students_list_failed": "Impossible de charger les étudiants.",
     "students_not_found": "Étudiant·e introuvable",
@@ -4092,7 +4103,7 @@
               },
               "2": {
                 "title": "Étudiants",
-                "description": "La vue individuelle par étudiant : tous les résultats d'examen, les points forts et les lacunes en un coup d'œil. Les étudiants sont créés automatiquement dès que tu importes des résultats — tu n'as pas à les saisir à la main."
+                "description": "La vue individuelle par étudiant : tous les résultats d'examen, les points forts et les lacunes en un coup d'œil. Les étudiants sont créés automatiquement dès que tu importes des résultats ; tu peux aussi les ajouter ici à la main."
               }
             }
           },
@@ -4186,7 +4197,7 @@
               },
               "2": {
                 "title": "Étudiants",
-                "description": "La vue individuelle par étudiant : tous les résultats d'examen, les points forts et les lacunes en un coup d'œil. Les étudiants sont créés automatiquement dès que tu importes des résultats — tu n'as pas à les saisir à la main."
+                "description": "La vue individuelle par étudiant : tous les résultats d'examen, les points forts et les lacunes en un coup d'œil. Les étudiants sont créés automatiquement dès que tu importes des résultats ; tu peux aussi les ajouter ici à la main."
               }
             }
           },

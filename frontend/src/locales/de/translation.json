@@ -67,7 +67,7 @@
       "tabStatistik": "Statistik",
       "tabExport": "Notenexport",
       "emptyHint": "Noch keine Resultate importiert. Lade jetzt einen Moodle-JSON-Export hoch.",
-      "colExternalId": "Identifikation",
+      "colExternalId": "Externe Kennung",
       "colDisplayName": "Name",
       "colAttempts": "Versuche",
       "colPoints": "Punkte",
@@ -189,7 +189,7 @@
       "rowError": "Zeile {{row}}: {{reason}}",
       "fileTooLarge": "Datei zu gross ({{actualMb}} MB). Maximum: {{maxMb}} MB.",
       "truncatedTag": "Vorschau gekürzt — vollständige Liste nach Import",
-      "colExternalId": "Identifikation",
+      "colExternalId": "Externe Kennung",
       "colDisplayName": "Name",
       "confirm": "Importieren",
       "submitting": "Import läuft…",
@@ -336,16 +336,24 @@
       "title": "Studierende",
       "subtitle": "Stammdaten und Cross-Exam-Verlauf einzelner Studierender.",
       "loadError": "Studierende konnten nicht geladen werden.",
-      "emptyHint": "Noch keine Studierenden vorhanden. Studierende entstehen automatisch, sobald du unter «Auswertungen» Prüfungsresultate importierst.",
+      "emptyHint": "Keine Studierenden gefunden. Du kannst sie hier von Hand erfassen; beim Import von Prüfungsresultaten unter «Auswertungen» entstehen sie automatisch.",
       "searchLabel": "Suche nach E-Mail / Name",
       "filterClass": "Klassenfilter",
       "filterAllClasses": "Alle Klassen",
-      "colExternalId": "Identifikation",
+      "colExternalId": "Externe Kennung",
       "colDisplayName": "Name",
       "colClasses": "Klassen",
       "colSubmissions": "Prüfungen",
       "colAvg": "Durchschnitt",
       "noClasses": "—",
+      "actionCreate": "Studierende/n erfassen",
+      "createDialog": {
+        "title": "Studierende/n erfassen",
+        "externalIdLabel": "Externe Kennung",
+        "externalIdHelper": "So eintragen, wie die Kennung beim Import der Prüfungsresultate geliefert wird: beim Datei-Import die E-Mail-Adresse, bei der direkten Moodle-Anbindung die Moodle-Nutzer-ID. Gross- und Kleinschreibung zählt. Weicht sie ab, entsteht beim Import ein zweiter Eintrag.",
+        "displayNameLabel": "Name (optional)",
+        "submit": "Erfassen"
+      },
       "detail": {
         "loadError": "Studi-Detail konnte nicht geladen werden.",
         "submissionsTitle": "Submissions chronologisch",
@@ -1254,7 +1262,7 @@
         "template": "Template",
         "noTemplates": "Es gibt noch kein aktives Template. Lege zuerst eines unter «Templates» an.",
         "student": "Studierende/r",
-        "studentHelp": "Nach Name oder externer ID suchen",
+        "studentHelp": "Nach Name oder externer Kennung suchen",
         "noStudents": "Keine Studierenden gefunden",
         "gradingScheme": "Notenschema (optional)",
         "gradingSchemeNone": "Kein Notenschema",
@@ -3916,6 +3924,9 @@
     "student_classes_remove_member_failed": "Studi konnte nicht aus der Klasse entfernt werden.",
     "student_classes_rename_failed": "Klasse konnte nicht umbenannt werden.",
     "student_classes_student_not_found": "Studi nicht gefunden",
+    "students_create_failed": "Studierende/r konnte nicht erfasst werden.",
+    "students_external_id_busy": "Diese Kennung wird gerade durch einen anderen Vorgang erfasst, zum Beispiel einen laufenden Import. Bitte versuche es später erneut.",
+    "students_external_id_exists": "Diese Kennung ist in deiner Institution bereits erfasst.",
     "students_history_load_failed": "Studi-Detail konnte nicht geladen werden.",
     "students_list_failed": "Studierende konnten nicht geladen werden.",
     "students_not_found": "Studi nicht gefunden",
@@ -4102,7 +4113,7 @@
               },
               "2": {
                 "title": "Studierende",
-                "description": "Die Einzelansicht pro Studierende: alle Prüfungsresultate, Stärken und Lücken auf einen Blick. Studierende werden automatisch angelegt, sobald du Prüfungsresultate importierst — du musst sie nicht von Hand erfassen."
+                "description": "Die Einzelansicht pro Studierende: alle Prüfungsresultate, Stärken und Lücken auf einen Blick. Studierende werden beim Import von Prüfungsresultaten automatisch angelegt; du kannst sie hier auch von Hand erfassen."
               }
             }
           },
@@ -4196,7 +4207,7 @@
               },
               "2": {
                 "title": "Studierende",
-                "description": "Die Einzelansicht pro Studierende: alle Prüfungsresultate, Stärken und Lücken auf einen Blick. Studierende werden automatisch angelegt, sobald du Prüfungsresultate importierst — du musst sie nicht von Hand erfassen."
+                "description": "Die Einzelansicht pro Studierende: alle Prüfungsresultate, Stärken und Lücken auf einen Blick. Studierende werden beim Import von Prüfungsresultaten automatisch angelegt; du kannst sie hier auch von Hand erfassen."
               }
             }
           },

@@ -75,12 +75,14 @@ def _get_all_seed_permission_names() -> set[str]:
 
 def _get_backend_require_permission_calls() -> list[tuple[str, str, int]]:
     """
-    Find all require_permission("...") calls in backend API files.
+    Find all require_permission("...") and require_any_permission("...", "...")
+    calls in backend API files.
     Returns list of (file, permission_name, line_number).
     """
     api_dir = os.path.join(BACKEND_DIR, "api")
     results = []
     pattern = re.compile(r'require_permission\(["\']([^"\']+)["\']\)')
+    any_pattern = re.compile(r"require_any_permission\(([^)]*)\)")
 
     for root, _, files in os.walk(api_dir):
         for fname in files:
@@ -88,9 +90,15 @@ def _get_backend_require_permission_calls() -> list[tuple[str, str, int]]:
                 continue
             fpath = os.path.join(root, fname)
             with open(fpath) as f:
-                for lineno, line in enumerate(f, 1):
-                    for match in pattern.finditer(line):
-                        results.append((fpath, match.group(1), lineno))
+                source = f.read()
+            for lineno, line in enumerate(source.splitlines(), 1):
+                for match in pattern.finditer(line):
+                    results.append((fpath, match.group(1), lineno))
+            # Several arguments, so ruff may wrap the call: scan the whole file.
+            for match in any_pattern.finditer(source):
+                lineno = source.count("\n", 0, match.start()) + 1
+                for perm in re.findall(r"[\"']([^\"']+)[\"']", match.group(1)):
+                    results.append((fpath, perm, lineno))
 
     return results
 

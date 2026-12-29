@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from main import app
-from models.auth import Institution, User, UserStatus
+from models.auth import AuditLog, Institution, User, UserStatus
 from models.question_review import QuestionReview, ReviewStatus
 from services.question_content import content_of
 from services.question_version_service import create_question
@@ -2560,6 +2560,12 @@ class TestExamExportApi(
         detail = response.json()["detail"]
         assert "ilias:use" in detail
         assert "%{permission}" not in detail
+        denial = (
+            exam_db.query(AuditLog)
+            .filter_by(action="permission_denied", user_id=mock_user.id)
+            .one()
+        )
+        assert denial.ip_address == "testclient"
 
     def test_export_ilias_reports_skipped_questions_via_header(
         self, exam_client, exam_db, exam_institution, exam_user, monkeypatch

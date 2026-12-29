@@ -111,6 +111,10 @@ class AuditService:
     # to a colleague. Metadata only (ids), never student data.
     ACTION_TRANSFER_PORTFOLIO_ASSESSMENT = "transfer_portfolio_assessment"
 
+    # EXAMCRAFT-402: a student entered by hand. Only the row id is logged,
+    # never the identifier or the name.
+    ACTION_CREATE_STUDENT = "create_student"
+
     # Ops-Dashboard KI-Chat-Widget (TF-787) — tool-call trail, never the
     # chat wording itself. Explicitly categorized as "security" (not left
     # to the fail-closed default) so it remains visible when a SuperAdmin
@@ -133,6 +137,7 @@ class AuditService:
     RESOURCE_PROMPT = "prompt"
     RESOURCE_GRADING_SCHEME = "grading_scheme"
     RESOURCE_ORG_UNIT = "org_unit"
+    RESOURCE_STUDENT = "student"
 
     @staticmethod
     def log_action(
@@ -711,6 +716,8 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             # shares the "business" tier visible to Institution-Admins.
             AuditService.ACTION_EXPORT_GRADES,
             AuditService.ACTION_TRANSFER_PORTFOLIO_ASSESSMENT,
+            # Student entered by hand (api/students.py, EXAMCRAFT-402)
+            AuditService.ACTION_CREATE_STUDENT,
             # GDPR data actions (api/gdpr.py, tasks/gdpr_tasks.py — TF-745)
             "data_export",
             "deletion_requested",

@@ -67,7 +67,7 @@
       "tabStatistik": "Statistics",
       "tabExport": "Grade export",
       "emptyHint": "No results imported yet. Upload a Moodle JSON export.",
-      "colExternalId": "Identifier",
+      "colExternalId": "External ID",
       "colDisplayName": "Name",
       "colAttempts": "Attempts",
       "colPoints": "Points",
@@ -189,7 +189,7 @@
       "rowError": "Row {{row}}: {{reason}}",
       "fileTooLarge": "File too large ({{actualMb}} MB). Maximum: {{maxMb}} MB.",
       "truncatedTag": "Preview truncated — full list after import",
-      "colExternalId": "Identifier",
+      "colExternalId": "External ID",
       "colDisplayName": "Name",
       "confirm": "Import",
       "submitting": "Importing…",
@@ -336,16 +336,24 @@
       "title": "Students",
       "subtitle": "Master data and cross-exam history per student.",
       "loadError": "Students could not be loaded.",
-      "emptyHint": "No students yet. Students are created automatically as soon as you import exam results under 'Analytics'.",
+      "emptyHint": "No students found. You can add them here by hand; importing exam results under 'Evaluations' creates them automatically.",
       "searchLabel": "Search by email / name",
       "filterClass": "Class filter",
       "filterAllClasses": "All classes",
-      "colExternalId": "Identifier",
+      "colExternalId": "External ID",
       "colDisplayName": "Name",
       "colClasses": "Classes",
       "colSubmissions": "Exams",
       "colAvg": "Average",
       "noClasses": "—",
+      "actionCreate": "Add student",
+      "createDialog": {
+        "title": "Add student",
+        "externalIdLabel": "External ID",
+        "externalIdHelper": "Enter it exactly as the import of exam results supplies it: the e-mail address for a file import, the Moodle user ID for the direct Moodle connection. Upper and lower case matter. If it differs, the import creates a second entry.",
+        "displayNameLabel": "Name (optional)",
+        "submit": "Add"
+      },
       "detail": {
         "loadError": "Student detail could not be loaded.",
         "submissionsTitle": "Submissions chronologically",
@@ -3916,6 +3924,9 @@
     "student_classes_remove_member_failed": "The student could not be removed from the class.",
     "student_classes_rename_failed": "Class could not be renamed.",
     "student_classes_student_not_found": "Student not found",
+    "students_create_failed": "The student could not be added.",
+    "students_external_id_busy": "This external ID is being added by another process right now, for example a running import. Please try again later.",
+    "students_external_id_exists": "This external ID already exists in your institution.",
     "students_history_load_failed": "Student detail could not be loaded.",
     "students_list_failed": "Students could not be loaded.",
     "students_not_found": "Student not found",
@@ -4102,7 +4113,7 @@
               },
               "2": {
                 "title": "Students",
-                "description": "The per-student view: all exam results, strengths, and gaps at a glance. Students are created automatically as soon as you import exam results — no manual entry needed."
+                "description": "The per-student view: all exam results, strengths, and gaps at a glance. Students are created automatically when you import exam results; you can also add them here by hand."
               }
             }
           },
@@ -4196,7 +4207,7 @@
               },
               "2": {
                 "title": "Students",
-                "description": "The per-student view: all exam results, strengths, and gaps at a glance. Students are created automatically as soon as you import exam results — no manual entry needed."
+                "description": "The per-student view: all exam results, strengths, and gaps at a glance. Students are created automatically when you import exam results; you can also add them here by hand."
               }
             }
           },

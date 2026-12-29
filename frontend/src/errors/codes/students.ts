@@ -16,11 +16,20 @@
  * has the identical German text but belongs to `student_classes.py`'s
  * add-member endpoint. Same sentence, two routers, one prefix each.
  *
+ * `create_student` (EXAMCRAFT-402) adds three more backend codes:
+ *
+ *   students_create_failed       500, also the fallback of the operation
+ *   students_external_id_busy    409, an open transaction is adding it
+ *   students_external_id_exists  409, identifier taken in this institution
+ *
  * FRONTEND-ONLY FALLBACKS, one per operation:
  *
  *   students_history_load_failed, students_list_failed
  */
 export const STUDENTS_ERROR_CODES = [
+  'students_create_failed',
+  'students_external_id_busy',
+  'students_external_id_exists',
   'students_history_load_failed',
   'students_list_failed',
   'students_not_found',

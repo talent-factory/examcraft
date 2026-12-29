@@ -2,8 +2,10 @@
  * StudentsService — API client for `/api/v1/students/*` (TF-336 B).
  */
 
-import { getJson } from './httpClient';
+import { getJson, postJson } from './httpClient';
 import {
+  CreatedStudent,
+  StudentCreatePayload,
   StudentDetail,
   StudentHistoryStats,
   StudentList,
@@ -25,6 +27,11 @@ export class StudentsService {
     if (params.offset !== undefined) query.set('offset', String(params.offset));
     const suffix = query.toString() ? `?${query.toString()}` : '';
     return getJson<StudentList>(`${ROOT}${suffix}`);
+  }
+
+  /** Needs `students:manage` or `portfolio_assessments:manage`. */
+  static async create(payload: StudentCreatePayload): Promise<CreatedStudent> {
+    return postJson<CreatedStudent>(ROOT, payload);
   }
 
   static async get(studentId: number): Promise<StudentDetail> {

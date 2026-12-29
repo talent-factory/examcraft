@@ -2937,6 +2937,7 @@ async def export_exam(
                     db,
                     current_user.id,
                     action="access_endpoint",
+                    request=request,
                     required_permission="ilias:use",
                 )
                 raise api_error(

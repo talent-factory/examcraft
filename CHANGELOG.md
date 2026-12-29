@@ -59,6 +59,14 @@ nur noch Superuser und Personen mit `prompt:read_all`.
 
 ### Added
 
+- **Studierende von Hand erfassen (EXAMCRAFT-402):** Studierende lassen sich
+  auf der Seite «Studierende» und direkt im Dialog «Neue Portfolio-Bewertung»
+  anlegen, ohne Resultate zu importieren. Die Seite verlangt weiterhin
+  `students:manage`; im Dialog genügt `portfolio_assessments:manage`. Die
+  externe Kennung ist Pflicht; ein späterer Import mit derselben Kennung
+  verwendet den bestehenden Eintrag. Abgelehnte Zugriffe stehen neu mit
+  denselben Verbindungsdaten im Audit-Log wie die übrigen Einträge.
+
 - **Funktionsprüfung der Produktion (EXAMCRAFT-166):** `just verify-prod` prüft
   zusätzlich, ob alle Fly-Apps laufen, ob `/api/v1/health` samt
   Zitadel-Löschkonfiguration in Ordnung ist, ob Qdrant, RabbitMQ, Celery-Worker

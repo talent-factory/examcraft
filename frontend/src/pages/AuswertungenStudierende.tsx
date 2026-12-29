@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Alert,
   Box,
+  Button,
   Chip,
   CircularProgress,
   FormControl,
@@ -28,19 +29,22 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { People as PeopleIcon } from '@mui/icons-material';
+import { Add as AddIcon, People as PeopleIcon } from '@mui/icons-material';
 
 import { appErrorFromApiError, translateError } from '../errors';
 import { ApiError } from '../services/submissionsService';
 import { StudentClassesService } from '../services/studentClassesService';
 import { StudentsService } from '../services/studentsService';
 import type { StudentClassSummary } from '../types/studentClass';
-import type { StudentListItem } from '../types/student';
+import type { CreatedStudent, StudentListItem } from '../types/student';
 import QuotaBanner, {
   isQuotaError,
 } from '../components/auswertungen/QuotaBanner';
+import CreateStudentDialog from '../components/students/CreateStudentDialog';
 
 const SEARCH_DEBOUNCE_MS = 250;
+// The list endpoint rejects longer search terms; identifiers may be longer.
+const MAX_SEARCH_LENGTH = 200;
 
 const AuswertungenStudierende: React.FC = () => {
   const { t } = useTranslation();
@@ -53,6 +57,8 @@ const AuswertungenStudierende: React.FC = () => {
   const [errorText, setErrorText] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState<number | ''>('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Load classes once for the filter dropdown.
   useEffect(() => {
@@ -102,7 +108,15 @@ const AuswertungenStudierende: React.FC = () => {
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [search, classFilter, t]);
+  }, [search, classFilter, reloadKey, t]);
+
+  const handleCreated = (created: CreatedStudent) => {
+    setCreateOpen(false);
+    // The list stops at 200 rows, so only a search shows the new row for sure.
+    setSearch(created.external_id.slice(0, MAX_SEARCH_LENGTH));
+    setClassFilter('');
+    setReloadKey((key) => key + 1);
+  };
 
   const onClassFilter = (e: SelectChangeEvent<number | ''>) => {
     setClassFilter(e.target.value === '' ? '' : Number(e.target.value));
@@ -116,6 +130,15 @@ const AuswertungenStudierende: React.FC = () => {
         <Typography variant="h4" component="h1">
           {t('auswertungen.studierende.title')}
         </Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={() => setCreateOpen(true)}
+          data-testid="studi-create"
+        >
+          {t('auswertungen.studierende.actionCreate')}
+        </Button>
       </Box>
 
       <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
@@ -172,7 +195,11 @@ const AuswertungenStudierende: React.FC = () => {
           <CircularProgress />
         </Box>
       ) : items.length === 0 ? (
-        <Alert severity="info">{t('auswertungen.studierende.emptyHint')}</Alert>
+        !errorText && (
+          <Alert severity="info">
+            {t('auswertungen.studierende.emptyHint')}
+          </Alert>
+        )
       ) : (
         <TableContainer component={Paper} data-testid="studi-table">
           <Table>
@@ -230,6 +257,12 @@ const AuswertungenStudierende: React.FC = () => {
           </Table>
         </TableContainer>
       )}
+
+      <CreateStudentDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={handleCreated}
+      />
     </Box>
   );
 };

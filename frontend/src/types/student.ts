@@ -23,6 +23,18 @@ export interface StudentListItem {
   classes: StudentClassRefOut[];
 }
 
+export interface StudentCreatePayload {
+  external_id: string;
+  display_name: string | null;
+}
+
+export interface CreatedStudent {
+  id: number;
+  external_id: string;
+  display_name: string | null;
+  classes: StudentClassRefOut[];
+}
+
 export interface StudentList {
   items: StudentListItem[];
   total: number;

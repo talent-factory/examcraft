@@ -176,6 +176,16 @@ COVERED: dict[str, str] = {
     "moodle_feedback_push_job_not_found": "test_push_job_not_found",
     # -- students.py
     "students_not_found": "test_students_not_found",
+    "students_external_id_exists": (
+        "tests/test_students_create_api.py::test_duplicate_identifier_is_a_conflict"
+    ),
+    "students_external_id_busy": (
+        "tests/test_students_create_api.py::"
+        "test_running_import_with_the_same_identifier_is_reported"
+    ),
+    "students_create_failed": (
+        "tests/test_students_create_api.py::test_no_student_without_audit_entry"
+    ),
     # -- stats.py
     "stats_submission_not_found": "test_stats_submission_not_found",
     # -- activity.py
