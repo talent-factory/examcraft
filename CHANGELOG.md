@@ -160,6 +160,11 @@ nur noch Superuser und Personen mit `prompt:read_all`.
   Denkaufwand des Modells ist neu begrenzt (`reasoning_effort: medium`), das
   Limit steigt von 12'000 auf 14'000 Token pro Phase. Keine Migration.
 
+- **Portfolio-Bewertung begründet vor der Punktzahl (EXAMCRAFT-411):** Die KI
+  schreibt pro Kriterium neu zuerst Begründung und Prüfpunkte und legt erst
+  danach die Punktzahl fest. Vorher widersprachen sich Punktzahl und Begründung
+  teilweise. Bestehende Bewertungen bleiben unverändert. Keine Migration.
+
 - **Grund einer fehlgeschlagenen Generierung bleibt erhalten (EXAMCRAFT-73):**
   Der Fehlercode steht neu am Generierungsauftrag. Ist das Celery-Resultat
   abgelaufen oder nicht erreichbar, nennt die API weiterhin den Grund, zum
