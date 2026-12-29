@@ -1034,6 +1034,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#conservation-et-suppression" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conservation et suppression
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#prochaines-etapes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2021,6 +2032,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#conservation-et-suppression" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conservation et suppression
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#prochaines-etapes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2156,6 +2178,36 @@
 <h2 id="detail-dune-soumission">Détail d'une soumission</h2>
 <p><img alt="Détail de soumission — Tiroir" src="../../../screenshots/auswertungen/auswertungen-submission-drawer.png" /></p>
 <p>Cliquez sur une ligne pour ouvrir le tiroir de détails. Il affiche toutes les réponses avec le texte de la question, le type de réponse (QCM, Vrai/Faux, Ouverte), la réponse soumise, le statut d'évaluation et les points obtenus. Pour les questions ouvertes : suggestion IA avec badge de confiance.</p>
+<h2 id="conservation-et-suppression">Conservation et suppression</h2>
+<p>ExamCraft ne conserve pas les résultats indéfiniment :</p>
+<table>
+<thead>
+<tr>
+<th>Données</th>
+<th>Délai par défaut</th>
+<th>Ce qui se passe</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Réponses, données brutes de l'importation, justifications de l'IA</td>
+<td>12 mois (365 jours)</td>
+<td>Les contenus sont supprimés, les points et les remarques sont conservés.</td>
+</tr>
+<tr>
+<td>Notes, remarques et historique des notes</td>
+<td>24 mois (730 jours)</td>
+<td>Le résultat est supprimé dans son ensemble.</td>
+</tr>
+</tbody>
+</table>
+<p>Le délai court à partir de la date de l'examen ou de la dernière remise, la plus tardive des deux. Si aucune n'est connue, la date d'importation fait foi. Rien n'est supprimé pendant les 90 jours suivant l'importation. Les examens, les questions, les étudiants et les classes sont conservés.</p>
+<div class="admonition warning">
+<p class="admonition-title">Exporter avant l'échéance</p>
+<p>La suppression est définitive, et les statistiques de l'examen sont ensuite vides. Si la loi oblige votre institution à conserver des notes plus longtemps, archivez-les vous-même : avec l'<a href="../notenexport/">export des notes</a> ou le renvoi vers <a href="../moodle-integration/">Moodle</a>.</p>
+</div>
+<p>Une fois les réponses supprimées, une réévaluation n'est plus possible. Vous pouvez toujours modifier les points manuellement.</p>
+<p><strong>Modifier le délai :</strong> les administrateurs règlent les délais sous <strong>Panneau d'administration → Conservation</strong>, entre 90 jours et 5 ans. La page indique le nombre de résultats échus. Après un raccourcissement, la suppression est suspendue pendant 30 jours dans votre institution. Pendant ce temps, vous pouvez annuler la modification.</p>
 <h2 id="prochaines-etapes">Prochaines étapes</h2>
 <ul>
 <li><a href="../review-grading/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Réviser les questions ouvertes</a></li>

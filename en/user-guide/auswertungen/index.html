@@ -1034,6 +1034,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#retention-and-deletion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Retention and Deletion
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2021,6 +2032,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#retention-and-deletion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Retention and Deletion
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2156,6 +2178,36 @@
 <h2 id="submission-detail">Submission Detail</h2>
 <p><img alt="Submission Detail — Drawer" src="../../../screenshots/auswertungen/auswertungen-submission-drawer.png" /></p>
 <p>Click on a row to open the detail drawer. It shows all answers with question text, answer type (MC, True/False, Open), submitted answer, grading status, and points achieved. For open questions: AI suggestion with confidence badge.</p>
+<h2 id="retention-and-deletion">Retention and Deletion</h2>
+<p>ExamCraft does not keep results indefinitely:</p>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Default period</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Answers, raw import data, AI rationales</td>
+<td>12 months (365 days)</td>
+<td>The contents are deleted; points and notes are kept.</td>
+</tr>
+<tr>
+<td>Grades, notes and grade history</td>
+<td>24 months (730 days)</td>
+<td>The entire result is deleted.</td>
+</tr>
+</tbody>
+</table>
+<p>The period starts at the exam date or the last submission, whichever is later. If neither is known, the import date counts. Nothing is deleted within 90 days of the import. Exams, questions, students and classes are kept.</p>
+<div class="admonition warning">
+<p class="admonition-title">Export before the period ends</p>
+<p>Deletion is permanent, and the exam's statistics are empty afterwards. If the law requires your institution to keep grades for longer, archive them yourself: with the <a href="../notenexport/">grade export</a> or by sending them back to <a href="../moodle-integration/">Moodle</a>.</p>
+</div>
+<p>Once the answers are deleted, re-grading is no longer possible. You can still adjust points manually.</p>
+<p><strong>Changing the period:</strong> Administrators set the periods under <strong>Admin Panel → Retention</strong>, between 90 days and 5 years. The page shows how many results are past their period. After a period is shortened, deletion is paused for your institution for 30 days. During that time you can undo the change.</p>
 <h2 id="next-steps">Next Steps</h2>
 <ul>
 <li><a href="../review-grading/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Review Open Questions</a></li>

@@ -1034,6 +1034,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#aufbewahrung-und-loschung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aufbewahrung und Löschung
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#nachste-schritte" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2021,6 +2032,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#aufbewahrung-und-loschung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aufbewahrung und Löschung
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#nachste-schritte" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2156,6 +2178,36 @@
 <h2 id="submission-detail">Submission-Detail</h2>
 <p><img alt="Submission-Detail — Drawer" src="../../screenshots/auswertungen/auswertungen-submission-drawer.png" /></p>
 <p>Klicken Sie auf eine Zeile um den Detail-Drawer zu öffnen. Er zeigt alle Antworten mit Fragetext, Antworttyp (MC, Wahr/Falsch, Offen), abgegebene Antwort, Bewertungsstatus und erzielte Punkte. Bei offenen Fragen: KI-Vorschlag mit Konfidenz-Badge.</p>
+<h2 id="aufbewahrung-und-loschung">Aufbewahrung und Löschung</h2>
+<p>ExamCraft bewahrt Resultate nicht unbegrenzt auf:</p>
+<table>
+<thead>
+<tr>
+<th>Daten</th>
+<th>Standardfrist</th>
+<th>Was geschieht</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Antworten, Rohdaten des Imports, KI-Begründungen</td>
+<td>12 Monate (365 Tage)</td>
+<td>Die Inhalte werden gelöscht, Punkte und Notizen bleiben.</td>
+</tr>
+<tr>
+<td>Noten, Notizen und Notenhistorie</td>
+<td>24 Monate (730 Tage)</td>
+<td>Das ganze Resultat wird gelöscht.</td>
+</tr>
+</tbody>
+</table>
+<p>Die Frist läuft ab Prüfungsdatum oder letzter Abgabe, je nachdem, was später ist. Fehlen beide, zählt das Importdatum. In den ersten 90 Tagen nach dem Import wird nichts gelöscht. Prüfungen, Fragen, Studierende und Klassen bleiben bestehen.</p>
+<div class="admonition warning">
+<p class="admonition-title">Vor Ablauf exportieren</p>
+<p>Die Löschung ist endgültig, danach sind auch die Statistiken der Prüfung leer. Noten, die Ihre Institution von Gesetzes wegen länger aufbewahren muss, archivieren Sie selbst: über den <a href="../notenexport/">Notenexport</a> oder den Rückexport nach <a href="../moodle-integration/">Moodle</a>.</p>
+</div>
+<p>Sind die Antworten gelöscht, ist keine Neubewertung mehr möglich. Punkte können Sie weiterhin von Hand anpassen.</p>
+<p><strong>Frist ändern:</strong> Administratorinnen und Administratoren stellen die Fristen unter <strong>Admin-Panel → Aufbewahrung</strong> ein, zwischen 90 Tagen und 5 Jahren. Die Seite zeigt, wie viele Resultate abgelaufen sind. Nach einer Verkürzung ruht die Löschung in Ihrer Institution 30 Tage lang. In dieser Zeit können Sie die Änderung zurücknehmen.</p>
 <h2 id="nachste-schritte">Nächste Schritte</h2>
 <ul>
 <li><a href="../review-grading/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Offene Fragen reviewen</a></li>
