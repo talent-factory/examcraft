@@ -1098,6 +1098,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Students Overview">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#adding-a-student-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a Student by Hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1939,6 +1956,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Students Overview">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#adding-a-student-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a Student by Hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1991,7 +2025,7 @@
 <h1 id="classes-and-students">Classes and Students</h1>
 <div class="admonition note">
 <p class="admonition-title">Tier Note</p>
-<p>Classes, student progress statistics, and cross-exam evaluations are Enterprise features. Students are, however, automatically created in all tiers upon CSV import and can be viewed at any time.</p>
+<p>Classes, student progress statistics, and cross-exam evaluations are Enterprise features. Students are, however, created automatically by the results import or added by hand in all tiers and can be viewed at any time.</p>
 </div>
 <p>Use classes to group students and get a cross-exam overview of their performance over time. Routes: <code>/auswertungen/klassen</code>, <code>/auswertungen/klassen/:classId</code>, <code>/auswertungen/studierende</code>, <code>/auswertungen/studierende/:studentId</code>.</p>
 <p><img alt="Classes — Overview" src="../../../screenshots/klassen/klassen-liste.png" /></p>
@@ -2006,8 +2040,8 @@
 <h2 id="assign-students">Assign Students</h2>
 <p>Select the class in the list and click <strong>Assign Students</strong>. In the dialog you can add individual students by search, or import all participants from an existing exam.</p>
 <div class="admonition tip">
-<p class="admonition-title">Auto-Assignment on CSV Import</p>
-<p>If the import CSV contains a <code>class_hint</code> column, students are automatically assigned to the matching class — without any manual step. Classes that do not yet exist are also created automatically.</p>
+<p class="admonition-title">Auto-Assignment on File Import</p>
+<p>If the Moodle JSON export contains a <code>klasse</code> or <code>class</code> field for the students, they are automatically assigned to the matching class — without any manual step. Classes that do not yet exist are also created automatically.</p>
 </div>
 <h2 id="class-detail-and-history">Class Detail and History</h2>
 <p><img alt="Classes — Detail with History Charts" src="../../../screenshots/klassen/klassen-detail.png" /></p>
@@ -2037,6 +2071,13 @@
 <h2 id="students-overview">Students Overview</h2>
 <p><img alt="Students — Master Data List" src="../../../screenshots/klassen/studierende-liste.png" /></p>
 <p>Navigate to <strong>Evaluations → Students</strong> for an institution-wide overview of all participants, including name, email, class(es), and last exam date.</p>
+<h3 id="adding-a-student-by-hand">Adding a Student by Hand</h3>
+<p>Use <strong>Add student</strong> to create a person without a results import. The same form is available in the "New portfolio assessment" dialog when the search finds nobody; the new person is then selected. There, the permission to manage portfolio assessments is sufficient.</p>
+<ul>
+<li><strong>External ID</strong> (required): exactly the value the results import supplies, i.e. the e-mail address for a file import or the Moodle user ID for the direct Moodle connection. Upper and lower case matter. If the value matches, a later import uses the existing entry; otherwise it creates a second one.</li>
+<li><strong>Name</strong> (optional): if missing, a later import fills it in, provided that import supplies a name.</li>
+</ul>
+<p>Each identifier can exist only once per institution.</p>
 <h2 id="student-detail">Student Detail</h2>
 <p><img alt="Students — Progress Detail" src="../../../screenshots/klassen/studierende-detail.png" /></p>
 <p>The detail view for a student shows:</p>

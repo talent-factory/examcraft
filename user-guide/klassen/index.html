@@ -1098,6 +1098,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Studierenden-Übersicht">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#studierende-von-hand-erfassen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Studierende von Hand erfassen
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1939,6 +1956,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Studierenden-Übersicht">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#studierende-von-hand-erfassen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Studierende von Hand erfassen
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1991,7 +2025,7 @@
 <h1 id="klassen-und-studierende">Klassen und Studierende</h1>
 <div class="admonition note">
 <p class="admonition-title">Tier-Hinweis</p>
-<p>Klassen, Studi-Verlaufsstatistik und Cross-Exam-Auswertungen sind Enterprise-Features. Studierende werden jedoch in allen Tiers automatisch beim CSV-Import angelegt und können eingesehen werden.</p>
+<p>Klassen, Studi-Verlaufsstatistik und Cross-Exam-Auswertungen sind Enterprise-Features. Studierende werden jedoch in allen Tiers beim Resultat-Import automatisch angelegt oder von Hand erfasst und können eingesehen werden.</p>
 </div>
 <p>Mit Klassen gruppieren Sie Studierende und erhalten einen prüfungsübergreifenden Überblick über deren Leistungsentwicklung. Routen: <code>/auswertungen/klassen</code>, <code>/auswertungen/klassen/:classId</code>, <code>/auswertungen/studierende</code>, <code>/auswertungen/studierende/:studentId</code>.</p>
 <p><img alt="Klassen — Übersicht" src="../../screenshots/klassen/klassen-liste.png" /></p>
@@ -2006,8 +2040,8 @@
 <h2 id="studierende-zuweisen">Studierende zuweisen</h2>
 <p>Wählen Sie die Klasse in der Liste und klicken Sie auf <strong>Studierende zuweisen</strong>. Im Dialog können Sie einzelne Studierende per Suche hinzufügen oder alle Prüflinge einer importierten Prüfung übernehmen.</p>
 <div class="admonition tip">
-<p class="admonition-title">Auto-Zuweisung beim CSV-Import</p>
-<p>Enthält die Import-CSV eine Spalte <code>class_hint</code>, werden Studierende automatisch der passenden Klasse zugewiesen — ohne manuellen Schritt. Klassen, die noch nicht existieren, werden dabei ebenfalls automatisch angelegt.</p>
+<p class="admonition-title">Auto-Zuweisung beim Datei-Import</p>
+<p>Enthält der Moodle-JSON-Export bei den Studierenden ein Feld <code>klasse</code> oder <code>class</code>, werden sie beim Import automatisch der passenden Klasse zugewiesen — ohne manuellen Schritt. Klassen, die noch nicht existieren, werden dabei ebenfalls automatisch angelegt.</p>
 </div>
 <h2 id="klassen-detail-und-verlauf">Klassen-Detail und Verlauf</h2>
 <p><img alt="Klassen — Detail mit Verlaufs-Charts" src="../../screenshots/klassen/klassen-detail.png" /></p>
@@ -2037,6 +2071,13 @@
 <h2 id="studierenden-ubersicht">Studierenden-Übersicht</h2>
 <p><img alt="Studierende — Stammdaten-Liste" src="../../screenshots/klassen/studierende-liste.png" /></p>
 <p>Navigieren Sie zu <strong>Auswertungen → Studierende</strong> für eine institutionsweite Übersicht aller Prüflinge mit Name, E-Mail, Klasse(n) und letztem Prüfungsdatum.</p>
+<h3 id="studierende-von-hand-erfassen">Studierende von Hand erfassen</h3>
+<p>Mit <strong>Studierende/n erfassen</strong> legen Sie eine Person ohne Resultat-Import an. Dieselbe Erfassung steht im Dialog «Neue Portfolio-Bewertung» bereit, wenn die Suche niemanden findet; die neue Person ist danach ausgewählt. Dort genügt die Berechtigung zum Verwalten von Portfolio-Bewertungen.</p>
+<ul>
+<li><strong>Externe Kennung</strong> (Pflicht): genau der Wert, den der Resultat-Import liefert, also die E-Mail-Adresse beim Datei-Import oder die Moodle-Nutzer-ID bei der direkten Moodle-Anbindung. Gross- und Kleinschreibung zählt. Stimmt der Wert überein, verwendet ein späterer Import den bestehenden Eintrag; sonst entsteht ein zweiter.</li>
+<li><strong>Name</strong> (optional): Fehlt er, ergänzt ihn ein späterer Import, sofern dieser einen Namen liefert.</li>
+</ul>
+<p>Jede Kennung ist pro Institution nur einmal möglich.</p>
 <h2 id="studierenden-detail">Studierenden-Detail</h2>
 <p><img alt="Studierende — Verlauf-Detail" src="../../screenshots/klassen/studierende-detail.png" /></p>
 <p>Das Detail einer Studierenden zeigt:</p>

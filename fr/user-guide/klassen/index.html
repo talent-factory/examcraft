@@ -1098,6 +1098,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Vue d&#39;ensemble des étudiants">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajouter-une-etudiante-a-la-main" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ajouter un·e étudiant·e à la main
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1939,6 +1956,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Vue d&#39;ensemble des étudiants">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajouter-une-etudiante-a-la-main" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ajouter un·e étudiant·e à la main
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1991,7 +2025,7 @@
 <h1 id="classes-et-etudiants">Classes et étudiants</h1>
 <div class="admonition note">
 <p class="admonition-title">Note sur les niveaux</p>
-<p>Les classes, la statistique d'évolution des étudiants et les évaluations croisées entre examens sont des fonctionnalités Enterprise. Cependant, les étudiants sont automatiquement créés lors de l'import CSV dans tous les niveaux et peuvent être consultés.</p>
+<p>Les classes, la statistique d'évolution des étudiants et les évaluations croisées entre examens sont des fonctionnalités Enterprise. Cependant, dans tous les niveaux, les étudiants sont créés automatiquement lors de l'import des résultats ou ajoutés à la main, et peuvent être consultés.</p>
 </div>
 <p>Avec les classes, vous regroupez les étudiants et obtenez une vue d'ensemble transversale de leur évolution de performances. Routes : <code>/auswertungen/klassen</code>, <code>/auswertungen/klassen/:classId</code>, <code>/auswertungen/studierende</code>, <code>/auswertungen/studierende/:studentId</code>.</p>
 <p><img alt="Classes — Vue d'ensemble" src="../../../screenshots/klassen/klassen-liste.png" /></p>
@@ -2006,8 +2040,8 @@
 <h2 id="affecter-des-etudiants">Affecter des étudiants</h2>
 <p>Sélectionnez la classe dans la liste et cliquez sur <strong>Affecter des étudiants</strong>. Dans la boîte de dialogue, vous pouvez ajouter des étudiants individuels par recherche ou reprendre tous les candidats d'un examen importé.</p>
 <div class="admonition tip">
-<p class="admonition-title">Affectation automatique lors de l'import CSV</p>
-<p>Si le CSV d'import contient une colonne <code>class_hint</code>, les étudiants sont automatiquement affectés à la classe correspondante — sans étape manuelle. Les classes qui n'existent pas encore sont également créées automatiquement.</p>
+<p class="admonition-title">Affectation automatique lors de l'import de fichier</p>
+<p>Si l'export JSON de Moodle contient un champ <code>klasse</code> ou <code>class</code> pour les étudiants, ceux-ci sont automatiquement affectés à la classe correspondante — sans étape manuelle. Les classes qui n'existent pas encore sont également créées automatiquement.</p>
 </div>
 <h2 id="detail-de-la-classe-et-evolution">Détail de la classe et évolution</h2>
 <p><img alt="Classes — Détail avec graphiques d'évolution" src="../../../screenshots/klassen/klassen-detail.png" /></p>
@@ -2037,6 +2071,13 @@
 <h2 id="vue-densemble-des-etudiants">Vue d'ensemble des étudiants</h2>
 <p><img alt="Étudiants — Liste des données de base" src="../../../screenshots/klassen/studierende-liste.png" /></p>
 <p>Naviguez vers <strong>Évaluations → Étudiants</strong> pour une vue d'ensemble institutionnelle de tous les candidats avec nom, e-mail, classe(s) et date du dernier examen.</p>
+<h3 id="ajouter-une-etudiante-a-la-main">Ajouter un·e étudiant·e à la main</h3>
+<p>Avec <strong>Ajouter un·e étudiant·e</strong>, vous créez une personne sans import de résultats. Le même formulaire est proposé dans le dialogue de création d'une évaluation de portfolio lorsque la recherche ne trouve personne ; la nouvelle personne est ensuite sélectionnée. L'autorisation de gérer les évaluations de portfolio y suffit.</p>
+<ul>
+<li><strong>Identifiant externe</strong> (obligatoire) : exactement la valeur fournie par l'import des résultats, soit l'adresse e-mail pour l'import de fichier ou l'ID utilisateur Moodle pour la connexion directe à Moodle. Les majuscules et minuscules comptent. Si la valeur correspond, un import ultérieur utilise l'entrée existante ; sinon, il en crée une deuxième.</li>
+<li><strong>Nom</strong> (facultatif) : s'il manque, un import ultérieur le complète, à condition de fournir un nom.</li>
+</ul>
+<p>Chaque identifiant n'est possible qu'une seule fois par institution.</p>
 <h2 id="detail-dun-etudiant">Détail d'un étudiant</h2>
 <p><img alt="Étudiants — Détail d'évolution" src="../../../screenshots/klassen/studierende-detail.png" /></p>
 <p>Le détail d'un étudiant montre :</p>
