@@ -10,8 +10,9 @@
  * A ticket in the test title does not count: titles name the ticket of the
  * tested feature, not the reason for the skip.
  *
- * Playwright files (`e2e/`, fixtures included) are not linted, and
- * `jest/no-disabled-tests` would miss `fixme` and `test.describe.skip` anyway.
+ * Playwright files (`e2e/` and `scripts/promo-video/record/`, fixtures included)
+ * are not linted, and `jest/no-disabled-tests` would miss `fixme` and
+ * `test.describe.skip` anyway.
  * This guard checks them alone; `fixme` and `only` count there as well, on any
  * object, because fixtures rename `test` freely. For Jest tests that ESLint rule forbids skips,
  * and `jest/no-focused-tests` forbids `only`, `fit` and `fdescribe`.
@@ -44,6 +45,13 @@ const ROOTS = [
   { label: 'premium/frontend/src', dir: path.join(SIBLING_TIERS, 'premium/frontend/src'), mode: JEST, min: 10 },
   // No test files yet.
   { label: 'enterprise/frontend/src', dir: path.join(SIBLING_TIERS, 'enterprise/frontend/src'), mode: JEST, min: -1 },
+  // Only the Playwright testDir: its siblings hold generated reports.
+  {
+    label: 'scripts/promo-video/record',
+    dir: path.join(SIBLING_TIERS, 'scripts/promo-video/record'),
+    mode: PLAYWRIGHT,
+    min: 0,
+  },
 ];
 
 const TICKET = /\b(?:TF|EXAMCRAFT)-\d+\b/;
@@ -143,6 +151,16 @@ describe('Selbsttest des Wächters', () => {
     expect(e2e?.mode).toBe(PLAYWRIGHT);
     const files = testFiles(e2e!.dir, e2e!.mode.files).map((file) => path.relative(e2e!.dir, file));
     expect(files).toContain(path.join('fixtures', 'auth.ts'));
+  });
+
+  it('prüft die Promo-Video-Aufnahme im Playwright-Modus', () => {
+    const record = ROOTS.find(({ label }) => label === 'scripts/promo-video/record');
+    expect(record?.mode).toBe(PLAYWRIGHT);
+    // Located independently of SIBLING_TIERS, and via the parent: a renamed
+    // record/ must fail here instead of dropping out like in a core-only checkout.
+    const inCheckout = fs.existsSync(path.resolve(__dirname, '../../../../scripts/promo-video'));
+    const files = fs.existsSync(record!.dir) ? fs.readdirSync(record!.dir) : [];
+    expect(files).toEqual(expect.arrayContaining(inCheckout ? ['promo-video.spec.ts'] : []));
   });
 
   it('findet die Schwester-Tiers, wenn sie im Checkout liegen', () => {
