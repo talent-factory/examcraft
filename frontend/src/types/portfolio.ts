@@ -179,6 +179,7 @@ export const PORTFOLIO_JOB_CODES = [
   'portfolio_grading_no_phases',
   'portfolio_grading_output_truncated',
   'portfolio_grading_phase_failed',
+  'portfolio_grading_phase_only_other_documents',
   'portfolio_grading_phase_without_documents',
   'portfolio_grading_queue_unavailable',
   'portfolio_grading_time_budget_exceeded',

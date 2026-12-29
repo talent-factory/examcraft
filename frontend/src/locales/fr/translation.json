@@ -1214,6 +1214,7 @@
         "portfolio_grading_no_phases": "Le modèle est introuvable ou ne contient aucune phase. L'évaluation n'est pas possible.",
         "portfolio_grading_output_truncated": "La réponse de l'IA était trop longue et a été tronquée. La phase n'a pas été relancée ; contacte le support.",
         "portfolio_grading_phase_failed": "L'évaluation d'une phase a échoué même après une nouvelle tentative. Tu peux reprendre l'évaluation.",
+        "portfolio_grading_phase_only_other_documents": "Aucun fichier n'est attribué à cette phase ; elle a été évaluée avec des fichiers d'autres phases.",
         "portfolio_grading_phase_without_documents": "Aucun fichier n'est attribué à cette phase ; elle a été évaluée sans documents.",
         "portfolio_grading_queue_unavailable": "L'évaluation n'a pas pu être lancée, car le service d'arrière-plan était injoignable.",
         "portfolio_grading_time_budget_exceeded": "Le temps imparti à l'évaluation a été épuisé avant que toutes les phases soient évaluées. Tu peux reprendre l'évaluation.",

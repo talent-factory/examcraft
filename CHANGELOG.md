@@ -168,8 +168,16 @@ werden müssen, sind vorher zu exportieren, oder die Frist ist unter
 
 - **Portfolio-Bewertung meldet vorhandene Unterlagen nicht mehr als fehlend
   (EXAMCRAFT-404):** Jede Phase kennt neu die Namen aller Dateien der Abgabe,
-  auch jener, die anderen Phasen zugeordnet sind. Den Inhalt dieser Dateien
-  sieht sie weiterhin nicht. Keine Migration.
+  auch jener, deren Inhalt sie nicht sieht. Keine Migration.
+
+- **Portfolio-Bewertung unabhängiger von der Ablage der Dokumente
+  (EXAMCRAFT-404):** Umfasst eine Abgabe höchstens rund 300'000 Zeichen, bewertet
+  die KI jede Phase mit allen Dokumenten. Bei grösseren Abgaben erhält eine Phase
+  zuerst ihre eigenen Dokumente und von langen Dokumenten die passenden
+  Abschnitte, auch wenn sie einer anderen Phase zugeordnet sind. Dokumente über
+  30'000 Zeichen werden nicht mehr einfach am Ende abgeschnitten. Ein Hinweis
+  zeigt, wenn eine Phase nur mit Dateien anderer Phasen bewertet wurde. Bestehende
+  Bewertungen bleiben unverändert. Keine Migration.
 
 - **Entferntes Profilbild bleibt entfernt (EXAMCRAFT-188):** Nach «Bild
   entfernen» übernimmt ein späterer Login das Bild des Anmeldedienstes nicht
