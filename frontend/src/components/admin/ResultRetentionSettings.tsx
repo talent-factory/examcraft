@@ -10,6 +10,12 @@ import {
   DialogContentText,
   DialogTitle,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   TextField,
   Typography,
 } from '@mui/material';
@@ -20,9 +26,69 @@ import {
   ResultRetention,
   RetentionPeriods,
   RetentionPreview,
+  UpcomingDeletions,
 } from '../../types/resultRetention';
 
 const K = 'pages.admin.resultRetention';
+
+/** Which exams lose answers or results soon, so that they can be exported. */
+const UpcomingDeletionsList: React.FC<{ upcoming: UpcomingDeletions }> = ({
+  upcoming,
+}) => {
+  const { t, i18n } = useTranslation();
+  const { days, answers, results, exams, hidden_exams: hidden } = upcoming;
+  if (answers + results === 0) {
+    return (
+      <Typography data-testid="retention-upcoming">
+        {t(`${K}.upcomingNone`, { days })}
+      </Typography>
+    );
+  }
+  return (
+    <Box data-testid="retention-upcoming">
+      <Typography variant="h6" component="h3">
+        {t(`${K}.upcomingTitle`, { days })}
+      </Typography>
+      <Typography color="text.secondary">
+        {t(`${K}.upcomingSummary`, { answers, results })}
+      </Typography>
+      {exams.length > 0 && (
+        <TableContainer sx={{ maxHeight: 400 }}>
+          <Table size="small" stickyHeader>
+            <TableHead>
+              <TableRow>
+                <TableCell>{t(`${K}.upcomingExam`)}</TableCell>
+                <TableCell>{t(`${K}.upcomingFrom`)}</TableCell>
+                <TableCell align="right">{t(`${K}.upcomingAnswers`)}</TableCell>
+                <TableCell align="right">{t(`${K}.upcomingResults`)}</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {exams.map((exam) => (
+                <TableRow key={exam.exam_id}>
+                  <TableCell>{exam.title}</TableCell>
+                  <TableCell>
+                    {/* Local midnight: a bare date would be read as UTC. */}
+                    {new Date(`${exam.first_deletion}T00:00`).toLocaleDateString(
+                      i18n.language,
+                    )}
+                  </TableCell>
+                  <TableCell align="right">{exam.answers}</TableCell>
+                  <TableCell align="right">{exam.results}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+      {hidden > 0 && (
+        <Typography variant="body2" color="text.secondary">
+          {t(`${K}.upcomingHidden`, { exams: hidden })}
+        </Typography>
+      )}
+    </Box>
+  );
+};
 
 /** Retention periods for student answers and grades (EXAMCRAFT-301). */
 const ResultRetentionSettings: React.FC = () => {
@@ -176,6 +242,7 @@ const ResultRetentionSettings: React.FC = () => {
           })}{' '}
           {t(`${K}.exportHint`)}
         </Alert>
+        <UpcomingDeletionsList upcoming={data.upcoming} />
         {field('answers', answers, setAnswers, data.default_answer_retention_days)}
         {field('grades', grades, setGrades, data.default_grade_retention_days)}
         {error && <Alert severity="error">{error}</Alert>}

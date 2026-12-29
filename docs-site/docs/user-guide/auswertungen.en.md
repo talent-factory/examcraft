@@ -83,7 +83,9 @@ The period starts at the exam date or the last submission, whichever is later. I
 
 Once the answers are deleted, re-grading is no longer possible. You can still adjust points manually.
 
-**Changing the period:** Administrators set the periods under **Admin Panel → Retention**, between 90 days and 5 years. The page shows how many results are past their period. After a period is shortened, deletion is paused for your institution for 30 days. During that time you can undo the change.
+**Changing the period:** Administrators set the periods under **Admin Panel → Retention**, between 90 days and 5 years. The page shows how many results are past their period and which exams are affected within the next 60 days. After a period is shortened, deletion is paused for your institution for 30 days. During that time you can undo the change.
+
+**Advance notice by email:** If results expire within the next 60 days, ExamCraft informs everyone who may set the periods by email, at most once a month. If you use ExamCraft on your own, without a shared institution, you receive the email yourself. The email gives the numbers and the earliest deletion date, but no exams and no students.
 
 ## Next Steps
 

@@ -364,8 +364,9 @@ class TestPermissionConsistency:
             user = MagicMock(spec=User)
             user.is_superuser = is_superuser
             user.roles = [role]
-            # Use actual method
+            # Use the actual methods
             user.has_permission = User.has_permission.__get__(user)
+            user.has_granted_permission = User.has_granted_permission.__get__(user)
             return user
 
         # Test PG array format

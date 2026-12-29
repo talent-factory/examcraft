@@ -83,7 +83,9 @@ Le délai court à partir de la date de l'examen ou de la dernière remise, la p
 
 Une fois les réponses supprimées, une réévaluation n'est plus possible. Vous pouvez toujours modifier les points manuellement.
 
-**Modifier le délai :** les administrateurs règlent les délais sous **Panneau d'administration → Conservation**, entre 90 jours et 5 ans. La page indique le nombre de résultats échus. Après un raccourcissement, la suppression est suspendue pendant 30 jours dans votre institution. Pendant ce temps, vous pouvez annuler la modification.
+**Modifier le délai :** les administrateurs règlent les délais sous **Panneau d'administration → Conservation**, entre 90 jours et 5 ans. La page indique le nombre de résultats échus et les examens concernés dans les 60 prochains jours. Après un raccourcissement, la suppression est suspendue pendant 30 jours dans votre institution. Pendant ce temps, vous pouvez annuler la modification.
+
+**Avertissement par e-mail :** si des résultats arrivent à échéance dans les 60 prochains jours, ExamCraft en informe par e-mail, au plus une fois par mois, toutes les personnes autorisées à régler les délais. Si vous utilisez ExamCraft seul, sans institution commune, vous recevez vous-même l'e-mail. L'e-mail indique les nombres et la première date de suppression, mais ni examens ni étudiants.
 
 ## Prochaines étapes
 

@@ -10,6 +10,10 @@ import os
 # Disable rate limiting for tests before importing the app
 os.environ["RATE_LIMIT_ENABLED"] = "false"
 
+# Tests never send real emails, even if the shell or .env carries a key.
+os.environ["SUBSCRIBEFLOW_EMAILS_API_KEY"] = ""
+os.environ["SUBSCRIBEFLOW_API_KEY"] = ""
+
 # EXAMCRAFT-244: per-xdist-worker DB URLs. Must come before ``database`` is
 # imported (see tests/_xdist_env.py); a no-op without xdist.
 from tests._xdist_env import USER_ID_OFFSET, WORKER  # noqa: E402

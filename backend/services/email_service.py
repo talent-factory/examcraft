@@ -1,8 +1,9 @@
 """
 Email Service using SubscribeFlow API (TF-764)
 
-Handles the transactional email types impersonation-started and
-impersonation-ended; the welcome email currently has no caller.
+Handles the transactional emails impersonation-started, impersonation-ended
+and the retention notices (EXAMCRAFT-301); the welcome email currently has no
+caller.
 Templates and their HTML rendering (incl. autoescaping of user-supplied
 values, replacing the manual html.escape() calls TF-742/TF-762 added)
 live in SubscribeFlow -- see scripts/provision_subscribeflow_email.py.
@@ -40,6 +41,7 @@ class EmailService:
         to: str,
         variables: Dict[str, Any],
         idempotency_key: Optional[str] = None,
+        timeout: float = 30.0,
     ) -> Dict[str, Any]:
         """Send a templated transactional email via SubscribeFlow.
 
@@ -89,7 +91,7 @@ class EmailService:
                 logger.error(
                     "SUBSCRIBEFLOW_EMAILS_API_KEY not configured in "
                     f"{environment} -- skipping email send. This means "
-                    "welcome/impersonation emails are NOT "
+                    "welcome/impersonation/retention emails are NOT "
                     "being sent."
                 )
             return {"id": "test-email-id", "status": "skipped"}
@@ -98,7 +100,7 @@ class EmailService:
             async with SubscribeFlowClient(
                 api_key=SUBSCRIBEFLOW_EMAILS_API_KEY,
                 base_url=SUBSCRIBEFLOW_BASE_URL,
-                timeout=30.0,
+                timeout=timeout,
             ) as client:
                 response = await client.emails.send(
                     template_slug=template_slug,
@@ -109,7 +111,7 @@ class EmailService:
             logger.info(
                 f"Email queued via SubscribeFlow: send_id={response.id} "
                 f"esp_message_id={response.esp_message_id or 'pending'} "
-                f"to={to} ({template_slug})"
+                f"({template_slug})"
             )
             # response.id (the send UUID) is the same value the delivery-status
             # webhook falls back to as email_id when esp_message_id isn't set
@@ -117,7 +119,13 @@ class EmailService:
             # logging both here keeps a log line and an EmailEvent row joinable.
             return {"id": str(response.id), "status": response.status}
         except Exception as e:
-            logger.error(f"Failed to send {template_slug} email to {to}: {str(e)}")
+            # Neither the address nor str(e), which can repeat it.
+            logger.error(
+                "Failed to send %s email: %s (status %s)",
+                template_slug,
+                type(e).__name__,
+                getattr(e, "status", None),
+            )
             raise
 
     @staticmethod
@@ -234,4 +242,30 @@ class EmailService:
                 "started_at": started_at or "unknown",
             },
             idempotency_key=idempotency_key,
+        )
+
+    @staticmethod
+    async def send_retention_notice(
+        to_email: str,
+        kind: str,
+        language: str,
+        variables: dict[str, Any],
+        notice_id: int,
+        personal: bool = False,
+    ) -> dict[str, Any]:
+        """Tell an institution admin about result retention (EXAMCRAFT-301).
+
+        ``kind`` is "announcement" or "expiry". There is one template per
+        language, because the subject line is part of the template. Long
+        timeout: a timeout leaves open whether the email went out, and it is
+        then not sent again.
+        """
+        # The owner of a personal institution cannot open the admin panel.
+        audience, page = ("-personal", "/auswertungen") if personal else ("", "/admin")
+        return await EmailService._send(
+            template_slug=f"result-retention-{kind}{audience}-{language}",
+            to=to_email,
+            variables={**variables, "app_url": f"{FRONTEND_URL}{page}"},
+            idempotency_key=f"retention-notice:{notice_id}",
+            timeout=90.0,
         )

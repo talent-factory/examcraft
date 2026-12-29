@@ -411,6 +411,12 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.retention_tasks.purge_expired_results",
         "schedule": crontab(hour=4, minute=0),
     },
+    # EXAMCRAFT-301: tell institution admins about it by email. A run without
+    # anything to send does nothing; failed emails are retried the next day.
+    "send-retention-notices-daily": {
+        "task": "tasks.retention_tasks.send_retention_notices",
+        "schedule": crontab(hour=7, minute=30),
+    },
     # EXAMCRAFT-214: same watchdog for RegradeJob rows.
     "reap-stuck-regrade-jobs-every-5-minutes": {
         "task": "tasks.maintenance_tasks.reap_stuck_regrade_jobs",
@@ -589,6 +595,10 @@ celery_app.conf.task_routes = {
         "routing_key": "maintenance.process",
     },
     "tasks.maintenance_tasks.purge_finished_git_import_jobs": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.retention_tasks.send_retention_notices": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
     },

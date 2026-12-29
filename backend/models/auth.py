@@ -155,6 +155,15 @@ class Institution(Base):
     answer_retention_days = Column(Integer, nullable=True)
     grade_retention_days = Column(Integer, nullable=True)
     retention_active_from = Column(DateTime(timezone=True), nullable=True)
+    # Existed when the periods were introduced: gets the one-time announcement.
+    retention_announcement = Column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+
+    @property
+    def is_personal(self) -> bool:
+        """Belongs to one person, see ``services/user_provisioning.py``."""
+        return (self.slug or "").endswith("-personal")
 
     # Timestamps
     created_at = Column(
@@ -427,9 +436,10 @@ class User(Base):
     def has_permission(self, permission: str) -> bool:
         """Check if user has specific permission"""
         # Superuser has all permissions
-        if self.is_superuser:
-            return True
+        return bool(self.is_superuser) or self.has_granted_permission(permission)
 
+    def has_granted_permission(self, permission: str) -> bool:
+        """Whether a role grants the permission, ignoring superuser status."""
         from utils.permissions import parse_role_permissions
 
         for role in self.roles:

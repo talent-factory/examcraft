@@ -89,6 +89,15 @@ werden müssen, sind vorher zu exportieren, oder die Frist ist unter
   bewerten. Prüfungen, Fragen, Studierende und Portfolio-Bewertungen bleiben
   bestehen.
 
+- **Vorwarnung vor der Löschung (EXAMCRAFT-301):** Wer `manage_settings` hat,
+  erhält eine E-Mail zur Einführung der Fristen und danach höchstens einmal pro
+  Monat eine Vorwarnung, wenn in den nächsten 60 Tagen Resultate gelöscht
+  werden (de, en, fr, it). In persönlichen Institutionen geht die E-Mail an die
+  Inhaberin oder den Inhaber. «Admin-Panel → Aufbewahrung» listet die betroffenen
+  Prüfungen auf. Für den Versand braucht der Celery-Worker
+  `SUBSCRIBEFLOW_EMAILS_API_KEY` und `FRONTEND_URL`, und die Vorlagen sind
+  vorher mit `scripts/provision_subscribeflow_email.py` anzulegen.
+
 - **Studierende von Hand erfassen (EXAMCRAFT-402):** Studierende lassen sich
   auf der Seite «Studierende» und direkt im Dialog «Neue Portfolio-Bewertung»
   anlegen, ohne Resultate zu importieren. Die Seite verlangt weiterhin

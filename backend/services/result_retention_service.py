@@ -20,7 +20,8 @@ delete results overnight.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import DateTime, and_, case, cast, exists, func, null, or_, select
 from sqlalchemy.orm import Query, Session
@@ -48,6 +49,12 @@ MAX_RETENTION_DAYS = 5 * 365
 IMPORT_PROTECTION = timedelta(days=90)
 # A shortened period can be taken back before anything is deleted because of it.
 SHORTENING_GRACE = timedelta(days=30)
+# How far ahead admins are told what will be deleted (email and settings page).
+FORECAST_WINDOW = timedelta(days=60)
+
+LOCAL_TIMEZONE = ZoneInfo("Europe/Zurich")
+# Start of the nightly run in celery_app.beat_schedule.
+PURGE_TIME = time(4, 0)
 
 # Replaces the text of a failed AI grading: the review queue recognises the
 # failure by this prefix, without it the placeholder looks like a real 0.
@@ -105,6 +112,30 @@ class DueCounts:
         return self.answers + self.results
 
 
+@dataclass(frozen=True)
+class ExamForecast:
+    """What the nightly run will delete of one exam within the window."""
+
+    exam_id: int
+    counts: DueCounts
+    first_deletion: date
+
+
+@dataclass(frozen=True)
+class FirstDeletions:
+    """Date of the first deletion per stage over all results, as of today."""
+
+    answers: date | None
+    results: date | None
+
+
+def purge_date(due: datetime) -> date:
+    """Day of the first nightly run after ``due``."""
+    local = due.astimezone(LOCAL_TIMEZONE)
+    late = local.time() >= PURGE_TIME
+    return local.date() + timedelta(days=1 if late else 0)
+
+
 def effective_periods(institution: Institution) -> RetentionPeriods:
     """Configured periods, falling back to the system defaults."""
     answer = institution.answer_retention_days
@@ -152,6 +183,85 @@ class ResultRetentionService:
         results = self._due_results(institution_id, periods, now).count()
         answers = self._due_answers(institution_id, periods, now).count()
         return DueCounts(answers=answers, results=results)
+
+    # -- Forecast ----------------------------------------------------------
+
+    def forecast(self, institution: Institution, now: datetime) -> list[ExamForecast]:
+        """Per exam, what is deleted within ``FORECAST_WINDOW``, soonest first.
+
+        Includes what is due already. A running job only delays a deletion, so
+        unlike in the purge it does not count here.
+        """
+        horizon = now + FORECAST_WINDOW
+        due = self._due_dates(institution, now)
+        whole = due.c.results_at < horizon
+        answers = and_(due.c.answers_at < horizon, ~whole)
+        first = func.min(func.least(due.c.answers_at, due.c.results_at))
+        rows = (
+            self.db.query(
+                due.c.exam_id,
+                func.count().filter(answers),
+                func.count().filter(whole),
+                first,
+            )
+            .filter(or_(answers, whole))
+            .group_by(due.c.exam_id)
+            .order_by(first, due.c.exam_id)
+        )
+        return [
+            ExamForecast(exam_id, DueCounts(answers=a, results=r), purge_date(at))
+            for exam_id, a, r, at in rows
+        ]
+
+    def first_deletions(
+        self, institution: Institution, now: datetime
+    ) -> FirstDeletions:
+        due = self._due_dates(institution, now)
+        answers, results = self.db.query(
+            func.min(due.c.answers_at), func.min(due.c.results_at)
+        ).one()
+        return FirstDeletions(
+            answers=None if answers is None else purge_date(answers),
+            results=None if results is None else purge_date(results),
+        )
+
+    def _due_dates(self, institution: Institution, now: datetime):
+        """When each submission loses its answers and when it is deleted.
+
+        Never in the past: what is overdue goes with the next run.
+        ``answers_at`` is NULL once the answers are emptied.
+        """
+        periods = effective_periods(institution)
+        start = self._period_start()
+        # GREATEST ignores NULL, i.e. an institution without a start date.
+        earliest = (
+            self._last_import() + IMPORT_PROTECTION,
+            institution.retention_active_from,
+            now,
+        )
+        unpurged = exists().where(
+            Attempt.submission_id == Submission.id,
+            Attempt.answers_purged_at.is_(None),
+        )
+        return (
+            self.db.query(
+                Submission.exam_id,
+                func.greatest(
+                    start + timedelta(days=periods.grade_days), *earliest
+                ).label("results_at"),
+                case(
+                    (
+                        unpurged,
+                        func.greatest(
+                            start + timedelta(days=periods.answer_days), *earliest
+                        ),
+                    ),
+                ).label("answers_at"),
+            )
+            .join(Exam, Exam.id == Submission.exam_id)
+            .filter(Exam.institution_id == institution.id)
+            .subquery()
+        )
 
     # -- Purge -------------------------------------------------------------
 

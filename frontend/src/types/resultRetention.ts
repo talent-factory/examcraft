@@ -11,6 +11,25 @@ export interface RetentionCounts {
   results_due: number;
 }
 
+export interface UpcomingExam {
+  exam_id: number;
+  title: string;
+  answers: number;
+  results: number;
+  /** Day of the nightly run that deletes first, `YYYY-MM-DD`. */
+  first_deletion: string;
+}
+
+/** What is deleted within `days`, including what is due already. */
+export interface UpcomingDeletions {
+  days: number;
+  answers: number;
+  results: number;
+  exams: UpcomingExam[];
+  /** Affected exams the user may not see. */
+  hidden_exams: number;
+}
+
 export interface ResultRetention extends RetentionPeriods, RetentionCounts {
   institution_id: number;
   default_answer_retention_days: number;
@@ -21,6 +40,7 @@ export interface ResultRetention extends RetentionPeriods, RetentionCounts {
   shortening_grace_days: number;
   /** Nothing is deleted before this moment; null = deletion is running. */
   active_from: string | null;
+  upcoming: UpcomingDeletions;
 }
 
 export interface RetentionPreview extends RetentionCounts {

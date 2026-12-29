@@ -29,6 +29,15 @@ const settings: ResultRetention = {
   active_from: '2027-03-01T12:00:00Z',
   answers_due: 3,
   results_due: 2,
+  upcoming: {
+    days: 60,
+    answers: 4,
+    results: 2,
+    exams: [
+      { exam_id: 7, title: 'Netzwerke', answers: 3, results: 0, first_deletion: '2027-03-02' },
+    ],
+    hidden_exams: 1,
+  },
 };
 
 const type = (name: 'answers' | 'grades', value: string) =>
@@ -52,6 +61,24 @@ test('shows no start date once deletion is running', async () => {
   render(<ResultRetentionSettings />);
   await screen.findByTestId('retention-due');
   expect(screen.queryByTestId('retention-start')).not.toBeInTheDocument();
+});
+
+test('lists the exams that lose results soon', async () => {
+  render(<ResultRetentionSettings />);
+  const upcoming = await screen.findByTestId('retention-upcoming');
+  expect(upcoming).toHaveTextContent('"answers":4,"results":2');
+  expect(screen.getByRole('row', { name: 'Netzwerke 2.3.2027 3 0' })).toBeInTheDocument();
+  expect(upcoming).toHaveTextContent('upcomingHidden {"exams":1}');
+});
+
+test('says so when nothing is deleted soon', async () => {
+  service.get.mockResolvedValue({
+    ...settings,
+    upcoming: { days: 60, answers: 0, results: 0, exams: [], hidden_exams: 0 },
+  });
+  render(<ResultRetentionSettings />);
+  expect(await screen.findByTestId('retention-upcoming')).toHaveTextContent('upcomingNone');
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });
 
 test('a shortening is saved only after confirming the affected number', async () => {

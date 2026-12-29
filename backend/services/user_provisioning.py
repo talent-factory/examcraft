@@ -110,7 +110,7 @@ def _resolve_institution(
 
 
 def _primary_role(db: Session, institution: Institution, email: str) -> Role:
-    is_personal = (institution.slug or "").endswith("-personal")
+    is_personal = institution.is_personal
     is_first_user = (
         db.query(User).filter(User.institution_id == institution.id).count() == 1
     )
