@@ -66,6 +66,13 @@ werden müssen, sind vorher zu exportieren, oder die Frist ist unter
 
 ### Added
 
+- **Portfolio-Templates exportieren und importieren (EXAMCRAFT-415):** Wer ein
+  Template sieht, kann es als JSON-Datei herunterladen. Mit
+  `portfolio_templates:manage` lässt sich eine solche Datei importieren: Der
+  Editor öffnet sich mit dem Inhalt, erst Speichern legt ein neues, privates
+  Template an. Bestehende Templates werden nie überschrieben. Fehlende
+  Rubrik-Stufen sind markiert und werden nicht ergänzt.
+
 - **Aufbewahrungsfristen für Resultate (EXAMCRAFT-301):** Ein täglicher Lauf
   löscht Antworten, Rohdaten des Imports und KI-Begründungen nach 12 Monaten und
   das ganze Resultat samt Noten und Notenhistorie nach 24 Monaten. Wer
