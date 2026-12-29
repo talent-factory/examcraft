@@ -142,6 +142,11 @@ nur noch Superuser und Personen mit `prompt:read_all`.
 
 ### Fixed
 
+- **Portfolio-Bewertung meldet vorhandene Unterlagen nicht mehr als fehlend
+  (EXAMCRAFT-404):** Jede Phase kennt neu die Namen aller Dateien der Abgabe,
+  auch jener, die anderen Phasen zugeordnet sind. Den Inhalt dieser Dateien
+  sieht sie weiterhin nicht. Keine Migration.
+
 - **Entferntes Profilbild bleibt entfernt (EXAMCRAFT-188):** Nach «Bild
   entfernen» übernimmt ein späterer Login das Bild des Anmeldedienstes nicht
   mehr, auch nicht nach dem Entfernen eines selbst hochgeladenen Bildes. Der
