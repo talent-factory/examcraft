@@ -1112,6 +1112,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#correggere-o-eliminare-uno-studente" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Correggere o eliminare uno studente
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1970,6 +1981,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#correggere-o-eliminare-uno-studente" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Correggere o eliminare uno studente
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2078,6 +2100,13 @@
 <li><strong>Nome</strong> (facoltativo): se manca, viene completato da un'importazione successiva, purché questa fornisca un nome.</li>
 </ul>
 <p>Ogni identificativo è possibile una sola volta per istituto.</p>
+<h3 id="correggere-o-eliminare-uno-studente">Correggere o eliminare uno studente</h3>
+<p>Con le icone <strong>Modifica</strong> ed <strong>Elimina</strong> nell'elenco si modifica o si rimuove una persona. È necessaria l'autorizzazione <code>students:manage</code>.</p>
+<ul>
+<li><strong>Correggere l'identificativo o il nome:</strong> risultati, classi e valutazioni di portfolio restano collegati alla persona. L'importazione dei risultati e la restituzione dei voti a Moodle trovano la persona tramite l'identificativo; inserire quindi esattamente il valore fornito dall'importazione utilizzata (vedi «Identificativo esterno» sopra). Gli identificativi e i nomi precedenti restano salvati con i risultati importati fino all'eliminazione delle risposte; ExamCraft può così continuare a rimuoverli dalle risposte prima dell'invio all'IA.</li>
+<li><strong>Eliminare:</strong> è possibile solo finché la persona non ha né risultati d'esame né valutazioni di portfolio; altrimenti il messaggio ne indica il numero. Vengono eliminate anche le assegnazioni alle classi. L'eliminazione non può essere annullata.</li>
+</ul>
+<p>Durante un'importazione che utilizza la persona, l'eliminazione e la modifica dell'identificativo sono possibili solo al termine. Se l'importazione sta aggiungendo un nome mancante, ciò vale anche per la modifica del nome.</p>
 <h2 id="dettaglio-studente">Dettaglio studente</h2>
 <p><img alt="Studenti — Dettaglio andamento" src="../../../screenshots/klassen/studierende-detail.png" /></p>
 <p>Il dettaglio di uno studente mostra:</p>

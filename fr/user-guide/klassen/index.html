@@ -1112,6 +1112,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#corriger-ou-supprimer-une-etudiante" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Corriger ou supprimer un·e étudiant·e
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1970,6 +1981,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#corriger-ou-supprimer-une-etudiante" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Corriger ou supprimer un·e étudiant·e
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2078,6 +2100,13 @@
 <li><strong>Nom</strong> (facultatif) : s'il manque, un import ultérieur le complète, à condition de fournir un nom.</li>
 </ul>
 <p>Chaque identifiant n'est possible qu'une seule fois par institution.</p>
+<h3 id="corriger-ou-supprimer-une-etudiante">Corriger ou supprimer un·e étudiant·e</h3>
+<p>Les icônes <strong>Modifier</strong> et <strong>Supprimer</strong> de la liste permettent de modifier ou de retirer une personne. L'autorisation <code>students:manage</code> est nécessaire.</p>
+<ul>
+<li><strong>Corriger l'identifiant ou le nom :</strong> les résultats, les classes et les évaluations de portfolio restent liés à la personne. L'import des résultats et le renvoi des notes vers Moodle retrouvent la personne grâce à l'identifiant ; indiquez donc exactement la valeur fournie par votre import (voir « Identifiant externe » ci-dessus). Les anciens identifiants et noms restent enregistrés avec les résultats importés jusqu'à la suppression des réponses ; ExamCraft peut ainsi continuer à les retirer des réponses avant leur envoi à l'IA.</li>
+<li><strong>Supprimer :</strong> c'est possible uniquement tant que la personne n'a ni résultat d'examen ni évaluation de portfolio ; sinon, le message en indique le nombre. Les affectations aux classes sont également supprimées. La suppression est irréversible.</li>
+</ul>
+<p>Pendant un import qui utilise la personne, la suppression et la modification de l'identifiant ne sont possibles qu'une fois l'import terminé. Si l'import est en train d'ajouter un nom manquant, cela vaut aussi pour la modification du nom.</p>
 <h2 id="detail-dun-etudiant">Détail d'un étudiant</h2>
 <p><img alt="Étudiants — Détail d'évolution" src="../../../screenshots/klassen/studierende-detail.png" /></p>
 <p>Le détail d'un étudiant montre :</p>
