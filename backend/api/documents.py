@@ -27,6 +27,7 @@ import os
 from math import ceil
 from urllib.parse import quote
 
+from services.access_audit import audited_access, current_access
 from services.document_processors.code_text import NOTEBOOK_MIME, is_code_mime
 from services.document_service import DocumentService
 from services.git_import_service import (
@@ -835,6 +836,7 @@ async def create_document_tag(
 
 
 @router.get("/{document_id}", response_model=DocumentResponse)
+@audited_access("GET /api/v1/documents/{document_id}", id_param="document_id")
 async def get_document(
     document_id: int,
     request: Request,
@@ -1619,6 +1621,7 @@ async def _build_document_file_response(
 
 
 @router.get("/{document_id}/download")
+@audited_access("GET /api/v1/documents/{document_id}/download", id_param="document_id")
 async def download_document(
     document_id: int,
     request: Request,
@@ -1659,6 +1662,7 @@ async def download_document(
 
 
 @router.get("/{document_id}/raw")
+@audited_access("GET /api/v1/documents/{document_id}/raw", id_param="document_id")
 async def get_document_raw(
     document_id: int,
     request: Request,
@@ -1937,6 +1941,7 @@ async def process_document(
 
 
 @router.get("/{document_id}/content")
+@audited_access("GET /api/v1/documents/{document_id}/content", id_param="document_id")
 async def get_document_content(
     document_id: int,
     request: Request,
@@ -1991,6 +1996,7 @@ async def get_document_content(
 
 
 @router.get("/{document_id}/chunks")
+@audited_access("GET /api/v1/documents/{document_id}/chunks", id_param="document_id")
 async def get_document_chunks(
     document_id: int,
     request: Request,
@@ -2026,6 +2032,7 @@ async def get_document_chunks(
         if chunks is None:
             raise api_error(500, "documents_chunks_load_failed", locale)
 
+        current_access().result_count = len(chunks)
         return {
             "document_id": document_id,
             "total_chunks": len(chunks),
@@ -2042,6 +2049,9 @@ async def get_document_chunks(
 
 
 @router.get("/{document_id}/chunks-paginated")
+@audited_access(
+    "GET /api/v1/documents/{document_id}/chunks-paginated", id_param="document_id"
+)
 async def get_document_chunks_paginated(
     document_id: int,
     page: int = Query(1, ge=1, description="Page number (1-indexed)"),
@@ -2109,6 +2119,7 @@ async def get_document_chunks_paginated(
 
         # Fetch chunks for this page
         paginated_chunks = chunks[start_idx:end_idx]
+        current_access().result_count = len(paginated_chunks)
 
         return {
             "document_id": document_id,

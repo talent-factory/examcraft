@@ -80,6 +80,15 @@ nur noch Superuser und Personen mit `prompt:read_all`.
   Während einer Impersonation sind Ersetzen und Löschen gesperrt. Bei GitHub
   selbst bleibt ein gelöschter Token gültig, bis er dort widerrufen wird.
 
+- **Zugriffsprotokolle für sensible Endpunkte (EXAMCRAFT-74):** Dokumentzugriffe,
+  Dokumentsuche, Dokumenten-Chat, Fragengenerierung und Exporte von Prüfungen,
+  Noten, Chats und Prompts schreiben pro Aufruf einen Audit-Eintrag mit Endpunkt,
+  Dokument-IDs und Trefferzahl, auch bei einer Ablehnung. Suchtext, Titel und
+  Dateinamen stehen nicht darin. Ein täglicher Lauf löscht diese Einträge nach
+  12 Monaten, ausgenommen Einträge zu Notenexporten. Lässt sich ein solcher Eintrag
+  nicht speichern, wird die Notendatei nicht ausgeliefert. INFO-Logs und Spans
+  enthalten den Suchtext nicht mehr. Keine Migration.
+
 ### Changed
 
 - **Startmeldungen über das Logging (EXAMCRAFT-57):** Die API gibt ihre

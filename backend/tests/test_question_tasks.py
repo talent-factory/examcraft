@@ -278,7 +278,9 @@ def test_generate_questions_task_returns_correct_format():
     assert result["generation_time"] == 5.0
     assert "total_questions" in result["quality_metrics"]
     assert captured_tags["user_id"] == "42"
-    assert captured_tags["topic"] == "Heapsort"
+    # EXAMCRAFT-74: the topic is the search text and must not reach the span.
+    assert captured_tags["topic_length"] == len("Heapsort")
+    assert "topic" not in captured_tags
 
 
 def test_generate_questions_task_rejects_when_rag_service_unavailable():

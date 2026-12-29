@@ -101,10 +101,6 @@ _RESERVED_ACTIONS = {
         "token rotation is high-frequency and lacks a clean user_id at the "
         "endpoint; the session is bound at login/logout"
     ),
-    "ACTION_API_ACCESS": (
-        "generic per-request API-access logging is not wired; auditing is "
-        "done per mutating endpoint instead"
-    ),
     "ACTION_PERMISSION_DENIED": (
         "AuditService.log_permission_denied is unused; permission denials are "
         "recorded in permission_audit_log via RBACService (separate table)"

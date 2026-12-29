@@ -46,7 +46,9 @@ from services.org_unit_service import get_user_accessible_org_unit_ids
 from utils.resource_visibility import has_read_all_bypass
 
 
-def filter_documents_for_user(query: Query, user: User, db: Session) -> Query:
+def filter_documents_for_user(
+    query: Query, user: User, db: Session, *, allow_bypass: bool = True
+) -> Query:
     """Restrict a ``Document`` query to rows the user may see.
 
     SuperUser bypasses the filter. A ``documents:read_all`` holder
@@ -54,12 +56,19 @@ def filter_documents_for_user(query: Query, user: User, db: Session) -> Query:
     institution, regardless of visibility. Otherwise: owner rows OR
     institution-shared rows within the user's institution OR team-shared rows
     scoped to an Org-Unit the user has (hierarchical) access to.
+
+    ``allow_bypass=False`` ignores both bypasses, to tell which documents are
+    readable only through them (EXAMCRAFT-74).
     """
     query = query.filter(Document.managed_by.is_(None))
-    if user.is_superuser:
+    if allow_bypass and user.is_superuser:
         return query
 
-    if user.institution_id is not None and has_read_all_bypass(user, "documents"):
+    if (
+        allow_bypass
+        and user.institution_id is not None
+        and has_read_all_bypass(user, "documents")
+    ):
         # OR'd with ownership, not a bare institution_id filter: a document
         # the user owns but whose institution_id is NULL or predates their
         # current institution (upload-before-institution-assignment, or a

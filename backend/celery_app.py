@@ -400,6 +400,11 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.maintenance_tasks.purge_finished_import_jobs",
         "schedule": crontab(hour=3, minute=40),
     },
+    # EXAMCRAFT-74: access log rows (audit action api_access) older than 12 months.
+    "purge-expired-access-logs-daily": {
+        "task": "tasks.maintenance_tasks.purge_expired_access_logs",
+        "schedule": crontab(hour=3, minute=50),
+    },
     # EXAMCRAFT-214: same watchdog for RegradeJob rows.
     "reap-stuck-regrade-jobs-every-5-minutes": {
         "task": "tasks.maintenance_tasks.reap_stuck_regrade_jobs",
@@ -582,6 +587,10 @@ celery_app.conf.task_routes = {
         "routing_key": "maintenance.process",
     },
     "tasks.maintenance_tasks.purge_finished_import_jobs": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.maintenance_tasks.purge_expired_access_logs": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
     },

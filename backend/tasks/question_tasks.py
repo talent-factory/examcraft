@@ -733,6 +733,9 @@ def _persist_questions(
     bind=True,
     base=ProgressTask,
     name=_TASK_NAME,
+    # Celery logs the result of every task at INFO; this one holds the topic and the
+    # generated questions (EXAMCRAFT-74). The stored result is unaffected.
+    resultrepr_maxsize=0,
     autoretry_for=(Exception,),
     dont_autoretry_for=(
         Ignore,
@@ -820,8 +823,9 @@ def generate_questions_task(
         question_count = rag_request.question_count
 
         # Re-raised "No context available" ValueError from TF-358 is raised later in
-        # the service call below; topic is known now, so tag it here.
-        set_span_tag("topic", rag_request.topic)
+        # the service call below. The topic is the search text, so only its length
+        # goes on the span (EXAMCRAFT-74).
+        set_span_tag("topic_length", len(rag_request.topic))
         # Progress in N+2 steps, N = the service's EFFECTIVE count:
         #   Step 0:      task start (emitted by the task)
         #   Step 1:      context loaded (emitted via callback)
@@ -843,7 +847,7 @@ def generate_questions_task(
 
         logger.info(
             f"Starte Fragengenerierung für User {user_id}: "
-            f"{question_count} Fragen zum Thema '{rag_request.topic}'"
+            f"{question_count} Fragen, topic_length={len(rag_request.topic)}"
         )
 
         rag_service = RAGService()

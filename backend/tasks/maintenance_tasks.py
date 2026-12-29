@@ -10,16 +10,18 @@ incident on 2026-04-28 as a third line of defense after TF-325
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import ColumnElement, and_, func, or_
 
 from celery_app import celery_app
 from config.observability import WORKER_HEARTBEAT_SIGNAL
 from database import SessionLocal
 from enums import ImportJobStatus, MoodleFeedbackPushStatus, RegradeJobStatus
-from models.auth import ImpersonationSession
+from models.auth import AuditLog, ImpersonationSession
 from models.question_generation_job import QuestionGenerationJob
 from models.git_import_job import GitImportJob
 from models.submission import ImportJob, MoodleFeedbackPushJob, RegradeJob
+from services.access_audit import ACCESS_LOG_RETENTION
+from services.audit_service import AuditService
 from services.auth_service import AuthService, IMPERSONATION_TOKEN_EXPIRE_MINUTES
 from services.generation_job_state import (
     QUEUED_STUCK_THRESHOLD,
@@ -74,6 +76,8 @@ _GIT_IMPORT_PURGE_BATCH = 500
 # in the current calendar month (services/auswertung_quotas.py).
 IMPORT_JOB_RETENTION = timedelta(days=90)
 _IMPORT_JOB_PURGE_BATCH = 500
+
+_ACCESS_LOG_PURGE_BATCH = 500
 
 # Same status values for ImportJob and GitImportJob.
 _IMPORT_TERMINAL_STATUSES = (
@@ -511,24 +515,34 @@ def _purge_finished_jobs(
     """Delete terminal rows of ``model`` older than ``retention``.
 
     Age is ``finished_at``, falling back to ``updated_at``; ``queued``/
-    ``running`` jobs are untouched. Idempotent; works in batches to keep
-    transactions short.
+    ``running`` jobs are untouched.
+    """
+    cutoff = datetime.now(timezone.utc) - retention
+    return _purge_rows(
+        model,
+        batch,
+        model.status.in_(_IMPORT_TERMINAL_STATUSES),
+        func.coalesce(model.finished_at, model.updated_at) < cutoff,
+    )
+
+
+def _purge_rows(
+    model: type[GitImportJob] | type[ImportJob] | type[AuditLog],
+    batch: int,
+    *criteria: ColumnElement[bool],
+) -> dict[str, int]:
+    """Delete the rows of ``model`` matching ``criteria``.
+
+    Idempotent; works in batches to keep transactions short.
     """
     table = model.__tablename__
-    cutoff = datetime.now(timezone.utc) - retention
     deleted = 0
     session = SessionLocal()
     try:
         while True:
             ids = [
                 row[0]
-                for row in session.query(model.id)
-                .filter(
-                    model.status.in_(_IMPORT_TERMINAL_STATUSES),
-                    func.coalesce(model.finished_at, model.updated_at) < cutoff,
-                )
-                .limit(batch)
-                .all()
+                for row in session.query(model.id).filter(*criteria).limit(batch).all()
             ]
             if not ids:
                 break
@@ -540,7 +554,7 @@ def _purge_finished_jobs(
             session.commit()
             deleted += removed
         if deleted:
-            logger.info("Purged %s finished %s past retention", deleted, table)
+            logger.info("Purged %s %s rows past retention", deleted, table)
     except Exception:
         # Re-raise (unlike the 5-minute reapers): the sweep runs once a day, so a
         # swallowed failure would delay the retention by 24 h unnoticed. The
@@ -579,6 +593,20 @@ def purge_finished_import_jobs() -> dict[str, int]:
     """
     return _purge_finished_jobs(
         ImportJob, IMPORT_JOB_RETENTION, _IMPORT_JOB_PURGE_BATCH
+    )
+
+
+@celery_app.task(name="tasks.maintenance_tasks.purge_expired_access_logs")
+def purge_expired_access_logs() -> dict[str, int]:
+    """Delete ``api_access`` audit rows after 12 months (EXAMCRAFT-74).
+
+    Every other audit row stays; its retention is open (EXAMCRAFT-297).
+    """
+    return _purge_rows(
+        AuditLog,
+        _ACCESS_LOG_PURGE_BATCH,
+        AuditLog.action == AuditService.ACTION_API_ACCESS,
+        AuditLog.created_at < datetime.now(timezone.utc) - ACCESS_LOG_RETENTION,
     )
 
 

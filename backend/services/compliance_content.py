@@ -336,6 +336,17 @@ def _build_tom() -> ComplianceDocument:
                 "administrative Änderungen, Notenänderungen) werden "
                 "durchgängig mit Zeitstempel, IP-Adresse und User-Agent "
                 "protokolliert und sind über ein Audit-Log nachvollziehbar.",
+                "Lesezugriffe auf Dokumente, die Dokumentsuche für "
+                "KI-Funktionen in der Webanwendung sowie Exporte von "
+                "Prüfungen, Prüfungsnoten, Chats und Prompts werden mit "
+                "Zeitpunkt, "
+                "Nutzerkennung, Institution, Endpunkt, Dokument-IDs und "
+                "Trefferzahl sowie IP-Adresse und User-Agent protokolliert, "
+                "jedoch ohne Suchtext, Titel und Dateinamen. Diese "
+                "Zugriffsprotokolle sind nur für die Plattform-"
+                "Administration einsehbar; Notenexporte sind zusätzlich für "
+                "die Administration der Institution sichtbar. Der "
+                "Datenexport einer Person enthält ihre eigenen Einträge.",
                 "Menschliche Letztentscheidung bei KI-Funktionen: Ergebnisse "
                 "der KI (u. a. KI-Bearbeitung und Fragencheck in der "
                 "Review) sind Hinweise bzw. Vorschläge. Sie werden nie "
@@ -417,8 +428,13 @@ def _build_tom() -> ComplianceDocument:
                 "Die Herkunftsangabe am importierten Dokument folgt dem "
                 "Dokument. Der Audit-Protokolleintrag des Imports enthält "
                 "keinen Dateipfad; eine allgemeine Aufbewahrungsfrist für "
-                "das Audit-Protokoll ist noch nicht festgelegt und wird "
-                "separat geklärt (EXAMCRAFT-297).",
+                "das übrige Audit-Protokoll (ohne Zugriffsprotokolle) ist "
+                "noch nicht festgelegt und wird separat geklärt "
+                "(EXAMCRAFT-297).",
+                "Zugriffsprotokolle werden nach 12 Monaten durch einen "
+                "täglichen, geplanten Systemlauf gelöscht. Notenexporte "
+                "und Datenexporte nach DSGVO zählen zum übrigen "
+                "Audit-Protokoll.",
                 "Resultat-Import: Beendete Importaufträge für "
                 "Prüfungsresultate (Dateiname oder Moodle-Quiz-Angaben, "
                 "auslösende Person, Zähler sowie Warnungen und "

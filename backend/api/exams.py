@@ -46,6 +46,7 @@ from utils.question_visibility import (
     filter_questions_for_user,
 )
 from utils.exam_visibility import assert_exam_visible_for, filter_exams_for_user
+from services.access_audit import audited_access, current_access
 from services.ai_disclosure import AI_DISCLOSURE_HEADER
 from services.org_unit_service import get_user_accessible_org_unit_ids
 from services.auswertung_quotas import assert_llm_grading_allowed
@@ -2855,6 +2856,11 @@ async def unfinalize_exam(
 
 
 @router.get("/{exam_id}/export/{format}")
+@audited_access(
+    "GET /api/v1/exams/{exam_id}/export/{format}",
+    resource="exam",
+    id_param="exam_id",
+)
 async def export_exam(
     exam_id: int,
     format: str,
@@ -2865,6 +2871,11 @@ async def export_exam(
 ):
     """Export exam in specified format (md, pdf, json, moodle, ilias)."""
     locale = get_request_locale(request, current_user)
+    access = current_access()
+    # Before the visibility check, so that a refused foreign exam shows up.
+    access.resource_institution_id = (
+        db.query(Exam.institution_id).filter(Exam.id == exam_id).scalar()
+    )
     exam = _get_exam_or_404(
         exam_id, db, current_user, locale, allow_read_all_bypass=False
     )
@@ -2876,6 +2887,7 @@ async def export_exam(
         raise api_error(400, "exams_cannot_export_empty", locale)
 
     exam_data = _exam_detail_to_out(exam)
+    access.result_count = len(exam_data["questions"])
     # Convert date to string for export
     if exam_data.get("exam_date"):
         exam_data["exam_date"] = str(exam_data["exam_date"])

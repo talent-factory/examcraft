@@ -16,6 +16,7 @@ from database import get_db
 # runtime replacement of rag_service singleton by Premium package in main.py
 import services.rag_service as rag_service_module
 from services.rag_service import RAGExamRequest
+from services.access_audit import audited_access, current_access
 from services.document_service import document_service
 from services.generation_job_state import (
     QUEUED_STUCK_THRESHOLD,
@@ -268,6 +269,7 @@ def _prompts_usable_by(user: User, prompt_ids: List[str], db: Session) -> bool:
 
 # API Endpoints
 @router.post("/generate-exam", response_model=GenerateExamTaskResponse)
+@audited_access("POST /api/v1/rag/generate-exam", resource="question_generation_job")
 async def generate_rag_exam(
     request: RAGExamRequestModel,
     http_request: Request,
@@ -289,6 +291,8 @@ async def generate_rag_exam(
     - **context_chunks_per_question**: context chunks per question (1-10)
     """
     locale = get_request_locale(http_request, current_user)
+    access = current_access()
+    access.scope(request.document_ids)
     try:
         # Computed once per request, not once per document (TF-620 perf
         # fix) — is_document_visible_for's team-visibility branch would
@@ -406,6 +410,7 @@ async def generate_rag_exam(
         # Generate the UUID up front — used both as the DB record key and
         # as the Celery task_id.
         task_id = str(uuid.uuid4())
+        access.resource_id = task_id
         job = QuestionGenerationJob(
             task_id=task_id,
             user_id=current_user.id,
@@ -431,7 +436,7 @@ async def generate_rag_exam(
 
         logger.info(
             f"Fragengenerierung gestartet: task_id={task_id}, "
-            f"user={current_user.id}, topic='{request.topic}'"
+            f"user={current_user.id}, topic_length={len(request.topic)}"
         )
 
         from services.audit_service import AuditService
@@ -465,6 +470,11 @@ async def generate_rag_exam(
 
 
 @router.post("/retry-generation/{task_id}", response_model=GenerateExamTaskResponse)
+@audited_access(
+    "POST /api/v1/rag/retry-generation/{task_id}",
+    resource="question_generation_job",
+    id_param="task_id",
+)
 async def retry_generation(
     task_id: str,
     http_request: Request,
@@ -485,6 +495,11 @@ async def retry_generation(
 
         if not original_job:
             raise api_error(404, "rag_task_not_found", locale)
+
+        stored = original_job.request_data
+        current_access().scope(
+            stored.get("document_ids") if isinstance(stored, dict) else None
+        )
 
         # Owner check (superuser bypass with audit log)
         from utils.auth_utils import enforce_resource_access
@@ -716,6 +731,7 @@ async def retry_generation(
 
 
 @router.post("/retrieve-context", response_model=RAGContextResponse)
+@audited_access("POST /api/v1/rag/retrieve-context")
 async def retrieve_context(
     request: ContextRetrievalRequest,
     http_request: Request,
@@ -736,6 +752,8 @@ async def retrieve_context(
       `estimated_question_count` (TF-736)
     """
     locale = get_request_locale(http_request, current_user)
+    access = current_access()
+    access.scope(request.document_ids)
     try:
         # Computed once per request, not once per document (TF-620 perf
         # fix) — see generate_exam_from_documents for the same pattern.
@@ -773,6 +791,10 @@ async def retrieve_context(
                 min_similarity=min_sim,
             )
 
+        access.results(
+            len(context.retrieved_chunks),
+            {chunk.document_id for chunk in context.retrieved_chunks},
+        )
         response = RAGContextResponse(
             query=context.query,
             total_chunks=len(context.retrieved_chunks),
@@ -783,7 +805,7 @@ async def retrieve_context(
         )
 
         logger.info(
-            f"Retrieved context for query '{request.query}': "
+            f"Retrieved context (query_length={len(request.query)}): "
             f"{len(context.retrieved_chunks)} chunks, "
             f"question_count={request.question_count}, "
             f"chunks_per_question={request.context_chunks_per_question}, "

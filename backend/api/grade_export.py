@@ -23,7 +23,9 @@ from models.auth import Institution, User
 from models.exam import Exam, ExamStatus
 from models.student import Student
 from models.submission import Submission
+from services.access_audit import audited_access, current_access
 from services.ai_disclosure import AI_DISCLOSURE_HEADER
+from services.audit_service import AuditService
 from services.grade_export_service import (
     GradeCsvExporter,
     GradeExportData,
@@ -155,6 +157,16 @@ _EXPORTERS: dict[str, tuple[type, str, str, str]] = {
 
 
 @router.get("/{exam_id}/grades/export/{export_format}")
+# Personal grade data leaves the system: no file without an audit row.
+@audited_access(
+    "GET /api/v1/exams/{exam_id}/grades/export/{export_format}",
+    resource=AuditService.RESOURCE_EXAM,
+    id_param="exam_id",
+    action=AuditService.ACTION_EXPORT_GRADES,
+    unaudited_error=lambda locale: api_error(
+        500, "submissions_grade_export_internal_error", locale
+    ),
+)
 async def export_grades(
     exam_id: int,
     export_format: GradeExportFormat,
@@ -163,10 +175,16 @@ async def export_grades(
     db: Session = Depends(get_db),
 ):
     locale = get_request_locale(request, current_user)
+    access = current_access()
+    # Before the visibility check, so that a refused foreign exam shows up.
+    access.resource_institution_id = (
+        db.query(Exam.institution_id).filter(Exam.id == exam_id).scalar()
+    )
     exam = _ensure_exam_for_user(db, current_user, exam_id, locale)
     _ensure_exportable(db, exam, locale)
 
     data = _build_export_data(db, exam)
+    access.result_count = len(data.rows)
 
     exporter_entry = _EXPORTERS.get(export_format)
     if exporter_entry is None:

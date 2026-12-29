@@ -21,6 +21,7 @@ Neither failure is visible in a normal test run, which is why this file
 asserts the structural property directly.
 """
 
+import inspect
 import sys
 
 from fastapi.testclient import TestClient
@@ -64,7 +65,9 @@ def test_routes_are_served_by_the_canonically_imported_modules():
         registered = sys.modules.get(module_name)
         if registered is None:
             mismatches.append(f"{route.path}: {module_name} not in sys.modules")
-        elif endpoint.__globals__ is not registered.__dict__:
+        # A decorator such as @audited_access (EXAMCRAFT-74) wraps the handler; the
+        # handler itself is what has to live in the registered module.
+        elif inspect.unwrap(endpoint).__globals__ is not registered.__dict__:
             mismatches.append(
                 f"{route.path}: {module_name} in sys.modules is a different "
                 "object than the one serving this route"
