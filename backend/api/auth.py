@@ -22,6 +22,7 @@ from services.avatar_service import (
     InvalidAvatarImage,
     clear_avatar,
     store_avatar,
+    visible_avatar_source,
 )
 from services.audit_service import AuditService
 from services.translation_service import get_request_locale
@@ -83,7 +84,7 @@ class UserProfileResponse(BaseModel):
         None  # IdP sync change marker only, not a displayable URL
     )
     avatar_updated_at: Optional[str] = None  # Cache-buster for the stored picture
-    avatar_source: Optional[str] = None  # "idp" or "upload"
+    avatar_source: Optional[str] = None  # "idp", "upload" or None (no picture)
     preferred_language: Optional[str] = None
     roles: list[RoleResponse]
     created_at: str
@@ -204,7 +205,7 @@ async def get_current_user_profile(
         avatar_updated_at=current_user.avatar_updated_at.isoformat()
         if current_user.avatar_updated_at
         else None,
-        avatar_source=current_user.avatar_source,
+        avatar_source=visible_avatar_source(current_user),
         preferred_language=current_user.preferred_language,
         roles=role_responses,
         created_at=current_user.created_at.isoformat(),
@@ -294,7 +295,7 @@ async def update_current_user_profile(
         avatar_updated_at=current_user.avatar_updated_at.isoformat()
         if current_user.avatar_updated_at
         else None,
-        avatar_source=current_user.avatar_source,
+        avatar_source=visible_avatar_source(current_user),
         preferred_language=current_user.preferred_language,
         roles=role_responses,
         created_at=current_user.created_at.isoformat(),
@@ -404,7 +405,11 @@ async def delete_avatar(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
-    """Remove the uploaded picture; the IdP picture returns at the next login."""
+    """Remove the profile picture, whether uploaded or taken from the IdP.
+
+    Later logins do not take the IdP picture over again; only an own upload
+    sets a picture afterwards (EXAMCRAFT-188).
+    """
     clear_avatar(current_user)
     db.commit()
     db.refresh(current_user)

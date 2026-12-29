@@ -204,7 +204,7 @@ export interface AuthContextType extends AuthState {
   updateProfile: (data: UpdateProfileRequest) => Promise<void>;
   /** Upload a profile picture (replaces the IdP picture). */
   uploadAvatar: (file: File) => Promise<void>;
-  /** Remove the uploaded picture; the IdP picture returns at the next login. */
+  /** Remove the profile picture; later logins do not restore the IdP picture. */
   deleteAvatar: () => Promise<void>;
   /**
    * Prüft die Session per `GET /api/auth/me`. Bei 401 wird die lokale Session

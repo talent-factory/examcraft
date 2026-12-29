@@ -248,8 +248,8 @@ def _build_avv() -> ComplianceDocument:
                 "erfolgreicher Löschung. Ein gespeichertes Profilbild wird "
                 "mit der Kontolöschung zusammen mit dem Benutzerkonto "
                 "entfernt. Nutzerinnen und Nutzer können es zudem selbst "
-                "entfernen; ein vom Anmeldedienst übernommenes Bild wird "
-                "beim nächsten Login erneut übernommen.",
+                "entfernen; danach wird auch bei späteren Logins kein Bild "
+                "des Anmeldedienstes mehr übernommen.",
             ),
         ),
         ComplianceSection(

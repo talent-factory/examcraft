@@ -1403,6 +1403,18 @@ def test_export_data_includes_avatar_image_and_url(test_client, db, gdpr_test_us
     assert base64.b64decode(avatar["data"]) == png
 
 
+def test_export_data_removed_avatar_is_no_picture(test_client, db, gdpr_test_user):
+    """EXAMCRAFT-188: the opt-out marker must not look like a stored picture."""
+    gdpr_test_user.avatar_source = "removed"
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["data"]["user_profile"]["avatar"] is None
+
+
 def test_export_data_avatar_url_only_has_no_image_data(test_client, db, gdpr_test_user):
     gdpr_test_user.avatar_url = "https://idp.example/pic.png"
     db.commit()

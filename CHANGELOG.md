@@ -125,6 +125,14 @@ nur noch Superuser und Personen mit `prompt:read_all`.
 
 ### Fixed
 
+- **Entferntes Profilbild bleibt entfernt (EXAMCRAFT-188):** Nach «Bild
+  entfernen» übernimmt ein späterer Login das Bild des Anmeldedienstes nicht
+  mehr, auch nicht nach dem Entfernen eines selbst hochgeladenen Bildes. Der
+  Knopf steht im Profil neu auch bei Bildern des Anmeldedienstes. Ein neuer
+  Upload setzt wieder ein Bild. Die Kopfzeile zeigt beides ohne Neuladen. Wer
+  sein Bild vor diesem Update entfernt hat, muss es allenfalls einmal erneut
+  entfernen. Keine Migration.
+
 - **Portfolio-Bewertung mit ausführlichen Rahmenbedingungen (EXAMCRAFT-403):**
   Die Bewertung bricht nicht mehr mit «Die Antwort der KI war zu lang» ab. Der
   Denkaufwand des Modells ist neu begrenzt (`reasoning_effort: medium`), das

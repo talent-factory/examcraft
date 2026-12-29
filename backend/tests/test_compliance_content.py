@@ -387,6 +387,8 @@ def test_profile_picture_is_documented_in_avv_tom_and_vvt() -> None:
 
     assert "Profilbild" in section(content.avv, "3. ")
     assert "Profilbild" in section(content.avv, "12. ")
+    # EXAMCRAFT-188: a removed picture is not taken over again at login
+    assert "erneut übernommen" not in section(content.avv, "12. ")
     assert "Profilbild" in section(content.tom, "5. ")
     assert "Profilbild" in content.vvt_text
     oauth = next((sp for sp in content.subprocessors if "OAuth" in sp.name), None)

@@ -25,6 +25,7 @@ from database import get_db
 from models.auth import User
 from services import session_service
 from services.audit_service import AuditService
+from services.avatar_service import visible_avatar_source
 from services.translation_service import get_request_locale
 from utils.auth_utils import get_current_user, block_during_impersonation
 from services.gdpr_deletion_service import delete_user_and_gdpr_data
@@ -87,16 +88,17 @@ def _collect_avatar(db: Session, user_id: int) -> Dict[str, Any] | None:
     """Profile picture for the export: metadata, ``avatar_url`` and the image
     itself as Base64 (``data``). Runs in the threadpool because
     ``avatar_data`` is a deferred column (lazy load = blocking query).
-    Returns ``None`` if the user has no stored picture and no ``avatar_url``;
+    Returns ``None`` if the user has no stored picture and no ``avatar_url``,
+    also after removing the picture (the ``removed`` marker is no picture);
     ``data`` is ``None`` if only the URL exists. Failure shapes: the full dict
     with ``status``/``reason`` ``too_large`` (picture above the cap), or the
     bare ``{"status": "unavailable", "reason": "export_failed"}`` marker."""
     try:
         user = db.get(User, user_id)
-        if user is None or not (user.avatar_source or user.avatar_url):
+        if user is None or not (visible_avatar_source(user) or user.avatar_url):
             return None
         avatar: Dict[str, Any] = {
-            "source": user.avatar_source,
+            "source": visible_avatar_source(user),
             "content_type": user.avatar_content_type,
             "updated_at": user.avatar_updated_at.isoformat()
             if user.avatar_updated_at

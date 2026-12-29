@@ -188,7 +188,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onEdit }) => {
             >
               {t('profile.profileView.avatarUpload')}
             </button>
-            {user.avatar_source === 'upload' && (
+            {user.avatar_source && (
               <button
                 type="button"
                 disabled={avatarBusy}

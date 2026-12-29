@@ -217,15 +217,16 @@ describe('Legal pages', () => {
     });
 
     it.each([
-      ['de', 'Profilbild'],
-      ['en', 'Profile picture'],
-      ['fr', 'Photo de profil'],
-      ['it', 'Immagine del profilo'],
-    ])('locale "%s" renders the profile picture section', async (locale, title) => {
+      ['de', 'Profilbild', 'auch bei späteren Logins kein Bild'],
+      ['en', 'Profile picture', 'no picture is taken over from your sign-in provider at later logins'],
+      ['fr', 'Photo de profil', "n'est plus reprise, même lors de connexions ultérieures"],
+      ['it', 'Immagine del profilo', 'nemmeno ai login successivi'],
+    ])('locale "%s" renders the profile picture section', async (locale, title, removal) => {
       await i18n.changeLanguage(locale);
       renderWithRouter(<PrivacyPage />);
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
-      expect(screen.getByText(/256/)).toBeInTheDocument();
+      // EXAMCRAFT-188: a removed picture is not taken over again at login
+      expect(screen.getByText(/256/)).toHaveTextContent(removal);
     });
   });
 });

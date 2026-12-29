@@ -53,12 +53,14 @@ describe('ProfileView avatar', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument();
   });
 
-  it('offers removal only for an uploaded picture', async () => {
-    const { unmount } = render(<ProfileView />);
+  it('offers no removal without a picture', () => {
+    mockSource = null;
+    render(<ProfileView />);
     expect(screen.queryByText('Bild entfernen')).not.toBeInTheDocument();
-    unmount();
+  });
 
-    mockSource = 'upload';
+  it.each(['idp', 'upload'] as const)('removes a picture from source %s', async (source) => {
+    mockSource = source;
     mockDeleteAvatar.mockResolvedValue(undefined);
     render(<ProfileView />);
     fireEvent.click(screen.getByText('Bild entfernen'));

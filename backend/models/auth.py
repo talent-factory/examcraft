@@ -284,8 +284,9 @@ class User(Base):
     # Stored profile picture (EXAMCRAFT-168): a normalised copy (square, PNG,
     # no metadata) so the avatar no longer depends on the IdP's CDN.
     # ``avatar_source`` is "idp" (synced at login from the OIDC ``picture``
-    # claim, kept in ``avatar_url`` for change detection) or "upload" (chosen
-    # by the user, never overwritten by the sync).
+    # claim, kept in ``avatar_url`` for change detection), "upload" (chosen
+    # by the user, never overwritten by the sync) or "removed" (no picture; the
+    # user removed it and the sync must not restore it, EXAMCRAFT-188).
     avatar_data = deferred(Column(LargeBinary, nullable=True))
     avatar_content_type = Column(String(50), nullable=True)
     avatar_source = Column(String(10), nullable=True)

@@ -199,6 +199,13 @@ class TestSync:
             assert sync_idp_avatar(MagicMock(), user, "https://idp/p.png") is False
         fetch.assert_not_called()
 
+    @pytest.mark.parametrize("claim", ["https://idp/p.png", "https://idp/new.png"])
+    def test_skips_removed_avatar(self, claim):
+        user = _user(url="https://idp/p.png", source="removed")
+        with patch.object(avatar_service, "_fetch_idp_picture") as fetch:
+            assert sync_idp_avatar(MagicMock(), user, claim) is False
+        fetch.assert_not_called()
+
     def test_skips_without_claim(self):
         assert sync_idp_avatar(MagicMock(), _user(), None) is False
 
@@ -238,6 +245,8 @@ class TestSync:
 # ---------------------------------------------------------------------------
 
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import delete  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
 
 from database import get_db  # noqa: E402
 from main import app  # noqa: E402
@@ -323,6 +332,140 @@ def test_delete_clears_stored_picture(api):
     assert resp.status_code == 200
     assert resp.json()["avatar_source"] is None
     assert user.avatar_data is None
+
+
+@pytest.mark.parametrize("source", ["idp", "upload"])
+def test_removed_picture_stays_removed_after_next_login(api, test_db, source):
+    """EXAMCRAFT-188: neither an IdP picture nor an upload is replaced at login."""
+    client, user = api
+    with patch.object(avatar_service, "_fetch_idp_picture", return_value=_png()):
+        assert sync_idp_avatar(test_db, user, "https://idp.example/p.png") is True
+        if source == "upload":
+            uploaded = client.post(
+                "/api/auth/me/avatar", files={"file": ("a.png", _png(), "image/png")}
+            )
+            assert uploaded.json()["avatar_source"] == "upload"
+        assert client.delete("/api/auth/me/avatar").json()["avatar_source"] is None
+
+        assert sync_idp_avatar(test_db, user, "https://idp.example/new.png") is False
+
+    test_db.expire_all()
+    assert user.avatar_source == "removed"
+    assert user.avatar_data is None
+    assert user.avatar_url is None
+    # the marker is internal: the profile reports "no picture"
+    assert client.get("/api/auth/me").json()["avatar_source"] is None
+    patched = client.patch("/api/auth/me", json={"bio": "x"})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["avatar_source"] is None
+    assert client.get(f"/api/auth/avatar/{user.id}").status_code == 404
+
+
+@pytest.fixture
+def committed_user_id(test_engine):
+    """A really committed user, so that two connections can see it."""
+    with Session(test_engine) as db:
+        inst = Institution(
+            name="Avatar Race Uni",
+            slug="avatar-race-uni",
+            subscription_tier="free",
+            max_users=10,
+            max_documents=100,
+            max_questions_per_month=500,
+        )
+        db.add(inst)
+        db.flush()
+        user = User(
+            email="race@avatar-race-uni.ch",
+            first_name="R",
+            last_name="U",
+            institution_id=inst.id,
+            status=UserStatus.ACTIVE.value,
+        )
+        avatar_service.store_avatar(user, _png(), "idp")
+        user.avatar_url = "https://idp.example/p.png"
+        db.add(user)
+        db.commit()
+        user_id, inst_id = user.id, inst.id
+    yield user_id
+    with Session(test_engine) as db:
+        db.execute(delete(User).where(User.id == user_id))
+        db.execute(delete(Institution).where(Institution.id == inst_id))
+        db.commit()
+
+
+@pytest.mark.parametrize("choice", ["removed", "upload"])
+def test_choice_during_running_sync_wins(test_engine, committed_user_id, choice):
+    """A removal or upload in another session during the download is kept."""
+    own_picture = _png(color=(0, 0, 255))
+
+    def _change_in_other_session(_url):
+        with Session(test_engine) as other:
+            row = other.get(User, committed_user_id)
+            if choice == "removed":
+                avatar_service.clear_avatar(row)
+            else:
+                avatar_service.store_avatar(row, own_picture, "upload")
+            other.commit()
+        return _png()
+
+    with Session(test_engine) as db:
+        user = db.get(User, committed_user_id)
+        with patch.object(
+            avatar_service, "_fetch_idp_picture", side_effect=_change_in_other_session
+        ) as fetch:
+            assert sync_idp_avatar(db, user, "https://idp.example/new.png") is False
+        fetch.assert_called_once()
+
+    with Session(test_engine) as db:
+        stored = db.get(User, committed_user_id)
+        assert stored.avatar_source == choice
+        expected = None if choice == "removed" else normalize_avatar_image(own_picture)
+        assert stored.avatar_data == expected
+
+
+@pytest.mark.parametrize("last", ["upload", "removed"])
+def test_overlapping_upload_and_removal_never_mix(test_engine, committed_user_id, last):
+    """The later commit wins as a whole, also for values it did not change."""
+
+    def _apply(row, change):
+        if change == "removed":
+            avatar_service.clear_avatar(row)
+        else:
+            avatar_service.store_avatar(row, _png(), "upload")
+
+    with Session(test_engine) as db:
+        _apply(db.get(User, committed_user_id), last)
+        db.commit()
+
+    with Session(test_engine) as db:
+        user = db.get(User, committed_user_id)  # loaded with avatar_source == last
+        with Session(test_engine) as other:
+            _apply(
+                other.get(User, committed_user_id),
+                "upload" if last == "removed" else "removed",
+            )
+            other.commit()
+        _apply(user, last)
+        db.commit()
+
+    with Session(test_engine) as db:
+        stored = db.get(User, committed_user_id)
+        assert stored.avatar_source == last
+        has_picture = last == "upload"
+        assert (stored.avatar_data is not None) is has_picture
+        assert (stored.avatar_content_type is not None) is has_picture
+        assert (stored.avatar_updated_at is not None) is has_picture
+
+
+def test_upload_after_removal_sets_a_picture_again(api):
+    client, user = api
+    client.delete("/api/auth/me/avatar")
+    resp = client.post(
+        "/api/auth/me/avatar", files={"file": ("a.png", _png(), "image/png")}
+    )
+    assert resp.json()["avatar_source"] == "upload"
+    assert client.get(f"/api/auth/avatar/{user.id}").status_code == 200
 
 
 def test_get_requires_authentication(test_db):
