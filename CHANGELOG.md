@@ -66,6 +66,13 @@ werden müssen, sind vorher zu exportieren, oder die Frist ist unter
 
 ### Added
 
+- **Verwendete Dokumente einer Portfolio-Phase anzeigen (EXAMCRAFT-404):** In
+  den Details jeder bewerteten Phase steht, welche Dokumente die KI erhalten hat,
+  jeweils ganz oder als Auszug. Für frühere Bewertungen steht dort «Nicht
+  erfasst». Die Migration `ex404_used_documents` ergänzt dafür eine leere Spalte
+  in `portfolio_phase_results`; sie muss laufen, bevor der Celery-Worker dieser
+  Version startet.
+
 - **Studierende korrigieren und löschen (EXAMCRAFT-408):** Kennung und Name
   lassen sich auf der Seite «Studierende» ändern; Resultate und Bewertungen
   bleiben verknüpft. Löschen geht nur, solange keine Prüfungsresultate,

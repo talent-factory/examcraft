@@ -98,6 +98,7 @@ function completed(overrides: Partial<PortfolioPhaseResultCompleted> = {}): Port
     max_points: 5,
     review_status: 'proposed',
     warnings: null,
+    used_documents: null,
     reviewer_id: null,
     reviewer_note: null,
     reviewed_at: null,
@@ -116,6 +117,7 @@ function pending(status: 'pending' | 'running' | 'failed'): PortfolioPhaseResult
     max_points: null,
     review_status: null,
     warnings: null,
+    used_documents: null,
     reviewer_id: null,
     reviewer_note: null,
     reviewed_at: null,
@@ -205,6 +207,40 @@ describe('PortfolioPhaseResultCard', () => {
     expect(screen.getByText(/keine Datei zugeordnet/)).toBeInTheDocument();
     expect(screen.getByText('Unbekannte Meldung des Hintergrund-Auftrags: Neu')).toBeInTheDocument();
     warn.mockRestore();
+  });
+
+  it('zeigt in den Details, welche Dokumente ganz und welche als Auszug verwendet wurden', () => {
+    renderCard(
+      <PortfolioPhaseResultCard
+        result={completed({
+          used_documents: [
+            { path: 'studie/bericht.pdf', excerpt: true },
+            { path: 'plan.md', excerpt: false },
+          ],
+        })}
+        phase={phase}
+      />,
+    );
+    expect(screen.queryByText('Verwendete Dokumente')).not.toBeInTheDocument();
+    expand();
+
+    const list = screen.getByRole('list', { name: 'Verwendete Dokumente' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'studie/bericht.pdf (Auszug)',
+      'plan.md (ganz)',
+    ]);
+  });
+
+  it.each([
+    [null, 'Nicht erfasst: Diese Phase wurde vor Einführung dieser Angabe bewertet.'],
+    [[], 'Kein Dokument mit lesbarem Text'],
+  ])('unterscheidet «nicht erfasst» von «keine Dokumente» (%p)', (used_documents, text) => {
+    renderCard(<PortfolioPhaseResultCard result={completed({ used_documents })} phase={phase} />);
+    expand();
+    expect(
+      within(screen.getByTestId('portfolio-used-documents')).getByText(text),
+    ).toBeInTheDocument();
   });
 
   it('kennzeichnet eine fehlgeschlagene Phase als fortsetzbar und zeigt keine Punkte', () => {

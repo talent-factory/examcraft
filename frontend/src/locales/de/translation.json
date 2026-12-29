@@ -1277,7 +1277,12 @@
         "strengths": "Stärken",
         "improvements": "Verbesserungsmöglichkeiten",
         "phaseFailed": "Die Bewertung dieser Phase ist fehlgeschlagen. Setze die Bewertung fort, um sie erneut zu versuchen.",
-        "phaseRunning": "Diese Phase wird gerade bewertet …"
+        "phaseRunning": "Diese Phase wird gerade bewertet …",
+        "usedDocuments": "Verwendete Dokumente",
+        "usedDocumentWhole": "(ganz)",
+        "usedDocumentExcerpt": "(Auszug)",
+        "usedDocumentsNone": "Kein Dokument mit lesbarem Text",
+        "usedDocumentsNotRecorded": "Nicht erfasst: Diese Phase wurde vor Einführung dieser Angabe bewertet."
       },
       "phaseStatus": {
         "pending": "Ausstehend",

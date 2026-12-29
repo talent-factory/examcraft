@@ -45,6 +45,7 @@ import type {
   PortfolioPhaseStatus,
   PortfolioTemplateCriterion,
   PortfolioTemplatePhase,
+  PortfolioUsedDocument,
 } from '../../types/portfolio';
 import { PortfolioMutationError } from './PortfolioMutationError';
 import { PortfolioPhaseOverrideDialog } from './PortfolioPhaseOverrideDialog';
@@ -92,6 +93,55 @@ function TextList({ title, items }: { title: string; items: string[] }) {
     </Box>
   );
 }
+
+/** What the AI has read for this phase, so a teacher can judge a gap (EXAMCRAFT-404). */
+const UsedDocuments: React.FC<{ documents: PortfolioUsedDocument[] | null | undefined }> = ({
+  documents,
+}) => {
+  const { t } = useTranslation();
+  const title = t('pages.portfolio.grading.usedDocuments');
+
+  return (
+    <Box data-testid="portfolio-used-documents">
+      <Typography variant="body2" fontWeight={600}>
+        {title}
+      </Typography>
+      {!documents || documents.length === 0 ? (
+        <Typography variant="body2" color="textSecondary">
+          {documents
+            ? t('pages.portfolio.grading.usedDocumentsNone')
+            : t('pages.portfolio.grading.usedDocumentsNotRecorded')}
+        </Typography>
+      ) : (
+        // A submission can hold hundreds of files. Focusable, so that the list
+        // can be scrolled with the keyboard.
+        <Box
+          component="ul"
+          tabIndex={0}
+          aria-label={title}
+          sx={{ m: 0, pl: 2.5, maxHeight: 240, overflowY: 'auto' }}
+        >
+          {documents.map((document, index) => (
+            <li key={index}>
+              <Typography
+                variant="body2"
+                component="span"
+                sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}
+              >
+                {document.path}
+              </Typography>{' '}
+              <Typography variant="body2" component="span" color="textSecondary">
+                {document.excerpt
+                  ? t('pages.portfolio.grading.usedDocumentExcerpt')
+                  : t('pages.portfolio.grading.usedDocumentWhole')}
+              </Typography>
+            </li>
+          ))}
+        </Box>
+      )}
+    </Box>
+  );
+};
 
 interface CriterionResultProps {
   result: PortfolioCriterionResult;
@@ -445,6 +495,8 @@ export const PortfolioPhaseResultCard: React.FC<PortfolioPhaseResultCardProps> =
                   ))}
                 </Stack>
               )}
+              <Divider sx={{ my: 2 }} />
+              <UsedDocuments documents={result.used_documents} />
               {review && (
                 <ReviewActions
                   assessmentId={review.assessmentId}

@@ -1277,7 +1277,12 @@
         "strengths": "Points forts",
         "improvements": "Pistes d'amélioration",
         "phaseFailed": "L'évaluation de cette phase a échoué. Reprenez l'évaluation pour réessayer.",
-        "phaseRunning": "Cette phase est en cours d'évaluation …"
+        "phaseRunning": "Cette phase est en cours d'évaluation …",
+        "usedDocuments": "Documents utilisés",
+        "usedDocumentWhole": "(en entier)",
+        "usedDocumentExcerpt": "(extrait)",
+        "usedDocumentsNone": "Aucun document avec du texte lisible",
+        "usedDocumentsNotRecorded": "Non enregistré : cette phase a été évaluée avant l'introduction de cette information."
       },
       "phaseStatus": {
         "pending": "En attente",

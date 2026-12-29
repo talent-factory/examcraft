@@ -282,11 +282,19 @@ export interface PortfolioAssessmentAggregate {
   overall_percentage: number | null;
 }
 
+/** A document whose text the AI received for a phase, completely or in part. */
+export interface PortfolioUsedDocument {
+  path: string;
+  excerpt: boolean;
+}
+
 interface PortfolioPhaseResultBase {
   /** Key of the approve/override routes (`/phase-results/{phase_result_id}`, TF-986). */
   id: string;
   phase_id: string;
   warnings: PortfolioJobLogEntry[] | null;
+  /** `null`: graded before this was recorded (EXAMCRAFT-404). */
+  used_documents: PortfolioUsedDocument[] | null;
   reviewer_id: number | null;
   reviewer_note: string | null;
   reviewed_at: string | null;

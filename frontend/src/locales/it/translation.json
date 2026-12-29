@@ -1277,7 +1277,12 @@
         "strengths": "Punti di forza",
         "improvements": "Possibili miglioramenti",
         "phaseFailed": "La valutazione di questa fase non è riuscita. Riprendi la valutazione per riprovare.",
-        "phaseRunning": "Questa fase è in corso di valutazione …"
+        "phaseRunning": "Questa fase è in corso di valutazione …",
+        "usedDocuments": "Documenti utilizzati",
+        "usedDocumentWhole": "(completo)",
+        "usedDocumentExcerpt": "(estratto)",
+        "usedDocumentsNone": "Nessun documento con testo leggibile",
+        "usedDocumentsNotRecorded": "Non registrato: questa fase è stata valutata prima dell'introduzione di questa informazione."
       },
       "phaseStatus": {
         "pending": "In attesa",

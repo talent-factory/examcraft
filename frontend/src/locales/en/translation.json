@@ -1277,7 +1277,12 @@
         "strengths": "Strengths",
         "improvements": "Suggested improvements",
         "phaseFailed": "Grading this phase failed. Resume the grading to try again.",
-        "phaseRunning": "This phase is being graded …"
+        "phaseRunning": "This phase is being graded …",
+        "usedDocuments": "Documents used",
+        "usedDocumentWhole": "(complete)",
+        "usedDocumentExcerpt": "(excerpt)",
+        "usedDocumentsNone": "No document with readable text",
+        "usedDocumentsNotRecorded": "Not recorded: this phase was graded before this information was introduced."
       },
       "phaseStatus": {
         "pending": "Pending",
