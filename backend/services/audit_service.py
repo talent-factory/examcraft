@@ -86,6 +86,9 @@ class AuditService:
 
     ACTION_CREATE_RESULT_IMPORT = "create_result_import"
     ACTION_DELETE_RESULT_IMPORT = "delete_result_import"
+    # EXAMCRAFT-301: retention run (counts only) and change of its periods.
+    ACTION_PURGE_EXPIRED_RESULTS = "purge_expired_results"
+    ACTION_UPDATE_RESULT_RETENTION = "update_result_retention"
 
     ACTION_CREATE_PROMPT = "create_prompt"
     ACTION_UPDATE_PROMPT = "update_prompt"
@@ -704,6 +707,10 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             # share the "business" tier visible to Institution-Admins.
             AuditService.ACTION_CREATE_RESULT_IMPORT,
             AuditService.ACTION_DELETE_RESULT_IMPORT,
+            # The purge runs without a user, so only superusers see its entries
+            # (query_audit_logs scopes by the actor's institution).
+            AuditService.ACTION_PURGE_EXPIRED_RESULTS,
+            AuditService.ACTION_UPDATE_RESULT_RETENTION,
             # Grading-scheme lifecycle (api/grading_schemes.py, TF-502).
             # "business": academic-content action (a grading scheme is
             # subject-matter configuration, not user/RBAC administration) —

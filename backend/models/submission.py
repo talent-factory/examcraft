@@ -221,6 +221,9 @@ class Attempt(Base):
     # Changing the format is a data-migration boundary (``tf749_hash_source_attempt_id``).
     source_attempt_id = Column(String(512), nullable=True)
     raw_payload = Column(JSON, nullable=True)
+    # EXAMCRAFT-301: answer contents emptied after the retention period. Such an
+    # attempt must never be graded again (NULL would count as a blank answer).
+    answers_purged_at = Column(DateTime(timezone=True), nullable=True)
 
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

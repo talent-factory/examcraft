@@ -250,6 +250,9 @@ def _build_avv() -> ComplianceDocument:
                 "entfernt. Nutzerinnen und Nutzer können es zudem selbst "
                 "entfernen; danach wird auch bei späteren Logins kein Bild "
                 "des Anmeldedienstes mehr übernommen.",
+                "Resultate von Lernenden werden bereits während der "
+                "Vertragslaufzeit nach den vom Auftraggeber einstellbaren "
+                "Fristen gelöscht (siehe TOM-Anlage Abschnitt 5).",
             ),
         ),
         ComplianceSection(
@@ -443,11 +446,25 @@ def _build_tom() -> ComplianceDocument:
                 "täglichen, geplanten Systemlauf gelöscht; laufende "
                 "Aufträge bleiben unberührt. Die importierten Resultate und "
                 "Bewertungen sind davon nicht betroffen.",
-                "Über die Kontolöschung hinausgehende, generelle "
-                "Aufbewahrungsfristen für einzelne Datenkategorien während "
-                "der laufenden Vertragslaufzeit sind derzeit nicht separat "
-                "automatisiert; dies ist Gegenstand der laufenden "
-                "Überprüfung dieser TOM-Anlage.",
+                "Resultate von Lernenden: Ein täglicher, geplanter Systemlauf "
+                "löscht Antworten, Rohdaten des Imports und KI-Begründungen "
+                "standardmässig nach 12 Monaten (365 Tagen) und das ganze "
+                "Resultat samt Noten, Notizen und Notenhistorie nach 24 "
+                "Monaten (730 Tagen). Die Frist beginnt mit dem Prüfungsdatum "
+                "oder der letzten Abgabe, je nachdem, was später ist, sonst "
+                "mit dem Import; in den ersten 90 Tagen nach dem Import wird "
+                "nichts gelöscht. Der Auftraggeber kann beide Fristen "
+                "zwischen 90 Tagen und 5 Jahren festlegen; nach einer "
+                "Verkürzung ruht die Löschung 30 Tage. Für Institutionen, die "
+                "bei der Einführung dieser Fristen bereits bestanden, beginnt "
+                "die Löschung 60 Tage danach. Datenbank-Sicherungen (siehe "
+                "Abschnitt 3) können gelöschte Resultate bis zu ihrem Ablauf "
+                "weiterhin enthalten.",
+                "Noch keine automatische Aufbewahrungsfrist während der "
+                "Vertragslaufzeit besteht für Stammdaten der Lernenden "
+                "(Kennung, Anzeigename, Klassenzugehörigkeit) und für "
+                "Portfolio-Bewertungen. Sie bleiben bestehen, bis sie "
+                "von Hand oder nach Vertragsende gelöscht werden.",
             ),
         ),
         ComplianceSection(
@@ -658,7 +675,10 @@ KI-Inferenz, Hosting, E-Mail-Versand).
 
 Fristen für die Löschung: Kontolöschung auf Antrag der betroffenen
 Person, automatisiert nach einer 30-tägigen Widerrufsfrist (siehe
-TOM-Anlage Abschnitt 5); vollständige Löschung/Rückgabe sämtlicher
+TOM-Anlage Abschnitt 5); Prüfungsantworten standardmässig nach 12
+Monaten, Noten nach 24 Monaten [eigene Fristen der Schule einsetzen];
+Stammdaten der Lernenden und Portfolio-Bewertungen ohne automatische
+Frist; vollständige Löschung/Rückgabe sämtlicher
 Daten nach Vertragsende.
 
 Technische und organisatorische Massnahmen: siehe TOM-Anlage der

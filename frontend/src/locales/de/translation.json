@@ -138,7 +138,8 @@
         "confidenceRangeAria": "Konfidenzbereich",
         "selectGradeAria": "Bewertung auswählen",
         "notViewedYet": "Noch nicht angesehen"
-      }
+      },
+      "answerPurged": "Antwort nach Ablauf der Aufbewahrungsfrist gelöscht"
     },
     "deleteImportDialog": {
       "title": "Import löschen — {{examTitle}}",
@@ -497,6 +498,10 @@
         "title": "Zugriffsprotokolle",
         "text": "Wenn Sie Dokumente öffnen, Fragen generieren, den Dokumenten-Chat oder die Dokumentsuche nutzen oder Prüfungen, Noten, Chats oder Prompts exportieren, protokollieren wir Zeitpunkt, Benutzerkennung, Institution, Funktion, Dokument-IDs, Trefferzahl, IP-Adresse und User-Agent, nicht aber Suchtext, Titel oder Dateinamen. Zweck ist die Aufklärung unberechtigter Zugriffe (Art. 6 Abs. 1 lit. f DSGVO). Die Einträge werden nach 12 Monaten gelöscht; Einträge zu Notenexporten und zum Export Ihrer eigenen Daten gehören zum allgemeinen Audit-Protokoll, für das noch keine Frist festgelegt ist. Dasselbe gilt für einen zusätzlichen Eintrag bei jeder Fragengenerierung, der auch das eingegebene Thema enthält."
       },
+      "studentResults": {
+        "title": "Prüfungsresultate von Studierenden",
+        "text": "Antworten von Studierenden, Rohdaten des Imports und KI-Begründungen werden standardmässig nach 12 Monaten gelöscht, das ganze Resultat samt Noten und Notenhistorie nach 24 Monaten. Die Frist beginnt mit dem Prüfungsdatum oder der letzten Abgabe, je nachdem, was später ist, sonst mit dem Import; in den ersten 90 Tagen nach dem Import wird nichts gelöscht. Ihre Bildungsinstitution kann die Fristen zwischen 90 Tagen und 5 Jahren festlegen und ist für die Archivierung der Noten verantwortlich. Für Institutionen, die bei der Einführung dieser Fristen bereits bestanden, beginnt die Löschung 60 Tage danach. Stammdaten von Studierenden (Kennung, Name, Klasse) und Portfolio-Bewertungen haben noch keine automatische Frist. Datenbank-Sicherungen können gelöschte Daten bis zu ihrem Ablauf enthalten."
+      },
       "subprocessors": {
         "title": "Auftragsverarbeiter und Subprozessoren",
         "intro": "Für die Erbringung unserer Dienstleistungen setzen wir sorgfältig ausgewählte Auftragsverarbeiter ein. Eine vollständige Liste mit Hosting-Standorten und Drittland-Transfermechanismen findet sich in unserer AVV-Anlage.",
@@ -778,6 +783,7 @@
       "tabInstitutions": "Institutionen",
       "tabRoles": "Rollen & Berechtigungen",
       "tabAudit": "Audit Logs",
+      "tabResultRetention": "Aufbewahrung",
       "tabSubscription": "Abonnement",
       "tabGradingSchemes": "Bewertungsschemata",
       "tabOrgUnits": "Organisationseinheiten",
@@ -900,6 +906,22 @@
           "failure": "Fehlgeschlagen",
           "error": "Fehler"
         }
+      },
+      "resultRetention": {
+        "title": "Aufbewahrung von Antworten und Noten",
+        "intro": "Nach Ablauf der Frist löscht ExamCraft die Antworten und später die ganzen Resultate der Studierenden endgültig. Die Frist läuft ab Prüfungsdatum oder letzter Abgabe, je nachdem, was später ist. In den ersten {{days}} Tagen nach dem Import wird nichts gelöscht. Prüfungen und Fragen bleiben bestehen.",
+        "startsOn": "Die Löschung beginnt am {{date}}. Bis dahin wird nichts gelöscht.",
+        "due": "Derzeit abgelaufen: Antworten von {{answers}} Resultaten, ganze Resultate: {{results}}.",
+        "exportHint": "Exportiere Noten, die du länger aufbewahren musst, vor Ablauf der Frist.",
+        "answersLabel": "Antworten der Studierenden (Tage)",
+        "gradesLabel": "Noten und Notenhistorie (Tage)",
+        "rangeHint": "{{min}} bis {{max}} Tage, Standard {{default}}",
+        "save": "Speichern",
+        "saved": "Die Aufbewahrungsfristen sind gespeichert.",
+        "confirmTitle": "Frist verkürzen?",
+        "confirmText": "Mit der neuen Frist sind Antworten von {{answers}} Resultaten und {{results}} ganze Resultate abgelaufen. Sie werden frühestens in {{days}} Tagen endgültig gelöscht. Bis dahin kannst du die Frist wieder verlängern.",
+        "confirm": "Frist verkürzen",
+        "cancel": "Abbrechen"
       }
     },
     "promptLibrary": {
@@ -3611,6 +3633,7 @@
     "exams_question_remove_failed": "Frage konnte nicht entfernt werden.",
     "exams_questions_not_approved": "Nicht alle Fragen sind genehmigt",
     "exams_questions_reorder_failed": "Reihenfolge konnte nicht gespeichert werden.",
+    "exams_regrade_answers_purged": "Eine Neubewertung ist nicht mehr möglich: Die Antworten wurden nach Ablauf der Aufbewahrungsfrist gelöscht.",
     "exams_tag_ids_invalid": "tag_ids enthält keine gültigen ganzzahligen Werte.",
     "exams_unfinalize_failed": "Zurücksetzen fehlgeschlagen. Bitte versuche es erneut.",
     "exams_unfinalize_has_submissions": "Die Prüfung kann nicht auf Entwurf zurückgesetzt werden, weil bereits Abgaben vorliegen",
@@ -3891,6 +3914,10 @@
     "rbac_tier_quotas_load_failed": "Kontingente des Abonnementtarifs konnten nicht geladen werden",
     "rbac_tiers_load_failed": "Abonnementtarife konnten nicht geladen werden",
     "restore_failed": "Wiederherstellen fehlgeschlagen",
+    "result_retention_confirmation_required": "Eine kürzere Frist löscht zusätzliche Daten. Bitte bestätige die Änderung.",
+    "result_retention_grade_shorter": "Die Frist für Noten darf nicht kürzer sein als die Frist für Antworten.",
+    "result_retention_load_failed": "Die Aufbewahrungsfristen konnten nicht geladen werden.",
+    "result_retention_save_failed": "Die Aufbewahrungsfrist konnte nicht gespeichert werden. Bitte versuche es später erneut.",
     "review_add_comment_failed": "Kommentar konnte nicht hinzugefügt werden",
     "review_approve_failed": "Frage konnte nicht genehmigt werden",
     "review_bulk_item_failed": "Die Aktion konnte für diese Frage nicht ausgeführt werden",

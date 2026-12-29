@@ -138,7 +138,8 @@
         "confidenceRangeAria": "Confidence range",
         "selectGradeAria": "Select grade",
         "notViewedYet": "Not viewed yet"
-      }
+      },
+      "answerPurged": "Answer deleted after the retention period"
     },
     "deleteImportDialog": {
       "title": "Delete import — {{examTitle}}",
@@ -497,6 +498,10 @@
         "title": "Access logs",
         "text": "When you open documents, generate questions, use the document chat or the document search, or export exams, grades, chats or prompts, we log the time, user ID, institution, function, document IDs, number of results, IP address and user agent, but not the search text, titles or file names. The purpose is to investigate unauthorised access (Art. 6(1)(f) GDPR). The entries are deleted after 12 months; entries about grade exports and about the export of your own data belong to the general audit log, for which no retention period has been set yet. The same applies to an additional entry for each question generation, which also contains the topic you entered."
       },
+      "studentResults": {
+        "title": "Students' exam results",
+        "text": "Students' answers, raw import data and AI rationales are deleted after 12 months by default, and the entire result including grades and grade history after 24 months. The period starts at the exam date or the last submission, whichever is later, otherwise at the import; nothing is deleted within 90 days of the import. Your educational institution can set the periods between 90 days and 5 years and is responsible for archiving grades. For institutions that already existed when these periods were introduced, deletion starts 60 days later. Students' master data (identifier, name, class) and portfolio assessments do not have an automatic period yet. Database backups may contain deleted data until they expire."
+      },
       "subprocessors": {
         "title": "Processors and subprocessors",
         "intro": "We use carefully selected processors to provide our services. A complete list with hosting locations and third-country transfer mechanisms can be found in our DPA annex.",
@@ -778,6 +783,7 @@
       "tabInstitutions": "Institutions",
       "tabRoles": "Roles & Permissions",
       "tabAudit": "Audit Logs",
+      "tabResultRetention": "Retention",
       "tabSubscription": "Subscription",
       "tabGradingSchemes": "Grading Schemes",
       "tabOrgUnits": "Organizational Units",
@@ -900,6 +906,22 @@
           "failure": "Failure",
           "error": "Error"
         }
+      },
+      "resultRetention": {
+        "title": "Retention of answers and grades",
+        "intro": "After the retention period, ExamCraft permanently deletes students' answers and later their entire results. The period starts at the exam date or the last submission, whichever is later. Nothing is deleted within {{days}} days of the import. Exams and questions are kept.",
+        "startsOn": "Deletion starts on {{date}}. Nothing is deleted before then.",
+        "due": "Currently past the period: answers of {{answers}} results, entire results: {{results}}.",
+        "exportHint": "Export grades you have to keep longer before the period ends.",
+        "answersLabel": "Student answers (days)",
+        "gradesLabel": "Grades and grade history (days)",
+        "rangeHint": "{{min}} to {{max}} days, default {{default}}",
+        "save": "Save",
+        "saved": "The retention periods have been saved.",
+        "confirmTitle": "Shorten the period?",
+        "confirmText": "With the new period, the answers of {{answers}} results and {{results}} entire results are past due. They will be permanently deleted in {{days}} days at the earliest. Until then you can extend the period again.",
+        "confirm": "Shorten period",
+        "cancel": "Cancel"
       }
     },
     "promptLibrary": {
@@ -3611,6 +3633,7 @@
     "exams_question_remove_failed": "Could not remove question.",
     "exams_questions_not_approved": "Not all questions are approved",
     "exams_questions_reorder_failed": "Could not save order.",
+    "exams_regrade_answers_purged": "Re-grading is no longer possible: the answers were deleted after the retention period.",
     "exams_tag_ids_invalid": "tag_ids contains no valid integer values.",
     "exams_unfinalize_failed": "Revert failed. Please try again.",
     "exams_unfinalize_has_submissions": "The exam cannot be reverted to draft because submissions already exist",
@@ -3891,6 +3914,10 @@
     "rbac_tier_quotas_load_failed": "Failed to load the subscription tier's quotas",
     "rbac_tiers_load_failed": "Failed to load the subscription tiers",
     "restore_failed": "Restore failed",
+    "result_retention_confirmation_required": "A shorter period deletes additional data. Please confirm the change.",
+    "result_retention_grade_shorter": "The retention period for grades must not be shorter than the one for answers.",
+    "result_retention_load_failed": "The retention periods could not be loaded.",
+    "result_retention_save_failed": "The retention period could not be saved. Please try again later.",
     "review_add_comment_failed": "Failed to add comment",
     "review_approve_failed": "Failed to approve question",
     "review_bulk_item_failed": "The action could not be applied to this question",

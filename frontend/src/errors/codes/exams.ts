@@ -89,6 +89,7 @@ export const EXAMS_ERROR_CODES = [
   'exams_question_remove_failed',
   'exams_questions_not_approved',
   'exams_questions_reorder_failed',
+  'exams_regrade_answers_purged',
   'exams_regrade_job_not_found',
   'exams_regrade_retry_enqueue_failed',
   'exams_regrade_retry_not_possible',

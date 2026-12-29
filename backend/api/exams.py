@@ -2411,6 +2411,7 @@ def repin_and_regrade(
     """
     from models.submission import RegradeJob
     from services.audit_service import AuditService
+    from services.result_retention_service import question_has_purged_answers
     from tasks.regrade_task import regrade_exam_question
 
     locale = get_request_locale(http_request, current_user)
@@ -2474,6 +2475,8 @@ def repin_and_regrade(
     )
     if running is not None:
         raise api_error(409, "exams_repin_job_running", locale)
+    if question_has_purged_answers(db, eq_id):
+        raise api_error(409, "exams_regrade_answers_purged", locale)
 
     old_version_id = eq.question_version_id
     try:
@@ -2655,6 +2658,7 @@ def retry_regrade_job(
     """
     from models.submission import RegradeJob
     from services.audit_service import AuditService
+    from services.result_retention_service import question_has_purged_answers
     from tasks.regrade_task import regrade_exam_question
 
     locale = get_request_locale(http_request, current_user)
@@ -2686,6 +2690,8 @@ def retry_regrade_job(
     )
     if running is not None:
         raise api_error(409, "exams_repin_job_running", locale)
+    if question_has_purged_answers(db, eq_id):
+        raise api_error(409, "exams_regrade_answers_purged", locale)
     db.refresh(old)
     if _regrade_retry_blocked(db, old):
         raise api_error(409, "exams_regrade_retry_not_possible", locale)

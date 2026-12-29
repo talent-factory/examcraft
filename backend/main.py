@@ -341,6 +341,9 @@ async def lifespan(app: FastAPI):
     student_classes_api = _load_api_module("api.student_classes", "student_classes.py")
     org_units_api = _load_api_module("api.org_units", "org_units.py")
     students_api = _load_api_module("api.students", "students.py")
+    result_retention_api = _load_api_module(
+        "api.result_retention", "result_retention.py"
+    )
     moodle_connections_api = _load_api_module(
         "api.moodle_connections", "moodle_connections.py"
     )
@@ -412,6 +415,7 @@ async def lifespan(app: FastAPI):
     app.include_router(student_classes_api.router)
     app.include_router(org_units_api.router)
     app.include_router(students_api.router)
+    app.include_router(result_retention_api.router)
     app.include_router(moodle_connections_api.router)
     app.include_router(moodle_roundtrip_api.router)
     app.include_router(grades_api.router_grades)

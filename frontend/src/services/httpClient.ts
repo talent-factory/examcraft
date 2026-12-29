@@ -76,6 +76,17 @@ export async function postVoid(
 }
 
 
+export async function putJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await safeFetch(`${API_BASE_URL}${path}`, {
+    method: 'PUT',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  });
+  await ensureOk(response);
+  return (await response.json()) as T;
+}
+
+
 export async function patchJson<T>(path: string, body: unknown): Promise<T> {
   const response = await safeFetch(`${API_BASE_URL}${path}`, {
     method: 'PATCH',

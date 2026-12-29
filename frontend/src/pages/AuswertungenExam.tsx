@@ -437,7 +437,10 @@ const AuswertungenExam: React.FC = () => {
                           <TableRow key={answer.id}>
                             <TableCell>#{answer.exam_question_id}</TableCell>
                             <TableCell>
-                              <StudentAnswerText answer={answer.given_answer} />
+                              <StudentAnswerText
+                                answer={answer.given_answer}
+                                purged={attempt.answers_purged}
+                              />
                               {grade?.llm_rationale && (
                                 <Typography
                                   variant="caption"

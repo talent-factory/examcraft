@@ -90,7 +90,6 @@ Folgende Tabelle zeigt technische Limits pro Tier:
 | Max. Dokumentgrösse | 10 MB | 50 MB | 100 MB | Unbegrenzt |
 | Batch-Fragengenerierung | 1 | 3 | 10 | Unbegrenzt |
 | API-Aufrufe/Monat | 50 | 500 | 5000 | Unbegrenzt |
-| Retention Period (Daten) | 3 Monate | 6 Monate | 12 Monate | Custom |
 
 ## Upgrade und Downgrade
 

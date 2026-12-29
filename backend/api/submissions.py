@@ -232,6 +232,8 @@ class AttemptOut(BaseModel):
     submitted_at: datetime | None = None
     source: AttemptSource
     source_attempt_id: str | None = None
+    # EXAMCRAFT-301: answer contents deleted after the retention period.
+    answers_purged: bool = False
     answers: list[AttemptAnswerOut]
 
 
@@ -1027,6 +1029,7 @@ async def get_submission(
                 submitted_at=a.submitted_at,
                 source=AttemptSource(a.source),
                 source_attempt_id=a.source_attempt_id,
+                answers_purged=a.answers_purged_at is not None,
                 answers=[
                     AttemptAnswerOut(
                         id=ans.id,

@@ -138,7 +138,8 @@
         "confidenceRangeAria": "Intervallo di confidenza",
         "selectGradeAria": "Seleziona la valutazione",
         "notViewedYet": "Non ancora visualizzata"
-      }
+      },
+      "answerPurged": "Risposta eliminata alla scadenza del periodo di conservazione"
     },
     "deleteImportDialog": {
       "title": "Elimina importazione — {{examTitle}}",
@@ -497,6 +498,10 @@
         "title": "Registri degli accessi",
         "text": "Quando aprite documenti, generate domande, utilizzate la chat sui documenti o la ricerca nei documenti, oppure esportate esami, voti, chat o prompt, registriamo data e ora, identificativo utente, istituzione, funzione, ID dei documenti, numero di risultati, indirizzo IP e user agent, ma non il testo di ricerca, i titoli o i nomi dei file. Lo scopo è accertare gli accessi non autorizzati (art. 6 par. 1 lett. f GDPR). Le voci vengono eliminate dopo 12 mesi; quelle relative alle esportazioni dei voti e all’esportazione dei vostri dati fanno parte del registro di audit generale, per il quale non è ancora stato fissato un periodo di conservazione. Lo stesso vale per una voce aggiuntiva registrata a ogni generazione di domande, che contiene anche l’argomento inserito."
       },
+      "studentResults": {
+        "title": "Risultati d’esame degli studenti",
+        "text": "Le risposte degli studenti, i dati grezzi dell’importazione e le motivazioni dell’IA vengono eliminati per impostazione predefinita dopo 12 mesi, l’intero risultato con i voti e la relativa cronologia dopo 24 mesi. Il periodo decorre dalla data dell’esame o dall’ultima consegna, a seconda di quale sia successiva, altrimenti dall’importazione; nei primi 90 giorni dopo l’importazione non viene eliminato nulla. Il vostro istituto può fissare i periodi tra 90 giorni e 5 anni ed è responsabile dell’archiviazione dei voti. Per gli istituti già esistenti all’introduzione di questi periodi, l’eliminazione inizia 60 giorni dopo. I dati anagrafici degli studenti (identificativo, nome, classe) e le valutazioni dei portfolio non hanno ancora un periodo automatico. I backup del database possono contenere dati eliminati fino alla loro scadenza."
+      },
       "subprocessors": {
         "title": "Responsabili del trattamento e sub-responsabili",
         "intro": "Utilizziamo responsabili del trattamento attentamente selezionati per fornire i nostri servizi. Un elenco completo con le sedi di hosting e i meccanismi di trasferimento verso paesi terzi è disponibile nella nostra appendice DPA.",
@@ -778,6 +783,7 @@
       "tabInstitutions": "Istituzioni",
       "tabRoles": "Ruoli e permessi",
       "tabAudit": "Log di audit",
+      "tabResultRetention": "Conservazione",
       "tabSubscription": "Abbonamento",
       "tabGradingSchemes": "Schemi di valutazione",
       "tabOrgUnits": "Unità organizzative",
@@ -900,6 +906,22 @@
           "failure": "Non riuscito",
           "error": "Errore"
         }
+      },
+      "resultRetention": {
+        "title": "Conservazione di risposte e voti",
+        "intro": "Alla scadenza del periodo, ExamCraft elimina definitivamente le risposte e in seguito gli interi risultati degli studenti. Il periodo decorre dalla data dell'esame o dall'ultima consegna, a seconda di quale sia successiva. Nei primi {{days}} giorni dopo l'importazione non viene eliminato nulla. Esami e domande restano conservati.",
+        "startsOn": "L'eliminazione inizia il {{date}}. Prima di allora non viene eliminato nulla.",
+        "due": "Attualmente scaduti: risposte di {{answers}} risultati, risultati interi: {{results}}.",
+        "exportHint": "Esporta prima della scadenza i voti che devi conservare più a lungo.",
+        "answersLabel": "Risposte degli studenti (giorni)",
+        "gradesLabel": "Voti e cronologia dei voti (giorni)",
+        "rangeHint": "Da {{min}} a {{max}} giorni, predefinito {{default}}",
+        "save": "Salva",
+        "saved": "I periodi di conservazione sono stati salvati.",
+        "confirmTitle": "Ridurre il periodo?",
+        "confirmText": "Con il nuovo periodo risultano scaduti le risposte di {{answers}} risultati e {{results}} risultati interi. Saranno eliminati definitivamente non prima di {{days}} giorni. Fino ad allora puoi prolungare di nuovo il periodo.",
+        "confirm": "Riduci periodo",
+        "cancel": "Annulla"
       }
     },
     "promptLibrary": {
@@ -3611,6 +3633,7 @@
     "exams_question_remove_failed": "Impossibile rimuovere la domanda.",
     "exams_questions_not_approved": "Non tutte le domande sono approvate",
     "exams_questions_reorder_failed": "Impossibile salvare l'ordine.",
+    "exams_regrade_answers_purged": "Non è più possibile una nuova valutazione: le risposte sono state eliminate alla scadenza del periodo di conservazione.",
     "exams_tag_ids_invalid": "tag_ids non contiene valori interi validi.",
     "exams_unfinalize_failed": "Ripristino fallito. Riprova.",
     "exams_unfinalize_has_submissions": "L'esame non può essere riportato in bozza perché esistono già consegne",
@@ -3891,6 +3914,10 @@
     "rbac_tier_quotas_load_failed": "Impossibile caricare le quote del livello di abbonamento",
     "rbac_tiers_load_failed": "Impossibile caricare i livelli di abbonamento",
     "restore_failed": "Ripristino non riuscito",
+    "result_retention_confirmation_required": "Un periodo più breve elimina ulteriori dati. Conferma la modifica.",
+    "result_retention_grade_shorter": "Il periodo di conservazione dei voti non può essere più breve di quello delle risposte.",
+    "result_retention_load_failed": "Non è stato possibile caricare i periodi di conservazione.",
+    "result_retention_save_failed": "Non è stato possibile salvare il periodo di conservazione. Riprova più tardi.",
     "review_add_comment_failed": "Impossibile aggiungere il commento",
     "review_approve_failed": "Impossibile approvare la domanda",
     "review_bulk_item_failed": "Impossibile applicare l'azione a questa domanda",

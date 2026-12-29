@@ -57,7 +57,24 @@ anderen Besitzern. Die frühere Sichtbarkeit wird nicht gespeichert. Prompts ohn
 aktive Version bleiben unverändert. Private Versionen ohne Besitzer sehen danach
 nur noch Superuser und Personen mit `prompt:read_all`.
 
+**Vor dem Update beachten (EXAMCRAFT-301):** Mit der Migration
+`ex301_result_retention` erhält jede Institution Aufbewahrungsfristen für
+Resultate. Für bestehende Institutionen beginnt die endgültige Löschung 60 Tage
+nach der Migration, bis dahin wird nur gezählt. Noten, die länger aufbewahrt
+werden müssen, sind vorher zu exportieren, oder die Frist ist unter
+«Admin-Panel → Aufbewahrung» zu verlängern (höchstens 5 Jahre).
+
 ### Added
+
+- **Aufbewahrungsfristen für Resultate (EXAMCRAFT-301):** Ein täglicher Lauf
+  löscht Antworten, Rohdaten des Imports und KI-Begründungen nach 12 Monaten und
+  das ganze Resultat samt Noten und Notenhistorie nach 24 Monaten. Wer
+  `manage_settings` hat, stellt die Fristen pro Institution zwischen 90 Tagen und
+  5 Jahren ein; eine Verkürzung verlangt eine Bestätigung und wirkt frühestens
+  nach 30 Tagen. In den ersten 90 Tagen nach dem Import wird nichts gelöscht.
+  Gelöschte Antworten sind als solche gekennzeichnet und lassen sich nicht neu
+  bewerten. Prüfungen, Fragen, Studierende und Portfolio-Bewertungen bleiben
+  bestehen.
 
 - **Studierende von Hand erfassen (EXAMCRAFT-402):** Studierende lassen sich
   auf der Seite «Studierende» und direkt im Dialog «Neue Portfolio-Bewertung»

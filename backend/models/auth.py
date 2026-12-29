@@ -149,6 +149,13 @@ class Institution(Base):
     # model update never requires a schema migration.
     llm_model_for_grading = Column(String(100), nullable=True)
 
+    # EXAMCRAFT-301: retention of student answers and grades in days. NULL =
+    # system default (services/result_retention_service.py). Nothing is deleted
+    # before ``retention_active_from`` (first rollout, shortened period).
+    answer_retention_days = Column(Integer, nullable=True)
+    grade_retention_days = Column(Integer, nullable=True)
+    retention_active_from = Column(DateTime(timezone=True), nullable=True)
+
     # Timestamps
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -205,6 +212,18 @@ class Institution(Base):
             "is_system",
             unique=True,
             postgresql_where=text("is_system"),
+        ),
+        CheckConstraint(
+            "answer_retention_days BETWEEN 90 AND 1825",
+            name="ck_institutions_answer_retention_range",
+        ),
+        CheckConstraint(
+            "grade_retention_days BETWEEN 90 AND 1825",
+            name="ck_institutions_grade_retention_range",
+        ),
+        CheckConstraint(
+            "grade_retention_days >= answer_retention_days",
+            name="ck_institutions_grade_retention_not_shorter",
         ),
     )
 

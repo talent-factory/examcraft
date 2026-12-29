@@ -67,6 +67,24 @@ After the import, all submissions appear in the **Submissions** tab. The list sh
 
 Click on a row to open the detail drawer. It shows all answers with question text, answer type (MC, True/False, Open), submitted answer, grading status, and points achieved. For open questions: AI suggestion with confidence badge.
 
+## Retention and Deletion
+
+ExamCraft does not keep results indefinitely:
+
+| Data | Default period | What happens |
+|---|---|---|
+| Answers, raw import data, AI rationales | 12 months (365 days) | The contents are deleted; points and notes are kept. |
+| Grades, notes and grade history | 24 months (730 days) | The entire result is deleted. |
+
+The period starts at the exam date or the last submission, whichever is later. If neither is known, the import date counts. Nothing is deleted within 90 days of the import. Exams, questions, students and classes are kept.
+
+!!! warning "Export before the period ends"
+    Deletion is permanent, and the exam's statistics are empty afterwards. If the law requires your institution to keep grades for longer, archive them yourself: with the [grade export](notenexport.md) or by sending them back to [Moodle](moodle-integration.md).
+
+Once the answers are deleted, re-grading is no longer possible. You can still adjust points manually.
+
+**Changing the period:** Administrators set the periods under **Admin Panel → Retention**, between 90 days and 5 years. The page shows how many results are past their period. After a period is shortened, deletion is paused for your institution for 30 days. During that time you can undo the change.
+
 ## Next Steps
 
 - [:octicons-arrow-right-24: Review Open Questions](review-grading.md)

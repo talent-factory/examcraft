@@ -138,7 +138,8 @@
         "confidenceRangeAria": "Plage de confiance",
         "selectGradeAria": "Sélectionner la note",
         "notViewedYet": "Pas encore consultée"
-      }
+      },
+      "answerPurged": "Réponse supprimée à l'échéance du délai de conservation"
     },
     "deleteImportDialog": {
       "title": "Supprimer l'import — {{examTitle}}",
@@ -497,6 +498,10 @@
         "title": "Journaux d’accès",
         "text": "Lorsque vous ouvrez des documents, générez des questions, utilisez le chat documentaire ou la recherche dans les documents, ou exportez des examens, des notes, des chats ou des prompts, nous enregistrons la date et l’heure, l’identifiant d’utilisateur, l’institution, la fonction, les identifiants des documents, le nombre de résultats, l’adresse IP et l’agent utilisateur, mais pas le texte de recherche, ni les titres ou noms de fichiers. La finalité est d’élucider les accès non autorisés (art. 6, par. 1, let. f RGPD). Les entrées sont supprimées après 12 mois ; celles relatives aux exports de notes et à l’export de vos propres données font partie du journal d’audit général, pour lequel aucune durée de conservation n’a encore été fixée. Il en va de même pour une entrée supplémentaire enregistrée à chaque génération de questions, qui contient aussi le thème saisi."
       },
+      "studentResults": {
+        "title": "Résultats d’examen des étudiants",
+        "text": "Les réponses des étudiants, les données brutes de l’importation et les justifications de l’IA sont supprimées par défaut après 12 mois, le résultat complet avec les notes et leur historique après 24 mois. Le délai court à partir de la date de l’examen ou de la dernière remise, la plus tardive des deux, sinon à partir de l’importation ; rien n’est supprimé pendant les 90 jours suivant l’importation. Votre établissement peut fixer les délais entre 90 jours et 5 ans et est responsable de l’archivage des notes. Pour les établissements qui existaient déjà lors de l’introduction de ces délais, la suppression commence 60 jours plus tard. Les données de base des étudiants (identifiant, nom, classe) et les évaluations de portfolio n’ont pas encore de délai automatique. Les sauvegardes de la base de données peuvent contenir des données supprimées jusqu’à leur expiration."
+      },
       "subprocessors": {
         "title": "Sous-traitants et sous-processeurs",
         "intro": "Nous utilisons des sous-traitants soigneusement sélectionnés pour fournir nos services. Une liste complète avec les lieux d'hébergement et les mécanismes de transfert vers des pays tiers figure dans notre annexe DPA.",
@@ -778,6 +783,7 @@
       "tabInstitutions": "Institutions",
       "tabRoles": "Rôles et permissions",
       "tabAudit": "Journaux d'audit",
+      "tabResultRetention": "Conservation",
       "tabSubscription": "Abonnement",
       "tabGradingSchemes": "Schèmes de notation",
       "tabOrgUnits": "Unités organisationnelles",
@@ -900,6 +906,22 @@
           "failure": "Échec",
           "error": "Erreur"
         }
+      },
+      "resultRetention": {
+        "title": "Conservation des réponses et des notes",
+        "intro": "À l'échéance du délai, ExamCraft supprime définitivement les réponses, puis l'ensemble des résultats des étudiants. Le délai court à partir de la date de l'examen ou de la dernière remise, la plus tardive des deux. Rien n'est supprimé pendant les {{days}} jours suivant l'importation. Les examens et les questions sont conservés.",
+        "startsOn": "La suppression commence le {{date}}. Rien n'est supprimé avant cette date.",
+        "due": "Actuellement échus : réponses de {{answers}} résultats, résultats complets : {{results}}.",
+        "exportHint": "Exportez avant l'échéance les notes que vous devez conserver plus longtemps.",
+        "answersLabel": "Réponses des étudiants (jours)",
+        "gradesLabel": "Notes et historique des notes (jours)",
+        "rangeHint": "De {{min}} à {{max}} jours, par défaut {{default}}",
+        "save": "Enregistrer",
+        "saved": "Les délais de conservation sont enregistrés.",
+        "confirmTitle": "Raccourcir le délai ?",
+        "confirmText": "Avec le nouveau délai, les réponses de {{answers}} résultats et {{results}} résultats complets sont échus. Ils seront supprimés définitivement au plus tôt dans {{days}} jours. D'ici là, vous pouvez à nouveau prolonger le délai.",
+        "confirm": "Raccourcir le délai",
+        "cancel": "Annuler"
       }
     },
     "promptLibrary": {
@@ -3611,6 +3633,7 @@
     "exams_question_remove_failed": "Impossible de supprimer la question.",
     "exams_questions_not_approved": "Toutes les questions ne sont pas approuvées",
     "exams_questions_reorder_failed": "Impossible d'enregistrer l'ordre.",
+    "exams_regrade_answers_purged": "Une réévaluation n'est plus possible : les réponses ont été supprimées à l'échéance du délai de conservation.",
     "exams_tag_ids_invalid": "tag_ids ne contient aucune valeur entière valide.",
     "exams_unfinalize_failed": "L'annulation a échoué. Réessaie.",
     "exams_unfinalize_has_submissions": "L'examen ne peut pas être remis en brouillon car des remises existent déjà",
@@ -3891,6 +3914,10 @@
     "rbac_tier_quotas_load_failed": "Impossible de charger les quotas du niveau d'abonnement",
     "rbac_tiers_load_failed": "Impossible de charger les niveaux d'abonnement",
     "restore_failed": "Échec de la restauration",
+    "result_retention_confirmation_required": "Un délai plus court supprime des données supplémentaires. Veuillez confirmer la modification.",
+    "result_retention_grade_shorter": "Le délai de conservation des notes ne doit pas être plus court que celui des réponses.",
+    "result_retention_load_failed": "Les délais de conservation n'ont pas pu être chargés.",
+    "result_retention_save_failed": "Le délai de conservation n'a pas pu être enregistré. Veuillez réessayer plus tard.",
     "review_add_comment_failed": "Échec de l'ajout du commentaire",
     "review_approve_failed": "Échec de l'approbation de la question",
     "review_bulk_item_failed": "L'action n'a pas pu être appliquée à cette question",
