@@ -44,6 +44,7 @@ from services.grading.deterministic_grader import (
 )
 from services.grading.llm_grader import LlmGradeOutcome, LlmGrader
 from services.llm_pii import redact_known
+from services.student_correction import former_identifiers
 
 
 logger = logging.getLogger(__name__)
@@ -339,7 +340,12 @@ class GradingService:
         given_answer = answer.given_answer
         if given_answer and student is not None:
             given_answer = redact_known(
-                given_answer, [student.display_name, student.external_id]
+                given_answer,
+                [
+                    student.display_name,
+                    student.external_id,
+                    *former_identifiers(answer.attempt),
+                ],
             )
         return dict(
             question_text=qmeta.question_text or "",

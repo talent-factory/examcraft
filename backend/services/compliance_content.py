@@ -465,6 +465,13 @@ def _build_tom() -> ComplianceDocument:
                 "(Kennung, Anzeigename, Klassenzugehörigkeit) und für "
                 "Portfolio-Bewertungen. Sie bleiben bestehen, bis sie "
                 "von Hand oder nach Vertragsende gelöscht werden.",
+                "Studierende: Berechtigte Personen der Institution können "
+                "Kennung und Namen von Studierenden berichtigen und Einträge "
+                "löschen, zu denen weder Prüfungsresultate noch "
+                "Portfolio-Bewertungen vorhanden sind. Das Audit-Protokoll "
+                "hält den Vorgang ohne Kennung und Namen fest. "
+                "Datenbank-Sicherungen (siehe Abschnitt 3) können gelöschte "
+                "Einträge bis zu ihrem Ablauf weiterhin enthalten.",
             ),
         ),
         ComplianceSection(

@@ -5,8 +5,9 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import AuswertungenStudierende from "../AuswertungenStudierende";
 import { StudentsService } from "../../services/studentsService";
@@ -22,10 +23,13 @@ const mockedClasses = StudentClassesService as jest.Mocked<
 >;
 
 const theme = createTheme();
+const queryClient = new QueryClient();
 const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <ThemeProvider theme={theme}>
-    <MemoryRouter>{children}</MemoryRouter>
-  </ThemeProvider>
+  <QueryClientProvider client={queryClient}>
+    <ThemeProvider theme={theme}>
+      <MemoryRouter>{children}</MemoryRouter>
+    </ThemeProvider>
+  </QueryClientProvider>
 );
 
 // The page debounces loading with a setTimeout. On real timers that delay races
@@ -141,6 +145,79 @@ describe("AuswertungenStudierende", () => {
       );
     },
   );
+
+  it("corrects and deletes a row without opening the detail page", async () => {
+    const lea = {
+      id: 3,
+      external_id: "lae@example.org",
+      display_name: null,
+      submission_count: 2,
+      avg_percentage: 85.5,
+      classes: [],
+    };
+    mockedStudents.list.mockResolvedValue({
+      items: [lea, { ...lea, id: 4, external_id: "max@example.org" }],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    });
+    mockedStudents.update.mockResolvedValue({
+      id: 3,
+      external_id: "lea@example.org",
+      display_name: null,
+      classes: [],
+    });
+    mockedStudents.delete.mockResolvedValue(undefined);
+    // What the portfolio pages have cached about students.
+    const cachedKeys = [
+      ["portfolioStudents", ""],
+      ["portfolioAssessments", {}],
+      ["portfolioAssessment", "a-1"],
+    ];
+    const fillCache = () =>
+      cachedKeys.forEach((key) => queryClient.setQueryData(key, []));
+    const staleKeys = () =>
+      cachedKeys.filter((key) => queryClient.getQueryState(key)?.isInvalidated);
+    fillCache();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider theme={theme}>
+          <MemoryRouter initialEntries={["/"]}>
+            <Routes>
+              <Route path="/" element={<AuswertungenStudierende />} />
+              <Route path="*" element={<div data-testid="detail-page" />} />
+            </Routes>
+          </MemoryRouter>
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByTestId("studi-edit-3"));
+    fireEvent.change(screen.getByTestId("edit-student-external-id"), {
+      target: { value: "lea@example.org" },
+    });
+    fireEvent.click(screen.getByTestId("edit-student-submit"));
+    await waitFor(() =>
+      expect(screen.getByTestId("studi-3")).toHaveTextContent(
+        "lea@example.org",
+      ),
+    );
+
+    expect(screen.getByTestId("studi-3")).toHaveTextContent("85.5%");
+    expect(staleKeys()).toEqual(cachedKeys);
+    fillCache();
+    expect(staleKeys()).toEqual([]);
+
+    fireEvent.click(screen.getByTestId("studi-delete-3"));
+    fireEvent.click(screen.getByTestId("delete-student-confirm"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("studi-3")).not.toBeInTheDocument(),
+    );
+    expect(mockedStudents.delete).toHaveBeenCalledWith(3);
+    expect(staleKeys()).toEqual(cachedKeys);
+    expect(screen.getByTestId("studi-4")).toBeInTheDocument();
+    expect(screen.queryByTestId("detail-page")).not.toBeInTheDocument();
+  });
 
   it("shows only the error when loading fails", async () => {
     mockedStudents.list.mockRejectedValue(new Error("boom"));

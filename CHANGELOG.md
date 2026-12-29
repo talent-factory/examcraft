@@ -66,6 +66,12 @@ werden müssen, sind vorher zu exportieren, oder die Frist ist unter
 
 ### Added
 
+- **Studierende korrigieren und löschen (EXAMCRAFT-408):** Kennung und Name
+  lassen sich auf der Seite «Studierende» ändern; Resultate und Bewertungen
+  bleiben verknüpft. Löschen geht nur, solange keine Prüfungsresultate,
+  Portfolio-Bewertungen oder anderen Daten an der Person hängen. Beides
+  verlangt `students:manage` und steht ohne Kennung und Name im Audit-Log.
+
 - **Portfolio-Templates exportieren und importieren (EXAMCRAFT-415):** Wer ein
   Template sieht, kann es als JSON-Datei herunterladen. Mit
   `portfolio_templates:manage` lässt sich eine solche Datei importieren: Der

@@ -355,6 +355,19 @@
         "displayNameLabel": "Name (optional)",
         "submit": "Erfassen"
       },
+      "colActions": "Aktionen",
+      "actionEdit": "Bearbeiten",
+      "actionDelete": "Löschen",
+      "editDialog": {
+        "title": "Studierende/n bearbeiten",
+        "externalIdWarning": "Der Import von Prüfungsresultaten und die Noten-Rückgabe an Moodle finden die Person über diese Kennung. Stimmt sie nicht genau mit dem Wert aus Moodle überein, entsteht beim Import ein zweiter Eintrag, und die Rückgabe findet die Person nicht.",
+        "submit": "Speichern"
+      },
+      "deleteDialog": {
+        "title": "Studierende/n löschen?",
+        "text": "«{{name}}» wird endgültig gelöscht, samt Klassenzuordnungen. Das geht nur, wenn weder Prüfungsresultate noch Portfolio-Bewertungen vorhanden sind.",
+        "submit": "Löschen"
+      },
       "detail": {
         "loadError": "Studi-Detail konnte nicht geladen werden.",
         "submissionsTitle": "Submissions chronologisch",
@@ -3980,12 +3993,17 @@
     "student_classes_remove_member_failed": "Studi konnte nicht aus der Klasse entfernt werden.",
     "student_classes_rename_failed": "Klasse konnte nicht umbenannt werden.",
     "student_classes_student_not_found": "Studi nicht gefunden",
+    "students_busy": "Diese Person oder Kennung wird gerade durch einen anderen Vorgang verwendet, zum Beispiel einen laufenden Import. Bitte versuche es später erneut.",
     "students_create_failed": "Studierende/r konnte nicht erfasst werden.",
+    "students_delete_blocked": "Löschen nicht möglich, weil noch Daten an dieser Person hängen. Prüfungsresultate: {{results}}, Portfolio-Bewertungen: {{assessments}}.",
+    "students_delete_blocked_other": "Löschen nicht möglich, weil noch andere Daten an dieser Person hängen.",
+    "students_delete_failed": "Studierende/r konnte nicht gelöscht werden.",
     "students_external_id_busy": "Diese Kennung wird gerade durch einen anderen Vorgang erfasst, zum Beispiel einen laufenden Import. Bitte versuche es später erneut.",
     "students_external_id_exists": "Diese Kennung ist in deiner Institution bereits erfasst.",
     "students_history_load_failed": "Studi-Detail konnte nicht geladen werden.",
     "students_list_failed": "Studierende konnten nicht geladen werden.",
     "students_not_found": "Studi nicht gefunden",
+    "students_update_failed": "Die Änderungen konnten nicht gespeichert werden.",
     "submissions_delete_audit_unavailable": "Die Ergebnisse wurden nicht gelöscht, weil das Audit-Log gerade nicht verfügbar ist. Bitte versuche es später erneut.",
     "submissions_detail_load_failed": "Submission-Detail konnte nicht geladen werden.",
     "submissions_grade_export_blocked_draft": "Notenexport gesperrt: Die Prüfung ist noch im Entwurf-Status. Bitte zuerst finalisieren.",

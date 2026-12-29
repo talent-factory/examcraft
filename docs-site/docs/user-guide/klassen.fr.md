@@ -49,6 +49,15 @@ Avec **Ajouter un·e étudiant·e**, vous créez une personne sans import de ré
 
 Chaque identifiant n'est possible qu'une seule fois par institution.
 
+### Corriger ou supprimer un·e étudiant·e
+
+Les icônes **Modifier** et **Supprimer** de la liste permettent de modifier ou de retirer une personne. L'autorisation `students:manage` est nécessaire.
+
+- **Corriger l'identifiant ou le nom :** les résultats, les classes et les évaluations de portfolio restent liés à la personne. L'import des résultats et le renvoi des notes vers Moodle retrouvent la personne grâce à l'identifiant ; indiquez donc exactement la valeur fournie par votre import (voir « Identifiant externe » ci-dessus). Les anciens identifiants et noms restent enregistrés avec les résultats importés jusqu'à la suppression des réponses ; ExamCraft peut ainsi continuer à les retirer des réponses avant leur envoi à l'IA.
+- **Supprimer :** c'est possible uniquement tant que la personne n'a ni résultat d'examen ni évaluation de portfolio ; sinon, le message en indique le nombre. Les affectations aux classes sont également supprimées. La suppression est irréversible.
+
+Pendant un import qui utilise la personne, la suppression et la modification de l'identifiant ne sont possibles qu'une fois l'import terminé. Si l'import est en train d'ajouter un nom manquant, cela vaut aussi pour la modification du nom.
+
 ## Détail d'un étudiant
 
 ![Étudiants — Détail d'évolution](../screenshots/klassen/studierende-detail.png)

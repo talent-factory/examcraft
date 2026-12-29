@@ -355,6 +355,19 @@
         "displayNameLabel": "Nom (facultatif)",
         "submit": "Ajouter"
       },
+      "colActions": "Actions",
+      "actionEdit": "Modifier",
+      "actionDelete": "Supprimer",
+      "editDialog": {
+        "title": "Modifier l'étudiant·e",
+        "externalIdWarning": "L'importation des résultats d'examen et le renvoi des notes vers Moodle retrouvent la personne grâce à cet identifiant. S'il ne correspond pas exactement à la valeur de Moodle, l'importation crée une deuxième entrée et le renvoi ne trouve pas la personne.",
+        "submit": "Enregistrer"
+      },
+      "deleteDialog": {
+        "title": "Supprimer l'étudiant·e ?",
+        "text": "« {{name}} » sera supprimé·e définitivement, y compris ses affectations aux classes. C'est possible uniquement s'il n'existe ni résultat d'examen ni évaluation de portfolio.",
+        "submit": "Supprimer"
+      },
       "detail": {
         "loadError": "Impossible de charger le détail de l'étudiant.",
         "submissionsTitle": "Soumissions par ordre chronologique",
@@ -3980,12 +3993,17 @@
     "student_classes_remove_member_failed": "Impossible de retirer l'étudiant·e de la classe.",
     "student_classes_rename_failed": "Impossible de renommer la classe.",
     "student_classes_student_not_found": "Étudiant·e introuvable",
+    "students_busy": "Cette personne ou cet identifiant est en cours d'utilisation par un autre processus, par exemple une importation. Réessaie plus tard.",
     "students_create_failed": "Impossible d'ajouter l'étudiant·e.",
+    "students_delete_blocked": "Suppression impossible : des données sont encore liées à cette personne. Résultats d'examen : {{results}}, évaluations de portfolio : {{assessments}}.",
+    "students_delete_blocked_other": "Suppression impossible : d'autres données sont encore liées à cette personne.",
+    "students_delete_failed": "Impossible de supprimer l'étudiant·e.",
     "students_external_id_busy": "Cet identifiant est en cours d'ajout par un autre processus, par exemple une importation. Réessaie plus tard.",
     "students_external_id_exists": "Cet identifiant existe déjà dans ton institution.",
     "students_history_load_failed": "Impossible de charger le détail de l'étudiant.",
     "students_list_failed": "Impossible de charger les étudiants.",
     "students_not_found": "Étudiant·e introuvable",
+    "students_update_failed": "Impossible d'enregistrer les modifications.",
     "submissions_delete_audit_unavailable": "Les résultats n'ont pas été supprimés, car le journal d'audit est actuellement indisponible. Réessaie plus tard.",
     "submissions_detail_load_failed": "Impossible de charger le détail de la soumission.",
     "submissions_grade_export_blocked_draft": "Export des notes bloqué : l'examen est encore en mode brouillon. Finalise-le d'abord.",

@@ -49,6 +49,15 @@ Mit **Studierende/n erfassen** legen Sie eine Person ohne Resultat-Import an. Di
 
 Jede Kennung ist pro Institution nur einmal möglich.
 
+### Studierende korrigieren oder löschen
+
+Mit den Symbolen **Bearbeiten** und **Löschen** in der Liste ändern oder entfernen Sie eine Person. Nötig ist die Berechtigung `students:manage`.
+
+- **Kennung oder Name korrigieren:** Resultate, Klassen und Portfolio-Bewertungen bleiben mit der Person verknüpft. Der Resultat-Import und die Noten-Rückgabe an Moodle finden die Person über die Kennung. Passen Sie sie deshalb genau dem Wert an, den Ihr Importweg liefert (siehe «Externe Kennung» oben). Frühere Kennungen und Namen bleiben bei den importierten Resultaten gespeichert, bis deren Antworten gelöscht werden. ExamCraft entfernt sie damit auch künftig aus Antworten, bevor diese an die KI gehen.
+- **Löschen:** Das geht nur, solange zur Person weder Prüfungsresultate noch Portfolio-Bewertungen vorhanden sind; andernfalls nennt die Meldung deren Anzahl. Klassenzuordnungen werden mitgelöscht. Das Löschen lässt sich nicht rückgängig machen.
+
+Läuft gerade ein Import, der die Person verwendet, sind das Löschen und das Ändern der Kennung erst danach möglich. Ergänzt der Import gerade einen fehlenden Namen, gilt das auch für das Ändern des Namens.
+
 ## Studierenden-Detail
 
 ![Studierende — Verlauf-Detail](../screenshots/klassen/studierende-detail.png)

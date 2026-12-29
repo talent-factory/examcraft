@@ -355,6 +355,19 @@
         "displayNameLabel": "Nome (facoltativo)",
         "submit": "Aggiungi"
       },
+      "colActions": "Azioni",
+      "actionEdit": "Modifica",
+      "actionDelete": "Elimina",
+      "editDialog": {
+        "title": "Modifica studente",
+        "externalIdWarning": "L'importazione dei risultati d'esame e la restituzione dei voti a Moodle trovano la persona tramite questo identificativo. Se non coincide esattamente con il valore di Moodle, l'importazione crea una seconda voce e la restituzione non trova la persona.",
+        "submit": "Salva"
+      },
+      "deleteDialog": {
+        "title": "Eliminare lo studente?",
+        "text": "«{{name}}» verrà eliminato definitivamente, comprese le assegnazioni alle classi. È possibile solo se non ci sono risultati d'esame né valutazioni di portfolio.",
+        "submit": "Elimina"
+      },
       "detail": {
         "loadError": "Impossibile caricare il dettaglio dello studente.",
         "submissionsTitle": "Consegne in ordine cronologico",
@@ -3980,12 +3993,17 @@
     "student_classes_remove_member_failed": "Impossibile rimuovere lo studente dalla classe.",
     "student_classes_rename_failed": "Impossibile rinominare la classe.",
     "student_classes_student_not_found": "Studente non trovato",
+    "students_busy": "Questa persona o questo identificativo è in uso da parte di un altro processo, ad esempio un'importazione. Riprova più tardi.",
     "students_create_failed": "Impossibile aggiungere lo studente.",
+    "students_delete_blocked": "Impossibile eliminare: ci sono ancora dati collegati a questa persona. Risultati d'esame: {{results}}, valutazioni di portfolio: {{assessments}}.",
+    "students_delete_blocked_other": "Impossibile eliminare: ci sono ancora altri dati collegati a questa persona.",
+    "students_delete_failed": "Impossibile eliminare lo studente.",
     "students_external_id_busy": "Questo identificativo è in fase di inserimento da parte di un altro processo, ad esempio un'importazione. Riprova più tardi.",
     "students_external_id_exists": "Questo identificativo esiste già nel tuo istituto.",
     "students_history_load_failed": "Impossibile caricare il dettaglio dello studente.",
     "students_list_failed": "Impossibile caricare gli studenti.",
     "students_not_found": "Studente non trovato",
+    "students_update_failed": "Impossibile salvare le modifiche.",
     "submissions_delete_audit_unavailable": "I risultati non sono stati eliminati perché il registro di audit al momento non è disponibile. Riprova più tardi.",
     "submissions_detail_load_failed": "Impossibile caricare il dettaglio della consegna.",
     "submissions_grade_export_blocked_draft": "Esportazione voti bloccata: l'esame è ancora in stato di bozza. Finalizzalo prima.",

@@ -5,6 +5,8 @@ Endpoints:
 * ``GET /api/v1/students``                — Stammdaten-Liste mit Filter
 * ``POST /api/v1/students``               — von Hand erfassen (EXAMCRAFT-402)
 * ``GET /api/v1/students/{id}``           — Detail (Klassen, Submission-Count)
+* ``PATCH /api/v1/students/{id}``         — Kennung/Name korrigieren (EXAMCRAFT-408)
+* ``DELETE /api/v1/students/{id}``        — löschen, sofern nichts daran hängt
 * ``GET /api/v1/students/{id}/stats``     — Cross-Exam-Verlauf
 
 Multi-Tenancy: jeder Endpoint filtert auf ``current_user.institution_id``.
@@ -22,7 +24,7 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func as sa_func, or_, text
+from sqlalchemy import delete, func as sa_func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -36,6 +38,7 @@ from models.submission import Submission
 from services.audit_service import AuditService
 from services.auswertung_quotas import assert_class_history_allowed
 from services.statistics_service import StatisticsService
+from services.student_correction import carry_over_to_attempts, remove_from_push_logs
 from errors import api_error
 from services.translation_service import DEFAULT_LOCALE, get_request_locale
 from utils.auth_utils import require_any_permission, require_permission
@@ -46,6 +49,11 @@ logger = logging.getLogger(__name__)
 
 _CREATE_LOCK_TIMEOUT = "3s"
 _LOCK_NOT_AVAILABLE = "55P03"
+
+# Below PostgreSQL's default deadlock_timeout (1s). Should a request and an import
+# wait for each other, the request gives up first. Otherwise the import could be
+# the one to detect the deadlock and abort. Applies to each lock wait.
+_CHANGE_LOCK_TIMEOUT = "900ms"
 
 
 _STRICT_OUT = ConfigDict(extra="forbid")
@@ -90,7 +98,17 @@ class StudentCreateIn(BaseModel):
         return value or None
 
 
-class StudentCreatedOut(BaseModel):
+class StudentUpdateIn(StudentCreateIn):
+    """Same rules as on creation; a field left out stays unchanged."""
+
+    # The default is never applied: only ``model_fields_set`` is read. An
+    # explicit null is rejected, because the type stays ``str``.
+    external_id: str = Field(
+        default="", min_length=1, max_length=255, pattern=r"^[^\x00]*$"
+    )
+
+
+class StudentOut(BaseModel):
     model_config = _STRICT_OUT
 
     id: int
@@ -208,6 +226,108 @@ def _classes_for_students(
     return out
 
 
+def _is_lock_timeout(exc: SQLAlchemyError) -> bool:
+    return getattr(getattr(exc, "orig", None), "pgcode", None) == _LOCK_NOT_AVAILABLE
+
+
+# Constraints that point at ``students``, read from the database and not from
+# the SQLAlchemy metadata: tables of other tiers exist even when their models
+# are not loaded. ``conparentid = 0`` skips the per-partition copies.
+_FOREIGN_KEYS_TO_STUDENTS = text("""
+    SELECT rel.relname AS table_name,
+           con.conrelid::regclass::text AS table_sql,
+           string_agg(
+               format('ref.%I = s.%I', child.attname, parent.attname), ' AND '
+           ) AS join_sql
+    FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    CROSS JOIN LATERAL unnest(con.conkey, con.confkey) AS k(child_no, parent_no)
+    JOIN pg_attribute child
+      ON child.attrelid = con.conrelid AND child.attnum = k.child_no
+    JOIN pg_attribute parent
+      ON parent.attrelid = con.confrelid AND parent.attnum = k.parent_no
+    WHERE con.contype = 'f'
+      AND con.confrelid = 'students'::regclass
+      AND con.conparentid = 0
+    GROUP BY con.oid, rel.relname, con.conrelid
+""")
+
+# The only rows that may disappear together with a student.
+_DELETED_WITH_STUDENT = "student_class_memberships"
+
+
+def _count_linked_rows(db: Session, student_id: int) -> dict[str, int]:
+    """Map table name → number of rows that refer to the student.
+
+    Every table counts, known or not, except the class memberships. The foreign
+    keys cascade, so a row missing here would be deleted without notice.
+    """
+    linked: dict[str, int] = {}
+    for table_name, table_sql, join_sql in db.execute(_FOREIGN_KEYS_TO_STUDENTS).all():
+        if table_name == _DELETED_WITH_STUDENT:
+            continue
+        # Identifiers come quoted from the catalogue, never from the request.
+        count = db.execute(
+            text(
+                f"SELECT count(*) FROM {table_sql} ref "
+                f"JOIN students s ON {join_sql} WHERE s.id = :student_id"
+            ),
+            {"student_id": student_id},
+        ).scalar_one()
+        if count:
+            linked[table_name] = linked.get(table_name, 0) + count
+    return linked
+
+
+def _without_literals(db: Session, values: dict[str, str | None]) -> dict:
+    """Same values, passed to the next statement through transaction settings.
+
+    The database server logs a failing statement in full, including one that
+    gives up waiting for a lock, and the driver puts parameters into its text.
+    Setting a value takes no lock, so the statement that may fail holds only
+    ``current_setting(...)`` instead of identifier and name.
+    """
+    hidden: dict = {}
+    for field, value in values.items():
+        if value is None:
+            hidden[field] = None
+            continue
+        setting = f"examcraft.student_{field}"
+        db.execute(select(sa_func.set_config(setting, value, True)))
+        hidden[field] = sa_func.current_setting(setting)
+    return hidden
+
+
+def _insert_unless_taken(
+    db: Session, institution_id: int, external_id: str, display_name: str | None = None
+) -> int | None:
+    """Id of the new row, or None if the institution has the identifier already."""
+    values = _without_literals(
+        db, {"external_id": external_id, "display_name": display_name}
+    )
+    return db.execute(
+        pg_insert(Student)
+        .values(institution_id=institution_id, **values)
+        .on_conflict_do_nothing(constraint="uq_students_institution_external")
+        .returning(Student.id)
+    ).scalar_one_or_none()
+
+
+def _claim_external_id(db: Session, institution_id: int, external_id: str) -> bool:
+    """Reserve the identifier for this transaction; False if it is taken.
+
+    A plain UPDATE would report a duplicate as a database error that quotes the
+    identifier, also in the log of the database server. ``ON CONFLICT`` exists
+    for INSERT only, so a placeholder row is inserted and removed again. Until
+    commit, others who want the same identifier wait for this transaction.
+    """
+    placeholder_id = _insert_unless_taken(db, institution_id, external_id)
+    if placeholder_id is None:
+        return False
+    db.execute(delete(Student).where(Student.id == placeholder_id))
+    return True
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -295,7 +415,7 @@ async def list_students(
     return StudentListOut(items=items, total=int(total), limit=limit, offset=offset)
 
 
-@router.post("", response_model=StudentCreatedOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=StudentOut, status_code=status.HTTP_201_CREATED)
 def create_student(
     body: StudentCreateIn,
     http_request: Request,
@@ -303,7 +423,7 @@ def create_student(
         require_any_permission("students:manage", "portfolio_assessments:manage")
     ),
     db: Session = Depends(get_db),
-) -> StudentCreatedOut:
+) -> StudentOut:
     """Create a student in the caller's institution.
 
     409 if the identifier exists there already. ``ON CONFLICT DO NOTHING``
@@ -321,16 +441,9 @@ def create_student(
     institution_id = current_user.institution_id
     try:
         db.execute(text(f"SET LOCAL lock_timeout = '{_CREATE_LOCK_TIMEOUT}'"))
-        student_id = db.execute(
-            pg_insert(Student)
-            .values(
-                institution_id=institution_id,
-                external_id=body.external_id,
-                display_name=body.display_name,
-            )
-            .on_conflict_do_nothing(constraint="uq_students_institution_external")
-            .returning(Student.id)
-        ).scalar_one_or_none()
+        student_id = _insert_unless_taken(
+            db, institution_id, body.external_id, body.display_name
+        )
         if student_id is not None:
             entry = AuditService.log_action(
                 db=db,
@@ -347,7 +460,7 @@ def create_student(
             db.commit()
     except SQLAlchemyError as exc:
         db.rollback()
-        if getattr(getattr(exc, "orig", None), "pgcode", None) == _LOCK_NOT_AVAILABLE:
+        if _is_lock_timeout(exc):
             raise api_error(409, "students_external_id_busy", locale) from None
         # No message, and no exception chain: the message of a database error
         # contains the statement parameters, i.e. identifier and name.
@@ -362,7 +475,7 @@ def create_student(
     if student_id is None:
         raise api_error(409, "students_external_id_exists", locale)
 
-    return StudentCreatedOut(
+    return StudentOut(
         id=student_id,
         external_id=body.external_id,
         display_name=body.display_name,
@@ -409,6 +522,176 @@ async def get_student(
             for cid, cname in classes_by_student.get(student_id, [])
         ],
     )
+
+
+@router.patch("/{student_id}", response_model=StudentOut)
+def update_student(
+    student_id: int,
+    body: StudentUpdateIn,
+    http_request: Request,
+    current_user: User = Depends(require_permission("students:manage")),
+    db: Session = Depends(get_db),
+) -> StudentOut:
+    """Correct identifier and name. Results and assessments stay linked.
+
+    409 if the identifier is taken, or if another transaction, e.g. a running
+    import, holds the row or the new identifier.
+    Change and audit entry are committed together; without a change there is no
+    audit entry. Plain ``def``, because it may wait for a lock.
+    """
+    locale = get_request_locale(http_request, current_user)
+    user_id = current_user.id
+    institution_id = current_user.institution_id
+    requested = body.model_dump(include=body.model_fields_set)
+    try:
+        db.execute(text(f"SET LOCAL lock_timeout = '{_CHANGE_LOCK_TIMEOUT}'"))
+        # A new identifier needs the full row lock, as the column is unique.
+        # Taking it at once avoids an upgrade while an import holds the row. A
+        # name alone does not conflict with new results of an import, only with
+        # an import that is filling in a missing name of this student.
+        current = db.execute(
+            select(Student.external_id, Student.display_name)
+            .where(Student.id == student_id, Student.institution_id == institution_id)
+            .with_for_update(key_share="external_id" not in requested)
+        ).one_or_none()
+        if current is None:
+            raise api_error(404, "students_not_found", locale)
+
+        values = dict(current._mapping)
+        changes = {k: v for k, v in requested.items() if v != values[k]}
+        if "external_id" in changes and not _claim_external_id(
+            db, institution_id, changes["external_id"]
+        ):
+            db.rollback()
+            raise api_error(409, "students_external_id_exists", locale)
+        if changes:
+            db.execute(
+                update(Student)
+                .where(Student.id == student_id)
+                .values(_without_literals(db, changes))
+            )
+            carry_over_to_attempts(
+                db,
+                student_id,
+                old={k: values[k] for k in changes},
+                new_external_id=changes.get("external_id", values["external_id"]),
+            )
+            if "external_id" in changes:
+                remove_from_push_logs(db, institution_id, values["external_id"])
+            entry = AuditService.log_action(
+                db=db,
+                action=AuditService.ACTION_UPDATE_STUDENT,
+                user_id=user_id,
+                resource_type=AuditService.RESOURCE_STUDENT,
+                resource_id=str(student_id),
+                additional_data={"changed_fields": sorted(changes)},
+                request=http_request,
+                commit=False,
+            )
+            if entry is None:
+                # log_action has logged the cause and rolled back the change.
+                raise api_error(500, "students_update_failed", locale)
+        classes = _classes_for_students(db, institution_id, [student_id])
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        if _is_lock_timeout(exc):
+            raise api_error(409, "students_busy", locale) from None
+        # As in create_student: the message would contain identifier and name.
+        logger.error(
+            "Updating a student failed [user_id=%s, student_id=%s]: %s",
+            user_id,
+            student_id,
+            describe_without_message(exc),
+        )
+        raise api_error(500, "students_update_failed", locale) from None
+
+    return StudentOut(
+        id=student_id,
+        **{**values, **changes},
+        classes=[
+            StudentClassRefOut(class_id=cid, class_name=cname)
+            for cid, cname in classes.get(student_id, [])
+        ],
+    )
+
+
+@router.delete("/{student_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_student(
+    student_id: int,
+    http_request: Request,
+    current_user: User = Depends(require_permission("students:manage")),
+    db: Session = Depends(get_db),
+) -> None:
+    """Delete a student nothing refers to; class memberships go with it.
+
+    The row is locked before the check. A new row referring to it needs a lock
+    on it as well, so none can be added between check and deletion. Plain
+    ``def``, because it may wait for a lock.
+    """
+    locale = get_request_locale(http_request, current_user)
+    user_id = current_user.id
+    institution_id = current_user.institution_id
+    try:
+        db.execute(text(f"SET LOCAL lock_timeout = '{_CHANGE_LOCK_TIMEOUT}'"))
+        external_id = db.execute(
+            select(Student.external_id)
+            .where(Student.id == student_id, Student.institution_id == institution_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if external_id is None:
+            raise api_error(404, "students_not_found", locale)
+
+        linked = _count_linked_rows(db, student_id)
+        if linked:
+            db.rollback()
+            results = linked.pop("submissions", 0)
+            assessments = linked.pop("portfolio_assessments", 0)
+            if linked:
+                # ERROR: the log forwarder drops warnings, and only this entry
+                # names the table.
+                logger.error(
+                    "Student %s not deleted, rows in other tables: %s",
+                    student_id,
+                    linked,
+                )
+            if results or assessments:
+                raise api_error(
+                    409,
+                    "students_delete_blocked",
+                    locale,
+                    results=results,
+                    assessments=assessments,
+                )
+            raise api_error(409, "students_delete_blocked_other", locale)
+
+        # Not db.delete(): the ORM would delete submissions on its own.
+        db.execute(delete(Student).where(Student.id == student_id))
+        remove_from_push_logs(db, institution_id, external_id)
+        entry = AuditService.log_action(
+            db=db,
+            action=AuditService.ACTION_DELETE_STUDENT,
+            user_id=user_id,
+            resource_type=AuditService.RESOURCE_STUDENT,
+            resource_id=str(student_id),
+            request=http_request,
+            commit=False,
+        )
+        if entry is None:
+            # log_action has logged the cause and rolled back the deletion.
+            raise api_error(500, "students_delete_failed", locale)
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        if _is_lock_timeout(exc):
+            raise api_error(409, "students_busy", locale) from None
+        logger.error(
+            "Deleting a student failed [user_id=%s, student_id=%s]: %s",
+            user_id,
+            student_id,
+            describe_without_message(exc),
+        )
+        raise api_error(500, "students_delete_failed", locale) from None
 
 
 @router.get("/{student_id}/stats", response_model=StudentHistoryStatsOut)

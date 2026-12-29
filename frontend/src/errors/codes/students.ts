@@ -22,15 +22,28 @@
  *   students_external_id_busy    409, an open transaction is adding it
  *   students_external_id_exists  409, identifier taken in this institution
  *
+ * Correcting and deleting (EXAMCRAFT-408):
+ *
+ *   students_busy                  409, another transaction (e.g. an import) holds the row or identifier
+ *   students_delete_blocked        409, params `results` and `assessments`
+ *   students_delete_blocked_other  409, rows in a table core does not know
+ *   students_delete_failed         500, also the fallback of the operation
+ *   students_update_failed         500, also the fallback of the operation
+ *
  * FRONTEND-ONLY FALLBACKS, one per operation:
  *
  *   students_history_load_failed, students_list_failed
  */
 export const STUDENTS_ERROR_CODES = [
+  'students_busy',
   'students_create_failed',
+  'students_delete_blocked',
+  'students_delete_blocked_other',
+  'students_delete_failed',
   'students_external_id_busy',
   'students_external_id_exists',
   'students_history_load_failed',
   'students_list_failed',
   'students_not_found',
+  'students_update_failed',
 ] as const;

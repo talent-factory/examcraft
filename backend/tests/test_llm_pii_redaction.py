@@ -343,3 +343,14 @@ def test_no_llm_client_is_built_outside_the_gateway_factories():
                 offenders.append(str(path))
     assert factories_seen, "scan did not reach services/llm_gateway.py"
     assert offenders == []
+
+
+@pytest.mark.parametrize(
+    ("identifiers", "text", "expected"),
+    [
+        (["Anna Meier", "Anna Meier-Huber"], "Anna Meier-Huber", "[NAME]"),
+        (["meier@x.ch", "anna.meier@x.ch"], "anna.meier@x.ch", "[E-MAIL]"),
+    ],
+)
+def test_redact_known_removes_the_longest_identifier_first(identifiers, text, expected):
+    assert llm_pii.redact_known(text, [None, *identifiers]) == expected

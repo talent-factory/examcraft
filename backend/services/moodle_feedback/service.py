@@ -5,14 +5,17 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from enums import MoodleFeedbackPushStatus, StudentPushStatus
 from models.exam import Exam
-from models.submission import MoodleConnection, MoodleFeedbackPushJob
+from models.student import Student
+from models.submission import MoodleConnection, MoodleFeedbackPushJob, Submission
 from services.moodle_feedback.payload import MissingQuizIdError, build_feedback_payload
 from services.moodle_feedback.selection import select_transport
 from services.moodle_feedback.ws_client import MoodleWsError
+from services.student_correction import without_identifier
 from utils.secret_encryption import SecretEncryptionError, decrypt_secret
 
 logger = logging.getLogger(__name__)
@@ -145,6 +148,29 @@ class MoodleFeedbackPushService:
                     "reason": "Keine vollständig geprüften Abgaben zum Zurückschreiben.",
                 }
             )
+
+        # A student corrected or deleted during the push must not come back with
+        # the old identifier. The lock is held until the commit below, so a later
+        # correction finds this log. Taken before the job row is written:
+        # corrections lock in the same order. Selected through the exam: a failing
+        # statement is logged with its parameters, which must not be identifiers.
+        sent = {s.external_id for s in payload.students}
+        still_valid = {
+            row.external_id
+            for row in self.db.query(Student.external_id)
+            .filter(
+                Student.institution_id == job.institution_id,
+                Student.id.in_(
+                    select(Submission.student_id).where(
+                        Submission.exam_id == job.exam_id
+                    )
+                ),
+            )
+            .order_by(Student.id)
+            .with_for_update(read=True, key_share=True)
+        }
+        for outdated in sent - still_valid:
+            error_log = without_identifier(error_log, outdated)
 
         job.transport = transport.name.value
         # Count the rows we actually bucketed (results is keyed by external_id),

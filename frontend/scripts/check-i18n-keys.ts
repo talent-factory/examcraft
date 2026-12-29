@@ -300,6 +300,11 @@ export const DOCUMENTED_DYNAMIC_CALLS: Array<{ file: string; calls: string[]; wh
     why: 'Failure = { error, fallbackKey } for the queue, the bulk bar and for the delete dialog: the key is chosen in the catch and spent at render, so the literals sit in `fallbackKey:` properties.',
   },
   {
+    file: 'core/frontend/src/components/students/studentErrorText.ts',
+    calls: ['`errors.${fallback}`'],
+    why: 'One helper for the three student dialogs. `fallback` is a union of three codes from STUDENTS_ERROR_CODES, whose keys the registry tests check.',
+  },
+  {
     file: 'core/frontend/src/errors/translateError.ts',
     calls: ['fallbackKey: string'],
     why: 'The declaration itself — `export function translateError(err: unknown, t: Translate, fallbackKey: string): string`. The captured "call" is really the third parameter, its type annotation included; listed rather than special-cased, so the gate keeps failing if the signature is ever reused elsewhere in that file.',

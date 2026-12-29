@@ -49,6 +49,15 @@ Use **Add student** to create a person without a results import. The same form i
 
 Each identifier can exist only once per institution.
 
+### Correcting or Deleting a Student
+
+Use the **Edit** and **Delete** icons in the list to change or remove a student. This requires the `students:manage` permission.
+
+- **Correcting the external ID or the name:** results, classes and portfolio assessments stay linked to the student. The results import and the return of grades to Moodle find the student by the external ID, so set it to exactly the value your import supplies (see “External ID” above). Former IDs and names stay stored with the imported results until the answers are deleted, so that ExamCraft can keep removing them from answers before these are sent to the AI.
+- **Deleting:** this is only possible as long as the student has neither exam results nor portfolio assessments; otherwise the message states how many there are. Class memberships are deleted as well. Deleting cannot be undone.
+
+While an import that uses the student is running, deleting the student or changing the external ID is only possible afterwards. If the import is adding a missing name, this also applies to changing the name.
+
 ## Student Detail
 
 ![Students — Progress Detail](../screenshots/klassen/studierende-detail.png)

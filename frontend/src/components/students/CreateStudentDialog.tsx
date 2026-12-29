@@ -19,17 +19,16 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 
-import { appErrorFromApiError, translateError } from '../../errors';
 import { StudentsService } from '../../services/studentsService';
-import { ApiError } from '../../services/submissionsService';
-import type { CreatedStudent } from '../../types/student';
+import type { StudentRecord } from '../../types/student';
+import { studentErrorText } from './studentErrorText';
 
 const MAX_LENGTH = 255;
 
 interface Props {
   open: boolean;
   onClose: () => void;
-  onCreated: (student: CreatedStudent) => void;
+  onCreated: (student: StudentRecord) => void;
 }
 
 const CreateStudentDialog: React.FC<Props> = ({ open, onClose, onCreated }) => {
@@ -58,22 +57,14 @@ const CreateStudentDialog: React.FC<Props> = ({ open, onClose, onCreated }) => {
     if (!canSubmit) return;
     setSaving(true);
     setError(null);
-    let created: CreatedStudent;
+    let created: StudentRecord;
     try {
       created = await StudentsService.create({
         external_id: externalId.trim(),
         display_name: displayName.trim() || null,
       });
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.kind === 'network'
-          ? t('errors.network')
-          : translateError(
-              appErrorFromApiError(err, 'students_create_failed'),
-              t,
-              'errors.students_create_failed',
-            ),
-      );
+      setError(studentErrorText(err, 'students_create_failed', t));
       return;
     } finally {
       setSaving(false);

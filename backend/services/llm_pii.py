@@ -92,10 +92,16 @@ def redact_known(text: str, identifiers: Iterable[str | None]) -> str:
     a numeric Moodle user id) are left alone. Text and identifiers are
     compared in Unicode NFC, because macOS ZIP paths and some PDF
     extractors deliver decomposed umlauts.
+
+    Longest first: "Anna Meier" would otherwise cut "Anna Meier-Huber" in two
+    and leave "-Huber" behind.
     """
     text = unicodedata.normalize("NFC", text)
-    for identifier in identifiers:
-        identifier = unicodedata.normalize("NFC", (identifier or "").strip())
+    normalized = (
+        unicodedata.normalize("NFC", (identifier or "").strip())
+        for identifier in identifiers
+    )
+    for identifier in sorted(normalized, key=len, reverse=True):
         if not identifier:
             continue
         if "@" in identifier:

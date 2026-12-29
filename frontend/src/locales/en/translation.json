@@ -355,6 +355,19 @@
         "displayNameLabel": "Name (optional)",
         "submit": "Add"
       },
+      "colActions": "Actions",
+      "actionEdit": "Edit",
+      "actionDelete": "Delete",
+      "editDialog": {
+        "title": "Edit student",
+        "externalIdWarning": "The import of exam results and the return of grades to Moodle find the student by this ID. If it does not exactly match the value from Moodle, the import creates a second entry and the grade return does not find the student.",
+        "submit": "Save"
+      },
+      "deleteDialog": {
+        "title": "Delete student?",
+        "text": "“{{name}}” will be deleted permanently, including class memberships. This only works if there are no exam results and no portfolio assessments.",
+        "submit": "Delete"
+      },
       "detail": {
         "loadError": "Student detail could not be loaded.",
         "submissionsTitle": "Submissions chronologically",
@@ -3980,12 +3993,17 @@
     "student_classes_remove_member_failed": "The student could not be removed from the class.",
     "student_classes_rename_failed": "Class could not be renamed.",
     "student_classes_student_not_found": "Student not found",
+    "students_busy": "This student or external ID is being used by another process right now, for example a running import. Please try again later.",
     "students_create_failed": "The student could not be added.",
+    "students_delete_blocked": "This student cannot be deleted because data is still linked to them. Exam results: {{results}}, portfolio assessments: {{assessments}}.",
+    "students_delete_blocked_other": "This student cannot be deleted because other data is still linked to them.",
+    "students_delete_failed": "The student could not be deleted.",
     "students_external_id_busy": "This external ID is being added by another process right now, for example a running import. Please try again later.",
     "students_external_id_exists": "This external ID already exists in your institution.",
     "students_history_load_failed": "Student detail could not be loaded.",
     "students_list_failed": "Students could not be loaded.",
     "students_not_found": "Student not found",
+    "students_update_failed": "The changes could not be saved.",
     "submissions_delete_audit_unavailable": "The results were not deleted because the audit log is currently unavailable. Please try again later.",
     "submissions_detail_load_failed": "Could not load submission detail.",
     "submissions_grade_export_blocked_draft": "Grade export blocked: the exam is still in draft status. Please finalize it first.",

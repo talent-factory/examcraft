@@ -186,6 +186,23 @@ COVERED: dict[str, str] = {
     "students_create_failed": (
         "tests/test_students_create_api.py::test_no_student_without_audit_entry"
     ),
+    "students_busy": (
+        "tests/test_students_update_delete_api.py::"
+        "test_running_import_blocks_identifier_and_delete_but_not_the_name"
+    ),
+    "students_delete_blocked": (
+        "tests/test_students_update_delete_api.py::test_delete_is_refused_with_results"
+    ),
+    "students_delete_blocked_other": (
+        "tests/test_students_update_delete_api.py::"
+        "test_unknown_foreign_key_blocks_the_deletion"
+    ),
+    "students_delete_failed": (
+        "tests/test_students_update_delete_api.py::test_no_change_without_audit_entry"
+    ),
+    "students_update_failed": (
+        "tests/test_students_update_delete_api.py::test_no_change_without_audit_entry"
+    ),
     # -- stats.py
     "stats_submission_not_found": "test_stats_submission_not_found",
     # -- activity.py

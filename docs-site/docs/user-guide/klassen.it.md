@@ -49,6 +49,15 @@ Con **Aggiungi studente** si crea una persona senza importazione dei risultati. 
 
 Ogni identificativo è possibile una sola volta per istituto.
 
+### Correggere o eliminare uno studente
+
+Con le icone **Modifica** ed **Elimina** nell'elenco si modifica o si rimuove una persona. È necessaria l'autorizzazione `students:manage`.
+
+- **Correggere l'identificativo o il nome:** risultati, classi e valutazioni di portfolio restano collegati alla persona. L'importazione dei risultati e la restituzione dei voti a Moodle trovano la persona tramite l'identificativo; inserire quindi esattamente il valore fornito dall'importazione utilizzata (vedi «Identificativo esterno» sopra). Gli identificativi e i nomi precedenti restano salvati con i risultati importati fino all'eliminazione delle risposte; ExamCraft può così continuare a rimuoverli dalle risposte prima dell'invio all'IA.
+- **Eliminare:** è possibile solo finché la persona non ha né risultati d'esame né valutazioni di portfolio; altrimenti il messaggio ne indica il numero. Vengono eliminate anche le assegnazioni alle classi. L'eliminazione non può essere annullata.
+
+Durante un'importazione che utilizza la persona, l'eliminazione e la modifica dell'identificativo sono possibili solo al termine. Se l'importazione sta aggiungendo un nome mancante, ciò vale anche per la modifica del nome.
+
 ## Dettaglio studente
 
 ![Studenti — Dettaglio andamento](../screenshots/klassen/studierende-detail.png)

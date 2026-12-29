@@ -117,6 +117,9 @@ class AuditService:
     # EXAMCRAFT-402: a student entered by hand. Only the row id is logged,
     # never the identifier or the name.
     ACTION_CREATE_STUDENT = "create_student"
+    # EXAMCRAFT-408: same rule; an update adds the names of the changed fields.
+    ACTION_UPDATE_STUDENT = "update_student"
+    ACTION_DELETE_STUDENT = "delete_student"
 
     # Ops-Dashboard KI-Chat-Widget (TF-787) — tool-call trail, never the
     # chat wording itself. Explicitly categorized as "security" (not left
@@ -725,6 +728,9 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             AuditService.ACTION_TRANSFER_PORTFOLIO_ASSESSMENT,
             # Student entered by hand (api/students.py, EXAMCRAFT-402)
             AuditService.ACTION_CREATE_STUDENT,
+            # ... corrected or deleted (EXAMCRAFT-408)
+            AuditService.ACTION_UPDATE_STUDENT,
+            AuditService.ACTION_DELETE_STUDENT,
             # GDPR data actions (api/gdpr.py, tasks/gdpr_tasks.py — TF-745)
             "data_export",
             "deletion_requested",
