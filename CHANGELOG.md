@@ -7,6 +7,15 @@ The format is based on
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **API-Schlüssel für Qdrant (EXAMCRAFT-422):** Alle Zugriffe auf Qdrant senden den
+  Schlüssel aus `QDRANT_API_KEY`, falls er gesetzt ist. Ohne die Variable ändert sich
+  nichts. Den Schlüssel zuerst bei API und Celery setzen, danach bei Qdrant
+  (`QDRANT__SERVICE__API_KEY`).
+
 ## [1.25.3] - 2026-12-30
 
 Dieses Release enthält keine Migration.

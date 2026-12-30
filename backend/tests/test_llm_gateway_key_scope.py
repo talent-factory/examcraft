@@ -38,7 +38,10 @@ def test_required_aliases_cover_all_alias_constants(m):
 def test_queries_key_info_without_v1_suffix_and_with_bearer_key(m):
     seen = []
     m.check_key_alias_scope(transport=_transport(list(m.REQUIRED_ALIASES), seen=seen))
-    assert str(seen[0].url) == "http://gw:4000/key/info"
+    # The only request: `just verify-prod` must not cause a paid model call.
+    assert [(r.method, str(r.url)) for r in seen] == [
+        ("GET", "http://gw:4000/key/info")
+    ]
     assert seen[0].headers["Authorization"] == "Bearer sk-test"
 
 

@@ -63,6 +63,14 @@ except ImportError:
 SERVICE_NAME_API = "examcraft-api"
 SERVICE_NAME_WORKER = "examcraft-celery"
 
+_service_name: str | None = None
+
+
+def current_service_name() -> str:
+    """Service name of this process, as the forwarded logs carry it."""
+    return _service_name or SERVICE_NAME_API
+
+
 # TF-758 carryover, kept explicit for readability/self-documentation: these
 # three fields are already covered by specula_client's DEFAULT_DENYLIST via
 # its "password" substring match (unlike the retired sentry_sdk EventScrubber,
@@ -128,6 +136,10 @@ def _init(service_name: str, *, instrument_celery: bool) -> None:
     anyway; the loud log below exists so a misconfigured deploy is caught
     before it is missed silently -- see the "TF-359 carryover" note).
     """
+    global _service_name
+    # The first call wins, as for the log handler in _attach_log_handler().
+    _service_name = _service_name or service_name
+
     environment = os.getenv("ENVIRONMENT", "development")
     release = os.getenv("APP_VERSION", "unknown")
     endpoint, team_api_key = _otel_config()
