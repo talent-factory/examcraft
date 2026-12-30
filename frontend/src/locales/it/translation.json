@@ -4451,6 +4451,9 @@
       "security": "Sicurezza e affidabilità"
     },
     "entries": {
+      "v1_25_4_chat_unavailable": "Chat con i documenti: se l'IA è temporaneamente non raggiungibile, ora un messaggio chiaro ve lo segnala. In questo caso la domanda non viene salvata; vi preghiamo di porla di nuovo più tardi.",
+      "v1_25_4_mcp_sign_in": "Collegamento di Claude: l'accesso segue ora più fedelmente lo standard MCP. Le connessioni esistenti restano valide. Se iniziate una connessione e non la completate entro 7 giorni, vi preghiamo di crearla di nuovo.",
+      "v1_25_4_large_uploads": "File di grandi dimensioni: ExamCraft resta utilizzabile durante il caricamento di documenti e archivi di portfolio di grandi dimensioni, e gli archivi fino a 500 MB vengono elaborati in modo più affidabile. Gli archivi ZIP con compressione bzip2 o LZMA non sono supportati; utilizzate l'impostazione predefinita del vostro programma ZIP.",
       "v1_25_3_mcp_consent": "Collegamento di Claude: quando collegate Claude a ExamCraft, prima dell'accesso compare ora una pagina di consenso. Mostra il nome e l'indirizzo di destinazione del client e potete consentire o rifiutare l'accesso. Le connessioni esistenti vanno ristabilite una volta.",
       "v1_25_3_uploads": "Caricamenti: è di nuovo possibile caricare documenti fino a 50 MB e archivi di portfolio più grandi. Se un documento o un'immagine del profilo è troppo grande, la dimensione consentita viene indicata prima del caricamento.",
       "v1_25_2_stability": "Piccole correzioni e miglioramenti della stabilità.",
