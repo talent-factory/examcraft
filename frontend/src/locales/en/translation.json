@@ -4448,6 +4448,8 @@
       "security": "Security & Reliability"
     },
     "entries": {
+      "v1_25_3_mcp_consent": "Connecting Claude: when you connect Claude to ExamCraft, a consent page now appears before you sign in. It shows the name and target address of the client, and you allow or deny access. Please reconnect existing connections once.",
+      "v1_25_3_uploads": "Uploads: documents up to 50 MB and larger portfolio archives can be uploaded again. If a document or profile picture is too large, you see the allowed size before the upload starts.",
       "v1_25_2_stability": "Minor fixes and stability improvements.",
       "v1_25_1_admin_panel": "Admin panel: people who may manage settings but do not have the Admin role can now open the admin panel and set the retention periods there. For them, the link in the retention emails leads directly to this page. Only the areas you are authorized for are visible.",
       "v1_25_1_org_units": "Organizational units: anyone who manages organizational units in the admin panel can now also rename and move units that grant a role. Only administrators can still grant a role.",

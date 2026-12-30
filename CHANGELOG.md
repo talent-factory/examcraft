@@ -7,6 +7,28 @@ The format is based on
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.25.3] - 2026-12-30
+
+Dieses Release enthält keine Migration.
+
+### Added
+
+- **Zustimmungsseite beim Verbinden von Claude (EXAMCRAFT-424):** Wer Claude
+  über MCP mit ExamCraft verbindet, sieht vor der Anmeldung neu eine Seite mit
+  dem Namen und der Zieladresse des Clients und erlaubt den Zugriff dort oder
+  lehnt ihn ab. Unterstützt sind Claude im Web, Claude Desktop (auch über
+  `mcp-remote`), Claude Mobile und Claude Code. Bestehende Verbindungen sind nach
+  dem Update einmal neu herzustellen.
+
+### Fixed
+
+- **Uploads über 1 MB (EXAMCRAFT-429):** Dokumente bis 50 MB und grössere
+  Portfolio-Archive lassen sich im Browser wieder hochladen. Bisher lehnte nginx
+  Anfragen über 1 MB ab. Ist ein Dokument oder ein Profilbild zu gross, nennt die
+  Oberfläche die erlaubte Grösse schon vor dem Upload. Wer einen eigenen
+  Reverse-Proxy vor ExamCraft betreibt, prüft auch dort die erlaubte Grösse von
+  Anfragen (bei nginx `client_max_body_size`).
+
 ## [1.25.2] - 2026-12-30
 
 Dieses Release enthält keine Migration.
