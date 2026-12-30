@@ -753,12 +753,14 @@ def test_regrade_locks_the_grade_row_only_after_the_model_calls(
     engine = wf_db.get_bind()
     probes = []
 
-    def probe_second_connection():
+    position_id = eq.id
+
+    def probe_second_connection(table="grades", row_id=grade_id):
         with engine.connect() as other:
             try:
                 other.execute(
-                    text("SELECT id FROM grades WHERE id = :i FOR UPDATE NOWAIT"),
-                    {"i": grade_id},
+                    text(f"SELECT id FROM {table} WHERE id = :i FOR UPDATE NOWAIT"),
+                    {"i": row_id},
                 )
                 probes.append("acquired")
             except DBAPIError as exc:
@@ -783,6 +785,8 @@ def test_regrade_locks_the_grade_row_only_after_the_model_calls(
 
     def probe_and_refresh(self, submission_id):
         probe_second_connection()
+        # A re-pin has to wait until the grades are committed.
+        probe_second_connection("exam_questions", position_id)
         real_refresh(self, submission_id)
 
     monkeypatch.setattr(GradingService, "_compute_outcome", probe_and_grade)
@@ -796,7 +800,7 @@ def test_regrade_locks_the_grade_row_only_after_the_model_calls(
     )
     wf_db.rollback()
     assert regraded == 1
-    assert probes == ["acquired", "55P03"]
+    assert probes == ["acquired", "55P03", "55P03"]
 
 
 @pytest.mark.real_commit

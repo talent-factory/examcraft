@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from fastapi import Depends, FastAPI
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -30,7 +30,7 @@ from models.exam import ExamQuestion
 from models.question_version import QuestionVersion
 from models.submission import Attempt, AttemptAnswer, Grade, GradeHistory, Submission
 from services.grading.llm_grader import LlmGradeOutcome
-from services.grading_service import GradingService
+from services.grading_service import GradingService, QuestionVersionChangedError
 from services.question_version_service import create_question
 from tests.test_review_queue_api import (
     _make_institution,
@@ -109,11 +109,15 @@ def api(test_engine, seeded):
     )
     factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
+    # Whether each request still held a transaction when ``get_db`` cleaned up.
+    seeded.open_at_cleanup = []
+
     def _get_db():
         db = factory()
         try:
             yield db
         finally:
+            seeded.open_at_cleanup.append(db.in_transaction())
             db.close()
 
     def _current_user(db: Session = Depends(get_db)):
@@ -268,11 +272,12 @@ async def test_result_for_a_replaced_question_version_is_discarded(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["question", "single"])
 async def test_answers_emptied_during_a_regrade_keep_their_grade(
-    api, model, seeded, wf_db
+    api, model, seeded, wf_db, kind
 ):
     async with api() as client:
-        regrade = asyncio.create_task(client.post(seeded.regrade_url))
+        regrade = asyncio.create_task(client.post(_regrade_url(seeded, kind)))
         await model.wait_until_called()
         answer = wf_db.get(Grade, seeded.grade_ids[0]).attempt_answer_id
         attempt_id = wf_db.get(AttemptAnswer, answer).attempt_id
@@ -352,8 +357,264 @@ async def test_total_follows_an_override_corrected_during_a_regrade(
         corrected = await client.post(
             f"/api/v1/grades/{overridden_id}/override", json={"points_awarded": 4.0}
         )
+        assert not regrade.done(), "answered only after the re-grade"
         model.release.set()
         response = await regrade
+    assert not model.timed_out
     assert (corrected.status_code, response.status_code) == (200, 200)
     assert _grade(wf_db, overridden_id).points_awarded == 4.0
     assert wf_db.get(Submission, submission_id).total_points_awarded == 4.0
+
+
+async def _wait_for_blocked_query(engine):
+    for _ in range(500):
+        with engine.connect() as connection:
+            waiting = connection.execute(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE "
+                    "datname = current_database() AND wait_event_type = 'Lock'"
+                )
+            ).scalar()
+        if waiting:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("the request never waited for the row lock")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "action", ["approve", "override", "mark-viewed", "bulk-approve"]
+)
+async def test_waiting_for_a_locked_grade_does_not_stop_the_api(
+    api, seeded, wf_db, test_engine, action
+):
+    """``wf_db`` plays a re-grade that has written but not committed yet. The
+    waiting request must then act on the committed state."""
+    grade_id = seeded.grade_ids[0]
+    grade = wf_db.query(Grade).filter_by(id=grade_id)
+    if action != "mark-viewed":
+        grade.update(
+            {"viewed_at": datetime.now(timezone.utc), "viewed_by": seeded.user_id}
+        )
+        wf_db.commit()
+    grade.update({"points_awarded": 3.0, "viewed_at": None, "viewed_by": None})
+    selection = {"exam_id": seeded.exam_id, "grade_ids": [grade_id]}
+    url, body = {
+        "approve": (f"/api/v1/grades/{grade_id}/approve", None),
+        "override": (f"/api/v1/grades/{grade_id}/override", {"points_awarded": 2.0}),
+        "mark-viewed": ("/api/v1/grades/mark-viewed", selection),
+        "bulk-approve": ("/api/v1/grades/bulk-approve", selection),
+    }[action]
+    async with api() as client:
+        call = asyncio.create_task(client.post(url, json=body))
+        await _wait_for_blocked_query(test_engine)
+        ping = await client.get("/ping")
+        assert ping.status_code == 200
+        assert not call.done()
+        wf_db.commit()
+        response = await call
+
+    if action == "bulk-approve":
+        # The new proposal has not been viewed.
+        assert response.status_code == 409, response.text
+        assert _grade(wf_db, grade_id).status == GradeStatus.PROPOSED.value
+        return
+    assert response.status_code == 200, response.text
+    if action != "mark-viewed":
+        entry = wf_db.query(GradeHistory).filter_by(grade_id=grade_id).one()
+        assert entry.old_points == 3.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case", ["override", "repin-question", "repin-single", "crash"]
+)
+async def test_errors_release_the_locks_before_the_cleanup(
+    api, model, seeded, monkeypatch, case
+):
+    model.release.set()
+
+    def repinned(*_a, **_kw):
+        raise QuestionVersionChangedError("re-pinned")
+
+    def crash(*_a, **_kw):
+        raise RuntimeError("boom")
+
+    if case.startswith("repin"):
+        monkeypatch.setattr(GradingService, "_lock_grades_for_regrade", repinned)
+    if case == "crash":
+        monkeypatch.setattr(GradingService, "_refresh_submission_aggregate", crash)
+    url, body, status = {
+        "override": (
+            f"/api/v1/grades/{seeded.grade_ids[0]}/override",
+            {"points_awarded": 99.0},
+            422,
+        ),
+        "repin-question": (seeded.regrade_url, None, 409),
+        "repin-single": (_regrade_url(seeded, "single"), None, 409),
+        "crash": (seeded.regrade_url, None, 500),
+    }[case]
+    async with api() as client:
+        response = await client.post(url, json=body)
+    assert response.status_code == status, response.text
+    assert seeded.open_at_cleanup == [False]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("foreign", ["exam", "position"])
+async def test_question_regrade_rejects_a_foreign_tenant(
+    api, model, seeded, wf_db, foreign
+):
+    model.release.set()
+    other = _make_institution(wf_db, "ex439-other")
+    exam, grades = _seed_exam_with_proposed_grades(wf_db, other, count=1)
+    position = wf_db.query(ExamQuestion.id).filter_by(exam_id=exam.id).scalar()
+    exam_id = exam.id if foreign == "exam" else seeded.exam_id
+    grade_id = grades[0].id
+    wf_db.commit()
+
+    async with api() as client:
+        response = await client.post(
+            f"/api/v1/exams/{exam_id}/questions/{position}/regrade"
+        )
+
+    assert response.status_code == 404, response.text
+    assert not model.calling.is_set()
+    assert _grade(wf_db, grade_id).points_awarded == 2.0
+
+
+# ---------------------------------------------------------------------------
+# Submission totals under concurrent changes
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def pair(seeded, wf_db):
+    """One submission with two open answers of 2 points on two questions."""
+    answer = wf_db.get(
+        AttemptAnswer, wf_db.get(Grade, seeded.grade_ids[0]).attempt_answer_id
+    )
+    question = create_question(
+        wf_db,
+        content={
+            "question_text": "Zweite Frage",
+            "question_type": "open_ended",
+            "correct_answer": "B",
+            "difficulty": "medium",
+            "topic": "OOP",
+        },
+        institution_id=seeded.inst_id,
+    )
+    wf_db.flush()
+    position = ExamQuestion(
+        exam_id=seeded.exam_id, question_id=question.id, position=2, points=4.0
+    )
+    wf_db.add(position)
+    wf_db.flush()
+    second = AttemptAnswer(
+        attempt_id=answer.attempt_id, exam_question_id=position.id, given_answer="y"
+    )
+    wf_db.add(second)
+    wf_db.flush()
+    grade = Grade(
+        attempt_answer_id=second.id,
+        points_awarded=2.0,
+        points_max=4.0,
+        status=GradeStatus.PROPOSED.value,
+    )
+    wf_db.add(grade)
+    wf_db.flush()
+    submission_id = wf_db.get(Attempt, answer.attempt_id).submission_id
+    GradingService(wf_db)._refresh_submission_aggregate(submission_id)
+    wf_db.commit()
+    return SimpleNamespace(
+        first=seeded.grade_ids[0], second=grade.id, submission_id=submission_id
+    )
+
+
+class _GraderWithHook:
+    """Real path up to the model: it loads the submission before the call."""
+
+    def __init__(self, hook):
+        self.hook = hook
+        self.model = None
+
+    def grade(self, **_kw):
+        self.hook()
+        return LlmGradeOutcome(
+            points_awarded=3.0,
+            points_max=4.0,
+            confidence=0.9,
+            rationale="Neu",
+            matched_aspects=[],
+            missing_aspects=[],
+        )
+
+
+def _submission(wf_db, pair):
+    wf_db.rollback()
+    wf_db.expire_all()
+    return wf_db.get(Submission, pair.submission_id)
+
+
+@pytest.mark.parametrize("change", ["approve", "override"])
+def test_regrade_updates_a_submission_changed_during_the_model_call(
+    seeded, pair, wf_db, test_engine, change
+):
+    """The new aggregate equals the one from before the call. Compared with that
+    stale state nothing would be written, and the submission would stay
+    ``fully_reviewed`` with an open proposal, or keep a wrong total."""
+    with Session(test_engine) as db:
+        if change == "approve":
+            GradingService(db).approve_grade(
+                grade_id=pair.second, reviewer_id=seeded.user_id
+            )
+        db.commit()
+
+    def meanwhile():
+        with Session(test_engine) as other:
+            service = GradingService(other)
+            if change == "approve":
+                service.approve_grade(grade_id=pair.first, reviewer_id=seeded.user_id)
+            else:
+                service.override_grade(
+                    grade_id=pair.second, reviewer_id=seeded.user_id, points_awarded=1.0
+                )
+            other.commit()
+
+    with Session(test_engine, autoflush=False) as db:
+        GradingService(
+            db, llm_grader=_GraderWithHook(meanwhile)
+        ).regrade_after_correct_answer_update(
+            exam_question_id=seeded.position,
+            only_answer_ids={wf_db.get(Grade, pair.first).attempt_answer_id},
+        )
+        db.commit()
+
+    submission = _submission(wf_db, pair)
+    assert submission.grade_status == "partially_reviewed"
+    assert submission.total_points_awarded == (5.0 if change == "approve" else 4.0)
+
+
+@pytest.mark.asyncio
+async def test_two_overrides_in_one_submission_both_count(
+    api, seeded, pair, wf_db, test_engine
+):
+    with Session(test_engine) as first:
+        GradingService(first).override_grade(
+            grade_id=pair.first, reviewer_id=seeded.user_id, points_awarded=4.0
+        )
+        async with api() as client:
+            second = asyncio.create_task(
+                client.post(
+                    f"/api/v1/grades/{pair.second}/override",
+                    json={"points_awarded": 1.0},
+                )
+            )
+            await _wait_for_blocked_query(test_engine)
+            first.commit()
+            response = await second
+    assert response.status_code == 200, response.text
+    submission = _submission(wf_db, pair)
+    assert submission.total_points_awarded == 5.0
+    assert submission.grade_status == "fully_reviewed"

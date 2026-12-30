@@ -777,7 +777,7 @@ class GradingService:
             sid = self._submission_id_for_grade(g)
             if sid is not None:
                 submission_ids.add(sid)
-        for sid in submission_ids:
+        for sid in sorted(submission_ids):
             self._refresh_submission_aggregate(sid)
         self.db.flush()
         return approved
@@ -946,7 +946,7 @@ class GradingService:
             if sid is not None:
                 affected_submission_ids.add(sid)
 
-        for sid in affected_submission_ids:
+        for sid in sorted(affected_submission_ids):
             self._refresh_submission_aggregate(sid)
         self.db.flush()
         return regraded
@@ -1234,13 +1234,23 @@ class GradingService:
 
         Re-uses ``_aggregate`` so the source of truth for
         scoring-strategy + grade_status logic stays in one place.
+
+        The submission is locked first, so that two changes in one submission
+        are summed up one after the other and the second sees the first
+        (EXAMCRAFT-439). Lock order everywhere: grades, then submissions, each
+        by ascending id.
         """
-        submission = self.db.get(Submission, submission_id)
+        # Write our changes, then read everything afresh: the session may hold
+        # rows from before the model calls of a re-grade.
+        self.db.flush()
+        submission = self.db.get(
+            Submission,
+            submission_id,
+            populate_existing=True,
+            with_for_update={"of": Submission, "key_share": True},
+        )
         if submission is None:
             return
-        # Write our changes, then read all grades afresh: the session may hold some
-        # from before the model calls of a re-grade (EXAMCRAFT-439).
-        self.db.flush()
         attempts = (
             self.db.query(Attempt)
             .options(
