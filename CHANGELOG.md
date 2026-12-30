@@ -9,17 +9,79 @@ and this project adheres to
 
 ## [Unreleased]
 
-**Vor dem Update beachten:** Die Migration `ex386_close_wizard_sessions`
-schliesst alle angefangenen Sitzungen des KI-Assistenten für Prompts und löscht
-die in Sitzungen gespeicherten Kopien von Beispiel- und Referenztexten sowie
-generierte, aber nicht gespeicherte Vorlagen unwiderruflich. Die Prompts in der
-Bibliothek bleiben unverändert. Images mit `docker-entrypoint.sh`
-(`Dockerfile.fly`) führen die Migration beim Start immer aus, unabhängig von
-`AUTO_MIGRATE`. Sonst läuft sie mit `AUTO_MIGRATE=true` automatisch; ohne diese
-Einstellung ist `alembic upgrade head` von Hand auszuführen. Für einen Rückbau
-zuerst mit dem Code dieser Version `alembic downgrade ex50_display_timestamptz`
-ausführen, danach die ältere Version starten. Die gelöschten Inhalte und der
-frühere Status der Sitzungen kommen dabei nicht zurück.
+**Adresse der Clients (EXAMCRAFT-407):** Das IP-Limit wertet `X-Forwarded-For` und
+`X-Real-IP` nicht mehr selbst aus. Wer die API hinter einem eigenen Reverse-Proxy
+betreibt, trägt dessen Adresse in `FORWARDED_ALLOW_IPS` ein (nicht `*`). Sonst zählen
+alle Personen gemeinsam auf ein Limit, und im Audit-Log steht die Adresse des Proxys.
+Läuft die API in einem Container, ist das meist die Adresse des Docker-Gateways, auch
+wenn der Proxy auf demselben Host läuft; der Port der API darf dann nur lokal erreichbar
+sein (`127.0.0.1:8000:8000`). Ohne Container braucht ein Proxy auf demselben Host keine
+Einstellung. Auf Fly.io wirkt die Änderung erst mit dem Secret `CLIENT_IP_PROXY_SECRET`,
+das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
+
+### Fixed
+
+- **Adresse der Person im Audit-Log (EXAMCRAFT-407):** Hinter dem Fly-Proxy
+  speichert das Audit-Log die Adresse der Person statt die des Proxys, ebenso die
+  Adresse der letzten Anmeldung. Das IP-Limit zählt nach derselben Adresse. Ein vom
+  Client gesetzter Header verfälscht sie nicht mehr und umgeht das Limit nicht.
+  IPv6-Adressen zählen beim Limit pro /64-Netz. Bestehende Einträge bleiben
+  unverändert.
+- **Datenexport ohne Adresse des Supports (EXAMCRAFT-407):** Handelt der Support
+  im Namen einer Person, enthält ihr Datenexport dessen IP-Adresse und Browser
+  nicht mehr. Solche Einträge sind mit `support_access` gekennzeichnet.
+  Wiederholt ein Superuser die Fragengenerierung einer anderen Person, steht seine
+  Adresse nur noch in seinem eigenen Eintrag.
+- **nginx prüft das Zertifikat der API (EXAMCRAFT-407):** Bisher nahm das Frontend
+  jedes Zertifikat an. Schlägt die Prüfung fehl, antwortet es mit `502`.
+
+## [1.25.0] - 2026-12-30
+
+**Vor dem Update beachten:** Dieses Release bringt sieben Migrationen. Images
+mit `docker-entrypoint.sh` (`Dockerfile.fly`) führen sie beim Start immer aus,
+unabhängig von `AUTO_MIGRATE`. Sonst laufen sie mit `AUTO_MIGRATE=true`
+automatisch; ohne diese Einstellung ist `alembic upgrade head` von Hand
+auszuführen. Vorher ein Backup der Datenbank anlegen.
+
+- **Reihenfolge:** Zuerst die API aktualisieren (sie führt die Migrationen aus),
+  danach den Celery-Worker. Er braucht die neuen Spalten und Tabellen aus
+  `ex356_job_finished_at`, `ex73_job_error_code`, `ex301_result_retention`,
+  `ex301_retention_notices` und `ex404_used_documents`.
+- **KI-Assistent für Prompts, unwiderruflich:** `ex386_close_wizard_sessions`
+  schliesst alle angefangenen Sitzungen und löscht die in Sitzungen
+  gespeicherten Kopien von Beispiel- und Referenztexten sowie generierte, aber
+  nicht gespeicherte Vorlagen. Die Prompts in der Bibliothek bleiben
+  unverändert.
+- **Sichtbarkeit anderer Prompt-Versionen, unwiderruflich:**
+  `ex390_restrict_old_versions` schränkt Versionen ein, die mehr Personen lesen
+  dürfen als die aktive Version desselben Prompts, auch bei anderen Besitzern.
+  Die frühere Sichtbarkeit wird nicht gespeichert. Prompts ohne aktive Version
+  bleiben unverändert. Private Versionen ohne Besitzer sehen danach nur noch
+  Superuser und Personen mit `prompt:read_all`.
+- **Aufbewahrungsfristen für Resultate:** Mit `ex301_result_retention` erhält
+  jede Institution Fristen. Für bestehende Institutionen beginnt die endgültige
+  Löschung 60 Tage nach der Migration, bis dahin wird nur gezählt. Noten, die
+  länger aufbewahrt werden müssen, sind vorher zu exportieren, oder die Frist
+  ist unter «Admin-Panel → Aufbewahrung» zu verlängern (höchstens 5 Jahre).
+- **E-Mails zur Aufbewahrung:** Vor dem Update des Celery-Workers die Vorlagen
+  mit `scripts/provision_subscribeflow_email.py` anlegen und auf dem Worker
+  `SUBSCRIBEFLOW_EMAILS_API_KEY` und `FRONTEND_URL` setzen. Sonst wird niemand
+  vor der Löschung gewarnt.
+- **Alte Importaufträge:** Der erste tägliche Lauf nach dem Update löscht alle
+  beendeten Resultat-Importaufträge, die älter als 90 Tage sind. Importierte
+  Resultate bleiben.
+
+**Rückbau:** Zuerst mit dem Code dieser Version
+`alembic downgrade ex50_display_timestamptz` ausführen, danach die ältere Version
+starten.
+Gelöschte Inhalte, der frühere Status der Sitzungen und die frühere Sichtbarkeit
+der Prompt-Versionen kommen nicht zurück. Verloren gehen auch eingestellte
+Aufbewahrungsfristen, der Starttermin der Löschung, die Liste der bereits
+verschickten E-Mails zur Aufbewahrung, die Angabe der verwendeten Dokumente pro
+Portfolio-Phase sowie Fehlercode und Abschlusszeit der Generierungsaufträge.
+Sind bereits Antworten nach Ablauf der Frist gelöscht, geht auch deren
+Markierung verloren: Die ältere Version hält sie für leer abgegeben und kann sie
+mit 0 Punkten neu bewerten. Betroffene Prüfungen danach nicht neu bewerten.
 
 **Nach dem Update prüfen:** Bedient während des Updates noch eine Instanz der
 alten Version Anfragen, kann sie Sitzungen anlegen, welche die Migration nicht
@@ -43,36 +105,9 @@ WHERE role = 'system' AND content <> '';
 COMMIT;
 ```
 
-**Reihenfolge beim Update:** Die Migrationen `ex356_job_finished_at` und
-`ex73_job_error_code` ergänzen je eine Spalte in `question_generation_jobs` und
-laufen auf demselben Weg. Der Celery-Worker dieser Version braucht beide
-Spalten. Deshalb zuerst die API aktualisieren (sie führt die Migrationen aus),
-danach den Worker.
-
-**Sichtbarkeit älterer Prompt-Versionen:** Die Migration
-`ex390_restrict_old_versions` läuft auf demselben Weg und lässt sich nicht
-rückgängig machen. Ist die aktive Version eines Prompts für weniger Personen
-lesbar als andere Versionen desselben Prompts, schränkt sie diese ein, auch bei
-anderen Besitzern. Die frühere Sichtbarkeit wird nicht gespeichert. Prompts ohne
-aktive Version bleiben unverändert. Private Versionen ohne Besitzer sehen danach
-nur noch Superuser und Personen mit `prompt:read_all`.
-
-**Vor dem Update beachten (EXAMCRAFT-301):** Mit der Migration
-`ex301_result_retention` erhält jede Institution Aufbewahrungsfristen für
-Resultate. Für bestehende Institutionen beginnt die endgültige Löschung 60 Tage
-nach der Migration, bis dahin wird nur gezählt. Noten, die länger aufbewahrt
-werden müssen, sind vorher zu exportieren, oder die Frist ist unter
-«Admin-Panel → Aufbewahrung» zu verlängern (höchstens 5 Jahre).
-
-**Adresse der Clients (EXAMCRAFT-407):** Das IP-Limit wertet `X-Forwarded-For` und
-`X-Real-IP` nicht mehr selbst aus. Wer die API hinter einem eigenen Reverse-Proxy
-betreibt, trägt dessen Adresse in `FORWARDED_ALLOW_IPS` ein (nicht `*`). Sonst zählen
-alle Personen gemeinsam auf ein Limit, und im Audit-Log steht die Adresse des Proxys.
-Läuft die API in einem Container, ist das meist die Adresse des Docker-Gateways, auch
-wenn der Proxy auf demselben Host läuft; der Port der API darf dann nur lokal erreichbar
-sein (`127.0.0.1:8000:8000`). Ohne Container braucht ein Proxy auf demselben Host keine
-Einstellung. Auf Fly.io wirkt die Änderung erst mit dem Secret `CLIENT_IP_PROXY_SECRET`,
-das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
+**Suchindex der Prompts (nur Full-Deployment):** Sobald API und Celery-Worker
+aktualisiert sind, den Abgleich des Suchindex einmal von Hand starten. Bis dahin
+findet die semantische Suche bestehende selbst geschriebene Prompts nicht.
 
 ### Added
 
@@ -92,26 +127,29 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
 - **Portfolio-Templates exportieren und importieren (EXAMCRAFT-415):** Wer ein
   Template sieht, kann es als JSON-Datei herunterladen. Mit
   `portfolio_templates:manage` lässt sich eine solche Datei importieren: Der
-  Editor öffnet sich mit dem Inhalt, erst Speichern legt ein neues, privates
-  Template an. Bestehende Templates werden nie überschrieben. Fehlende
-  Rubrik-Stufen sind markiert und werden nicht ergänzt.
+  Editor öffnet sich mit dem Inhalt, erst Speichern legt ein neues,
+  standardmässig privates Template an. Bestehende Templates werden nie
+  überschrieben. Fehlende Rubrik-Stufen sind markiert und werden nicht ergänzt.
 
 - **Aufbewahrungsfristen für Resultate (EXAMCRAFT-301):** Ein täglicher Lauf
   löscht Antworten, Rohdaten des Imports und KI-Begründungen nach 12 Monaten und
-  das ganze Resultat samt Noten und Notenhistorie nach 24 Monaten. Wer
-  `manage_settings` hat, stellt die Fristen pro Institution zwischen 90 Tagen und
-  5 Jahren ein; eine Verkürzung verlangt eine Bestätigung und wirkt frühestens
-  nach 30 Tagen. In den ersten 90 Tagen nach dem Import wird nichts gelöscht.
-  Gelöschte Antworten sind als solche gekennzeichnet und lassen sich nicht neu
-  bewerten. Prüfungen, Fragen, Studierende und Portfolio-Bewertungen bleiben
-  bestehen.
+  das ganze Resultat samt Noten und Notenhistorie nach 24 Monaten. Die Frist
+  beginnt mit dem Prüfungsdatum oder der letzten Abgabe, je nachdem, was später
+  ist; fehlt beides, mit dem Import. Wer `manage_settings` hat, stellt die
+  Fristen pro Institution zwischen 90 Tagen und 5 Jahren ein; eine Verkürzung
+  verlangt eine Bestätigung und wirkt frühestens nach 30 Tagen. In den ersten 90
+  Tagen nach dem Import wird nichts gelöscht. Gelöschte Antworten sind als
+  solche gekennzeichnet und lassen sich nicht neu bewerten. Prüfungen, Fragen,
+  Studierende und Portfolio-Bewertungen bleiben bestehen.
 
 - **Vorwarnung vor der Löschung (EXAMCRAFT-301):** Wer `manage_settings` hat,
   erhält eine E-Mail zur Einführung der Fristen und danach höchstens einmal pro
-  Monat eine Vorwarnung, wenn in den nächsten 60 Tagen Resultate gelöscht
-  werden (de, en, fr, it). In persönlichen Institutionen geht die E-Mail an die
-  Inhaberin oder den Inhaber. «Admin-Panel → Aufbewahrung» listet die betroffenen
-  Prüfungen auf. Für den Versand braucht der Celery-Worker
+  Monat eine Vorwarnung, wenn in den nächsten 60 Tagen Resultate gelöscht werden
+  (de, en, fr, it). In persönlichen Institutionen geht die E-Mail an die
+  Inhaberin oder den Inhaber. «Admin-Panel → Aufbewahrung» listet die
+  betroffenen Prüfungen auf. Die Seite öffnet derzeit nur die Rolle Admin; wer
+  `manage_settings` über eine eigene Rolle hat, erhält die E-Mail, stellt die
+  Fristen aber nur über die API ein. Für den Versand braucht der Celery-Worker
   `SUBSCRIBEFLOW_EMAILS_API_KEY` und `FRONTEND_URL`, und die Vorlagen sind
   vorher mit `scripts/provision_subscribeflow_email.py` anzulegen.
 
@@ -136,14 +174,17 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
   Während einer Impersonation sind Ersetzen und Löschen gesperrt. Bei GitHub
   selbst bleibt ein gelöschter Token gültig, bis er dort widerrufen wird.
 
-- **Zugriffsprotokolle für sensible Endpunkte (EXAMCRAFT-74):** Dokumentzugriffe,
-  Dokumentsuche, Dokumenten-Chat, Fragengenerierung und Exporte von Prüfungen,
-  Noten, Chats und Prompts schreiben pro Aufruf einen Audit-Eintrag mit Endpunkt,
-  Dokument-IDs und Trefferzahl, auch bei einer Ablehnung. Suchtext, Titel und
-  Dateinamen stehen nicht darin. Ein täglicher Lauf löscht diese Einträge nach
-  12 Monaten, ausgenommen Einträge zu Notenexporten. Lässt sich ein solcher Eintrag
-  nicht speichern, wird die Notendatei nicht ausgeliefert. INFO-Logs und Spans
-  enthalten den Suchtext nicht mehr. Keine Migration.
+- **Zugriffsprotokolle für sensible Endpunkte (EXAMCRAFT-74):**
+  Dokumentzugriffe, Kontextsuche für die Fragengenerierung, Dokumenten-Chat,
+  Fragengenerierung und Exporte von Prüfungen, Noten, Chats und Prompts
+  schreiben pro Aufruf einen Audit-Eintrag mit Endpunkt, Dokument-IDs und
+  Trefferzahl, auch wenn der Endpunkt den Zugriff ablehnt. Anfragen ohne gültige
+  Anmeldung oder mit ungültigen Eingaben (401, 422) schreiben keinen Eintrag,
+  eine fehlende Berechtigung steht ohne Endpunkt im Audit-Log. Suchtext, Titel
+  und Dateinamen stehen nicht darin. Ein täglicher Lauf löscht diese Einträge
+  nach 12 Monaten, ausgenommen Einträge zu Notenexporten. Lässt sich ein solcher
+  Eintrag nicht speichern, wird die Notendatei nicht ausgeliefert. INFO-Logs und
+  Spans enthalten den Suchtext nicht mehr. Keine Migration.
 
 ### Changed
 
@@ -198,19 +239,6 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
 
 ### Fixed
 
-- **Adresse der Person im Audit-Log (EXAMCRAFT-407):** Hinter dem Fly-Proxy
-  speichert das Audit-Log die Adresse der Person statt die des Proxys, ebenso die
-  Adresse der letzten Anmeldung. Das IP-Limit zählt nach derselben Adresse. Ein vom
-  Client gesetzter Header verfälscht sie nicht mehr und umgeht das Limit nicht.
-  IPv6-Adressen zählen beim Limit pro /64-Netz. Bestehende Einträge bleiben
-  unverändert.
-- **Datenexport ohne Adresse des Supports (EXAMCRAFT-407):** Handelt der Support
-  im Namen einer Person, enthält ihr Datenexport dessen IP-Adresse und Browser
-  nicht mehr. Solche Einträge sind mit `support_access` gekennzeichnet.
-  Wiederholt ein Superuser die Fragengenerierung einer anderen Person, steht seine
-  Adresse nur noch in seinem eigenen Eintrag.
-- **nginx prüft das Zertifikat der API (EXAMCRAFT-407):** Bisher nahm das Frontend
-  jedes Zertifikat an. Schlägt die Prüfung fehl, antwortet es mit `502`.
 - **Portfolio-Bewertung meldet vorhandene Unterlagen nicht mehr als fehlend
   (EXAMCRAFT-404):** Jede Phase kennt neu die Namen aller Dateien der Abgabe,
   auch jener, deren Inhalt sie nicht sieht. Keine Migration.
@@ -412,10 +440,12 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
 
 - **Neue Prompt-Version behält ihren Rang (EXAMCRAFT-378):** Ohne ausdrücklich
   gewählten Prompt entscheidet bei gleichem Vorrang die Nutzung aller Versionen
-  eines Prompts für denselben Anwendungsfall. Bisher begann eine neue Version bei 0, und die
-  Fragengenerierung wechselte nach einer Änderung im Editor oder per Upload
-  unter Umständen unbemerkt zu einem anderen Prompt. Die Zähler der einzelnen
-  Versionen bleiben unverändert.
+  eines Prompts für denselben Anwendungsfall. Bisher begann eine neue Version
+  bei 0, und die Fragengenerierung wechselte nach einer Änderung im Editor oder
+  per Upload unter Umständen unbemerkt zu einem anderen Prompt. Die Zähler der
+  einzelnen Versionen bleiben unverändert. Die Standardauswahl kann sich mit dem
+  Update einmal ändern, weil Prompts, die durch eine neue Version zurückgefallen
+  waren, wieder vorrücken.
 
 - **KI-Assistent für Prompts: keine fremden privaten Vorlagen mehr
   (EXAMCRAFT-379):** Als Beispiel oder Referenz dienen nur noch Prompts, die
@@ -479,8 +509,8 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
   blieben sie für alle lesbar, die sie vorher sehen durften. Wechselt ein Prompt
   zu einem Team ohne Bezug zum bisherigen, werden die älteren Versionen privat,
   sofern der Benutzer sie danach noch bearbeiten darf.
-  Bereits früher eingeschränkte Prompts werden erst beim nächsten Speichern
-  nachgezogen.
+  Bereits früher eingeschränkte Prompts zieht die Migration
+  `ex390_restrict_old_versions` beim Update nach.
 
 ### CI
 

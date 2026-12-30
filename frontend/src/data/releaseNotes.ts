@@ -96,6 +96,44 @@ export const resolveScreenshotSrc = (
  */
 export const RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
   {
+    version: '1.25.0',
+    date: '2026-12-30',
+    groups: [
+      {
+        kind: 'new',
+        items: [
+          { id: 'v1_25_0_retention' },
+          { id: 'v1_25_0_students' },
+          { id: 'v1_25_0_portfolio_templates' },
+          { id: 'v1_25_0_github_token' },
+        ],
+      },
+      {
+        kind: 'improvements',
+        items: [
+          { id: 'v1_25_0_portfolio_grading' },
+          { id: 'v1_25_0_prompts' },
+        ],
+      },
+      {
+        kind: 'fixes',
+        items: [
+          { id: 'v1_25_0_portfolio_long_context' },
+          { id: 'v1_25_0_generation' },
+          { id: 'v1_25_0_profile_picture' },
+          { id: 'v1_25_0_browser_translation' },
+        ],
+      },
+      {
+        kind: 'security',
+        items: [
+          { id: 'v1_25_0_assistant_sessions' },
+          { id: 'v1_25_0_prompt_visibility' },
+        ],
+      },
+    ],
+  },
+  {
     version: '1.24.0',
     date: '2026-12-26',
     groups: [
