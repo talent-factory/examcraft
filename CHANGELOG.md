@@ -17,8 +17,8 @@ Dieses Release enthält keine Migration.
   über MCP mit ExamCraft verbindet, sieht vor der Anmeldung neu eine Seite mit
   dem Namen und der Zieladresse des Clients und erlaubt den Zugriff dort oder
   lehnt ihn ab. Unterstützt sind Claude im Web, Claude Desktop (auch über
-  `mcp-remote`), Claude Mobile und Claude Code. Bestehende Verbindungen sind nach
-  dem Update einmal neu herzustellen.
+  `mcp-remote`), Claude Mobile und Claude Code. Auf examcraft.ch sind bestehende
+  Verbindungen nach dem Update einmal neu herzustellen.
 
 ### Fixed
 
