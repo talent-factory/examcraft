@@ -35,6 +35,12 @@ and this project adheres to
   mitgenommenen Fragen und Dokumenten.
 - **Tags zusammenführen (EXAMCRAFT-425):** Auch die Zuordnungen zu Dokumenten gehen auf
   das Ziel-Tag über. Bisher blieben sie beim archivierten Tag.
+- **Neubewertung blockiert die API nicht mehr (EXAMCRAFT-439):** Während eine Frage oder
+  eine einzelne Antwort neu bewertet wird, beantwortet die API andere Anfragen ohne
+  Verzögerung. Bewertungen lassen sich in dieser Zeit freigeben und überschreiben. Eine
+  manuelle Bewertung bleibt dabei erhalten, eine Freigabe geht mit dem neuen Vorschlag
+  zurück in die Prüfung. Wird die Frage inzwischen auf eine andere Version umgehängt,
+  verwirft die Neubewertung ihr Ergebnis (409).
 
 ## [1.25.3] - 2026-12-30
 

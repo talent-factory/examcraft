@@ -121,7 +121,6 @@ def regrade_exam_question(  # type: ignore[no-untyped-def]
             exam_question_id=job.exam_question_id,
             triggered_by=job.triggered_by,
             strict=True,
-            lock=True,
             only_answer_ids=set(only_answer_ids) if only_answer_ids else None,
             failed_answer_ids=failed,
         )

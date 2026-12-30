@@ -442,7 +442,7 @@ def test_regrade_endpoints_reject_emptied_answers(test_db, monkeypatch):
         assert response.json()["error_code"] == "exams_regrade_answers_purged"
     assert (
         GradingService(test_db).regrade_after_correct_answer_update(
-            exam_question_id=position, lock=True
+            exam_question_id=position
         )
         == 0
     )

@@ -734,12 +734,14 @@ def test_repin_answers_a_foreign_version_like_a_missing_one(wf_db, wf_client, wo
 
 
 @pytest.mark.real_commit
-def test_regrade_lock_blocks_a_second_connection_on_the_grade_row(
+def test_regrade_locks_the_grade_row_only_after_the_model_calls(
     wf_db, wf_client, world, monkeypatch
 ):
-    """While the re-grade runs, an independent connection cannot lock the row.
+    """A second connection can lock the row during the model call (nobody waits
+    minutes, EXAMCRAFT-439), but not between the write and the commit.
 
-    Fails when ``with_for_update`` is removed: ``NOWAIT`` would then succeed.
+    Fails when ``with_for_update`` is removed: an uncommitted UPDATE locks the
+    row as well, so the probe runs before the aggregate is written.
     """
     _, _, eq, _, _, _, _ = _prepare(wf_db, wf_client, world)
     grade_id = (
@@ -751,7 +753,7 @@ def test_regrade_lock_blocks_a_second_connection_on_the_grade_row(
     engine = wf_db.get_bind()
     probes = []
 
-    def probe_second_connection(self, **kw):
+    def probe_second_connection():
         with engine.connect() as other:
             try:
                 other.execute(
@@ -767,6 +769,9 @@ def test_regrade_lock_blocks_a_second_connection_on_the_grade_row(
                 )
             finally:
                 other.rollback()
+
+    def probe_and_grade(self, **kw):
+        probe_second_connection()
         return GradeOutcome(
             points_awarded=3.0,
             points_max=4.0,
@@ -774,13 +779,24 @@ def test_regrade_lock_blocks_a_second_connection_on_the_grade_row(
             status=GradeStatus.PROPOSED.value,
         )
 
-    monkeypatch.setattr(GradingService, "_compute_outcome", probe_second_connection)
+    real_refresh = GradingService._refresh_submission_aggregate
+
+    def probe_and_refresh(self, submission_id):
+        probe_second_connection()
+        real_refresh(self, submission_id)
+
+    monkeypatch.setattr(GradingService, "_compute_outcome", probe_and_grade)
+    monkeypatch.setattr(
+        GradingService, "_refresh_submission_aggregate", probe_and_refresh
+    )
+    # Without autoflush nothing has been written when the second probe runs.
+    wf_db.autoflush = False
     regraded = GradingService(wf_db).regrade_after_correct_answer_update(
-        exam_question_id=eq.id, strict=True, lock=True
+        exam_question_id=eq.id, strict=True
     )
     wf_db.rollback()
     assert regraded == 1
-    assert probes == ["55P03"]
+    assert probes == ["acquired", "55P03"]
 
 
 @pytest.mark.real_commit
@@ -816,7 +832,7 @@ def test_regrade_sees_a_manual_override_committed_by_another_session(
         )
 
     regraded = GradingService(wf_db).regrade_after_correct_answer_update(
-        exam_question_id=eq.id, strict=True, lock=True
+        exam_question_id=eq.id, strict=True
     )
     wf_db.commit()
     assert regraded == 0
