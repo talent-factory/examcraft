@@ -7,11 +7,13 @@ like a tag that does not exist (``utils.resource_visibility``).
 import json
 import uuid
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
 
 from database import get_db
+import main
 from main import app
 from models.auth import ImpersonationSession, Institution, Role, User, UserStatus
 from models.document import Document, DocumentStatus, DocumentVisibility
@@ -20,6 +22,7 @@ from models.tag import DocumentPersonalTag, DocumentTag, QuestionTag, Tag
 from models.tag_merge_log import TagMergeLog
 from services import session_service
 from services.question_version_service import create_question
+from tasks.question_tasks import _persist_questions
 from utils.auth_utils import get_current_user
 from utils.resource_visibility import shared_tag_condition, visible_tag_condition
 
@@ -162,11 +165,13 @@ def world(db):
 def client(world):
     import api.documents as documents_module
     import api.question_review as question_review_module
+    import api.rag_exams as rag_exams_module
     import api.tags as tags_module
 
     app.include_router(tags_module.router)
     app.include_router(question_review_module.router)
     app.include_router(documents_module.router)
+    app.include_router(rag_exams_module.router)
 
     def override_get_db():
         yield world.db
@@ -444,6 +449,109 @@ def test_question_accepts_shared_visible_tags_only(world, call, who, bulk, kind)
     assert world.db.query(QuestionTag).filter_by(tag_id=tag_id).count() == 0
 
 
+# --- Question generation ----------------------------------------------------
+
+
+@pytest.fixture()
+def generation_tags(world):
+    """Tag IDs from the view of ``owner``; only home and global may be used."""
+    return {
+        "home": world.tag("home").id,
+        "global": world.tag("global", scope="global", owner=None).id,
+        "foreign": world.tag("f", owner="foreign_admin", inst=world.foreign).id,
+        "personal": world.tag("p", scope="user", owner="colleague").id,
+        "own_personal": world.tag("own", scope="user").id,
+    }
+
+
+def test_generate_endpoint_links_shared_visible_tags_only(world, call, generation_tags):
+    service = SimpleNamespace(
+        generate_questions=AsyncMock(return_value=[{"question": "Frage?"}])
+    )
+    with patch.object(main, "get_claude_service", return_value=service):
+        response = call(
+            "owner",
+            "POST",
+            "/api/v1/questions/generate",
+            json={
+                "topic": "Heaps",
+                "num_questions": 1,
+                "tag_ids": list(generation_tags.values()),
+            },
+        )
+
+    assert response.status_code == 200
+    (question_id,) = response.json()["question_ids"]
+    links = world.db.query(QuestionTag).filter_by(question_id=question_id)
+    assert {link.tag_id for link in links} == {
+        generation_tags["home"],
+        generation_tags["global"],
+    }
+
+
+def test_rag_generation_accepts_shared_visible_tags_only(world, call, generation_tags):
+    document = world.document()
+    document.status = DocumentStatus.PROCESSED
+    world.db.commit()
+    document_id = document.id
+
+    def generate(tag_id):
+        # The check after the tags ends every accepted request early.
+        with patch("api.rag_exams._prompts_usable_by", return_value=False):
+            return call(
+                "owner",
+                "POST",
+                "/api/v1/rag/generate-exam",
+                json={
+                    "topic": "Heaps",
+                    "document_ids": [document_id],
+                    "tag_ids": [tag_id],
+                },
+            )
+
+    unknown = generate(UNKNOWN_ID)
+    assert _answer(unknown)[:2] == (422, "rag_tag_ids_invalid")
+    for key in ("foreign", "personal", "own_personal"):
+        assert _answer(generate(generation_tags[key])) == _answer(unknown)
+    for key in ("home", "global"):
+        assert _answer(generate(generation_tags[key]))[1] == "rag_prompt_unavailable"
+
+
+def test_generation_task_accepts_shared_visible_tags_only(world, generation_tags):
+    question = SimpleNamespace(
+        question_text="Frage?",
+        question_type="open_ended",
+        options=None,
+        correct_answer="Antwort",
+        explanation="Weil.",
+        difficulty="medium",
+        source_chunks=[],
+        source_documents=[],
+        confidence_score=0.9,
+        bloom_level=2,
+    )
+
+    def persist(tag_id):
+        return _persist_questions(
+            [question],
+            exam_id=f"tagvis-{world.suffix}",
+            topic="Heaps",
+            language="de",
+            user_id=world.users["owner"].id,
+            institution_id=world.home.id,
+            tag_ids=[tag_id],
+            db=world.db,
+        )
+
+    for key in ("home", "global"):
+        (question_id,) = persist(generation_tags[key])
+        links = world.db.query(QuestionTag).filter_by(question_id=question_id)
+        assert [link.tag_id for link in links] == [generation_tags[key]]
+    for key in ("foreign", "personal", "own_personal"):
+        with pytest.raises(ValueError, match="Tag-IDs"):
+            persist(generation_tags[key])
+
+
 # --- Documents --------------------------------------------------------------
 
 
@@ -476,7 +584,9 @@ def test_detach_treats_invisible_tag_like_unknown(world, call, who):
     def detach(value):
         return call(who, "DELETE", f"/api/v1/documents/{document_id}/tags/{value}")
 
-    assert _answer(detach(tag_id)) == _answer(detach(UNKNOWN_ID))
+    response = detach(tag_id)
+    assert _answer(response) == _answer(detach(UNKNOWN_ID))
+    assert response.status_code == (204 if who == "owner" else 403)
 
 
 def test_detach_keeps_the_link_of_an_invisible_personal_tag(world, call):
