@@ -1994,7 +1994,7 @@
 <h2 id="granted-role-and-team-visibility">Granted Role and Team Visibility</h2>
 <p>The organizational structure is not purely informational — it can control two things:</p>
 <ul>
-<li><strong>Granted role</strong>: if a role is assigned to an organizational unit, all <strong>direct</strong> members of that unit automatically receive that role's permissions — in addition to their own role. This inheritance does not cascade through sub-units.</li>
+<li><strong>Granted role</strong>: if a role is assigned to an organizational unit, all <strong>direct</strong> members of that unit automatically receive that role's permissions — in addition to their own role. This inheritance does not cascade through sub-units. Only people who are assigned the ADMIN role directly can grant a role; others with <code>manage_org_units</code> see it in the dialog but cannot change it. The same applies to adding members to a unit that grants a role.</li>
 <li><strong>Team visibility</strong>: for documents, prompts, questions, exams, and competency frameworks set to "Team" visibility, organizational-unit membership — including the hierarchy — determines who can see them.</li>
 </ul>
 <p>Assign users to organizational units via the <strong>Org Units</strong> button in <a href="../user-mgmt/">User Management</a>.</p>
