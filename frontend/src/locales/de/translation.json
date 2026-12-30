@@ -4448,6 +4448,7 @@
       "security": "Sicherheit & Zuverlässigkeit"
     },
     "entries": {
+      "v1_25_2_stability": "Kleinere Korrekturen und Verbesserungen der Stabilität.",
       "v1_25_1_admin_panel": "Admin-Panel: Wer Einstellungen verwalten darf, aber nicht die Rolle Admin hat, kann das Admin-Panel jetzt öffnen und dort die Aufbewahrungsfristen einstellen. Für diese Personen führt der Link in den E-Mails zur Aufbewahrung direkt auf diese Seite. Sichtbar sind nur die Bereiche, für die Sie berechtigt sind.",
       "v1_25_1_org_units": "Organisationseinheiten: Wer im Admin-Panel Organisationseinheiten verwaltet, kann dort auch Einheiten umbenennen und verschieben, die eine Rolle verleihen. Eine Rolle verleihen weiterhin nur Administratorinnen und Administratoren.",
       "v1_25_1_org_unit_members": "Mitglieder von Organisationseinheiten: In Einheiten, die eine Rolle verleihen, nehmen nur noch Administratorinnen und Administratoren neue Mitglieder auf. Bestehende Mitgliedschaften bleiben gültig.",
