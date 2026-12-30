@@ -28,18 +28,20 @@ the usage counter are keyed by question id.
 """
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Iterable, Optional
 
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Query, Session, aliased
 
 from errors import api_error
+from models.auth import User
 from models.exam import ExamQuestion
 from models.question_review import QuestionReview, ReviewStatus
 from models.question_version import OPEN_VERSION_STATUSES, QuestionVersion
 from services import question_version_service as versions_svc
-from models.tag import QuestionTag
+from models.tag import QuestionTag, Tag
 from models.question_review import QuestionSourceDocument
+from utils.resource_visibility import counted_link_condition, linked_tag_condition
 
 Content = QuestionReview
 
@@ -241,7 +243,28 @@ def _content(name: str):
     return getattr(ContentVersion, name)
 
 
-def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Query:
+def live_tag_counts(db: Session, tag_ids: Iterable[int]) -> dict[int, int]:
+    """Number of questions per tag; tags without questions are missing."""
+    tag_ids = set(tag_ids)
+    if not tag_ids:
+        return {}
+    rows = (
+        db.query(QuestionTag.tag_id, func.count(QuestionTag.question_id))
+        .join(Tag, Tag.id == QuestionTag.tag_id)
+        .join(QuestionReview, QuestionReview.id == QuestionTag.question_id)
+        .filter(
+            QuestionTag.tag_id.in_(tag_ids),
+            counted_link_condition(QuestionReview.institution_id),
+        )
+        .group_by(QuestionTag.tag_id)
+        .all()
+    )
+    return {tag_id: count for tag_id, count in rows}
+
+
+def apply_filters(
+    query: Query, params: QuestionListParams, db: Session, user: User
+) -> Query:
     """AND-combine all filters on top of the caller's base query.
 
     Joins the content version (see ``with_content_version``); ``apply_sort``
@@ -306,8 +329,12 @@ def apply_filters(query: Query, params: QuestionListParams, db: Session) -> Quer
     if params.tag_ids:
         query = query.filter(
             Content.id.in_(
-                db.query(QuestionTag.question_id).filter(
-                    QuestionTag.tag_id.in_(params.tag_ids)
+                db.query(QuestionTag.question_id)
+                .join(Tag, Tag.id == QuestionTag.tag_id)
+                .join(QuestionReview, QuestionReview.id == QuestionTag.question_id)
+                .filter(
+                    QuestionTag.tag_id.in_(params.tag_ids),
+                    linked_tag_condition(user, QuestionReview.institution_id),
                 )
             )
         )
@@ -372,10 +399,13 @@ def apply_sort(query: Query, sort: str, db: Session) -> Query:
 
 
 def run_list_query(
-    base_query: Query, params: QuestionListParams, db: Session
+    base_query: Query, params: QuestionListParams, db: Session, user: User
 ) -> tuple[int, list[QuestionReview]]:
-    """Filter, count, sort and paginate. Returns ``(total, rows)``."""
-    query = apply_filters(base_query, params, db)
+    """Filter, count, sort and paginate. Returns ``(total, rows)``.
+
+    ``user`` decides which tags can be filtered by, not which rows are found.
+    """
+    query = apply_filters(base_query, params, db, user)
     total = query.count()
     rows = (
         apply_sort(query, params.sort, db)

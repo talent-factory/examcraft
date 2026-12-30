@@ -9,6 +9,7 @@ import pytest
 
 from api.dashboard import _resolve_review_topic
 from api.question_review import _question_to_dict
+from models.auth import User
 from models.question_review import QuestionReview, ReviewStatus
 from tests.test_question_visibility import (  # noqa: F401  (fixtures)
     login,
@@ -123,7 +124,7 @@ def test_review_queue_dict_reads_version(qv_db) -> None:
         estimated_time_minutes=7,
     )
 
-    data = _question_to_dict(question)
+    data = _question_to_dict(question, User(id=0, is_superuser=False))
 
     assert data["question_text"] == "Text aus der Version"
     assert data["difficulty"] == "hard"

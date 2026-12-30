@@ -62,7 +62,7 @@ from utils.document_tags import (
 )
 from database import get_db
 from utils.auth_utils import get_current_active_user, require_permission
-from utils.resource_visibility import own_personal_tag_condition
+from utils.resource_visibility import linked_tag_condition
 from utils.document_visibility import (
     assert_document_visible_for,
     filter_documents_for_user,
@@ -695,7 +695,8 @@ async def list_documents(
                     DocumentTag.tag_id.label("tag_id"),
                 )
                 .join(Tag, Tag.id == DocumentTag.tag_id)
-                .where(_shared_link_condition(current_user)),
+                .join(Document, Document.id == DocumentTag.document_id)
+                .where(linked_tag_condition(current_user, Document.institution_id)),
                 select(
                     DocumentPersonalTag.document_id.label("document_id"),
                     DocumentPersonalTag.tag_id.label("tag_id"),
@@ -1199,15 +1200,6 @@ def _org_unit_names_map(org_unit_ids, db: Session) -> "dict[int, str]":
     return {row[0]: row[1] for row in rows}
 
 
-def _shared_link_condition(current_user: User):
-    """Which tags linked in ``document_tags`` ``current_user`` may see.
-
-    Links to personal tags can remain there from before TF-399; only the owner
-    of the tag sees them. Shared tags stay visible on every visible document.
-    """
-    return or_(Tag.scope != "user", own_personal_tag_condition(current_user))
-
-
 def _document_tag_outs(
     document, current_user: User, db: Session
 ) -> List[DocumentTagOut]:
@@ -1223,7 +1215,7 @@ def _document_tag_outs(
         .join(DocumentTag, DocumentTag.tag_id == Tag.id)
         .filter(
             DocumentTag.document_id == document.id,
-            _shared_link_condition(current_user),
+            linked_tag_condition(current_user, document.institution_id),
         )
         .all()
     )
@@ -1273,9 +1265,10 @@ def _document_tags_map(
     shared_rows = (
         db.query(DocumentTag.document_id, Tag)
         .join(Tag, Tag.id == DocumentTag.tag_id)
+        .join(Document, Document.id == DocumentTag.document_id)
         .filter(
             DocumentTag.document_id.in_(document_ids),
-            _shared_link_condition(current_user),
+            linked_tag_condition(current_user, Document.institution_id),
         )
         .order_by(func.lower(Tag.name))
         .all()
@@ -1419,7 +1412,8 @@ async def detach_document_tag(
     """Detach a tag from a document, routing by tag scope (TF-399).
 
     A ``user``-scope tag removes only the caller's **personal** assignment (any
-    visible document); ``institution``/``global``-scope tags stay **owner-only**.
+    visible document); ``institution``/``global``-scope tags stay **owner-only**,
+    except that ``manage_settings`` may detach tags of the own institution.
     An effective shared detach is audited atomically with the change.
     """
     locale = get_request_locale(request, current_user)

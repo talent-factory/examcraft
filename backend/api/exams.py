@@ -16,11 +16,11 @@ from models.exam import Exam, ExamQuestion, ExamStatus, ExamVisibility
 from models.auth import User
 from models.document import Document
 from models.question_review import QuestionReview, ReviewStatus, QuestionSourceDocument
-from models.tag import QuestionTag
 from api.tags import TagOut
 from api.question_review import _serialize_competency
 from utils.question_options import normalize_options
 from utils.question_query import (
+    live_tag_counts,
     VIEW_APPROVED,
     QuestionListParams,
     parse_document_ids,
@@ -41,6 +41,7 @@ from utils.auth_utils import require_permission
 from utils.download_filename import content_disposition, filename_stem
 from utils.tenant_utils import TenantFilter, get_tenant_context
 from utils.document_visibility import filter_documents_for_user
+from utils.resource_visibility import visible_linked_tags
 from utils.question_visibility import (
     assert_question_visible_for,
     filter_questions_for_user,
@@ -899,7 +900,7 @@ async def list_approved_questions(
     # TF-642: visibility-aware question pool (private/team/institution +
     # questions:read_all bypass), replaces the plain institution boundary.
     base_query = filter_questions_for_user(base_query, current_user, db)
-    total, questions = run_list_query(base_query, params, db)
+    total, questions = run_list_query(base_query, params, db, current_user)
 
     question_ids = [q.id for q in questions]
     usage_counts = {}
@@ -911,15 +912,7 @@ async def list_approved_questions(
             .all()
         )
 
-    tag_id_set = {t.id for q in questions for t in q.tags}
-    tag_usage_counts: dict[int, int] = {}
-    if tag_id_set:
-        tag_usage_counts = dict(
-            db.query(QuestionTag.tag_id, sa_func.count(QuestionTag.question_id))
-            .filter(QuestionTag.tag_id.in_(tag_id_set))
-            .group_by(QuestionTag.tag_id)
-            .all()
-        )
+    tag_usage_counts = live_tag_counts(db, (t.id for q in questions for t in q.tags))
 
     result = []
     for q in questions:
@@ -950,7 +943,7 @@ async def list_approved_questions(
                         "usage_count": tag_usage_counts.get(t.id, 0),
                         "is_archived": t.is_archived,
                     }
-                    for t in q.tags
+                    for t in visible_linked_tags(q.tags, current_user, q.institution_id)
                 ],
             }
         )

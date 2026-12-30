@@ -52,6 +52,8 @@ def _repoint_tag_links(
     other_column_name: str,
     old_tag_id: int,
     new_tag_id: int,
+    content: type | None = None,
+    institution_id: int | None = None,
 ) -> None:
     """Move a tag's link rows (QuestionTag / DocumentTag) from one tag to another.
 
@@ -60,13 +62,21 @@ def _repoint_tag_links(
     currently pointing at ``old_tag_id`` we either re-point it to ``new_tag_id``
     or — if the target already carries that exact link — drop it, so we never
     violate the composite primary key.
+
+    With ``content`` (the linked model) only links on content of
+    ``institution_id`` are moved.
     """
     other_column = getattr(link_model, other_column_name)
     existing_targets = {
         row[0]
         for row in db.query(other_column).filter(link_model.tag_id == new_tag_id).all()
     }
-    links = db.query(link_model).filter(link_model.tag_id == old_tag_id).all()
+    query = db.query(link_model).filter(link_model.tag_id == old_tag_id)
+    if content is not None:
+        query = query.join(content, content.id == other_column).filter(
+            content.institution_id == institution_id
+        )
+    links = query.all()
     for link in links:
         other_value = getattr(link, other_column_name)
         # Delete the old link first; recreate under the new tag only if the
@@ -77,6 +87,24 @@ def _repoint_tag_links(
             db.add(link_model(**{other_column_name: other_value, "tag_id": new_tag_id}))
             existing_targets.add(other_value)
     db.flush()
+
+
+_TAG_LINKS = (
+    (QuestionTag, "question_id", QuestionReview),
+    (DocumentTag, "document_id", Document),
+)
+
+
+def _is_used_in(db: "Session", tag_id: int, institution_id: int) -> bool:
+    """Whether a question or document of the institution carries the tag."""
+    return any(
+        db.query(link.tag_id)
+        .join(content, content.id == getattr(link, key))
+        .filter(link.tag_id == tag_id, content.institution_id == institution_id)
+        .first()
+        is not None
+        for link, key, content in _TAG_LINKS
+    )
 
 
 def _transfer_tags_with_dedup(
@@ -98,6 +126,12 @@ def _transfer_tags_with_dedup(
     * **No collision** → move the tag (set ``institution_id = target``).
     * **Collision** → re-point the source tag's Question/Document links onto the
       existing target tag and delete the now-redundant source tag.
+    * **Still used by content that stays in the source institution** → the tag
+      stays there, because people only see tags of their own institution
+      (EXAMCRAFT-425). The target gets a tag of the same name (existing or new)
+      and only the links of content in the target move to it.
+
+    Call this after documents and questions were moved.
 
     Returns the number of source tags handled (moved + merged), preserving the
     pre-existing ``stats.tags`` semantics of "institution tags processed".
@@ -112,6 +146,7 @@ def _transfer_tags_with_dedup(
         .all()
     )
 
+    db.flush()  # no autoflush: _is_used_in must see the moved documents
     handled = 0
     for tag in source_tags:
         existing = (
@@ -123,7 +158,29 @@ def _transfer_tags_with_dedup(
             )
             .first()
         )
-        if existing is None:
+        if _is_used_in(db, tag.id, source_institution_id):
+            if existing is None:
+                existing = Tag(
+                    name=tag.name,
+                    scope=tag.scope,
+                    kind=tag.kind,
+                    institution_id=target_institution_id,
+                    created_by=user_id,
+                    is_archived=tag.is_archived,
+                )
+                db.add(existing)
+                db.flush()
+            for link, key, content in _TAG_LINKS:
+                _repoint_tag_links(
+                    db,
+                    link,
+                    key,
+                    tag.id,
+                    existing.id,
+                    content=content,
+                    institution_id=target_institution_id,
+                )
+        elif existing is None:
             # No name collision in the target — a plain move is safe.
             tag.institution_id = target_institution_id
         else:

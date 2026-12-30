@@ -1169,7 +1169,7 @@ def test_transfer_dedups_duplicate_institution_tag(test_db, test_institution):
     source_tag_id = source_tag.id
     target_tag_id = target_tag.id
 
-    flags = TransferFlags(documents=False, exams=False, questions=False, tags=True)
+    flags = TransferFlags(documents=True, exams=False, questions=True, tags=True)
     stats = transfer_user(test_db, user.id, target.id, flags, actor)
 
     assert stats.tags == 1, "One source tag was processed"
@@ -1264,7 +1264,7 @@ def test_transfer_dedup_avoids_duplicate_link(test_db, test_institution):
 
     target_tag_id = target_tag.id
 
-    flags = TransferFlags(documents=False, exams=False, questions=False, tags=True)
+    flags = TransferFlags(documents=True, exams=False, questions=True, tags=True)
     transfer_user(test_db, user.id, target.id, flags, actor)
 
     # Exactly one link remains for the question, pointing at the target tag.
@@ -1342,7 +1342,7 @@ def test_transfer_dedup_avoids_duplicate_document_link(test_db, test_institution
 
     target_tag_id = target_tag.id
 
-    flags = TransferFlags(documents=False, exams=False, questions=False, tags=True)
+    flags = TransferFlags(documents=True, exams=False, questions=True, tags=True)
     transfer_user(test_db, user.id, target.id, flags, actor)
 
     links = test_db.query(DocumentTag).filter(DocumentTag.document_id == doc.id).all()

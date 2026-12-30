@@ -21,10 +21,19 @@ and this project adheres to
 - **Sichtbarkeit von Tags (EXAMCRAFT-425):** Für alle Endpunkte gilt dieselbe Regel:
   Sichtbar sind die eigenen persönlichen Tags, die Tags der eigenen Institution und die
   globalen Tags. Andere Tags werden wie nicht vorhandene beantwortet (404 statt 403).
+  Das gilt auch für Tags, die einer Frage, einem Dokument oder einem Prompt schon
+  zugeordnet sind: Sie werden nicht angezeigt und bleiben beim Speichern erhalten.
 - **Persönliche Tags bearbeiten (EXAMCRAFT-425):** Umbenennen, Archivieren und
   Wiederherstellen eigener persönlicher Tags antwortet nicht mehr mit einem Fehler.
 - **Tags löschen (EXAMCRAFT-425):** Ein Tag, das noch einem Dokument zugeordnet ist,
-  lässt sich nicht mehr löschen. Bisher zählten nur die Zuordnungen zu Fragen.
+  lässt sich nicht mehr löschen. Bisher zählten nur die Zuordnungen zu Fragen. Die
+  Tag-Verwaltung zeigt neu auch die Anzahl Dokumente. Wer die Tags der Institution
+  verwaltet (`manage_settings`), kann sie auch von Dokumenten anderer Personen lösen.
+- **Institutionswechsel (EXAMCRAFT-425):** Tags einer wechselnden Person bleiben in der
+  bisherigen Institution, soweit Inhalte sie dort noch verwenden. Die neue Institution
+  erhält ein gleichnamiges Tag.
+- **Tags zusammenführen (EXAMCRAFT-425):** Auch die Zuordnungen zu Dokumenten gehen auf
+  das Ziel-Tag über. Bisher blieben sie beim archivierten Tag.
 
 ## [1.25.2] - 2026-12-30
 

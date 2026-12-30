@@ -5,13 +5,15 @@ from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import get_db
 from errors import api_error
 from models.auth import User
+from models.document import Document, DocumentVisibility
+from models.question_review import QuestionReview
 from models.tag import (
     DocumentPersonalTag,
     DocumentTag,
@@ -22,7 +24,13 @@ from models.tag import (
 from models.tag_merge_log import TagMergeLog
 from services.translation_service import DEFAULT_LOCALE, get_request_locale
 from utils.auth_utils import get_current_active_user, require_permission
-from utils.resource_visibility import shared_tag_condition, visible_tag_condition
+from utils.document_visibility import filter_documents_for_user
+from utils.question_query import live_tag_counts
+from utils.resource_visibility import (
+    counted_link_condition,
+    shared_tag_condition,
+    visible_tag_condition,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +55,8 @@ class TagOut(BaseModel):
     scope: Literal["global", "institution", "user"]
     kind: TagKind = "content"
     usage_count: int
+    # Only GET /tags fills this in.
+    document_count: Optional[int] = None
     is_archived: bool
     is_own: bool = False
 
@@ -100,6 +110,80 @@ def _get_tag_for_write(
     return tag
 
 
+def _document_counts(
+    db: Session, tag_ids: List[int], owner: Optional[User] = None
+) -> dict[int, int]:
+    """Number of documents per tag; tags without documents are missing.
+
+    Args:
+        owner: count personal tags only on documents that this person can see.
+            They could not remove the others, so those must not block deleting.
+    """
+    counts: dict[int, int] = {}
+    for link in (DocumentTag, DocumentPersonalTag):
+        query = (
+            db.query(link.tag_id, func.count(link.document_id))
+            .join(Tag, Tag.id == link.tag_id)
+            .join(Document, Document.id == link.document_id)
+            .filter(
+                link.tag_id.in_(tag_ids),
+                counted_link_condition(Document.institution_id),
+            )
+        )
+        if owner is not None:
+            visible = filter_documents_for_user(
+                db.query(Document.id), owner, db, allow_bypass=False
+            )
+            query = query.filter(
+                or_(Tag.scope != "user", link.document_id.in_(visible))
+            )
+        for tag_id, number in query.group_by(link.tag_id):
+            counts[tag_id] = counts.get(tag_id, 0) + number
+    return counts
+
+
+def _move_links(db: Session, link, content, key: str, source: Tag, target: Tag) -> int:
+    """Move the links in ``link`` from ``source`` to ``target``.
+
+    Links stay at the source where the target would not be allowed: an
+    institution tag belongs on content of its own institution only, and on
+    documents only if they are shared with the institution.
+
+    Args:
+        key: name of the column in ``link`` that points to ``content``
+
+    Returns:
+        Number of links the target did not have before
+    """
+    key_column = getattr(link, key)
+    query = (
+        db.query(key_column)
+        .join(content, content.id == key_column)
+        .filter(link.tag_id == source.id)
+    )
+    if target.scope == "institution":
+        same_institution = content.institution_id == target.institution_id
+        if source.scope == "institution":
+            same_institution = or_(same_institution, content.institution_id.is_(None))
+        query = query.filter(same_institution)
+        if content is Document:
+            query = query.filter(Document.visibility == DocumentVisibility.INSTITUTION)
+    ids = {row[0] for row in query}
+    present = {
+        row[0]
+        for row in db.query(key_column).filter(
+            link.tag_id == target.id, key_column.in_(ids)
+        )
+    }
+    for content_id in sorted(ids - present):
+        db.add(link(**{key: content_id, "tag_id": target.id}))
+    db.query(link).filter(link.tag_id == source.id, key_column.in_(ids)).delete(
+        synchronize_session=False
+    )
+    db.flush()
+    return len(ids - present)
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -125,15 +209,10 @@ async def list_tags(
         q = q.filter(Tag.is_archived == False)  # noqa: E712
     tags = q.order_by(func.lower(Tag.name)).all()
 
-    # Compute usage_count live from QuestionTag (more reliable than a denormalized counter)
-    counts: dict[int, int] = {}
-    if tags:
-        counts = dict(
-            db.query(QuestionTag.tag_id, func.count(QuestionTag.question_id))
-            .filter(QuestionTag.tag_id.in_([t.id for t in tags]))
-            .group_by(QuestionTag.tag_id)
-            .all()
-        )
+    # Compute the counts live from the links (more reliable than a denormalized counter)
+    tag_ids = [t.id for t in tags]
+    questions = live_tag_counts(db, tag_ids)
+    documents = _document_counts(db, tag_ids)
 
     return [
         TagOut(
@@ -143,7 +222,8 @@ async def list_tags(
             kind=tag.kind,
             institution_id=tag.institution_id,
             is_archived=tag.is_archived,
-            usage_count=counts.get(tag.id, 0),
+            usage_count=questions.get(tag.id, 0),
+            document_count=documents.get(tag.id, 0),
             is_own=tag.created_by == current_user.id,
         )
         for tag in tags
@@ -333,11 +413,9 @@ async def delete_tag(
         raise api_error(422, "tags_delete_archived_only", locale)
 
     # The foreign keys cascade, so deleting would silently drop these links.
-    in_use = any(
-        db.query(select(link).where(link.tag_id == tag_id).exists()).scalar()
-        for link in (QuestionTag, DocumentTag, DocumentPersonalTag)
-    )
-    if in_use:
+    if live_tag_counts(db, [tag_id]) or _document_counts(
+        db, [tag_id], owner=current_user
+    ):
         raise api_error(422, "tags_still_in_use", locale)
 
     db.delete(tag)
@@ -357,10 +435,11 @@ async def merge_tags(
     """Merge multiple source tags into one target tag.
 
     - Source tags are archived
-    - All question assignments are migrated to the target tag
+    - Question and document assignments are migrated to the target tag, except
+      where the target is not allowed (see ``_move_links``)
     - A TagMergeLog entry is created per source tag
-    - Shared tags only: a merge moves question links, which personal tags never
-      have, so these are answered like missing ones (GET /tags omits them too)
+    - Shared tags only: personal ones are answered like missing ones (GET /tags
+      omits them too)
     """
     locale = get_request_locale(request, current_user)
     if body.target_id in body.source_ids:
@@ -378,8 +457,8 @@ async def merge_tags(
     if any(t.scope == "user" for t in (target, *sources)):
         raise api_error(404, "tags_not_found", locale)
 
-    # TF-397: this endpoint only reassigns QuestionTag links — it has no knowledge
-    # of the premium prompt_tags join. Merging a 'prompt'-kind tag would archive
+    # TF-397: this endpoint only reassigns question and document links — it has no
+    # knowledge of the premium prompt_tags join. Merging a 'prompt'-kind tag would archive
     # the source while its prompt links dangle at an archived tag, and would let
     # prompt/content namespaces bleed into each other. Block it (mirrors the
     # prompt-kind guard in delete_tag); prompt-tag housekeeping happens in the
@@ -388,23 +467,14 @@ async def merge_tags(
     if "prompt" in involved_kinds:
         raise api_error(422, "tags_prompt_merge_not_allowed", locale)
 
+    documents_migrated = 0
     for source in sources:
-        source_qt = db.query(QuestionTag).filter(QuestionTag.tag_id == source.id).all()
-        questions_migrated = 0
-
-        for qt in source_qt:
-            exists = (
-                db.query(QuestionTag)
-                .filter(
-                    QuestionTag.question_id == qt.question_id,
-                    QuestionTag.tag_id == body.target_id,
-                )
-                .first()
-            )
-            if not exists:
-                db.add(QuestionTag(question_id=qt.question_id, tag_id=body.target_id))
-                questions_migrated += 1
-            db.delete(qt)
+        questions_migrated = _move_links(
+            db, QuestionTag, QuestionReview, "question_id", source, target
+        )
+        documents_migrated += _move_links(
+            db, DocumentTag, Document, "document_id", source, target
+        )
 
         source.is_archived = True
 
@@ -420,9 +490,10 @@ async def merge_tags(
     db.commit()
     db.refresh(target)
     logger.info(
-        "Tags %s in Tag %r gemergt von user_id=%s",
+        "Tags %s in Tag %r gemergt (%s Dokumente) von user_id=%s",
         body.source_ids,
         target.name,
+        documents_migrated,
         current_user.id,
     )
     return [target]

@@ -3,16 +3,16 @@ Question Review API Endpoints for ExamCraft AI
 Implements review workflow for generated exam questions
 """
 
-from typing import List, Optional, Dict, Any
+from typing import Any, Dict, Iterable, List, Optional
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from datetime import datetime
 
 from utils.question_options import normalize_options
 from utils.question_query import (
+    live_tag_counts,
     VIEW_HEAD,
     QuestionListParams,
     parse_document_ids,
@@ -49,7 +49,11 @@ from services.question_check_service import check_question
 from services.org_unit_service import get_user_accessible_org_unit_ids
 from services.translation_service import DEFAULT_LOCALE, get_request_locale, t
 from utils.auth_utils import get_current_active_user, require_permission
-from utils.resource_visibility import shared_tag_condition
+from utils.resource_visibility import (
+    linked_tag_condition,
+    shared_tag_condition,
+    visible_linked_tags,
+)
 from utils.tenant_utils import TenantFilter, get_tenant_context
 import logging
 from errors import api_error
@@ -58,18 +62,6 @@ from errors import AppHTTPException
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/questions", tags=["Question Review"])
-
-
-def _live_tag_counts(db: Session, tag_ids: list[int]) -> dict[int, int]:
-    if not tag_ids:
-        return {}
-    rows = (
-        db.query(QuestionTag.tag_id, func.count(QuestionTag.question_id))
-        .filter(QuestionTag.tag_id.in_(tag_ids))
-        .group_by(QuestionTag.tag_id)
-        .all()
-    )
-    return dict(rows)
 
 
 def _serialize_tag(tag: Tag, usage_count: int) -> dict:
@@ -103,7 +95,7 @@ def _serialize_competency(question: Any) -> dict | None:
 
 
 def _question_to_dict(
-    question: QuestionReview, counts: dict[int, int] | None = None
+    question: QuestionReview, viewer: User, counts: dict[int, int] | None = None
 ) -> dict:
     """Convert QuestionReview to dict (without reviewer lookup).
 
@@ -115,7 +107,7 @@ def _question_to_dict(
     head = versions_svc.head_version(question)
     if head is None:
         raise LookupError(f"Question {question.id} has no version")
-    data = _question_columns(question, head, counts)
+    data = _question_columns(question, head, viewer, counts)
     data["version_id"] = head.id
     data["version_number"] = head.version_number
     data["current_approved_version_id"] = question.current_approved_version_id
@@ -126,7 +118,7 @@ def _question_to_dict(
 
 
 def _question_columns(
-    question: QuestionReview, content: Any, counts: dict[int, int]
+    question: QuestionReview, content: Any, viewer: User, counts: dict[int, int]
 ) -> dict:
     """Question row as dict; ``content`` supplies the content fields."""
     return {
@@ -155,7 +147,10 @@ def _question_columns(
         "archive_reason": question.archive_reason,
         "created_at": question.created_at,
         "updated_at": question.updated_at,
-        "tags": [_serialize_tag(t, counts.get(t.id, 0)) for t in question.tags],
+        "tags": [
+            _serialize_tag(t, counts.get(t.id, 0))
+            for t in visible_linked_tags(question.tags, viewer, question.institution_id)
+        ],
         # TF-400: assessed competency + LN level (shown in the
         # review queue/detail). None for questions without a competency link.
         "competency_id": content.competency_id,
@@ -170,10 +165,10 @@ def _question_columns(
     }
 
 
-def _attach_reviewer_info(question: QuestionReview, db: Session) -> dict:
+def _attach_reviewer_info(question: QuestionReview, db: Session, viewer: User) -> dict:
     """Convert QuestionReview to dict with reviewer_info joined."""
-    counts = _live_tag_counts(db, [t.id for t in question.tags])
-    data = _question_to_dict(question, counts)
+    counts = live_tag_counts(db, [t.id for t in question.tags])
+    data = _question_to_dict(question, viewer, counts)
     if data["reviewed_by"]:
         reviewer = db.query(User).filter(User.id == data["reviewed_by"]).first()
         if reviewer:
@@ -412,6 +407,40 @@ class HistoryResponse(BaseModel):
         from_attributes = True
 
 
+def _history_out(
+    db: Session,
+    question: QuestionReview,
+    entries: Iterable[ReviewHistory],
+    viewer: User,
+) -> list[HistoryResponse]:
+    """History entries without the IDs of tags that ``viewer`` cannot see."""
+    result = [HistoryResponse.model_validate(entry) for entry in entries]
+    changes = [
+        (entry, entry.changed_fields["tags"])
+        for entry in result
+        if isinstance((entry.changed_fields or {}).get("tags"), dict)
+    ]
+    ids = {i for _, change in changes for values in change.values() for i in values}
+    if not ids:
+        return result
+    visible = {
+        row[0]
+        for row in db.query(Tag.id).filter(
+            Tag.id.in_(ids), linked_tag_condition(viewer, question.institution_id)
+        )
+    }
+    for entry, change in changes:
+        # A new dict: the old one belongs to the database row.
+        entry.changed_fields = {
+            **entry.changed_fields,
+            "tags": {
+                key: [i for i in values if i in visible]
+                for key, values in change.items()
+            },
+        }
+    return result
+
+
 class QuestionReviewDetailResponse(QuestionReviewResponse):
     """Detailed response with comments and history"""
 
@@ -576,15 +605,18 @@ async def get_review_queue(
 
         # Get Questions with Pagination
         total, question_list = run_list_query(
-            base_query.options(selectinload(QuestionReview.versions)), params, db
+            base_query.options(selectinload(QuestionReview.versions)),
+            params,
+            db,
+            current_user,
         )
 
         # Batch-fetch reviewer info to avoid N+1 queries
         question_dicts = {}
         tag_ids = {t.id for q in question_list for t in q.tags}
-        counts = _live_tag_counts(db, list(tag_ids))
+        counts = live_tag_counts(db, tag_ids)
         for q in question_list:
-            question_dicts[q.id] = _question_to_dict(q, counts)
+            question_dicts[q.id] = _question_to_dict(q, current_user, counts)
         reviewer_ids = {
             d["reviewed_by"] for d in question_dicts.values() if d["reviewed_by"]
         }
@@ -648,9 +680,9 @@ async def get_question_review(
         if not question:
             raise api_error(404, "review_question_not_found", locale)
 
-        data = _attach_reviewer_info(question, db)
+        data = _attach_reviewer_info(question, db, current_user)
         data["comments"] = question.comments
-        data["history"] = question.history
+        data["history"] = _history_out(db, question, question.history, current_user)
         return data
 
     except HTTPException:
@@ -713,7 +745,7 @@ async def create_question_review(
 
         if request.tag_ids:
             _assign_tags_to_question(
-                db, question.id, request.tag_ids, current_user, locale=locale
+                db, question, request.tag_ids, current_user, locale=locale
             )
 
         history = ReviewHistory(
@@ -741,7 +773,7 @@ async def create_question_review(
         )
 
         logger.info(f"Created question review {question.id}")
-        return _question_to_dict(question)
+        return _question_to_dict(question, current_user)
 
     except HTTPException:
         # Don't rewrap an audit-failure 500 from check_question_limit/
@@ -1087,8 +1119,17 @@ async def bulk_set_tags(
         _validate_assignable_tags(db, add_ids, current_user, locale)
 
     def apply(question: QuestionReview) -> None:
-        current = {tag.id for tag in question.tags}
+        current = {
+            tag.id
+            for tag in visible_linked_tags(
+                question.tags, current_user, question.institution_id
+            )
+        }
         to_add = [i for i in add_ids if i not in current]
+        if to_add and question.institution_id != current_user.institution_id:
+            _validate_assignable_tags(
+                db, to_add, current_user, locale, question.institution_id
+            )
         to_remove = [i for i in remove_ids if i in current]
         if not to_add and not to_remove:
             raise api_error(409, "bulk_tags_no_change", locale)
@@ -1325,7 +1366,7 @@ async def edit_question(
         )
 
         logger.info(f"Edited question {question_id} by {current_user.email}")
-        return _attach_reviewer_info(question, db)
+        return _attach_reviewer_info(question, db, current_user)
 
     except HTTPException:
         db.rollback()
@@ -1368,7 +1409,7 @@ async def start_review(
         logger.info(
             f"Started review for question {question_id} by {current_user.email}"
         )
-        return _attach_reviewer_info(question, db)
+        return _attach_reviewer_info(question, db, current_user)
 
     except HTTPException:
         db.rollback()
@@ -1427,7 +1468,7 @@ async def approve_question(
         )
 
         logger.info(f"Approved question {question_id} by {current_user.email}")
-        return _attach_reviewer_info(question, db)
+        return _attach_reviewer_info(question, db, current_user)
 
     except HTTPException:
         db.rollback()
@@ -1475,7 +1516,7 @@ async def reject_question(
         )
 
         logger.info(f"Rejected question {question_id} by {current_user.email}")
-        return _attach_reviewer_info(question, db)
+        return _attach_reviewer_info(question, db, current_user)
 
     except HTTPException:
         db.rollback()
@@ -1813,7 +1854,7 @@ async def create_question_version(
             http_request,
             fields=list(updates),
         )
-        return _attach_reviewer_info(question, db)
+        return _attach_reviewer_info(question, db, current_user)
     except HTTPException:
         db.rollback()
         raise
@@ -1869,7 +1910,7 @@ async def withdraw_question_version(
             question_id,
             http_request,
         )
-        return _attach_reviewer_info(question, db)
+        return _attach_reviewer_info(question, db, current_user)
     except HTTPException:
         db.rollback()
         raise
@@ -1916,7 +1957,7 @@ async def restore_question_version(
             question_id,
             http_request,
         )
-        return _attach_reviewer_info(question, db)
+        return _attach_reviewer_info(question, db, current_user)
     except HTTPException:
         db.rollback()
         raise
@@ -2018,7 +2059,7 @@ async def archive_question(
         enqueue_question_sync(question_id)  # EXAMCRAFT-16
         db.refresh(question)
         logger.info(f"Archived question {question_id} by {current_user.email}")
-        return _attach_reviewer_info(question, db)
+        return _attach_reviewer_info(question, db, current_user)
     except HTTPException:
         raise
     except Exception as e:
@@ -2061,7 +2102,7 @@ async def restore_question(
         enqueue_question_sync(question_id)  # EXAMCRAFT-16
         db.refresh(question)
         logger.info(f"Restored question {question_id} by {current_user.email}")
-        return _attach_reviewer_info(question, db)
+        return _attach_reviewer_info(question, db, current_user)
     except HTTPException:
         raise
     except Exception as e:
@@ -2308,7 +2349,7 @@ async def get_question_history(
             .all()
         )
 
-        return history
+        return _history_out(db, question, history, current_user)
 
     except HTTPException:
         raise
@@ -2329,19 +2370,24 @@ class _QuestionTagsOut(BaseModel):
 
 
 def _validate_assignable_tags(
-    db: Session, tag_ids: list[int], current_user: User, locale: str
+    db: Session,
+    tag_ids: Iterable[int],
+    current_user: User,
+    locale: str,
+    question_institution_id: Optional[int] = None,
 ) -> None:
-    """422 unless every tag is visible to the user and not archived."""
+    """422 unless every tag is visible to the user and not archived.
+
+    With ``question_institution_id``, the people of that institution must be able
+    to see the tags too. Matters for superusers, who edit questions of others.
+    """
+    tag_ids = set(tag_ids)
+    conditions = [shared_tag_condition(current_user.institution_id)]
+    if question_institution_id is not None:
+        conditions.append(shared_tag_condition(question_institution_id))
     # Personal tags are excluded: other people see the tags of a question.
-    visible = (
-        db.query(Tag)
-        .filter(
-            Tag.id.in_(tag_ids),
-            shared_tag_condition(current_user.institution_id),
-        )
-        .all()
-    )
-    if len(visible) != len(set(tag_ids)):
+    visible = db.query(Tag).filter(Tag.id.in_(tag_ids), *conditions).all()
+    if len(visible) != len(tag_ids):
         raise api_error(422, "question_review_tag_ids_invalid", locale)
     for tag in visible:
         if tag.is_archived:
@@ -2350,24 +2396,45 @@ def _validate_assignable_tags(
 
 def _assign_tags_to_question(
     db: Session,
-    question_id: int,
+    question: QuestionReview,
     tag_ids: list[int],
     current_user: User,
     locale: str = DEFAULT_LOCALE,
-) -> None:
-    """Assigns tags to a question (fully replaces existing ones).
+) -> dict[str, list[int]]:
+    """Assigns tags to a question (replaces all existing ones the user can see).
 
     Validates institution membership and archived status. Cross-tenant
     enumeration is prevented: unknown and foreign tag IDs produce the same
     422 response, without echoing the IDs back.
-    """
-    _validate_assignable_tags(db, tag_ids, current_user, locale)
 
-    db.query(QuestionTag).filter(QuestionTag.question_id == question_id).delete()
-    for tag_id in tag_ids:
-        db.add(QuestionTag(question_id=question_id, tag_id=tag_id))
+    Returns the visible tag IDs before and after, for the question history. The
+    history is shown to users, so kept tags they cannot see are not in it.
+    """
+    requested = set(tag_ids)
+    shown = visible_linked_tags(question.tags, current_user, question.institution_id)
+    shown_ids = {tag.id for tag in shown}
+    _validate_assignable_tags(
+        db, requested - shown_ids, current_user, locale, question.institution_id
+    )
+    for tag in shown:
+        if tag.id in requested and tag.is_archived:
+            raise api_error(422, "question_review_tag_archived", locale, name=tag.name)
+
+    db.query(QuestionTag).filter(
+        QuestionTag.question_id == question.id,
+        QuestionTag.tag_id.in_(shown_ids - requested),
+    ).delete(synchronize_session=False)
+    for tag_id in sorted(requested - shown_ids):
+        db.add(QuestionTag(question_id=question.id, tag_id=tag_id))
 
     db.flush()
+    return {"old": sorted(shown_ids), "new": sorted(requested)}
+
+
+def _question_tags_out(question: QuestionReview, viewer: User) -> _QuestionTagsOut:
+    return _QuestionTagsOut(
+        tags=visible_linked_tags(question.tags, viewer, question.institution_id)
+    )
 
 
 @router.post("/{question_id}/tags", response_model=_QuestionTagsOut)
@@ -2378,23 +2445,24 @@ async def set_question_tags(
     current_user: User = Depends(require_permission("edit_questions")),
     db: Session = Depends(get_db),
 ):
-    """Set tags on a question (fully replaces existing tags)."""
+    """Set tags on a question (replaces all existing tags the user can see)."""
     locale = get_request_locale(request, current_user)
     question = _get_scoped_question(db, question_id, current_user)
     if not question:
         raise api_error(404, "question_review_question_not_found", locale)
 
-    old_tag_ids = sorted(t.id for t in question.tags)
-    _assign_tags_to_question(db, question_id, body.tag_ids, current_user, locale=locale)
+    change = _assign_tags_to_question(
+        db, question, body.tag_ids, current_user, locale=locale
+    )
     versions_svc.record_metadata_change(
         db,
         question,
         current_user,
-        {"tags": {"old": old_tag_ids, "new": sorted(set(body.tag_ids))}},
+        {"tags": change},
     )
     db.commit()
     db.refresh(question)
-    return _QuestionTagsOut(tags=question.tags)
+    return _question_tags_out(question, current_user)
 
 
 @router.delete("/{question_id}/tags/{tag_id}", response_model=_QuestionTagsOut)
@@ -2411,7 +2479,10 @@ async def remove_question_tag(
     if not question:
         raise api_error(404, "question_review_question_not_found", locale)
 
-    removed = (
+    # A linked tag the user cannot see stays; the answer is the same as for one
+    # that is not linked.
+    shown = visible_linked_tags(question.tags, current_user, question.institution_id)
+    removed = tag_id in {tag.id for tag in shown} and (
         db.query(QuestionTag)
         .filter(
             QuestionTag.question_id == question_id,
@@ -2428,7 +2499,7 @@ async def remove_question_tag(
         )
     db.commit()
     db.refresh(question)
-    return _QuestionTagsOut(tags=question.tags)
+    return _question_tags_out(question, current_user)
 
 
 class QuestionCheckHint(BaseModel):

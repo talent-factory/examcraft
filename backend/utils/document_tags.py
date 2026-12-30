@@ -15,7 +15,7 @@ from models.tag import DocumentPersonalTag, DocumentTag, Tag
 from errors import api_error
 from services.document_processors.code_text import CODE_MIME_TYPES
 from services.translation_service import get_request_locale
-from utils.resource_visibility import visible_tag_condition
+from utils.resource_visibility import linked_tag_condition, visible_tag_condition
 
 # Status-group → enum-set mapping (DocumentStatus carries new + legacy values).
 STATUS_GROUPS = {
@@ -85,6 +85,12 @@ def attach_tags_to_document(
     added: List[int] = []
     for tag_id in dict.fromkeys(tag_ids):  # de-dupe, preserve order
         tag = _visible_tag_for_attach(db, tag_id, user)
+        if tag.scope == "institution" and document.institution_id not in (
+            None,
+            tag.institution_id,
+        ):
+            # Superusers only: the people of that institution could not see it.
+            raise api_error(404, "documents_tag_not_found", locale)
         if (
             tag.scope == "institution"
             and document.visibility != DocumentVisibility.INSTITUTION
@@ -173,7 +179,10 @@ def detach_tag_for_user(
 
     * ``user``-scope  → remove only the caller's own assignment.
     * ``institution``/``global``-scope (or an unknown/deleted tag) → shared
-      detach, **owner-only**. A personal tag of somebody else counts as unknown.
+      detach, **owner-only**. Whoever manages the tags of the institution
+      (``manage_settings``) may also detach those, otherwise a tag on somebody
+      else's document could never be deleted. A tag the user cannot see counts
+      as unknown.
 
     Idempotent (no error if the link is absent). Caller commits.
 
@@ -182,9 +191,12 @@ def detach_tag_for_user(
     shared removal — personal removals are private and a no-op writes no row.
     """
     # Archived tags must stay detachable, so no visible_tags_for_user() here.
-    tag = db.query(Tag).filter(Tag.id == tag_id).first()
-    is_personal = tag is not None and tag.scope == "user"
-    if is_personal and tag.created_by == user.id:
+    tag = (
+        db.query(Tag)
+        .filter(Tag.id == tag_id, linked_tag_condition(user, document.institution_id))
+        .first()
+    )
+    if tag is not None and tag.scope == "user":
         db.query(DocumentPersonalTag).filter(
             DocumentPersonalTag.document_id == document.id,
             DocumentPersonalTag.tag_id == tag_id,
@@ -194,10 +206,16 @@ def detach_tag_for_user(
         # owner only. Left in place they would block deleting the tag.
         detach_tag_from_document(db, document, tag_id)
         return None
-    if not is_owner:
+    manages_tag = (
+        tag is not None
+        and tag.scope == "institution"
+        and tag.institution_id == user.institution_id
+        and user.has_permission("manage_settings")
+    )
+    if not (is_owner or manages_tag):
         raise api_error(403, "documents_tag_owner_only", get_request_locale(user=user))
-    if is_personal:
-        return None  # somebody else's: answered like an unknown tag, link stays
+    if tag is None:
+        return None  # unknown or not visible: same answer, a link stays
     removed = detach_tag_from_document(db, document, tag_id)
     return tag_id if removed else None
 

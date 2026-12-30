@@ -17,14 +17,20 @@ import main
 from main import app
 from models.auth import ImpersonationSession, Institution, Role, User, UserStatus
 from models.document import Document, DocumentStatus, DocumentVisibility
-from models.question_review import ReviewStatus
+from models.question_review import QuestionReview, ReviewStatus
 from models.tag import DocumentPersonalTag, DocumentTag, QuestionTag, Tag
 from models.tag_merge_log import TagMergeLog
 from services import session_service
-from services.question_version_service import create_question
+from services.question_version_service import create_question, record_metadata_change
+from services.user_institution_transfer_service import TransferFlags, transfer_user
 from tasks.question_tasks import _persist_questions
 from utils.auth_utils import get_current_user
-from utils.resource_visibility import shared_tag_condition, visible_tag_condition
+from utils.resource_visibility import (
+    linked_tag_condition,
+    shared_tag_condition,
+    visible_linked_tags,
+    visible_tag_condition,
+)
 
 UNKNOWN_ID = 2_000_000_000
 
@@ -32,6 +38,7 @@ ADMIN_PERMISSIONS = [
     "manage_settings",
     "create_questions",
     "edit_questions",
+    "create_exams",
     "questions:read_all",
     "documents:read_all",
 ]
@@ -164,6 +171,7 @@ def world(db):
 @pytest.fixture()
 def client(world):
     import api.documents as documents_module
+    import api.exams as exams_module
     import api.question_review as question_review_module
     import api.rag_exams as rag_exams_module
     import api.tags as tags_module
@@ -171,6 +179,7 @@ def client(world):
     app.include_router(tags_module.router)
     app.include_router(question_review_module.router)
     app.include_router(documents_module.router)
+    app.include_router(exams_module.router)
     app.include_router(rag_exams_module.router)
 
     def override_get_db():
@@ -346,7 +355,7 @@ def test_merge_with_invisible_tag_is_not_found(world, call, who, position, kind)
 
 @pytest.mark.parametrize("position", ["source", "target"])
 def test_merge_accepts_shared_tags_only(world, call, position):
-    """Merge moves question links only, so personal tags cannot take part."""
+    """GET /tags omits personal tags, so they cannot take part."""
     personal = world.tag("mine", scope="user", owner="admin").id
     shared = world.tag("shared").id
     source, target = (personal, shared) if position == "source" else (shared, personal)
@@ -360,7 +369,108 @@ def test_merge_accepts_shared_tags_only(world, call, position):
     assert not _state(world.db, source)[1]
 
 
+def _merge(call, who, source_id, target_id):
+    return call(
+        who,
+        "POST",
+        "/api/v1/tags/merge",
+        json={"source_ids": [source_id], "target_id": target_id},
+    )
+
+
+def _linked(world, model, tag_id):
+    column = model.question_id if model is QuestionTag else model.document_id
+    return {row[0] for row in world.db.query(column).filter(model.tag_id == tag_id)}
+
+
+def test_merge_moves_questions_and_documents(world, call):
+    source, target = world.tag("source").id, world.tag("target").id
+    both, only_source = world.document().id, world.document("colleague").id
+    question = world.question().id
+    world.db.add_all(
+        [
+            DocumentTag(document_id=both, tag_id=source),
+            DocumentTag(document_id=both, tag_id=target),
+            DocumentTag(document_id=only_source, tag_id=source),
+            QuestionTag(question_id=question, tag_id=source),
+        ]
+    )
+    world.db.commit()
+
+    assert _merge(call, "admin", source, target).status_code == 200
+
+    assert _linked(world, DocumentTag, source) == set()
+    assert _linked(world, DocumentTag, target) == {both, only_source}
+    assert _linked(world, QuestionTag, source) == set()
+    assert _linked(world, QuestionTag, target) == {question}
+    log = world.db.query(TagMergeLog).filter_by(source_tag_id=source).one()
+    assert log.questions_migrated == 1
+    # Nothing is left at the archived tag, so it can be deleted.
+    assert _write(call, "admin", "delete", source).status_code == 204
+
+
+def test_merge_into_institution_tag_keeps_links_it_is_not_allowed_on(world, call):
+    source = world.tag("global", scope="global", owner=None).id
+    target = world.tag("t", owner="superuser", inst=world.foreign).id
+    moved = world.document("foreign_editor", inst=world.foreign).id
+    private = world.document("foreign_editor", inst=world.foreign)
+    private.visibility = DocumentVisibility.PRIVATE
+    private_id, elsewhere = private.id, world.document().id
+    question = world.question("foreign_editor", inst=world.foreign).id
+    question_elsewhere = world.question().id
+    world.db.add_all(
+        [DocumentTag(document_id=i, tag_id=source) for i in (moved, private_id)]
+        + [DocumentTag(document_id=elsewhere, tag_id=source)]
+        + [QuestionTag(question_id=question, tag_id=source)]
+        + [QuestionTag(question_id=question_elsewhere, tag_id=source)]
+    )
+    world.db.commit()
+
+    assert _merge(call, "superuser", source, target).status_code == 200
+
+    assert _linked(world, DocumentTag, target) == {moved}
+    assert _linked(world, DocumentTag, source) == {private_id, elsewhere}
+    assert _linked(world, QuestionTag, target) == {question}
+    assert _linked(world, QuestionTag, source) == {question_elsewhere}
+
+
 # --- Delete -----------------------------------------------------------------
+
+
+def test_list_counts_questions_and_documents(world, call):
+    tag_id = world.tag("counted").id
+    world.db.add_all(
+        [
+            DocumentTag(document_id=world.document().id, tag_id=tag_id),
+            DocumentTag(document_id=world.document("colleague").id, tag_id=tag_id),
+            QuestionTag(question_id=world.question().id, tag_id=tag_id),
+        ]
+    )
+    world.db.commit()
+
+    listed = call("owner", "GET", "/api/v1/tags").json()
+
+    (entry,) = [t for t in listed if t["id"] == tag_id]
+    assert (entry["usage_count"], entry["document_count"]) == (1, 2)
+
+
+@pytest.mark.parametrize("who", ["admin", "owner"])
+def test_links_on_content_of_another_institution_do_not_block_deleting(
+    world, call, who
+):
+    """Nobody there sees them, and nobody here could remove them."""
+    tag_id = world.tag("institution", is_archived=True).id
+    document_id = world.document("foreign_editor", inst=world.foreign).id
+    question_id = world.question("foreign_editor", inst=world.foreign).id
+    world.db.add_all(
+        [
+            DocumentTag(document_id=document_id, tag_id=tag_id),
+            QuestionTag(question_id=question_id, tag_id=tag_id),
+        ]
+    )
+    world.db.commit()
+
+    assert _write(call, who, "delete", tag_id).status_code == 204
 
 
 def test_tag_on_a_document_is_not_deleted(world, call):
@@ -389,6 +499,59 @@ def test_personal_tag_on_a_document_is_not_deleted(world, call):
 
     assert response.status_code == 422
     assert response.json()["error_code"] == "tags_still_in_use"
+
+
+def test_personal_tag_on_a_document_that_became_private_can_be_deleted(world, call):
+    """Its owner cannot open the document anymore to remove the tag there."""
+    document = world.document()
+    tag = world.tag("personal", scope="user", owner="colleague", is_archived=True)
+    user_id = world.users["colleague"].id
+    world.db.add(
+        DocumentPersonalTag(document_id=document.id, tag_id=tag.id, user_id=user_id)
+    )
+    document.visibility = DocumentVisibility.PRIVATE
+    world.db.commit()
+
+    assert _write(call, "colleague", "delete", tag.id).status_code == 204
+
+
+# --- Transfer of a person ---------------------------------------------------
+
+
+@pytest.mark.parametrize("exists", [False, True])
+def test_transfer_leaves_tags_that_colleagues_still_use(world, exists):
+    tag = world.tag("chapter")
+    tag_id, name = tag.id, tag.name
+    if exists:
+        target = world.tag("chapter", owner="foreign_admin", inst=world.foreign)
+    moved, staying = world.question().id, world.question("colleague").id
+    moved_document = world.document().id
+    staying_document = world.document("colleague").id
+    world.db.add_all(
+        [QuestionTag(question_id=i, tag_id=tag_id) for i in (moved, staying)]
+        + [
+            DocumentTag(document_id=i, tag_id=tag_id)
+            for i in (moved_document, staying_document)
+        ]
+    )
+    world.db.commit()
+
+    transfer_user(
+        world.db,
+        world.users["owner"].id,
+        world.foreign.id,
+        TransferFlags(documents=True, exams=False, questions=True, tags=True),
+        world.users["superuser"],
+    )
+    world.db.expire_all()
+
+    (new,) = world.db.query(Tag).filter_by(name=name, institution_id=world.foreign.id)
+    assert not exists or new.id == target.id
+    assert world.db.get(Tag, tag_id).institution_id == world.home.id
+    assert _linked(world, QuestionTag, tag_id) == {staying}
+    assert _linked(world, DocumentTag, tag_id) == {staying_document}
+    assert _linked(world, QuestionTag, new.id) == {moved}
+    assert _linked(world, DocumentTag, new.id) == {moved_document}
 
 
 # --- Lists ------------------------------------------------------------------
@@ -447,6 +610,201 @@ def test_question_accepts_shared_visible_tags_only(world, call, who, bulk, kind)
     assert _answer(response) == _answer(assign(UNKNOWN_ID))
     assert response.status_code == 422
     assert world.db.query(QuestionTag).filter_by(tag_id=tag_id).count() == 0
+
+
+def _question_views(call, who, question_id):
+    """Names of the tags of a question in every response that lists them."""
+    detail = call(who, "GET", f"/api/v1/questions/{question_id}/review").json()
+    queue = call(who, "GET", "/api/v1/questions/review").json()["questions"]
+    listed = next(q for q in queue if q["id"] == question_id)
+    assert detail["tags"] == listed["tags"]
+    return {t["id"] for t in detail["tags"]}
+
+
+@pytest.fixture()
+def question_with_hidden_tag(world):
+    """A question of ``home`` that carries a tag of ``foreign``."""
+    question_id = world.question().id
+    ids = SimpleNamespace(
+        question=question_id,
+        hidden=world.tag("hidden", owner="foreign_admin", inst=world.foreign).id,
+        shown=world.tag("shown").id,
+        other=world.tag("other").id,
+    )
+    world.db.add_all(
+        [
+            QuestionTag(question_id=question_id, tag_id=ids.hidden),
+            QuestionTag(question_id=question_id, tag_id=ids.shown),
+        ]
+    )
+    world.db.commit()
+    ids.links = lambda: {
+        row.tag_id
+        for row in world.db.query(QuestionTag).filter_by(question_id=question_id)
+    }
+    return ids
+
+
+@pytest.mark.parametrize("who", ["owner", "admin"])
+def test_question_does_not_show_a_hidden_tag(
+    world, call, question_with_hidden_tag, who
+):
+    ids = question_with_hidden_tag
+
+    def found(tag_id):
+        path = f"/api/v1/questions/review?tag_ids={tag_id}"
+        return [q["id"] for q in call(who, "GET", path).json()["questions"]]
+
+    assert _question_views(call, who, ids.question) == {ids.shown}
+    assert found(ids.shown) == [ids.question]
+    assert found(ids.hidden) == []
+
+
+def test_question_pool_does_not_show_a_hidden_tag(world, call):
+    question = create_question(
+        world.db,
+        content={
+            "question_text": "Testfrage?",
+            "question_type": "open_ended",
+            "difficulty": "medium",
+            "topic": "Test",
+            "language": "de",
+        },
+        review_status=ReviewStatus.APPROVED.value,
+        institution_id=world.home.id,
+        created_by=world.users["owner"].id,
+    )
+    world.db.commit()
+    question_id = question.id
+    hidden = world.tag("hidden", owner="foreign_admin", inst=world.foreign).id
+    shown = world.tag("shown").id
+    world.db.add_all(
+        [QuestionTag(question_id=question_id, tag_id=t) for t in (hidden, shown)]
+    )
+    world.db.commit()
+
+    def pool(query=""):
+        path = f"/api/v1/exams/approved-questions{query}"
+        return call("admin", "GET", path).json()["questions"]
+
+    (entry,) = [q for q in pool() if q["id"] == question_id]
+    assert [t["id"] for t in entry["tags"]] == [shown]
+    assert [q["id"] for q in pool(f"?tag_ids={shown}")] == [question_id]
+    assert pool(f"?tag_ids={hidden}") == []
+
+
+def test_changing_question_tags_keeps_the_hidden_one(
+    world, call, question_with_hidden_tag
+):
+    ids = question_with_hidden_tag
+    base = f"/api/v1/questions/{ids.question}"
+
+    response = call("owner", "POST", f"{base}/tags", json={"tag_ids": [ids.other]})
+    assert [t["id"] for t in response.json()["tags"]] == [ids.other]
+    assert ids.links() == {ids.hidden, ids.other}
+
+    response = call("owner", "DELETE", f"{base}/tags/{ids.hidden}")
+    unknown = call("owner", "DELETE", f"{base}/tags/{UNKNOWN_ID}")
+    assert (response.status_code, response.json()) == (200, unknown.json())
+    assert ids.links() == {ids.hidden, ids.other}
+
+    def bulk(tag_id):
+        result = call(
+            "owner",
+            "POST",
+            "/api/v1/questions/bulk/tags",
+            json={"ids": [ids.question], "remove_tag_ids": [tag_id]},
+        )
+        return result.status_code, result.json()
+
+    assert bulk(ids.hidden) == bulk(UNKNOWN_ID)
+    assert ids.links() == {ids.hidden, ids.other}
+
+    # Naming the hidden tag is answered like naming an unknown one.
+    def assign(tag_id):
+        return _answer(
+            call("owner", "POST", f"{base}/tags", json={"tag_ids": [tag_id]})
+        )
+
+    assert assign(ids.hidden) == assign(UNKNOWN_ID)
+    assert assign(ids.hidden)[0] == 422
+
+    history = call("owner", "GET", f"{base}/review").json()["history"]
+    changes = [h["changed_fields"]["tags"] for h in history if h["changed_fields"]]
+    assert changes == [{"old": [ids.shown], "new": [ids.other]}]
+
+
+def test_history_does_not_show_ids_of_hidden_tags(
+    world, call, question_with_hidden_tag
+):
+    """Older entries contain every tag ID, whoever reads them."""
+    ids = question_with_hidden_tag
+    question = world.db.get(QuestionReview, ids.question)
+    stored = {"old": [ids.hidden, ids.shown], "new": [ids.hidden]}
+    record_metadata_change(
+        world.db, question, world.users["owner"], {"tags": stored, "bulk": True}
+    )
+    world.db.commit()
+
+    base = f"/api/v1/questions/{ids.question}"
+    detail = call("owner", "GET", f"{base}/review").json()["history"]
+    history = call("owner", "GET", f"{base}/history").json()
+
+    assert detail == history
+    (entry,) = [h for h in history if h["changed_fields"]]
+    assert entry["changed_fields"] == {
+        "tags": {"old": [ids.shown], "new": []},
+        "bulk": True,
+    }
+
+
+def test_usage_count_is_the_same_everywhere(world, call):
+    """A link on content of another institution does not count."""
+    tag_id = world.tag("counted").id
+    question_id = world.question().id
+    elsewhere = world.question("foreign_editor", inst=world.foreign).id
+    world.db.add_all(
+        [QuestionTag(question_id=i, tag_id=tag_id) for i in (question_id, elsewhere)]
+    )
+    world.db.commit()
+
+    listed = call("owner", "GET", "/api/v1/tags").json()
+    detail = call("owner", "GET", f"/api/v1/questions/{question_id}/review").json()
+
+    assert [t["usage_count"] for t in listed if t["id"] == tag_id] == [1]
+    assert [t["usage_count"] for t in detail["tags"]] == [1]
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+def test_superuser_and_tags_on_a_question_of_another_institution(world, call, bulk):
+    question_id = world.question().id
+    theirs = world.tag("theirs").id
+    own = world.tag("own", owner="superuser", inst=world.foreign).id
+    shared = world.tag("global", scope="global", owner=None).id
+    world.db.add(QuestionTag(question_id=question_id, tag_id=theirs))
+    world.db.commit()
+
+    assert _question_views(call, "superuser", question_id) == {theirs}
+
+    def assign(tag_id):
+        if bulk:
+            path = "/api/v1/questions/bulk/tags"
+            body = {"ids": [question_id], "add_tag_ids": [tag_id]}
+        else:
+            path = f"/api/v1/questions/{question_id}/tags"
+            body = {"tag_ids": [theirs, tag_id]}
+        return call("superuser", "POST", path, json=body)
+
+    # Their own tag would be invisible to the people of the question.
+    rejected = assign(own)
+    if bulk:
+        (blocked,) = rejected.json()["blocked"]
+        assert blocked["error_code"] == "question_review_tag_ids_invalid"
+    else:
+        assert rejected.status_code == 422
+    assert _linked(world, QuestionTag, own) == set()
+    assert assign(shared).status_code == 200
+    assert _question_views(call, "superuser", question_id) == {theirs, shared}
 
 
 # --- Question generation ----------------------------------------------------
@@ -654,6 +1012,80 @@ def test_shared_link_to_personal_tag_is_shown_to_its_owner_only(world, call):
     assert found("colleague") == []
 
 
+def test_document_does_not_show_a_hidden_tag(world, call):
+    document_id = world.document().id
+    hidden = world.tag("hidden", owner="foreign_admin", inst=world.foreign).id
+    shown = world.tag("shown").id
+    world.db.add_all(
+        [DocumentTag(document_id=document_id, tag_id=t) for t in (hidden, shown)]
+    )
+    world.db.commit()
+
+    def tags(who):
+        one = call(who, "GET", f"/api/v1/documents/{document_id}").json()
+        many = call(who, "GET", "/api/v1/documents/").json()["documents"]
+        listed = next(d for d in many if d["id"] == document_id)
+        assert one["tags"] == listed["tags"]
+        return {t["id"] for t in one["tags"]}
+
+    def found(who, tag_id):
+        path = f"/api/v1/documents/?tag_ids={tag_id}"
+        return [d["id"] for d in call(who, "GET", path).json()["documents"]]
+
+    for who in ("owner", "admin"):
+        assert tags(who) == {shown}
+        assert (found(who, shown), found(who, hidden)) == ([document_id], [])
+
+    path = f"/api/v1/documents/{document_id}/tags"
+    assert call("owner", "DELETE", f"{path}/{hidden}").status_code == 204
+    assert _linked(world, DocumentTag, hidden) == {document_id}
+
+
+def test_superuser_cannot_tag_a_document_of_another_institution_with_own_tag(
+    world, call
+):
+    document_id = world.document().id
+    own = world.tag("own", owner="superuser", inst=world.foreign).id
+    shared = world.tag("global", scope="global", owner=None).id
+
+    def attach(tag_id):
+        return call(
+            "superuser",
+            "POST",
+            f"/api/v1/documents/{document_id}/tags",
+            json={"tag_ids": [tag_id]},
+        )
+
+    assert _answer(attach(own)) == _answer(attach(UNKNOWN_ID))
+    assert _linked(world, DocumentTag, own) == set()
+    assert attach(shared).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("who", "kind", "status"),
+    [
+        ("admin", "institution", 204),
+        ("admin", "global", 403),
+        ("colleague", "institution", 403),
+        ("foreign_admin", "institution", 404),
+    ],
+)
+def test_who_may_detach_shared_tags_from_documents_of_others(
+    world, call, who, kind, status
+):
+    document_id = world.document().id
+    tag_id = world.tag("t", scope=kind, is_archived=True).id
+    world.db.add(DocumentTag(document_id=document_id, tag_id=tag_id))
+    world.db.commit()
+
+    path = f"/api/v1/documents/{document_id}/tags/{tag_id}"
+    assert call(who, "DELETE", path).status_code == status
+    left = set() if status == 204 else {document_id}
+    assert _linked(world, DocumentTag, tag_id) == left
+    if status == 204:
+        assert _write(call, who, "delete", tag_id).status_code == 204
+
+
 # --- Impersonation ----------------------------------------------------------
 
 
@@ -721,3 +1153,33 @@ def test_visibility_rule(world):
         "foreign",
         "global",
     }
+
+
+@pytest.mark.parametrize("who", ["owner", "colleague", "admin", "superuser"])
+@pytest.mark.parametrize("content", ["home", "foreign", None])
+def test_linked_tag_rule_is_the_same_in_sql_and_python(world, who, content):
+    keys = {
+        world.tag("own", scope="user").id: "own",
+        world.tag("orphan", scope="user", owner=None).id: "orphan",
+        world.tag("home").id: "home",
+        world.tag("foreign", owner="foreign_admin", inst=world.foreign).id: "foreign",
+        world.tag("global", scope="global", owner=None).id: "global",
+    }
+    user = world.users[who]
+    institution_id = getattr(world, content).id if content else None
+    query = world.db.query(Tag).filter(Tag.id.in_(keys))
+
+    in_sql = {
+        keys[t.id] for t in query.filter(linked_tag_condition(user, institution_id))
+    }
+    in_python = {
+        keys[t.id] for t in visible_linked_tags(query.all(), user, institution_id)
+    }
+
+    expected = {
+        "owner": {"own", "home", "global"},
+        "colleague": {"home", "global"},
+        "admin": {"home", "global"},
+        "superuser": {"foreign", "global"} | ({"home"} if content == "home" else set()),
+    }[who]
+    assert in_sql == in_python == expected
