@@ -955,23 +955,37 @@ def install_error_envelope_handlers(sub_app: FastAPI) -> None:
 async def app_unhandled_exception_handler(request: Request, exc: Exception):
     """Last resort: an uncaught exception must not leak a stack trace.
 
-    The explicit ``logger.exception`` call below is the actual reporting path
+    The explicit ``logger.error`` call below is the actual reporting path
     (TF-865): ``config/observability.py``'s ``SpeculaLogHandler`` forwards
     ERROR+ records to Specula regardless of whatever OTel's
     ``FastAPIInstrumentor`` (``instrument_app()``) does with this exception at
     the span level -- registering this handler does not cost reporting. It
     also keeps the trace in the container logs, which is where it is looked
     for locally.
+
+    The tagged record reaches Telegram. For a failed LLM call it names only the
+    cause, and the trace, which quotes the provider's error, goes into a second,
+    untagged record (EXAMCRAFT-428). An outage that
+    the LLM transport has already reported is logged only.
     """
-    logger.exception(
-        "Unhandled exception on %s %s",
+    from services.llm_alerts import claim_alert, describe_exception
+
+    extra = {
+        "specula_signal_type": "unhandled_exception",
+        "specula_origin": "backend",
+    }
+    llm_error = describe_exception(exc)
+    if llm_error:
+        logger.error("Trace of the following LLM error", exc_info=exc)
+        if not await asyncio.to_thread(claim_alert, "unhandled", exc):
+            del extra["specula_signal_type"]
+    logger.error(
+        "Unhandled exception on %s %s%s",
         request.method,
         request.url.path,
-        exc_info=exc,
-        extra={
-            "specula_signal_type": "unhandled_exception",
-            "specula_origin": "backend",
-        },
+        f": {llm_error}" if llm_error else "",
+        exc_info=None if llm_error else exc,
+        extra=extra,
     )
     return JSONResponse(
         {

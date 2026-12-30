@@ -3552,6 +3552,7 @@
     "bulk_tags_empty": "Specify at least one tag to add or remove",
     "bulk_tags_no_change": "No change: the tags are already set this way",
     "bulk_tags_overlap": "A tag cannot be added and removed at the same time",
+    "chat_ai_unavailable": "The AI is currently unavailable. Please try again later.",
     "chat_create_session_failed": "Failed to create the conversation",
     "chat_delete_session_failed": "Failed to delete the conversation",
     "chat_documents_not_found": "These documents were not found: {{document_ids}}",

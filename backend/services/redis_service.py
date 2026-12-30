@@ -41,6 +41,7 @@ REDIS_DB_RATELIMIT = REDIS_DB_SESSIONS  # was DB 2 pre-TF-816
 REDIS_DB_MCP_OAUTH = REDIS_DB_SESSIONS  # was DB 3 pre-TF-816 (TF-726)
 REDIS_DB_OPS_ALERTS = REDIS_DB_SESSIONS  # was DB 3/4 pre-TF-815-follow-up
 REDIS_DB_ACTIVITY = REDIS_DB_SESSIONS  # TF-833, shares DB 0 from day one
+REDIS_DB_LLM_ALERTS = REDIS_DB_SESSIONS  # EXAMCRAFT-428, prefix ``llm_alert:*``
 
 
 class RedisService:
@@ -52,6 +53,7 @@ class RedisService:
     _mcp_oauth_client: Optional[redis.Redis] = None
     _ops_alert_client: Optional[redis.Redis] = None
     _activity_client: Optional[redis.Redis] = None
+    _llm_alert_client: Optional[redis.Redis] = None
 
     @classmethod
     def get_session_client(cls) -> redis.Redis:
@@ -154,6 +156,25 @@ class RedisService:
         return cls._activity_client
 
     @classmethod
+    def get_llm_alert_client(cls) -> redis.Redis:
+        """Get Redis client for the cooldown of LLM outage alerts (EXAMCRAFT-428).
+
+        Used while a failed LLM call is on its way back to the caller, hence
+        the short timeouts: ``services/llm_alerts.py`` has a local fallback.
+        Shares physical DB 0 (TF-816), isolated by key prefix ``llm_alert:*``.
+        """
+        if cls._llm_alert_client is None:
+            cls._llm_alert_client = redis.from_url(
+                REDIS_URL,
+                db=REDIS_DB_LLM_ALERTS,
+                decode_responses=True,
+                socket_connect_timeout=1,
+                socket_timeout=1,
+            )
+            logger.info("Redis LLM alert client initialized")
+        return cls._llm_alert_client
+
+    @classmethod
     def close_all(cls):
         """Close all Redis connections"""
         if cls._session_client:
@@ -174,6 +195,9 @@ class RedisService:
         if cls._activity_client:
             cls._activity_client.close()
             cls._activity_client = None
+        if cls._llm_alert_client:
+            cls._llm_alert_client.close()
+            cls._llm_alert_client = None
         logger.info("All Redis clients closed")
 
 
