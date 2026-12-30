@@ -4453,6 +4453,8 @@
       "security": "Sécurité et fiabilité"
     },
     "entries": {
+      "v1_25_3_mcp_consent": "Connexion de Claude : lorsque vous connectez Claude à ExamCraft, une page de consentement s'affiche désormais avant l'authentification. Elle indique le nom et l'adresse cible du client, et vous autorisez ou refusez l'accès. Veuillez rétablir une fois les connexions existantes.",
+      "v1_25_3_uploads": "Téléversements : les documents jusqu'à 50 Mo et les archives de portfolio plus volumineuses peuvent de nouveau être téléversés. Si un document ou une photo de profil est trop volumineux, la taille autorisée s'affiche avant le téléversement.",
       "v1_25_2_stability": "Corrections mineures et améliorations de la stabilité.",
       "v1_25_1_admin_panel": "Panneau d'administration : les personnes autorisées à gérer les paramètres sans avoir le rôle Admin peuvent désormais ouvrir le panneau d'administration et y régler les délais de conservation. Pour ces personnes, le lien dans les e-mails sur la conservation mène directement à cette page. Seules les sections pour lesquelles vous disposez des droits sont visibles.",
       "v1_25_1_org_units": "Unités organisationnelles : les personnes qui gèrent les unités organisationnelles dans le panneau d'administration peuvent désormais aussi y renommer et déplacer les unités qui accordent un rôle. Seuls les administrateurs peuvent toujours accorder un rôle.",

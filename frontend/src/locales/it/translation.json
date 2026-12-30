@@ -4453,6 +4453,8 @@
       "security": "Sicurezza e affidabilità"
     },
     "entries": {
+      "v1_25_3_mcp_consent": "Collegamento di Claude: quando collegate Claude a ExamCraft, prima dell'accesso compare ora una pagina di consenso. Mostra il nome e l'indirizzo di destinazione del client e potete consentire o rifiutare l'accesso. Le connessioni esistenti vanno ristabilite una volta.",
+      "v1_25_3_uploads": "Caricamenti: è di nuovo possibile caricare documenti fino a 50 MB e archivi di portfolio più grandi. Se un documento o un'immagine del profilo è troppo grande, la dimensione consentita viene indicata prima del caricamento.",
       "v1_25_2_stability": "Piccole correzioni e miglioramenti della stabilità.",
       "v1_25_1_admin_panel": "Pannello di amministrazione: chi può gestire le impostazioni ma non ha il ruolo Admin può ora aprire il pannello di amministrazione e impostarvi i periodi di conservazione. Per queste persone il link nelle e-mail sulla conservazione porta direttamente a questa pagina. Sono visibili solo le aree per cui si dispone dei diritti.",
       "v1_25_1_org_units": "Unità organizzative: chi gestisce le unità organizzative nel pannello di amministrazione può ora rinominare e spostare anche le unità che concedono un ruolo. Solo gli amministratori possono continuare a concedere un ruolo.",
