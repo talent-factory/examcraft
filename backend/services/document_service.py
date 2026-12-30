@@ -11,7 +11,9 @@ import aiofiles
 import magic
 from typing import List, Optional, Dict, Any
 from fastapi import UploadFile, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
+from errors import api_error
 from models.document import Document, DocumentStatus
 from services.docling_service import DoclingService, ProcessedDocument
 from services.document_processors.code_text import (
@@ -27,6 +29,7 @@ from services.document_errors import (
 )
 from services.vector_service_factory import get_vector_service
 from services.storage_service import storage_service
+from services.translation_service import DEFAULT_LOCALE
 from datetime import datetime
 import logging
 
@@ -65,6 +68,9 @@ class DocumentService:
         user_id: Optional[int] = None,
         db: Optional[Session] = None,
         managed_by: Optional[str] = None,
+        *,
+        locale: str = DEFAULT_LOCALE,
+        offload_storage: bool = True,
     ) -> Document:
         """
         Upload and store document
@@ -80,6 +86,12 @@ class DocumentService:
         Returns:
             Document: Created Document object
 
+        ``offload_storage``: write to S3 in the threadpool, so that the event
+        loop of the API goes on answering (EXAMCRAFT-433). Celery tasks pass
+        False: ``SoftTimeLimitExceeded`` is raised in the main thread, and while
+        that waits for a pool thread it would skip this method's cleanup and
+        the error handling of the task.
+
         Raises:
             HTTPException: On validation errors
         """
@@ -88,7 +100,7 @@ class DocumentService:
 
         try:
             # 1. File Validation
-            await self._validate_file(file)
+            await self._validate_file(file, locale)
 
             # 2. Generate unique filename
             file_extension = self._get_file_extension(file.filename)
@@ -97,6 +109,8 @@ class DocumentService:
             # 3. Read file content
             content = await file.read()
             await file.seek(0)
+            # Not every caller states ``file.size``
+            self._check_file_size(len(content), locale)
 
             # 4. Detect MIME type from content
             actual_mime_type = self._detect_mime_type_from_bytes(content, file.filename)
@@ -104,11 +118,15 @@ class DocumentService:
             if self.use_s3:
                 # S3 Storage: Upload to S3
                 object_key = f"uploads/{unique_filename}"
-                storage_service.upload_file(
-                    file_data=content,
-                    object_key=object_key,
-                    content_type=actual_mime_type,
-                )
+                upload_args = {
+                    "file_data": content,
+                    "object_key": object_key,
+                    "content_type": actual_mime_type,
+                }
+                if offload_storage:
+                    await run_in_threadpool(storage_service.upload_file, **upload_args)
+                else:
+                    storage_service.upload_file(**upload_args)
                 # Store S3 object key as file_path
                 file_path = object_key
                 logger.info(f"File uploaded to S3: {object_key}")
@@ -139,38 +157,53 @@ class DocumentService:
             logger.info(f"Document uploaded successfully: {document.id}")
             return document
 
+        except HTTPException:
+            # Rejected by the checks above, before anything was stored
+            raise
         except Exception as e:
             logger.error(f"Document upload failed: {str(e)}")
             # Cleanup on failure
             if self.use_s3 and object_key:
                 try:
-                    storage_service.delete_file(object_key)
+                    if offload_storage:
+                        await run_in_threadpool(storage_service.delete_file, object_key)
+                    else:
+                        storage_service.delete_file(object_key)
                 except Exception:
-                    pass
+                    logger.exception("Could not remove stored file: %s", object_key)
             elif file_path and os.path.exists(file_path):
                 os.remove(file_path)
-            raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
+            raise api_error(500, "documents_upload_failed", locale) from e
 
-    async def _validate_file(self, file: UploadFile) -> None:
+    def _check_file_size(self, size: int, locale: str) -> None:
+        if size > self.max_file_size:
+            raise api_error(
+                413,
+                "documents_file_too_large",
+                locale,
+                max_mb=self.max_file_size // (1024 * 1024),
+            )
+
+    async def _validate_file(
+        self, file: UploadFile, locale: str = DEFAULT_LOCALE
+    ) -> None:
         """Validate the uploaded file"""
 
         # Check file size
-        if file.size and file.size > self.max_file_size:
-            raise HTTPException(
-                status_code=413,
-                detail=f"File too large. Maximum size: {self.max_file_size // (1024 * 1024)}MB",
-            )
+        if file.size:
+            self._check_file_size(file.size, locale)
 
         # Check filename
         if not file.filename:
-            raise HTTPException(status_code=400, detail="No filename provided")
+            raise api_error(400, "documents_filename_missing", locale)
 
         # Check file extension
         if not self._is_supported_format(file.filename):
-            supported_exts = list(self.supported_formats.values())
-            raise HTTPException(
-                status_code=400,
-                detail=f"Unsupported file format. Supported: {', '.join(supported_exts)}",
+            raise api_error(
+                400,
+                "documents_format_unsupported",
+                locale,
+                formats=", ".join(self.supported_formats.values()),
             )
 
         # Check content type if provided
@@ -214,18 +247,12 @@ class DocumentService:
 
     async def _save_file_to_disk(self, file: UploadFile, file_path: str) -> None:
         """Save file to disk"""
-        try:
-            async with aiofiles.open(file_path, "wb") as f:
-                content = await file.read()
-                await f.write(content)
+        async with aiofiles.open(file_path, "wb") as f:
+            content = await file.read()
+            await f.write(content)
 
-            # Reset file pointer for potential further processing
-            await file.seek(0)
-
-        except Exception as e:
-            raise HTTPException(
-                status_code=500, detail=f"Failed to save file: {str(e)}"
-            )
+        # Reset file pointer for potential further processing
+        await file.seek(0)
 
     def _detect_mime_type(self, file_path: str) -> str:
         """Detect the MIME type of the stored file"""

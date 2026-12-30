@@ -81,6 +81,8 @@ export const DOCUMENT_ERROR_CODES = [
   'documents_file_not_found_disk',
   'documents_file_not_found_storage',
   'documents_file_too_large',
+  'documents_filename_missing',
+  'documents_format_unsupported',
   'documents_git_busy',
   'documents_git_clone_failed',
   'documents_git_host_not_allowed',

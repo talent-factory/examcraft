@@ -3596,6 +3596,8 @@
     "documents_git_timeout": "Loading the repository took too long (limit: {{seconds}} s).",
     "documents_git_clone_failed": "The repository could not be loaded. Please try again later.",
     "documents_git_unavailable": "Git import is not available on this server.",
+    "documents_filename_missing": "The file has no name.",
+    "documents_format_unsupported": "Unsupported file format. Allowed formats: {{formats}}.",
     "documents_git_busy": "Git import is busy right now. Please try again in a moment.",
     "documents_git_import_interrupted": "The import was interrupted (timeout). Files already imported are kept.",
     "documents_git_queue_unavailable": "The import could not be started because the background service is unreachable.",
