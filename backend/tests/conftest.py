@@ -59,6 +59,12 @@ from database import Base, _normalize_db_url, get_db
 from main import app
 from models.exam import ExamQuestion
 
+# The app start registers ``api.v1.help`` and its siblings in ``sys.modules``
+# without importing their package. ``import api.v1.help as x`` then fails, unless
+# another test file in the same process imported ``api.v1`` first
+# (EXAMCRAFT-443: which files share a process depends on how CI splits them).
+import api.v1  # noqa: E402,F401
+
 # Ensure all models are registered with Base before create_all() is called.
 # Models that use lazy imports in services/api must be explicitly imported here.
 import models.auth  # noqa: F401

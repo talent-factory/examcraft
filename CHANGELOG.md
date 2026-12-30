@@ -44,6 +44,9 @@ and this project adheres to
 - **Import und manuelle Bewertung (EXAMCRAFT-439):** Eine manuelle Bewertung, die während
   eines laufenden Imports gespeichert wird, bleibt erhalten. Der Import sperrt die Abgaben
   erst nach den Modellaufrufen, nicht mehr währenddessen.
+- **Fragen anlegen (EXAMCRAFT-427):** Für alle API-Endpunkte zum Anlegen von Fragen
+  gelten einheitlich die Berechtigung `create_questions` und das Monatskontingent der
+  Institution.
 
 ## [1.25.3] - 2026-12-30
 
