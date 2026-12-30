@@ -3,6 +3,7 @@ Rate Limiting Middleware für ExamCraft AI
 IP-based und User-based Rate Limiting mit Redis
 """
 
+import anyio
 from fastapi import Request, HTTPException, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -44,6 +45,11 @@ MCP_OAUTH_FINISH_PER_MINUTE = 120
 MCP_OAUTH_FINISH_PER_HOUR = 600
 
 
+# Threads for the rate limit check. It has its own share, so that a hanging Redis
+# does not take the threads that endpoints and other code run in.
+_RATE_LIMIT_THREADS = 40
+
+
 def _limit_key(address: str) -> str:
     """One IPv6 connection usually gets a whole /64 and can change its address
     within it at will, so the network counts, not the single address."""
@@ -78,6 +84,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.requests_per_hour = requests_per_hour
         self.enabled = enabled
         self.redis_client = RedisService.get_ratelimit_client()
+        self._thread_limiter = anyio.CapacityLimiter(_RATE_LIMIT_THREADS)
         if proxy_secret_missing():
             logger.warning(
                 "%s is not set: the IP rate limit counts by X-Forwarded-For, which "
@@ -136,8 +143,14 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             address = self._get_client_ip(request)
             limit_type, namespace = "ip", "ratelimit"
             limits = (self.requests_per_minute, self.requests_per_hour)
-        is_limited, retry_after, is_first = self._check_rate_limit(
-            namespace, address, *limits
+        # The Redis client blocks, so it must stay off the event loop: a slow Redis
+        # would otherwise hold up every request of the process (EXAMCRAFT-438).
+        is_limited, retry_after, is_first = await anyio.to_thread.run_sync(
+            self._check_rate_limit,
+            namespace,
+            address,
+            *limits,
+            limiter=self._thread_limiter,
         )
 
         if is_limited:

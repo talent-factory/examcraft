@@ -134,7 +134,7 @@ Worker-DB. Query-Strings der URL bleiben erhalten.
   derselben Worker-ID überschrieben, oder von Hand löschen
   (`DROP DATABASE examcraft_test_gw0;`).
 - Redis ist geteilt, und `RedisService` legt die DB-Indizes fest. Damit
-  Schlüssel wie `user_sessions:{user_id}` nicht kollidieren, startet die
+  Schlüssel wie `help_message_rate:{user_id}` nicht kollidieren, startet die
   `users.id`-Sequenz jedes Workers in einem eigenen Bereich
   (`gw0` ab 1, `gw1` ab 1'000'001, …).
 - Ohne `-n` bleiben alle Namen unverändert.

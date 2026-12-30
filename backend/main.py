@@ -1069,7 +1069,7 @@ def require_health_token(
 async def api_health_check():
     """Detailed health check endpoint for production monitoring"""
     from services.vector_service_factory import vector_service
-    import redis
+    from services.redis_service import RedisService
     from database import engine
 
     health_status = {
@@ -1093,9 +1093,8 @@ async def api_health_check():
 
     # Check Redis
     try:
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379")
-        r = redis.from_url(redis_url)
-        r.ping()
+        # The client of the rate limit, with its timeout, off the event loop.
+        await asyncio.to_thread(RedisService.get_ratelimit_client().ping)
         health_status["services"]["redis"] = "connected"
     except Exception as e:
         logger.error(f"Redis health check failed: {e}")
