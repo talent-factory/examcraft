@@ -17,8 +17,8 @@
  * have been a regression, not a translation: the four-eyes message, the
  * owner-only message and the quota message would all have collapsed into one.
  *
- * FRONTEND-ONLY FALLBACKS — two codes below have no backend counterpart, and a
- * third was one until TF-773 PR 2b:
+ * FRONTEND-ONLY CODES — three codes below have no backend counterpart, and a
+ * fourth was one until TF-773 PR 2b:
  *
  *   documents_reindex_failed          POST /api/v1/search/reindex/{id} lives in
  *                                     the premium vector-search router. Since
@@ -56,6 +56,9 @@
  *                                     needs a backend-side fix, not a
  *                                     frontend one.
  *
+ *   documents_file_too_large        EXAMCRAFT-429: `DocumentService` checks the
+ *                                     size before the upload starts.
+ *
  * They exist so a network failure or a bodyless 500 still produces a sentence
  * about the operation the user actually attempted. If the backend later grows
  * real codes for the remaining two, replace them here and drop the locale
@@ -77,6 +80,7 @@ export const DOCUMENT_ERROR_CODES = [
   'documents_download_storage_failed',
   'documents_file_not_found_disk',
   'documents_file_not_found_storage',
+  'documents_file_too_large',
   'documents_git_busy',
   'documents_git_clone_failed',
   'documents_git_host_not_allowed',

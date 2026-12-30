@@ -86,3 +86,21 @@ def test_nested_locations_keep_the_proxy_headers():
         assert re.search(r"proxy_pass\s+\$backend;", body)
         backend = r'set\s+\$backend\s+"([^"]+)";'
         assert re.findall(backend, body) == re.findall(backend, own)
+
+
+@pytest.mark.parametrize(
+    "source,constant,backend_limit",
+    [
+        (
+            "services/DocumentService.ts",
+            "DOCUMENT_MAX_FILE_MB",
+            document_service.max_file_size,
+        ),
+        ("services/AuthService.ts", "AVATAR_MAX_FILE_MB", AVATAR_MAX_UPLOAD_BYTES),
+    ],
+)
+def test_browser_check_uses_the_backend_limit(source, constant, backend_limit):
+    text = (FRONTEND / "src" / source).read_text(encoding="utf-8")
+    match = re.search(rf"\b{constant} = (\d+);", text)
+    assert match, f"{constant} not found in {source}"
+    assert int(match.group(1)) * MB == backend_limit

@@ -31,6 +31,7 @@ import { STUDENT_CLASSES_ERROR_CODES } from './codes/studentClasses';
 import { STUDENTS_ERROR_CODES } from './codes/students';
 import { SUBMISSIONS_ERROR_CODES } from './codes/submissions';
 import { TAGS_ERROR_CODES } from './codes/tags';
+import { UPLOAD_ERROR_CODES } from './codes/upload';
 import { VECTOR_SEARCH_ERROR_CODES } from './codes/vectorSearch';
 import { VISIBILITY_ERROR_CODES } from './codes/visibility';
 import { WIZARD_ERROR_CODES } from './codes/wizard';
@@ -93,6 +94,7 @@ export const APP_ERROR_CODES = [
   ...STUDENTS_ERROR_CODES,
   ...SUBMISSIONS_ERROR_CODES,
   ...TAGS_ERROR_CODES,
+  ...UPLOAD_ERROR_CODES,
   ...VECTOR_SEARCH_ERROR_CODES,
   ...VISIBILITY_ERROR_CODES,
   ...WIZARD_ERROR_CODES,

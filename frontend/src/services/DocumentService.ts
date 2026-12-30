@@ -15,6 +15,9 @@ import { AppError, AppErrorCode, ErrorParams, appErrorFromResponse } from '../er
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
+/** Backend limit (`max_file_size` in document_service.py), compared in test_ex429_nginx_upload_limits.py. */
+export const DOCUMENT_MAX_FILE_MB = 50;
+
 /**
  * Error thrown by document fetches that need to react to HTTP status
  * (per-status messaging, auth-redirect, retry decisions). Carries the
@@ -119,6 +122,14 @@ export class DocumentService {
     visibility: DocumentVisibility = DocumentVisibility.PRIVATE,
     orgUnitId?: number | null,
   ): Promise<DocumentUploadResponse> {
+    // Checked here, not only by the server: when nginx rejects a large body early,
+    // the browser may report a network error instead of the 413.
+    if (file.size > DOCUMENT_MAX_FILE_MB * 1024 * 1024) {
+      throw new AppError('documents_file_too_large', undefined, undefined, {
+        max_mb: DOCUMENT_MAX_FILE_MB,
+      });
+    }
+
     const formData = new FormData();
     formData.append('file', file);
     formData.append('visibility', visibility);

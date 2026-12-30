@@ -40,7 +40,7 @@ export function appErrorFromApiError(err: unknown, fallbackCode: AppErrorCode): 
   }
 
   return new AppError(
-    selectCode({ error_code: api.errorCode }, fallbackCode),
+    selectCode({ error_code: api.errorCode }, fallbackCode, api.status),
     api.message,
     // `httpClient` uses status 0 for a network failure; there is no HTTP status
     // to report, and 0 would read as one. `apiErrorShape` identifies its input
@@ -67,5 +67,5 @@ interface ApiErrorShape {
  */
 function apiErrorShape(err: unknown): ApiErrorShape | null {
   if (!(err instanceof Error) || err.name !== 'ApiError') return null;
-  return err as unknown as ApiErrorShape;
+  return err;
 }

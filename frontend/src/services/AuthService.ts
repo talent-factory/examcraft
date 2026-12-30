@@ -8,9 +8,12 @@
  */
 
 import { UpdateProfileRequest, UserResponse } from '../types/auth';
-import { appErrorFromResponse } from '../errors';
+import { AppError, appErrorFromResponse } from '../errors';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
+
+/** Backend limit (`AVATAR_MAX_UPLOAD_BYTES`), compared in test_ex429_nginx_upload_limits.py. */
+export const AVATAR_MAX_FILE_MB = 2;
 
 class AuthService {
   /**
@@ -85,6 +88,13 @@ class AuthService {
    * Upload a profile picture (replaces the IdP picture)
    */
   async uploadAvatar(file: File): Promise<UserResponse> {
+    // Checked before the upload, see DocumentService.uploadDocument.
+    if (file.size > AVATAR_MAX_FILE_MB * 1024 * 1024) {
+      throw new AppError('auth_avatar_too_large', undefined, undefined, {
+        max_mb: AVATAR_MAX_FILE_MB,
+      });
+    }
+
     const body = new FormData();
     body.append('file', file);
     const response = await fetch(`${API_BASE_URL}/api/auth/me/avatar`, {

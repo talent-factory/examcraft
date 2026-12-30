@@ -50,7 +50,7 @@ export async function appErrorFromResponse(
   const body = await readJsonBody(response);
 
   return new AppError(
-    selectCode(body, fallbackCode),
+    selectCode(body, fallbackCode, response.status),
     readDetail(body),
     response.status,
     readParams(body.error_params),

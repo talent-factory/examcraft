@@ -48,7 +48,7 @@ export function appErrorFromAxios(err: unknown, fallbackCode: AppErrorCode): App
       : {};
 
   return new AppError(
-    selectCode(body, fallbackCode),
+    selectCode(body, fallbackCode, response.status),
     readDetail(body),
     typeof response.status === 'number' ? response.status : undefined,
     readParams(body.error_params),

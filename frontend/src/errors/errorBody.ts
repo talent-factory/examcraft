@@ -30,9 +30,19 @@ export interface ErrorBody {
  * Registered means listed in `APP_ERROR_CODES`. An unrecognised code is logged
  * and dropped rather than asserted into an `AppErrorCode`, because a code with
  * no translation renders as the raw key `errors.foo_bar` on screen.
+ *
+ * A 413 without a registered code comes from nginx, not from the API, and gets
+ * its own code: "too large" tells the user what to do, the caller's "upload
+ * failed" does not (EXAMCRAFT-429).
  */
-export function selectCode(body: ErrorBody, fallbackCode: AppErrorCode): AppErrorCode {
+export function selectCode(
+  body: ErrorBody,
+  fallbackCode: AppErrorCode,
+  status?: unknown,
+): AppErrorCode {
   if (isAppErrorCode(body.error_code)) return body.error_code;
+
+  const fallback = status === 413 ? 'upload_too_large' : fallbackCode;
 
   if (body.error_code != null) {
     // Not console.error: an unrecognised code is a survivable mismatch (the
@@ -43,10 +53,10 @@ export function selectCode(body: ErrorBody, fallbackCode: AppErrorCode): AppErro
       '[i18n] Unknown error_code from backend, using fallback:',
       body.error_code,
       '->',
-      fallbackCode,
+      fallback,
     );
   }
-  return fallbackCode;
+  return fallback;
 }
 
 /**
