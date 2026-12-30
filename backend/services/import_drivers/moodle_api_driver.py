@@ -45,6 +45,11 @@ from services.import_drivers.payloads import (
     ImportRowError,
     StudentRef,
 )
+from services.moodle_http import (
+    MoodleUrlNotAllowed,
+    moodle_client,
+    moodle_endpoint,
+)
 from utils.secret_encryption import SecretEncryptionError, decrypt_secret
 
 
@@ -257,10 +262,15 @@ class MoodleApiDriver(BaseImportDriver):
         string. Moodle accepts both, but the body keeps the token out of
         any reverse-proxy / Moodle access logs.
         """
-        client = httpx.Client(timeout=self.DEFAULT_TIMEOUT_SECONDS)
-        client.examcraft_endpoint = (  # type: ignore[attr-defined]
-            base_url.rstrip("/") + "/webservice/rest/server.php"
-        )
+        try:
+            endpoint = moodle_endpoint(base_url)
+        except MoodleUrlNotAllowed as exc:
+            raise ImportDriverError(
+                "submissions_import_moodle_url_not_allowed",
+                f"Moodle-Adresse nicht erlaubt: {exc}",
+            ) from exc
+        client = moodle_client(self.DEFAULT_TIMEOUT_SECONDS)
+        client.examcraft_endpoint = endpoint  # type: ignore[attr-defined]
         client.examcraft_token = token  # type: ignore[attr-defined]
         return client
 

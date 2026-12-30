@@ -46,6 +46,7 @@ from models.auth import User
 from models.exam import Exam
 from models.submission import MoodleConnection
 from errors import api_error
+from services.moodle_http import MoodleUrlNotAllowed, moodle_endpoint, post_moodle_async
 from services.translation_service import DEFAULT_LOCALE, get_request_locale
 from utils.auth_utils import require_permission
 from utils.exam_visibility import assert_exam_visible_for
@@ -176,17 +177,22 @@ async def _verify_moodle_quiz(
     operator hears about a wrong quiz id immediately rather than after
     the next failed import.
     """
-    endpoint = base_url.rstrip("/") + "/webservice/rest/server.php"
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            response = await client.post(
-                endpoint,
-                data={
-                    "wstoken": token,
-                    "moodlewsrestformat": "json",
-                    "wsfunction": "mod_quiz_get_quizzes_by_courses",
-                },
-            )
+        endpoint = moodle_endpoint(base_url)
+    except MoodleUrlNotAllowed as exc:
+        logger.warning("Moodle-Adresse nicht erlaubt: %s", exc)
+        # Retrying does not help here: the stored address has to be changed.
+        raise api_error(502, "moodle_connections_url_not_allowed", locale) from exc
+    try:
+        response = await post_moodle_async(
+            endpoint,
+            {
+                "wstoken": token,
+                "moodlewsrestformat": "json",
+                "wsfunction": "mod_quiz_get_quizzes_by_courses",
+            },
+            timeout=15.0,
+        )
     except httpx.HTTPError as exc:
         # The transport error names the internal endpoint host — log it,
         # send the generic sentence (TF-773: no raw exception text on screen).

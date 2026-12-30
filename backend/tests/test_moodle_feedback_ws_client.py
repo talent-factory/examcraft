@@ -77,8 +77,10 @@ def test_call_moodle_raises_on_exception_envelope(monkeypatch):
             return _Resp()
 
     monkeypatch.setattr(ws_client.httpx, "Client", _Client)
-    with pytest.raises(ws_client.MoodleWsError):
+    with pytest.raises(ws_client.MoodleWsError) as info:
         ws_client.call_moodle("https://m", "tok", "core_x", {})
+    # Users can read this message; the text from Moodle goes to the log.
+    assert str(info.value) == "Moodle hat die Anfrage abgelehnt (core_x)"
 
 
 def test_call_moodle_wraps_non_2xx_as_ws_error(monkeypatch):

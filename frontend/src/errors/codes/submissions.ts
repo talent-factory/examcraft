@@ -154,6 +154,7 @@ export const SUBMISSIONS_ERROR_CODES = [
   'submissions_import_moodle_server_error',
   'submissions_import_moodle_unexpected_response',
   'submissions_import_moodle_unreachable',
+  'submissions_import_moodle_url_not_allowed',
   'submissions_import_no_attempts',
   'submissions_import_preview_failed',
   'submissions_import_question_mapping_failed',

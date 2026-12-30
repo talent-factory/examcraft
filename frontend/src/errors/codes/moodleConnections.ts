@@ -9,6 +9,9 @@
  *   moodle_connections_no_fields                400, update with an empty body
  *   moodle_connections_not_found                404, get / update / delete / test
  *   moodle_connections_token_decryption_failed  500, list / get / update / test
+ *   moodle_connections_token_required_for_new_url  400, update
+ *   moodle_connections_url_not_allowed          400, create / update;
+ *                                               502, moodle_roundtrip.py
  *
  * The first two are the sentences TF-772 PR 7 recorded as lost («Es existiert
  * bereits eine Moodle-Verbindung für diese Institution.», «Mindestens ein Feld
@@ -35,4 +38,6 @@ export const MOODLE_CONNECTIONS_ERROR_CODES = [
   'moodle_connections_save_failed',
   'moodle_connections_test_failed',
   'moodle_connections_token_decryption_failed',
+  'moodle_connections_token_required_for_new_url',
+  'moodle_connections_url_not_allowed',
 ] as const;

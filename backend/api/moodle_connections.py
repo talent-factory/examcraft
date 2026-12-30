@@ -31,6 +31,12 @@ from database import get_db
 from models.auth import User
 from models.submission import MoodleConnection
 from errors import api_error
+from services.moodle_http import (
+    MoodleUrlNotAllowed,
+    check_moodle_url_async,
+    moodle_endpoint,
+    post_moodle_async,
+)
 from services.translation_service import DEFAULT_LOCALE, get_request_locale, t
 from utils.auth_utils import require_permission
 from utils.secret_encryption import (
@@ -143,6 +149,18 @@ def _decrypt_or_500(connection: MoodleConnection, locale: str = DEFAULT_LOCALE) 
         ) from exc
 
 
+async def _checked_base_url(base_url: HttpUrl, locale: str) -> str:
+    """Return the address as stored. 400 if it does not meet the address rules."""
+    value = str(base_url).rstrip("/")
+    try:
+        await check_moodle_url_async(value)
+    except MoodleUrlNotAllowed as exc:
+        # One answer for every reason; the log names it.
+        logger.warning("Moodle address not accepted: %s", exc)
+        raise api_error(400, "moodle_connections_url_not_allowed", locale) from exc
+    return value
+
+
 def _load_for_user(
     *, db: Session, user: User, connection_id: int, locale: str = DEFAULT_LOCALE
 ) -> MoodleConnection:
@@ -195,10 +213,11 @@ async def create_connection(
 ) -> MoodleConnectionOut:
     """Create a connection. 409 if one already exists."""
     locale = get_request_locale(http_request, current_user)
+    base_url = await _checked_base_url(body.base_url, locale)
     encrypted = encrypt_secret(body.token)
     connection = MoodleConnection(
         institution_id=current_user.institution_id,
-        base_url=str(body.base_url).rstrip("/"),
+        base_url=base_url,
         token_encrypted=encrypted,
     )
     db.add(connection)
@@ -234,7 +253,10 @@ async def update_connection(
     current_user: User = Depends(require_permission("moodle:configure")),
     db: Session = Depends(get_db),
 ) -> MoodleConnectionOut:
-    """Change the token / base URL. At least one field must be set."""
+    """Change the token / base URL. At least one field must be set.
+
+    A changed base URL needs a new token.
+    """
     locale = get_request_locale(http_request, current_user)
     if body.base_url is None and body.token is None:
         raise api_error(400, "moodle_connections_no_fields", locale)
@@ -242,8 +264,16 @@ async def update_connection(
     connection = _load_for_user(
         db=db, user=current_user, connection_id=connection_id, locale=locale
     )
-    if body.base_url is not None:
-        connection.base_url = str(body.base_url).rstrip("/")
+    if (
+        body.base_url is not None
+        and str(body.base_url).rstrip("/") != connection.base_url
+    ):
+        # The stored token belongs to the stored address.
+        if body.token is None:
+            raise api_error(
+                400, "moodle_connections_token_required_for_new_url", locale
+            )
+        connection.base_url = await _checked_base_url(body.base_url, locale)
     if body.token is not None:
         connection.token_encrypted = encrypt_secret(body.token)
     db.commit()
@@ -299,17 +329,27 @@ async def test_connection(
     # so the form can render the structured banner.
     token = _decrypt_or_500(connection, locale)
 
-    endpoint = connection.base_url.rstrip("/") + "/webservice/rest/server.php"
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(
-                endpoint,
-                data={
-                    "wstoken": token,
-                    "moodlewsrestformat": "json",
-                    "wsfunction": "core_webservice_get_site_info",
-                },
-            )
+        endpoint = moodle_endpoint(connection.base_url)
+    except MoodleUrlNotAllowed as exc:
+        logger.warning(
+            "Moodle connection test: address not allowed (connection_id=%s): %s",
+            connection.id,
+            exc,
+        )
+        return MoodleConnectionTestOut(
+            ok=False, error=t("moodle_connections_url_not_allowed", locale)
+        )
+    try:
+        response = await post_moodle_async(
+            endpoint,
+            {
+                "wstoken": token,
+                "moodlewsrestformat": "json",
+                "wsfunction": "core_webservice_get_site_info",
+            },
+            timeout=10.0,
+        )
     except httpx.HTTPError as exc:
         # The transport error can name the configured endpoint host — log it,
         # send the generic sentence (mirrors the moodle_roundtrip.py fix).

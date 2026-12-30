@@ -322,6 +322,20 @@ def test_defekte_token_verschluesselung_hat_eigenen_code(test_db: Session) -> No
     assert excinfo.value.params == {}
 
 
+def test_nicht_erlaubte_moodle_adresse_hat_eigenen_code(test_db: Session) -> None:
+    inst = _api_institution(test_db, slug=f"codes-url-{_next_slug()}")
+    exam, _eq1, _eq2 = _setup_exam_with_two_questions(test_db, inst.id)
+    connection = _setup_connection(test_db, inst.id)
+    connection.base_url = "http://moodle.example.org"
+    test_db.commit()
+
+    with pytest.raises(ImportDriverError) as excinfo:
+        _parse_quiz(exam, test_db)
+
+    assert excinfo.value.code == "submissions_import_moodle_url_not_allowed"
+    assert excinfo.value.params == {}
+
+
 # ---------------------------------------------------------------------------
 # The API endpoints, not just the driver
 #
@@ -1542,6 +1556,9 @@ _EIGENE_TESTS = {
     ),
     "submissions_import_moodle_connection_missing": (
         "test_fehlende_verbindung_loggt_interna"
+    ),
+    "submissions_import_moodle_url_not_allowed": (
+        "test_nicht_erlaubte_moodle_adresse_hat_eigenen_code"
     ),
 }
 
