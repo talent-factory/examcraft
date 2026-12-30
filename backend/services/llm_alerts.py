@@ -74,6 +74,7 @@ _FAILURE_WINDOW_SECONDS = 1800
 _DEFAULT_COOLDOWN_SECONDS = 1800
 
 _KEY_PREFIX = "llm_alert:"
+_LLM_CALL_FAILED = "LLM-Aufruf fehlgeschlagen"
 
 # Fallback while Redis is down: key -> (count, expiry on the monotonic clock).
 _local_state: dict[str, tuple[int, float]] = {}
@@ -169,15 +170,35 @@ def _forget_failures() -> None:
         pass  # Redis is down: the local counters above are the ones in use.
 
 
-def claim_alert(name: str) -> bool:
-    """Whether another alert about an LLM error may go out: once per cooldown.
+def _outage_was_reported() -> bool:
+    """Whether the transport has alerted about failed calls in this cooldown."""
+    service = observability.current_service_name()
+    keys = [
+        f"{_KEY_PREFIX}cooldown:{service}:{cause}"
+        for cause in LlmFailureCause
+        if cause is not LlmFailureCause.FALLBACK  # those calls succeeded
+    ]
+    try:
+        return _redis().exists(*keys) > 0
+    except RedisError:
+        now = time.monotonic()
+        with _local_lock:
+            return any(_local_state.get(key, (0, 0.0))[1] > now for key in keys)
 
-    For failed tasks and unhandled exceptions. During an outage each of them
-    would otherwise send its own message next to the bundled one.
+
+def claim_alert(name: str, llm_error: str) -> bool:
+    """Whether a failed task or unhandled exception may send its own alert.
+
+    ``llm_error`` is the text of ``describe_exception``. Not if the transport has
+    already reported the outage: one failed call must give one message. An error
+    the transport does not report (e.g. 422) alerts once per cooldown.
     """
     service = observability.current_service_name()
     try:
-        return _count(f"cooldown:{service}:{name}", _cooldown_seconds()) == 1
+        if _LLM_CALL_FAILED in llm_error and _outage_was_reported():
+            return False
+        key = f"cooldown:{service}:{name}:{llm_error}"
+        return _count(key, _cooldown_seconds()) == 1
     except Exception:
         logger.error("LLM alert cooldown could not be checked", exc_info=True)
         return True
@@ -348,7 +369,7 @@ def describe_exception(exc: BaseException | None) -> str | None:
             what = (
                 "Fehler nach einem fehlgeschlagenen LLM-Aufruf"
                 if only_context
-                else "LLM-Aufruf fehlgeschlagen"
+                else _LLM_CALL_FAILED
             )
             return f"{type(exc).__name__}: {what} ({reason})"
         seen.add(id(current))

@@ -70,6 +70,9 @@ class _FakeRedis:
     def execute(self):
         return self.results
 
+    def exists(self, *keys):
+        return sum(key in self.values for key in keys)
+
     def delete(self, *keys):
         for key in keys:
             self.values.pop(key, None)
@@ -468,7 +471,18 @@ def _tagged(records):
     return [r.specula_signal_type for r in records if hasattr(r, "specula_signal_type")]
 
 
-def test_failing_task_alerts_once_per_cooldown(alerts, gateway, task_log):
+@pytest.mark.parametrize("redis_down", [False, True])
+@pytest.mark.parametrize(
+    "answer, transport, task_failure",
+    [
+        (httpx.Response(400, json=LIMIT_BODY), 1, 0),
+        # Not an outage for the transport: the failed task itself alerts.
+        (httpx.Response(422, json=_error(SECRET)), 0, 1),
+    ],
+)
+def test_failing_task_gives_one_alert_per_cooldown(
+    alerts, gateway, task_log, monkeypatch, answer, transport, task_failure, redis_down
+):
     """Through Celery's own tracer, which replaces unpicklable exceptions."""
     from celery_app import celery_app
 
@@ -476,14 +490,19 @@ def test_failing_task_alerts_once_per_cooldown(alerts, gateway, task_log):
     def task():
         _embed()
 
-    gateway(lambda request: httpx.Response(400, json=LIMIT_BODY))
+    def down():
+        raise RedisConnectionError("down")
+
+    if redis_down:
+        monkeypatch.setattr(llm_alerts, "_redis", down)
+    gateway(lambda request: httpx.Response(answer.status_code, content=answer.content))
     try:
         for _ in range(3):
             assert task.apply().failed()
     finally:
         celery_app.tasks.pop("tests.llm_outage", None)
-    assert _tagged(alerts) == ["operational_alert"]
-    assert _tagged(task_log) == ["celery_task_failure"]
+    assert _tagged(alerts) == ["operational_alert"] * transport
+    assert _tagged(task_log) == ["celery_task_failure"] * task_failure
     failures = [r for r in task_log if "Celery task failed" in r.getMessage()]
     assert len(failures) == 3
     for record in failures:

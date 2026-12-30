@@ -965,7 +965,8 @@ async def app_unhandled_exception_handler(request: Request, exc: Exception):
 
     The tagged record reaches Telegram. For a failed LLM call it names only the
     cause, and the trace, which quotes the provider's error, goes into a second,
-    untagged record (EXAMCRAFT-428). Repeats alert once per cooldown.
+    untagged record (EXAMCRAFT-428). An outage that
+    the LLM transport has already reported is logged only.
     """
     from services.llm_alerts import claim_alert, describe_exception
 
@@ -976,7 +977,7 @@ async def app_unhandled_exception_handler(request: Request, exc: Exception):
     llm_error = describe_exception(exc)
     if llm_error:
         logger.error("Trace of the following LLM error", exc_info=exc)
-        if not claim_alert(f"unhandled:{llm_error}"):
+        if not await asyncio.to_thread(claim_alert, "unhandled", llm_error):
             del extra["specula_signal_type"]
     logger.error(
         "Unhandled exception on %s %s%s",
