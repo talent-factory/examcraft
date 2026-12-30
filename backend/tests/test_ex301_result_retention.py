@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.testclient import TestClient
@@ -634,8 +634,11 @@ def test_shortening_needs_confirmation_and_starts_after_the_grace_period(test_db
 
     preview = client.post(f"{URL}/preview", json=_body(90, 100)).json()
     assert preview == {"shortens": True, "answers_due": 0, "results_due": 1}
+    rollbacks = []
+    event.listen(test_db, "after_soft_rollback", lambda *_: rollbacks.append(1))
     refused = client.put(URL, json=_body(90, 100))
     assert refused.status_code == 409
+    assert rollbacks  # releases the lock on the institution
     assert refused.json()["error_code"] == "result_retention_confirmation_required"
     test_db.expire_all()
     assert test_db.get(Institution, r.inst.id).answer_retention_days is None

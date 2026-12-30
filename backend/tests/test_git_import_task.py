@@ -75,7 +75,7 @@ class _FakeDocService:
     def _is_supported_format(self, filename):
         return filename.lower().endswith((".md", ".txt", ".pdf"))
 
-    async def upload_document(self, file, user_id, db, managed_by=None):
+    async def upload_document(self, file, user_id, db, managed_by=None, **_):
         data = await file.read()
         doc = Document(
             filename=f"stored-{file.filename}",

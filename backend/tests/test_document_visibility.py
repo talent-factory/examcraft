@@ -639,7 +639,7 @@ def test_upload_institution_without_institution_returns_400(test_db):
 def test_upload_persists_chosen_visibility(vis_data, test_db, mocker):
     created = {}
 
-    async def fake_upload(file, user_id, db):
+    async def fake_upload(file, user_id, db, **_):
         doc = Document(
             filename="up.pdf",
             original_filename="up.pdf",

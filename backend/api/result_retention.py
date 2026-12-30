@@ -228,10 +228,13 @@ def update_result_retention(
 ) -> RetentionOut:
     """Change the periods. A shortening postpones deletion by 30 days."""
     locale = get_request_locale(request, current_user)
-    institution = _load_institution(db, current_user, institution_id, locale, lock=True)
     periods = _periods(body, locale)
+    institution = _load_institution(db, current_user, institution_id, locale, lock=True)
     before = effective_periods(institution)
     if periods.shortens(before) and not body.confirm_shortening:
+        # Not left to the ``get_db`` cleanup, which needs the event loop: an
+        # ``async`` handler waiting there for this row would block it for good.
+        db.rollback()
         raise api_error(409, "result_retention_confirmation_required", locale)
 
     now = datetime.now(timezone.utc)
@@ -258,6 +261,7 @@ def update_result_retention(
     )
     if entry is None:
         logger.error("Retention change refused: audit entry could not be written")
+        db.rollback()
         raise api_error(503, "result_retention_save_failed", locale)
     db.refresh(institution)
     upcoming = _upcoming(db, current_user, institution, now)

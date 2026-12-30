@@ -92,7 +92,7 @@ class TestDocumentService:
             await document_service._validate_file(large_file)
 
         assert exc_info.value.status_code == 413
-        assert "File too large" in str(exc_info.value.detail)
+        assert exc_info.value.error_code == "documents_file_too_large"
 
     @pytest.mark.asyncio
     async def test_validate_file_no_filename(self, document_service):
@@ -105,7 +105,7 @@ class TestDocumentService:
             await document_service._validate_file(no_name_file)
 
         assert exc_info.value.status_code == 400
-        assert "No filename provided" in str(exc_info.value.detail)
+        assert exc_info.value.error_code == "documents_filename_missing"
 
     @pytest.mark.asyncio
     async def test_validate_file_unsupported_format(self, document_service):
@@ -119,7 +119,7 @@ class TestDocumentService:
             await document_service._validate_file(unsupported_file)
 
         assert exc_info.value.status_code == 400
-        assert "Unsupported file format" in str(exc_info.value.detail)
+        assert exc_info.value.error_code == "documents_format_unsupported"
 
     @pytest.mark.asyncio
     async def test_save_file_to_disk(
