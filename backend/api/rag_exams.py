@@ -324,13 +324,13 @@ async def generate_rag_exam(
 
         if request.tag_ids:
             from models.tag import Tag as TagModel
+            from utils.resource_visibility import shared_tag_condition
 
             visible = (
                 db.query(TagModel)
                 .filter(
                     TagModel.id.in_(request.tag_ids),
-                    (TagModel.institution_id == current_user.institution_id)
-                    | (TagModel.scope == "global"),
+                    shared_tag_condition(current_user.institution_id),
                 )
                 .all()
             )

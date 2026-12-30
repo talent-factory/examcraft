@@ -16,6 +16,16 @@ and this project adheres to
   nichts. Den Schlüssel zuerst bei API und Celery setzen, danach bei Qdrant
   (`QDRANT__SERVICE__API_KEY`).
 
+### Fixed
+
+- **Sichtbarkeit von Tags (EXAMCRAFT-425):** Für alle Endpunkte gilt dieselbe Regel:
+  Sichtbar sind die eigenen persönlichen Tags, die Tags der eigenen Institution und die
+  globalen Tags. Andere Tags werden wie nicht vorhandene beantwortet (404 statt 403).
+- **Persönliche Tags bearbeiten (EXAMCRAFT-425):** Umbenennen, Archivieren und
+  Wiederherstellen eigener persönlicher Tags antwortet nicht mehr mit einem Fehler.
+- **Tags löschen (EXAMCRAFT-425):** Ein Tag, das noch einem Dokument zugeordnet ist,
+  lässt sich nicht mehr löschen. Bisher zählten nur die Zuordnungen zu Fragen.
+
 ## [1.25.2] - 2026-12-30
 
 Dieses Release enthält keine Migration.

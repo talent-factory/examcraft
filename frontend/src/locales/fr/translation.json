@@ -4076,7 +4076,7 @@
     "tags_not_found": "Tag introuvable.",
     "tags_rename_failed": "Échec du renommage.",
     "tags_restore_failed": "Échec de la restauration.",
-    "tags_still_in_use": "Le tag est encore utilisé par des questions.",
+    "tags_still_in_use": "Le tag est encore utilisé par des questions ou des documents.",
     "upload_too_large": "L'envoi est trop volumineux et a été refusé par le serveur. Envoie un fichier plus petit ou moins de fichiers à la fois.",
     "validation_error": "La requête n'est pas valide. Vérifie tes saisies.",
     "vector_search_document_not_processed": "Le document doit être traité avant de pouvoir être réindexé.",

@@ -2,13 +2,11 @@
 
 Document tagging reuses the existing ``tags`` table but adds a ``user`` scope
 (owner-only) on top of the question-tag system's ``institution``/``global``
-scopes. Kept separate from ``api/tags.py`` so the question-tag endpoints stay
-untouched (decision §10.1).
+scopes. Which tags a user can see is defined in ``utils/resource_visibility.py``.
 """
 
 from typing import List, Optional
 
-from sqlalchemy import and_, or_
 from sqlalchemy.orm import Query, Session
 
 from models.auth import User
@@ -17,6 +15,10 @@ from models.tag import DocumentPersonalTag, DocumentTag, Tag
 from errors import api_error
 from services.document_processors.code_text import CODE_MIME_TYPES
 from services.translation_service import get_request_locale
+from utils.resource_visibility import (
+    own_personal_tag_condition,
+    visible_tag_condition,
+)
 
 # Status-group → enum-set mapping (DocumentStatus carries new + legacy values).
 STATUS_GROUPS = {
@@ -54,11 +56,7 @@ def visible_tags_for_user(db: Session, user: User) -> Query:
     return db.query(Tag).filter(
         Tag.is_archived.is_(False),
         Tag.kind == "content",
-        or_(
-            and_(Tag.scope == "user", Tag.created_by == user.id),
-            and_(Tag.scope == "institution", Tag.institution_id == user.institution_id),
-            Tag.scope == "global",
-        ),
+        visible_tag_condition(user),
     )
 
 
@@ -178,7 +176,7 @@ def detach_tag_for_user(
 
     * ``user``-scope  → remove only the caller's personal assignment.
     * ``institution``/``global``-scope (or an unknown/deleted tag) → shared
-      detach, **owner-only**.
+      detach, **owner-only**. A personal tag of somebody else counts as unknown.
 
     Idempotent (no error if the link is absent). Caller commits.
 
@@ -186,8 +184,14 @@ def detach_tag_for_user(
     ``None`` (personal removal, or a no-op). The caller audits only an effective
     shared removal — personal removals are private and a no-op writes no row.
     """
-    tag = db.query(Tag).filter(Tag.id == tag_id).first()
-    if tag is not None and tag.scope == "user":
+    # Archived tags must stay detachable, so no visible_tags_for_user() here.
+    is_own_personal = (
+        db.query(Tag.id)
+        .filter(Tag.id == tag_id, own_personal_tag_condition(user))
+        .first()
+        is not None
+    )
+    if is_own_personal:
         db.query(DocumentPersonalTag).filter(
             DocumentPersonalTag.document_id == document.id,
             DocumentPersonalTag.tag_id == tag_id,

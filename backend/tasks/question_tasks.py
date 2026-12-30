@@ -582,6 +582,7 @@ def _persist_questions(
 
         if tag_ids:
             from models.tag import QuestionTag, Tag
+            from utils.resource_visibility import shared_tag_condition
 
             # Defense in depth: API endpoint validates tag_ids, but the task may
             # also be triggered via replayed jobs or future callers. Re-validate
@@ -593,7 +594,7 @@ def _persist_questions(
                 .filter(
                     Tag.id.in_(tag_ids),
                     Tag.is_archived.is_(False),
-                    (Tag.institution_id == institution_id) | (Tag.scope == "global"),
+                    shared_tag_condition(institution_id),
                 )
                 .all()
             )

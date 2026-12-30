@@ -268,7 +268,7 @@
     "tags_name_exists_on_rename": "Un tag portant ce nom existe déjà.",
     "tags_prompt_delete_not_allowed": "Les tags de prompt ne peuvent pas être supprimés via ce point de terminaison.",
     "tags_delete_archived_only": "Seuls les tags archivés peuvent être supprimés.",
-    "tags_still_in_use": "Le tag est encore utilisé par des questions.",
+    "tags_still_in_use": "Le tag est encore utilisé par des questions ou des documents.",
     "tags_merge_target_in_sources": "Le tag cible ne doit pas figurer parmi les tags source.",
     "tags_prompt_merge_not_allowed": "Les tags de prompt ne peuvent pas être fusionnés via ce point de terminaison. Gère les tags de prompt dans l'éditeur de prompts.",
     "auth_token_user_not_found": "Jeton invalide : l'utilisateur n'existe plus",

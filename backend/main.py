@@ -1280,6 +1280,7 @@ async def generate_questions_endpoint(
     from models.question_review import ReviewStatus
     from models.tag import Tag, QuestionTag as _QuestionTag
     from services.question_version_service import create_question
+    from utils.resource_visibility import shared_tag_condition
 
     claude_service = get_claude_service()
     try:
@@ -1320,8 +1321,7 @@ async def generate_questions_endpoint(
             .filter(
                 Tag.id.in_(request.tag_ids),
                 Tag.is_archived == False,  # noqa: E712
-                (Tag.institution_id == current_user.institution_id)
-                | (Tag.scope == "global"),
+                shared_tag_condition(current_user.institution_id),
             )
             .all()
         )

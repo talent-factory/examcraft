@@ -5,20 +5,28 @@ from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import get_db
 from errors import api_error
 from models.auth import User
-from models.tag import Tag, QuestionTag, TagKind
+from models.tag import (
+    DocumentPersonalTag,
+    DocumentTag,
+    QuestionTag,
+    Tag,
+    TagKind,
+)
 from models.tag_merge_log import TagMergeLog
 from services.translation_service import DEFAULT_LOCALE, get_request_locale
 from utils.auth_utils import get_current_active_user, require_permission
+from utils.resource_visibility import shared_tag_condition, visible_tag_condition
 
 logger = logging.getLogger(__name__)
 
+# Scopes this API can create. Personal tags are created via the documents API.
 TagScope = Literal["global", "institution"]
 # TF-397: tag namespace. 'content' tags classify questions/documents, 'prompt'
 # tags classify prompt templates. Default stays 'content' everywhere so
@@ -36,7 +44,7 @@ class TagOut(BaseModel):
     id: int
     name: str
     institution_id: Optional[int] = None
-    scope: TagScope
+    scope: Literal["global", "institution", "user"]
     kind: TagKind = "content"
     usage_count: int
     is_archived: bool
@@ -65,26 +73,24 @@ class MergeRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _visible_tags_query(db: Session, current_user: User):
-    """Returns the query for visible tags (own institution + global)."""
-    return db.query(Tag).filter(
-        (Tag.institution_id == current_user.institution_id) | (Tag.scope == "global")
-    )
-
-
 def _get_tag_for_write(
     tag_id: int, current_user: User, db: Session, locale: str = DEFAULT_LOCALE
 ) -> Tag:
-    """Returns the tag if it belongs to the user's institution (or global + superuser).
+    """Return a visible tag the user may change.
+
+    A tag the user cannot see is answered like a missing one (404). 403 is
+    reserved for tags that are visible, but not editable for this user.
 
     ``locale`` is passed in rather than resolved here: this helper has no
     Request of its own, and every caller already resolved one (TF-773).
     """
-    tag = db.query(Tag).filter(Tag.id == tag_id).first()
+    tag = (
+        db.query(Tag)
+        .filter(Tag.id == tag_id, visible_tag_condition(current_user))
+        .first()
+    )
     if not tag:
         raise api_error(404, "tags_not_found", locale)
-    if tag.scope == "institution" and tag.institution_id != current_user.institution_id:
-        raise api_error(403, "tags_access_denied", locale)
     if tag.scope == "global" and not current_user.is_superuser:
         # TF-397: a prompt-kind global tag may be managed by its creator,
         # mirroring the relaxed create rule (prompt editors don't need
@@ -112,7 +118,9 @@ async def list_tags(
     tagging and the tag management list stay unchanged. `kind=prompt` returns
     the prompt template tags for the prompt editor.
     """
-    q = _visible_tags_query(db, current_user).filter(Tag.kind == kind)
+    q = db.query(Tag).filter(
+        shared_tag_condition(current_user.institution_id), Tag.kind == kind
+    )
     if not include_archived:
         q = q.filter(Tag.is_archived == False)  # noqa: E712
     tags = q.order_by(func.lower(Tag.name)).all()
@@ -230,18 +238,17 @@ async def rename_tag(
     # TF-397: uniqueness is per (scope, kind, lower(name)), so the duplicate
     # pre-check must also scope by kind — otherwise renaming a 'prompt' tag to a
     # name only held by a 'content' tag (or vice versa) raises a false 409.
-    duplicate = (
-        db.query(Tag)
-        .filter(
-            func.lower(Tag.name) == new_name_lower,
-            Tag.id != tag_id,
-            Tag.scope == tag.scope,
-            Tag.institution_id == tag.institution_id,
-            Tag.kind == tag.kind,
-        )
-        .first()
+    duplicates = db.query(Tag).filter(
+        func.lower(Tag.name) == new_name_lower,
+        Tag.id != tag_id,
+        Tag.scope == tag.scope,
+        Tag.institution_id == tag.institution_id,
+        Tag.kind == tag.kind,
     )
-    if duplicate:
+    if tag.scope == "user":
+        # Personal tag names are unique per owner (ux_tags_user_name).
+        duplicates = duplicates.filter(Tag.created_by == tag.created_by)
+    if duplicates.first():
         raise api_error(409, "tags_name_exists_on_rename", locale)
 
     tag.name = new_name
@@ -305,7 +312,8 @@ async def delete_tag(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ) -> None:
-    """Permanently delete a tag. Only archived tags with usage_count == 0.
+    """Permanently delete a tag. Only archived tags without any assignment to
+    questions or documents.
     Admin may delete all such tags; others only their own.
     """
     locale = get_request_locale(request, current_user)
@@ -324,12 +332,12 @@ async def delete_tag(
     if not tag.is_archived:
         raise api_error(422, "tags_delete_archived_only", locale)
 
-    live_count = (
-        db.query(func.count(QuestionTag.question_id))
-        .filter(QuestionTag.tag_id == tag_id)
-        .scalar()
+    # The foreign keys cascade, so deleting would silently drop these links.
+    in_use = any(
+        db.query(select(link).where(link.tag_id == tag_id).exists()).scalar()
+        for link in (QuestionTag, DocumentTag, DocumentPersonalTag)
     )
-    if live_count > 0:
+    if in_use:
         raise api_error(422, "tags_still_in_use", locale)
 
     db.delete(tag)
@@ -351,6 +359,8 @@ async def merge_tags(
     - Source tags are archived
     - All question assignments are migrated to the target tag
     - A TagMergeLog entry is created per source tag
+    - Shared tags only: a merge moves question links, which personal tags never
+      have, so these are answered like missing ones (GET /tags omits them too)
     """
     locale = get_request_locale(request, current_user)
     if body.target_id in body.source_ids:
@@ -364,6 +374,9 @@ async def merge_tags(
     sources = [
         _get_tag_for_write(sid, current_user, db, locale) for sid in body.source_ids
     ]
+
+    if any(t.scope == "user" for t in (target, *sources)):
+        raise api_error(404, "tags_not_found", locale)
 
     # TF-397: this endpoint only reassigns QuestionTag links — it has no knowledge
     # of the premium prompt_tags join. Merging a 'prompt'-kind tag would archive

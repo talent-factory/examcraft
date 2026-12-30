@@ -49,6 +49,7 @@ from services.question_check_service import check_question
 from services.org_unit_service import get_user_accessible_org_unit_ids
 from services.translation_service import DEFAULT_LOCALE, get_request_locale, t
 from utils.auth_utils import get_current_active_user, require_permission
+from utils.resource_visibility import shared_tag_condition
 from utils.tenant_utils import TenantFilter, get_tenant_context
 import logging
 from errors import api_error
@@ -2331,13 +2332,12 @@ def _validate_assignable_tags(
     db: Session, tag_ids: list[int], current_user: User, locale: str
 ) -> None:
     """422 unless every tag is visible to the user and not archived."""
-    # Visible to this user: own institution + global
+    # Personal tags are excluded: other people see the tags of a question.
     visible = (
         db.query(Tag)
         .filter(
             Tag.id.in_(tag_ids),
-            (Tag.institution_id == current_user.institution_id)
-            | (Tag.scope == "global"),
+            shared_tag_condition(current_user.institution_id),
         )
         .all()
     )

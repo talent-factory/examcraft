@@ -1,4 +1,4 @@
-"""Institution-Admin read-all bypass permission registry (TF-639).
+"""Shared visibility rules: read-all bypass registry (TF-639) and tags.
 
 Design: docs/adr/0004-institution-admin-read-all-bypass-convention.md
 
@@ -15,24 +15,34 @@ permissions are themselves opt-in (Portfolio-Assessment is a pilot feature,
 TF-906), so auto-seeding the bypass would grant an institution admin a
 permission whose prerequisite they don't have by default.
 
-This module is deliberately thin: it does *not* build a query filter or a
-generic visibility abstraction. The actual filter shape (which visibility
-enum, which team/org-unit column) differs per resource and is decided in
-that resource's own ticket, following the ``utils/document_visibility.py``
-pattern. Each resource's filter module calls ``has_read_all_bypass()`` from
-within its own filter/visibility check instead of hardcoding the permission
-string, so the naming convention lives in exactly one place.
+For these resources the module is deliberately thin: it does *not* build a
+query filter or a generic visibility abstraction. The actual filter shape
+(which visibility enum, which team/org-unit column) differs per resource and
+is decided in that resource's own ticket, following the
+``utils/document_visibility.py`` pattern. Each resource's filter module calls
+``has_read_all_bypass()`` from within its own filter/visibility check instead
+of hardcoding the permission string, so the naming convention lives in exactly
+one place.
 
 Read-only bypass, never edit/delete (decided in TF-638). ``is_superuser``
 needs no separate check here — ``User.has_permission()`` already
 short-circuits to ``True`` for superusers before it ever looks at the
 permission string.
+
+Tags are the exception (EXAMCRAFT-425): several routers, a Celery task and the
+premium prompt editor read the same ``tags`` table, so the rule for which tags
+a person can see lives here as SQL conditions. Tags have no read-all bypass,
+also not for superusers. A tag that is not visible must be answered exactly
+like one that does not exist.
 """
 
 from types import MappingProxyType
-from typing import Mapping
+from typing import Mapping, Optional
+
+from sqlalchemy import ColumnElement, and_, or_
 
 from models.auth import User
+from models.tag import Tag
 
 RESOURCE_READ_ALL_PERMISSIONS: Mapping[str, str] = MappingProxyType(
     {
@@ -60,3 +70,33 @@ def has_read_all_bypass(user: User, resource: str) -> bool:
     """
     permission = RESOURCE_READ_ALL_PERMISSIONS[resource]
     return user.has_permission(permission)
+
+
+def shared_tag_condition(institution_id: Optional[int]) -> ColumnElement[bool]:
+    """Tags shared within the institution, plus the global ones.
+
+    The only tags allowed on content that other people see, such as questions.
+    Takes the ID instead of a ``User`` because Celery tasks have no user object.
+    """
+    if institution_id is None:
+        return Tag.scope == "global"
+    return or_(
+        and_(Tag.scope == "institution", Tag.institution_id == institution_id),
+        Tag.scope == "global",
+    )
+
+
+def own_personal_tag_condition(user: User) -> ColumnElement[bool]:
+    """Personal tags (``scope='user'``) that belong to ``user``."""
+    return and_(Tag.scope == "user", Tag.created_by == user.id)
+
+
+def visible_tag_condition(user: User) -> ColumnElement[bool]:
+    """Every tag ``user`` can see: shared ones and the own personal ones.
+
+    Lists the allowed scopes, so a tag with any other scope stays invisible.
+    Archived tags and both kinds are included; callers narrow that down.
+    """
+    return or_(
+        shared_tag_condition(user.institution_id), own_personal_tag_condition(user)
+    )

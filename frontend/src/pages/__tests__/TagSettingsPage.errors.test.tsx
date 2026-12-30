@@ -285,7 +285,7 @@ describe('TagSettingsPage — Fehlerpfad: archive/unarchive/rename/delete/merge'
     await screen.findByText('#Beta');
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
 
-    expect(await screen.findByText('Tag wird noch von Fragen verwendet.')).toBeInTheDocument();
+    expect(await screen.findByText('Tag wird noch von Fragen oder Dokumenten verwendet.')).toBeInTheDocument();
     confirmSpy.mockRestore();
   });
 

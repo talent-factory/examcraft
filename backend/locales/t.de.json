@@ -268,7 +268,7 @@
     "tags_name_exists_on_rename": "Ein Tag mit diesem Namen existiert bereits.",
     "tags_prompt_delete_not_allowed": "Prompt-Tags können über diesen Endpunkt nicht gelöscht werden.",
     "tags_delete_archived_only": "Nur archivierte Tags können gelöscht werden.",
-    "tags_still_in_use": "Tag wird noch von Fragen verwendet.",
+    "tags_still_in_use": "Tag wird noch von Fragen oder Dokumenten verwendet.",
     "tags_merge_target_in_sources": "Ziel-Tag darf nicht unter den Quell-Tags sein.",
     "tags_prompt_merge_not_allowed": "Prompt-Tags können nicht über diesen Endpunkt zusammengeführt werden. Verwalte Prompt-Tags im Prompt-Editor.",
     "auth_token_user_not_found": "Ungültiger Token: Benutzer existiert nicht mehr",

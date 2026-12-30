@@ -268,7 +268,7 @@
     "tags_name_exists_on_rename": "A tag with this name already exists.",
     "tags_prompt_delete_not_allowed": "Prompt tags cannot be deleted through this endpoint.",
     "tags_delete_archived_only": "Only archived tags can be deleted.",
-    "tags_still_in_use": "The tag is still used by questions.",
+    "tags_still_in_use": "The tag is still used by questions or documents.",
     "tags_merge_target_in_sources": "The target tag must not be among the source tags.",
     "tags_prompt_merge_not_allowed": "Prompt tags cannot be merged through this endpoint. Manage prompt tags in the prompt editor.",
     "auth_token_user_not_found": "Invalid token: user no longer exists",
