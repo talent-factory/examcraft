@@ -4446,6 +4446,10 @@
       "security": "Security & Reliability"
     },
     "entries": {
+      "v1_25_1_admin_panel": "Admin panel: people who may manage settings but do not have the Admin role can now open the admin panel and set the retention periods there. The link in the retention emails leads directly to this page. Only the areas you are authorized for are visible.",
+      "v1_25_1_org_units": "Organizational units: units that grant a role can now be renamed and moved without the Admin role if you may manage organizational units. Only administrators can still grant a role.",
+      "v1_25_1_org_unit_members": "Members of organizational units: only administrators can now add new members to units that grant a role. Existing memberships remain valid.",
+      "v1_25_1_data_export": "Data export: if support acted on your behalf, these entries are marked in your data export. The IP address and browser of the support person are no longer included.",
       "v1_25_0_retention": "Retention periods: by default, student answers are deleted 12 months after the exam or the last submission, the whole result including grades after 24 months. For existing institutions, deletion starts 60 days after this update. Administrators set the periods between 90 days and 5 years in the admin panel under “Retention” and receive an email at most once a month if results will be deleted within the next 60 days. Please export grades you need for longer beforehand.",
       "v1_25_0_students": "Students: students can be added by hand, also directly when creating a portfolio assessment. You can correct their identifier and name. A person can be deleted as long as no results or assessments are linked to them.",
       "v1_25_0_portfolio_templates": "Portfolio templates: templates can be downloaded as a JSON file and imported again. An import opens the editor with the content of the file. Only saving creates a new template, private by default; existing ones remain unchanged.",

@@ -7,7 +7,9 @@ The format is based on
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.25.1] - 2026-12-30
+
+Dieses Release enthält keine Migration.
 
 **Adresse der Clients (EXAMCRAFT-407):** Das IP-Limit wertet `X-Forwarded-For` und
 `X-Real-IP` nicht mehr selbst aus. Wer die API hinter einem eigenen Reverse-Proxy
@@ -52,11 +54,11 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
 
 ### Security
 
-- **Rolle über die Mitgliedschaft in einer Organisationseinheit (EXAMCRAFT-419):**
+- **Mitglieder in Organisationseinheiten mit verliehener Rolle (EXAMCRAFT-419):**
   Verleiht eine Einheit eine Rolle, nehmen nur noch Personen mit direkt
-  zugewiesener Rolle Admin und Superuser Mitglieder auf. Bisher genügte über die API
-  `manage_org_units`, um sich selbst eine solche Rolle zu verschaffen. Einheiten ohne
-  Rolle und das Entfernen von Mitgliedern bleiben unverändert.
+  zugewiesener Rolle Admin und Superuser Mitglieder auf. Das gilt auch für
+  Aufrufe über die API. Einheiten ohne Rolle und das Entfernen von Mitgliedern
+  bleiben unverändert, bestehende Mitgliedschaften bleiben gültig.
 
 ## [1.25.0] - 2026-12-30
 
