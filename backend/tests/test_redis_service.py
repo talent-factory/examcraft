@@ -101,13 +101,13 @@ def test_no_client_bypasses_the_factory():
     """A client created elsewhere would again wait forever, as in the health
     check before EXAMCRAFT-438."""
     backend = Path(redis_service.__file__).resolve().parents[1]
-    found = [
-        path.relative_to(backend).as_posix()
-        for path in backend.rglob("*.py")
-        if not {"tests", ".venv", "venv"} & set(path.relative_to(backend).parts)
-        for _ in re.findall(
-            r"redis\.from_url\(|\b(?:Strict)?Redis\(|ConnectionPool\(",
-            path.read_text(encoding="utf-8"),
-        )
-    ]
+    found = []
+    for path in backend.rglob("*.py"):
+        name = path.relative_to(backend)
+        if {"tests", ".venv", "venv"} & set(name.parts):
+            continue
+        source = path.read_text(encoding="utf-8")
+        if re.search(r"^\s*(?:import|from) redis\b", source, re.MULTILINE):
+            created = re.findall(r"from_url\(|Redis\(|ConnectionPool\(", source)
+            found += [name.as_posix()] * len(created)
     assert found == ["services/redis_service.py"]
