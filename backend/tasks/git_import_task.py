@@ -215,7 +215,9 @@ def _import_one(
         return {"path": path, "status": "failed", "error_code": exc.code}
     upload = UploadFile(file=io.BytesIO(content), filename=filename, size=len(content))
     document: Document = run_async(
-        service.upload_document(file=upload, user_id=job.user_id, db=db)
+        service.upload_document(
+            file=upload, user_id=job.user_id, db=db, offload_storage=False
+        )
     )
     # upload_document already committed the row (visibility 'private') and stored
     # the file; if the remaining steps fail, the row must not linger as a

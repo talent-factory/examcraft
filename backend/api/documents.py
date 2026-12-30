@@ -313,7 +313,7 @@ async def upload_document(
 
         # Save document file and create DB entry
         document = await document_service.upload_document(
-            file=file, user_id=current_user.id, db=db
+            file=file, user_id=current_user.id, db=db, locale=locale
         )
 
         # Set institution_id for multi-tenancy + visibility (TF-354)
