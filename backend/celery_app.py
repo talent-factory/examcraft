@@ -142,13 +142,18 @@ def _log_task_failure_for_observability(
     anything at all -- a genuine production task failure never reached
     specula-notifier. Global handler, not per-task logging, so newly added
     tasks are covered automatically.
+
+    The text goes to Telegram: for a failed LLM call it names the cause instead
+    of the exception text, which quotes the provider's error (EXAMCRAFT-428).
     """
+    from services.llm_alerts import describe_exception
+
     task_name = getattr(sender, "name", "unknown")
     logger.error(
         "Celery task failed: %s (task_id=%s): %s",
         task_name,
         task_id,
-        exception,
+        describe_exception(exception) or exception,
         extra={
             "specula_signal_type": "celery_task_failure",
             "specula_origin": "worker",

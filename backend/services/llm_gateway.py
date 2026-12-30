@@ -20,6 +20,7 @@ import threading
 
 import httpx
 
+from services.llm_alerts import AlertingTransport, AsyncAlertingTransport
 from services.llm_pii import AsyncRedactingTransport, RedactingTransport
 
 logger = logging.getLogger(__name__)
@@ -195,7 +196,8 @@ def make_openai_client():
 
     Every request passes ``RedactingTransport`` (TF-749): e-mail addresses
     and AHV numbers are removed from prompts and embedding inputs before
-    they leave ExamCraft.
+    they leave ExamCraft. ``AlertingTransport`` below it reports outages
+    (EXAMCRAFT-428).
     """
     from openai import DefaultHttpxClient, OpenAI
 
@@ -204,7 +206,7 @@ def make_openai_client():
         api_key=_require_gateway_key(),
         timeout=gateway_timeout(),
         http_client=DefaultHttpxClient(
-            transport=RedactingTransport(_network_transport())
+            transport=RedactingTransport(AlertingTransport(_network_transport()))
         ),
     )
 
@@ -243,8 +245,8 @@ def make_pydantic_model(
     ``None`` behält den SDK-Default bei, um bestehende Call-Sites
     unverändert zu lassen.
 
-    Requests pass ``AsyncRedactingTransport`` (TF-749), as in
-    ``make_openai_client``.
+    Requests pass ``AsyncRedactingTransport`` (TF-749) and
+    ``AsyncAlertingTransport`` (EXAMCRAFT-428), as in ``make_openai_client``.
     """
     from openai import AsyncOpenAI, DefaultAsyncHttpxClient
     from pydantic_ai.models.openai import OpenAIChatModel
@@ -255,7 +257,9 @@ def make_pydantic_model(
         "api_key": _require_gateway_key(),
         "timeout": timeout if timeout is not None else gateway_timeout(),
         "http_client": DefaultAsyncHttpxClient(
-            transport=AsyncRedactingTransport(_async_network_transport())
+            transport=AsyncRedactingTransport(
+                AsyncAlertingTransport(_async_network_transport())
+            )
         ),
     }
     if max_retries is not None:

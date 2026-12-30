@@ -3552,6 +3552,7 @@
     "bulk_tags_empty": "Mindestens ein Tag zum Hinzufügen oder Entfernen angeben",
     "bulk_tags_no_change": "Keine Änderung: Die Tags sind bereits so gesetzt",
     "bulk_tags_overlap": "Ein Tag kann nicht gleichzeitig hinzugefügt und entfernt werden",
+    "chat_ai_unavailable": "Die KI ist momentan nicht erreichbar. Bitte versuche es später erneut.",
     "chat_create_session_failed": "Unterhaltung konnte nicht erstellt werden",
     "chat_delete_session_failed": "Unterhaltung konnte nicht gelöscht werden",
     "chat_documents_not_found": "Diese Dokumente wurden nicht gefunden: {{document_ids}}",

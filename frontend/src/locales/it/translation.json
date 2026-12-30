@@ -3552,6 +3552,7 @@
     "bulk_tags_empty": "Indica almeno un tag da aggiungere o rimuovere",
     "bulk_tags_no_change": "Nessuna modifica: i tag sono già impostati così",
     "bulk_tags_overlap": "Un tag non può essere aggiunto e rimosso contemporaneamente",
+    "chat_ai_unavailable": "L'IA non è al momento raggiungibile. Riprova più tardi.",
     "chat_create_session_failed": "Impossibile creare la conversazione",
     "chat_delete_session_failed": "Impossibile eliminare la conversazione",
     "chat_documents_not_found": "Questi documenti non sono stati trovati: {{document_ids}}",

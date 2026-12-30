@@ -27,8 +27,12 @@
  * (`chat.downloadFailed`), and its conversion fallback key was the nested
  * `errors.chat.conversionFailed`; that one is now `errors.chat_export_failed`,
  * which `ChatService.exportToDocument` already throws for the same request.
+ *
+ * `chat_ai_unavailable` (503) answers a message while the AI is not reachable
+ * (EXAMCRAFT-428).
  */
 export const CHAT_ERROR_CODES = [
+  'chat_ai_unavailable',
   'chat_create_session_failed',
   'chat_delete_session_failed',
   'chat_documents_not_found',
