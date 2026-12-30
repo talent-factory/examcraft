@@ -1,9 +1,9 @@
 """Screenshot references in the README and the docs site (EXAMCRAFT-87).
 
 In CI, ``mkdocs build --strict`` runs only after a merge (deploy-docs.yml) and
-never reads the README. On a PR that touches only the README or ``docs-site/``,
-"Core Backend" is skipped; these tests then run in "Core Mirror Layout", which
-is triggered by any change in ``core/``.
+never reads the README. These tests run in "Core Backend", which is triggered by
+any change in ``core/``, so also by a PR that touches only the README or
+``docs-site/``.
 """
 
 import re

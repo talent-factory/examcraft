@@ -202,8 +202,8 @@ Im Entwicklungs-Repo gilt diese Aufteilung (`.github/workflows/ci.yml`, Root):
 
 | Job | Umfang | Wann | Pflicht-Check |
 |-----|--------|------|---------------|
-| `e2e-smoke` | `smoke.spec.ts`, ohne Anmeldung und Seed | PRs mit Änderungen in `core/`, `docker-compose.full.yml` oder `ci.yml`; jeder Push auf `develop`/`main` | ja, über «CI gate» |
-| `e2e-full` | alle Specs, mit RabbitMQ, Celery-Worker und Seed | jeder Push auf `develop`/`main`; PRs nur bei Änderungen an `e2e/`, `playwright.config.ts`, dem Seed-Skript oder `ci.yml` | nein |
+| `e2e-smoke` | `smoke.spec.ts`, ohne Anmeldung und Seed | PRs mit Änderungen in `core/`, `docker-compose.full.yml` oder `ci.yml`; PRs gegen `main` oder mit Label `full-ci`; jeder Push auf `develop`/`main` | ja, über «CI gate» |
+| `e2e-full` | alle Specs, mit RabbitMQ, Celery-Worker und Seed | Läufe auf `develop`/`main` (bei mehreren Merges kurz nacheinander nur der neuste); PRs nur bei Änderungen an `e2e/`, `playwright.config.ts`, dem Seed-Skript oder `ci.yml` | nein |
 
 Die Vollsuite läuft nach dem Merge, damit sie PRs nicht verlängert. Ein Fehlschlag
 macht den CI-Lauf auf `develop` rot. In der CI wiederholt Playwright einen Test bis
