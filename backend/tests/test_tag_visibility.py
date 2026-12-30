@@ -479,6 +479,23 @@ def test_detach_treats_invisible_tag_like_unknown(world, call, who):
     assert _answer(detach(tag_id)) == _answer(detach(UNKNOWN_ID))
 
 
+def test_detach_keeps_the_link_of_an_invisible_personal_tag(world, call):
+    document_id = world.document().id
+    tag_id = world.tag("personal", scope="user", owner="colleague").id
+    world.db.add(DocumentTag(document_id=document_id, tag_id=tag_id))
+    world.db.commit()
+    path = f"/api/v1/documents/{document_id}/tags/{tag_id}"
+
+    assert call("owner", "DELETE", path).status_code == 204
+    assert world.db.query(DocumentTag).filter_by(tag_id=tag_id).count() == 1
+
+    # The owner of the tag removes the link and can then delete the tag.
+    assert call("colleague", "DELETE", path).status_code == 204
+    assert world.db.query(DocumentTag).filter_by(tag_id=tag_id).count() == 0
+    assert _write(call, "colleague", "archive", tag_id).status_code == 200
+    assert _write(call, "colleague", "delete", tag_id).status_code == 204
+
+
 def test_archived_own_personal_tag_can_be_detached(world, call):
     document_id = world.document().id
     user_id = world.users["colleague"].id

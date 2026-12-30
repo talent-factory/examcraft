@@ -29,11 +29,12 @@ needs no separate check here — ``User.has_permission()`` already
 short-circuits to ``True`` for superusers before it ever looks at the
 permission string.
 
-Tags are the exception (EXAMCRAFT-425): several routers, a Celery task and the
-premium prompt editor read the same ``tags`` table, so the rule for which tags
-a person can see lives here as SQL conditions. Tags have no read-all bypass,
-also not for superusers. A tag that is not visible must be answered exactly
-like one that does not exist.
+Tags are the exception (EXAMCRAFT-425): several routers and a Celery task read
+the same ``tags`` table, so the rule for which tags a person can see lives here
+as SQL conditions. Tags have no read-all bypass, also not for superusers. A
+request that names a tag which is not visible must be answered exactly like one
+for a tag that does not exist. Shared tags already linked to a question,
+document or prompt are shown to everyone who can see that content.
 """
 
 from types import MappingProxyType

@@ -15,10 +15,7 @@ from models.tag import DocumentPersonalTag, DocumentTag, Tag
 from errors import api_error
 from services.document_processors.code_text import CODE_MIME_TYPES
 from services.translation_service import get_request_locale
-from utils.resource_visibility import (
-    own_personal_tag_condition,
-    visible_tag_condition,
-)
+from utils.resource_visibility import visible_tag_condition
 
 # Status-group → enum-set mapping (DocumentStatus carries new + legacy values).
 STATUS_GROUPS = {
@@ -174,7 +171,7 @@ def detach_tag_for_user(
 ) -> Optional[int]:
     """Detach a tag, routing by scope (TF-399).
 
-    * ``user``-scope  → remove only the caller's personal assignment.
+    * ``user``-scope  → remove only the caller's own assignment.
     * ``institution``/``global``-scope (or an unknown/deleted tag) → shared
       detach, **owner-only**. A personal tag of somebody else counts as unknown.
 
@@ -185,21 +182,22 @@ def detach_tag_for_user(
     shared removal — personal removals are private and a no-op writes no row.
     """
     # Archived tags must stay detachable, so no visible_tags_for_user() here.
-    is_own_personal = (
-        db.query(Tag.id)
-        .filter(Tag.id == tag_id, own_personal_tag_condition(user))
-        .first()
-        is not None
-    )
-    if is_own_personal:
+    tag = db.query(Tag).filter(Tag.id == tag_id).first()
+    is_personal = tag is not None and tag.scope == "user"
+    if is_personal and tag.created_by == user.id:
         db.query(DocumentPersonalTag).filter(
             DocumentPersonalTag.document_id == document.id,
             DocumentPersonalTag.tag_id == tag_id,
             DocumentPersonalTag.user_id == user.id,
         ).delete(synchronize_session=False)
+        # Links from before TF-399 are in document_tags, visible to the tag
+        # owner only. Left in place they would block deleting the tag.
+        detach_tag_from_document(db, document, tag_id)
         return None
     if not is_owner:
         raise api_error(403, "documents_tag_owner_only", get_request_locale(user=user))
+    if is_personal:
+        return None  # somebody else's: answered like an unknown tag, link stays
     removed = detach_tag_from_document(db, document, tag_id)
     return tag_id if removed else None
 
