@@ -145,21 +145,26 @@ def _log_task_failure_for_observability(
 
     The text goes to Telegram: for a failed LLM call it names the cause instead
     of the exception text, which quotes the provider's error (EXAMCRAFT-428).
+    Repeated LLM failures of a task are logged but alert once per cooldown.
     """
-    from services.llm_alerts import describe_exception
+    from services.llm_alerts import claim_alert, describe_exception
 
     task_name = getattr(sender, "name", "unknown")
+    llm_error = describe_exception(exception)
+    extra = {
+        "specula_signal_type": "celery_task_failure",
+        "specula_origin": "worker",
+        "specula_task_name": task_name,
+        "specula_task_id": str(task_id) if task_id else "",
+    }
+    if llm_error and not claim_alert(f"task:{task_name}:{llm_error}"):
+        del extra["specula_signal_type"]
     logger.error(
         "Celery task failed: %s (task_id=%s): %s",
         task_name,
         task_id,
-        describe_exception(exception) or exception,
-        extra={
-            "specula_signal_type": "celery_task_failure",
-            "specula_origin": "worker",
-            "specula_task_name": task_name,
-            "specula_task_id": str(task_id) if task_id else "",
-        },
+        llm_error or exception,
+        extra=extra,
     )
 
 

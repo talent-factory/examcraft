@@ -12,7 +12,7 @@ import httpx
 import openai
 import pytest
 from pydantic_ai import Agent
-from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 import services.llm_gateway as gw
@@ -40,21 +40,39 @@ TOO_LARGE_BODY = _error("This model's maximum context length is 8192 tokens", No
 
 
 class _FakeRedis:
-    """``SET NX EX`` and ``INCR``; expiry is not needed within one test."""
+    """``SET NX EX`` and ``INCR`` in one transaction, without expiry."""
 
     def __init__(self):
         self.values = {}
+        self.ttls = {}
+        self.results = []
+
+    def pipeline(self, *, transaction):
+        assert transaction
+        self.results = []
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return None
 
     def set(self, key, value, *, nx, ex):
         assert nx and ex > 0
-        if key in self.values:
-            return None
-        self.values[key] = value
-        return True
+        self.ttls.setdefault(key, ex)
+        self.results.append(self.values.setdefault(key, value) is value)
 
     def incr(self, key):
         self.values[key] += 1
-        return self.values[key]
+        self.results.append(self.values[key])
+
+    def execute(self):
+        return self.results
+
+    def delete(self, *keys):
+        for key in keys:
+            self.values.pop(key, None)
 
 
 @pytest.fixture
@@ -72,6 +90,7 @@ def alerts(monkeypatch):
     monkeypatch.setattr(llm_alerts, "_redis", lambda: redis)
     llm_alerts._local_state.clear()
     monkeypatch.setattr(observability, "_service_name", "examcraft-api")
+    monkeypatch.delenv("LLM_ALERT_COOLDOWN_SECONDS", raising=False)
     yield records
     llm_alerts.logger.removeHandler(handler)
     llm_alerts._local_state.clear()
@@ -124,9 +143,12 @@ def _chat():
         (500, _error("Connection error"), Cause.UNAVAILABLE),
         (503, None, Cause.UNAVAILABLE),
         (529, "overloaded", Cause.UNAVAILABLE),
+        (400, _error("expired", "expired_key", 400), Cause.AUTH),
+        (400, _error("Invalid model name passed in model=x"), Cause.MODEL),
+        (404, _error("model not found"), Cause.MODEL),
+        (408, None, Cause.TIMEOUT),
         # Normal control flow or a caller's mistake, not an outage.
         (400, TOO_LARGE_BODY, None),
-        (404, _error("model not found"), None),
         (422, None, None),
         (429, _error("Rate limit reached", "rate_limit_error"), None),
         (400, ["unexpected"], None),
@@ -178,7 +200,12 @@ def test_compressed_error_body_is_passed_on_unchanged(alerts, gateway):
     raw = gzip.compress(json.dumps(LIMIT_BODY).encode())
     headers = {"content-encoding": "gzip", "content-type": "application/json"}
 
+    closed = []
+
     class _Stream(httpx.SyncByteStream):
+        def close(self):
+            closed.append(True)
+
         def __iter__(self):
             yield raw[:20]
             yield raw[20:]
@@ -188,6 +215,7 @@ def test_compressed_error_body_is_passed_on_unchanged(alerts, gateway):
         _embed()
     assert "usage limits" in exc.value.body["message"]
     assert len(alerts) == 1
+    assert closed  # else the connection never returns to the pool
 
 
 def test_too_large_request_is_not_reported(alerts, gateway):
@@ -224,6 +252,39 @@ def test_single_outage_blip_with_sdk_retries_is_not_reported(alerts, gateway):
     assert not alerts
 
 
+def test_calls_that_recover_by_themselves_never_alert(alerts, gateway):
+    body = {"object": "list", "model": "m", "data": []}
+    body["data"] = [{"object": "embedding", "index": 0, "embedding": [0.0]}]
+    body["usage"] = {"prompt_tokens": 1, "total_tokens": 1}
+    answers = [httpx.Response(503), httpx.Response(200, json=body)] * 5
+    gateway(lambda request: answers.pop(0))
+    for _ in range(5):
+        _embed()
+    assert not alerts
+
+
+@pytest.mark.parametrize("setting, seconds", [(None, 1800), ("600", 600)])
+def test_cooldown_length(alerts, monkeypatch, setting, seconds):
+    if setting:
+        monkeypatch.setenv("LLM_ALERT_COOLDOWN_SECONDS", setting)
+    llm_alerts.report_failure(Cause.AUTH)
+    assert list(llm_alerts._redis().ttls.values()) == [seconds]
+
+
+def test_alert_returns_after_the_cooldown_without_redis(alerts, monkeypatch):
+    def down():
+        raise RedisConnectionError("down")
+
+    now = [1000.0]
+    monkeypatch.setattr(llm_alerts, "_redis", down)
+    monkeypatch.setattr(llm_alerts.time, "monotonic", lambda: now[0])
+    for seconds, expected in ((0, 1), (1799, 1), (2, 2)):
+        now[0] += seconds
+        llm_alerts.report_failure(Cause.AUTH)
+        assert len(alerts) == expected
+
+
+@pytest.mark.parametrize("call", ["_embed", "_chat"])
 @pytest.mark.parametrize(
     "error, cause",
     [
@@ -233,14 +294,15 @@ def test_single_outage_blip_with_sdk_retries_is_not_reported(alerts, gateway):
         (httpx.ReadTimeout(SECRET), "timeout"),
     ],
 )
-def test_sustained_outage_is_reported_once(alerts, gateway, error, cause):
+def test_sustained_outage_is_reported_once(alerts, gateway, error, cause, call):
     def fail(request):
         raise error
 
     gateway(fail)
-    for _ in range(8):
-        with pytest.raises(openai.APIConnectionError):
-            _embed()
+    for count in range(1, 8):
+        with pytest.raises((openai.APIConnectionError, ModelAPIError)):
+            globals()[call]()
+        assert len(alerts) == (count >= 3)
     assert [r.specula_alert_cause for r in alerts] == [cause]
     assert SECRET not in alerts[0].getMessage()
 
@@ -268,23 +330,36 @@ def test_broken_reporting_never_hides_the_original_error(alerts, gateway, monkey
     gateway(lambda request: httpx.Response(400, json=LIMIT_BODY))
     with pytest.raises(openai.BadRequestError):
         _embed()
+    # Visible in Specula, but no Telegram message.
+    (record,) = alerts
+    assert not hasattr(record, "specula_signal_type")
 
 
-def test_success_reports_nothing_but_logs_a_used_fallback(alerts, gateway, monkeypatch):
+@pytest.mark.parametrize("value", ["30m", "", "0", "-5"])
+def test_bad_cooldown_setting_does_not_cost_the_alert(alerts, monkeypatch, value):
+    monkeypatch.setenv("LLM_ALERT_COOLDOWN_SECONDS", value)
+    llm_alerts.report_failure(Cause.AUTH)
+    llm_alerts.report_failure(Cause.AUTH)
+    assert len(alerts) == 1 and "30 Minuten" in alerts[0].getMessage()
+
+
+def test_repeated_use_of_the_fallback_model_is_reported(alerts, gateway):
     body = {
         "object": "list",
         "model": "m",
         "data": [{"object": "embedding", "index": 0, "embedding": [0.0]}],
         "usage": {"prompt_tokens": 1, "total_tokens": 1},
     }
-    warnings = []
-    monkeypatch.setattr(llm_alerts.logger, "warning", lambda *a: warnings.append(a))
-    headers = [{}, {"x-litellm-attempted-fallbacks": "1"}]
-    gateway(lambda request: httpx.Response(200, json=body, headers=headers.pop(0)))
-    _embed()
-    assert not warnings
-    _embed()
-    assert len(warnings) == 1 and not alerts
+    headers = {"x-litellm-attempted-fallbacks": "0"}
+    gateway(lambda request: httpx.Response(200, json=body, headers=headers))
+    for _ in range(4):
+        _embed()
+    assert not alerts
+    headers["x-litellm-attempted-fallbacks"] = "1"
+    for _ in range(4):
+        _embed()
+    assert [r.specula_alert_cause for r in alerts] == ["fallback"]
+    assert "Ausweichmodell" in alerts[0].getMessage()
 
 
 # --- exception text for other alerts --------------------------------------
@@ -309,8 +384,8 @@ def test_describe_exception_replaces_the_provider_text():
 
 
 def test_describe_exception_names_the_status_of_unclassified_errors():
-    text = llm_alerts.describe_exception(ModelHTTPError(404, "alias", {"message": "x"}))
-    assert "HTTP 404" in text and "alias" not in text
+    text = llm_alerts.describe_exception(ModelHTTPError(422, "alias", {"message": "x"}))
+    assert "HTTP 422" in text and "alias" not in text
 
 
 def test_describe_exception_covers_connection_errors():
@@ -324,13 +399,25 @@ def test_describe_exception_ignores_other_errors(exc):
     assert llm_alerts.describe_exception(exc) is None
 
 
+def test_describe_exception_does_not_blame_the_llm_for_a_later_bug():
+    try:
+        try:
+            raise ModelHTTPError(400, "alias", LIMIT_BODY["error"])
+        except ModelHTTPError:
+            raise KeyError(SECRET)
+    except KeyError as exc:
+        text = llm_alerts.describe_exception(exc)
+    assert text.startswith("KeyError: Fehler nach einem fehlgeschlagenen LLM-Aufruf")
+    assert SECRET not in text
+
+
 def test_describe_exception_survives_a_cycle():
     first, second = RuntimeError("a"), RuntimeError("b")
     first.__cause__, second.__cause__ = second, first
     assert llm_alerts.describe_exception(first) is None
 
 
-def test_failed_task_alert_carries_no_provider_text():
+def test_failed_task_alert_carries_no_provider_text(alerts):
     from celery.signals import task_failure
 
     import celery_app
@@ -365,7 +452,78 @@ def test_failed_task_alert_carries_no_provider_text():
     assert SECRET not in text and "Anthropic" not in text
 
 
-def test_unhandled_exception_alert_carries_no_provider_text(monkeypatch):
+@pytest.fixture
+def task_log():
+    import celery_app
+
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    celery_app.logger.addHandler(handler)
+    yield records
+    celery_app.logger.removeHandler(handler)
+
+
+def _tagged(records):
+    return [r.specula_signal_type for r in records if hasattr(r, "specula_signal_type")]
+
+
+def test_failing_task_alerts_once_per_cooldown(alerts, gateway, task_log):
+    """Through Celery's own tracer, which replaces unpicklable exceptions."""
+    from celery_app import celery_app
+
+    @celery_app.task(name="tests.llm_outage")
+    def task():
+        _embed()
+
+    gateway(lambda request: httpx.Response(400, json=LIMIT_BODY))
+    try:
+        for _ in range(3):
+            assert task.apply().failed()
+    finally:
+        celery_app.tasks.pop("tests.llm_outage", None)
+    assert _tagged(alerts) == ["operational_alert"]
+    assert _tagged(task_log) == ["celery_task_failure"]
+    failures = [r for r in task_log if "Celery task failed" in r.getMessage()]
+    assert len(failures) == 3
+    for record in failures:
+        assert SECRET not in record.getMessage()
+        assert "usage limits" not in record.getMessage()
+
+
+def test_base_class_that_celery_substitutes_is_described():
+    text = llm_alerts.describe_exception(openai.OpenAIError(f"400 - {SECRET}"))
+    assert "LLM-Aufruf fehlgeschlagen" in text and SECRET not in text
+
+
+def test_other_task_failures_keep_their_text_and_always_alert(alerts, task_log):
+    from celery.signals import task_failure
+
+    for _ in range(2):
+        task_failure.send(sender=None, task_id="1", exception=RuntimeError("boom"))
+    assert _tagged(task_log) == ["celery_task_failure"] * 2
+    assert "boom" in task_log[0].getMessage()
+
+
+def test_other_unhandled_exceptions_keep_their_trace(alerts):
+    import main
+
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    main.logger.addHandler(handler)
+    scope = {"type": "http", "method": "GET", "path": "/x", "headers": []}
+    scope["query_string"] = b""
+    error = RuntimeError("boom")
+    try:
+        asyncio.run(main.app_unhandled_exception_handler(main.Request(scope), error))
+    finally:
+        main.logger.removeHandler(handler)
+    assert _tagged(records) == ["unhandled_exception"]
+    assert records[0].exc_info[1] is error
+
+
+def test_unhandled_exception_alert_carries_no_provider_text(alerts, monkeypatch):
     import main
 
     records = []
