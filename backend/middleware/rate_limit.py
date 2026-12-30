@@ -20,6 +20,20 @@ from utils.client_address import (
 
 logger = logging.getLogger(__name__)
 
+# The MCP transport checks a bearer token on every request, and the discovery
+# documents are static. Everything else below /mcp is counted.
+_MCP_TRANSPORT_PATHS = ("/mcp", "/mcp/")
+_MCP_DISCOVERY_PREFIX = "/mcp/.well-known/"
+_MCP_OAUTH_PREFIX = "/mcp/oauth/"
+
+# Connecting one client takes five requests (register, authorize, consent,
+# callback, token). A local client sends all of them from the address of the
+# person, and a school shares one address. Claude on the web sends register and
+# token from the servers of Anthropic, which many people share. So one address can
+# connect 12 clients per minute and 60 per hour, 30 and 150 for the servers.
+MCP_OAUTH_REQUESTS_PER_MINUTE = 60
+MCP_OAUTH_REQUESTS_PER_HOUR = 300
+
 
 def _limit_key(address: str) -> str:
     """One IPv6 connection usually gets a whole /64 and can change its address
@@ -69,8 +83,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if not self.enabled:
             return await call_next(request)
 
+        path = request.scope["path"]
+
         # Skip rate limiting for health check, infrastructure endpoints, and test clients
-        if request.url.path in [
+        if path in [
             "/health",
             "/docs",
             "/redoc",
@@ -80,7 +96,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             # das IP-Limit stossen. UserRateLimiter im Endpoint bleibt als
             # zweite Verteidigungslinie.
             "/api/v1/activity/heartbeat",
-        ] or request.url.path.startswith("/mcp"):
+            *_MCP_TRANSPORT_PATHS,
+        ] or path.startswith(_MCP_DISCOVERY_PREFIX):
             return await call_next(request)
 
         # Skip rate limiting for test clients (pytest TestClient)
@@ -91,11 +108,23 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if request.method == "OPTIONS":
             return await call_next(request)
 
-        # Get client identifier (IP address)
-        client_ip = self._get_client_ip(request)
-
-        # Check rate limits
-        is_limited, retry_after = self._check_rate_limit(client_ip)
+        # Check rate limits by client identifier (IP address)
+        if path.startswith(_MCP_OAUTH_PREFIX):
+            # The web proxy does not serve /mcp, so these requests carry the
+            # address of the caller even without the proxy secret.
+            client_ip = _limit_key(get_client_address(request) or "unknown")
+            # Own counter: working in the browser and connecting a client do not
+            # use up each other's limit.
+            is_limited, retry_after = self._check_rate_limit(
+                f"mcp-oauth:{client_ip}",
+                MCP_OAUTH_REQUESTS_PER_MINUTE,
+                MCP_OAUTH_REQUESTS_PER_HOUR,
+            )
+        else:
+            client_ip = self._get_client_ip(request)
+            is_limited, retry_after = self._check_rate_limit(
+                client_ip, self.requests_per_minute, self.requests_per_hour
+            )
 
         if is_limited:
             logger.warning(f"Rate limit exceeded for IP: {client_ip}")
@@ -139,7 +168,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         return _limit_key(get_client_address(request) or "unknown")
 
-    def _check_rate_limit(self, client_ip: str) -> tuple[bool, int]:
+    def _check_rate_limit(
+        self, client_key: str, per_minute: int, per_hour: int
+    ) -> tuple[bool, int]:
         """
         Check if client has exceeded rate limits
 
@@ -150,26 +181,26 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             current_time = int(time.time())
 
             # Check per-minute limit
-            minute_key = f"ratelimit:minute:{client_ip}:{current_time // 60}"
+            minute_key = f"ratelimit:minute:{client_key}:{current_time // 60}"
             minute_count = self.redis_client.incr(minute_key)
 
             if minute_count == 1:
                 # First request in this minute, set expiration
                 self.redis_client.expire(minute_key, 60)
 
-            if minute_count > self.requests_per_minute:
+            if minute_count > per_minute:
                 retry_after = 60 - (current_time % 60)
                 return True, retry_after
 
             # Check per-hour limit
-            hour_key = f"ratelimit:hour:{client_ip}:{current_time // 3600}"
+            hour_key = f"ratelimit:hour:{client_key}:{current_time // 3600}"
             hour_count = self.redis_client.incr(hour_key)
 
             if hour_count == 1:
                 # First request in this hour, set expiration
                 self.redis_client.expire(hour_key, 3600)
 
-            if hour_count > self.requests_per_hour:
+            if hour_count > per_hour:
                 retry_after = 3600 - (current_time % 3600)
                 return True, retry_after
 
@@ -177,7 +208,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         except Exception as e:
             logger.error(f"Rate limit check failed: {str(e)}")
-            # On Redis failure, allow request (fail open)
+            # On Redis failure, allow request (fail open). The MCP sign-in
+            # stores its state in the same Redis and then answers with 503.
             return False, 0
 
 
