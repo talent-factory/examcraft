@@ -12,6 +12,7 @@ import logging
 from datetime import date
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from models.auth import Institution
@@ -1124,7 +1125,7 @@ def test_failed_job_for_unparseable_source_records_step(
 
 
 def test_unknown_scoring_strategy_raises(
-    test_db: Session, exam_with_questions: Exam
+    test_db: Session, exam_with_questions: Exam, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A typo'd scoring_strategy must crash the grading step rather
     than silently defaulting to 'latest'.
@@ -1146,6 +1147,8 @@ def test_unknown_scoring_strategy_raises(
     # __dict__ assignment bypasses SQLAlchemy's @validates so the
     # grading_service code-path actually sees the typo'd value.
     submission.__dict__["scoring_strategy"] = "frist"  # typo
+    # Locking reads the row afresh and would replace the patched value.
+    monkeypatch.setattr(service.grading_service, "lock_submissions", lambda ids: None)
     with pytest.raises(ValueError, match="Unbekannte scoring_strategy"):
         service.grading_service.grade_submission(submission.id)
 
@@ -1909,3 +1912,62 @@ def test_reimport_with_hashing_driver_is_idempotent(
     assert all(
         a.source_attempt_id.startswith("sha256:") for a in test_db.query(Attempt).all()
     )
+
+
+def test_import_locks_no_submission_during_the_model_calls(
+    test_db: Session, exam_with_questions: Exam, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """EXAMCRAFT-439: the lock lasts until the end of the import, so a teacher
+    who reviews an older attempt would wait for all the model calls."""
+    service = ImportService(test_db)
+
+    def run(source: bytes) -> None:
+        service.commit(
+            exam=exam_with_questions,
+            driver_name="moodle_json",
+            source=source,
+            triggered_by=None,
+        )
+
+    run(_json_source([_attempt_row(email="anna@example.org")]))
+    test_db.query(ExamQuestion).filter_by(
+        exam_id=exam_with_questions.id, position=1
+    ).update({"points": 7.0})
+    test_db.commit()
+
+    locking: list[str] = []
+    before_model: list[list[str]] = []
+
+    def record(_conn, _cursor, statement, *_args) -> None:
+        if statement.startswith("UPDATE submissions") or (
+            "FROM submissions" in statement and "FOR NO KEY UPDATE" in statement
+        ):
+            locking.append(statement)
+
+    monkeypatch.setattr(
+        service.grading_service,
+        "precompute_open_ended_outcomes",
+        lambda _ids: before_model.append(list(locking)) or {},
+    )
+    connection = test_db.connection()
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        run(
+            _json_source(
+                [
+                    _attempt_row(email="anna@example.org"),
+                    _attempt_row(
+                        email="anna@example.org",
+                        begonnen="2026-05-16 09:00:00",
+                        beendet="2026-05-16 09:30:00",
+                    ),
+                ]
+            )
+        )
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+
+    assert before_model == [[]]
+    assert locking, "the import never wrote the submission"
+    submission = test_db.query(Submission).filter_by(exam_id=exam_with_questions.id)
+    assert len(submission.one().attempts) == 2

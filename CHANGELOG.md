@@ -41,6 +41,9 @@ and this project adheres to
   manuelle Bewertung bleibt dabei erhalten, eine Freigabe geht mit dem neuen Vorschlag
   zurück in die Prüfung. Wird die Frage inzwischen auf eine andere Version umgehängt,
   verwirft die Neubewertung ihr Ergebnis (409).
+- **Import und manuelle Bewertung (EXAMCRAFT-439):** Eine manuelle Bewertung, die während
+  eines laufenden Imports gespeichert wird, bleibt erhalten. Der Import sperrt die Abgaben
+  erst nach den Modellaufrufen, nicht mehr währenddessen.
 
 ## [1.25.3] - 2026-12-30
 

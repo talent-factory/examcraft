@@ -618,3 +618,80 @@ async def test_two_overrides_in_one_submission_both_count(
     submission = _submission(wf_db, pair)
     assert submission.total_points_awarded == 5.0
     assert submission.grade_status == "fully_reviewed"
+
+
+# ---------------------------------------------------------------------------
+# Running import
+# ---------------------------------------------------------------------------
+
+
+def _outcome():
+    return _GraderWithHook(lambda: None).grade()
+
+
+def _answer_ids(wf_db, grade_ids):
+    return [wf_db.get(Grade, i).attempt_answer_id for i in grade_ids]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["approve", "override", "bulk-approve", "regrade"])
+async def test_no_deadlock_with_a_running_import(
+    api, model, seeded, pair, wf_db, test_engine, action
+):
+    """The import holds its submissions (``total_points_max``) and then writes
+    their grades."""
+    model.release.set()
+    precomputed = {i: _outcome() for i in _answer_ids(wf_db, [pair.first, pair.second])}
+    grade = wf_db.query(Grade).filter_by(id=pair.first)
+    grade.update({"viewed_at": datetime.now(timezone.utc), "viewed_by": seeded.user_id})
+    wf_db.commit()
+    url, body = {
+        "approve": (f"/api/v1/grades/{pair.first}/approve", None),
+        "override": (f"/api/v1/grades/{pair.first}/override", {"points_awarded": 1.0}),
+        "bulk-approve": (
+            "/api/v1/grades/bulk-approve",
+            {"exam_id": seeded.exam_id, "grade_ids": [pair.first]},
+        ),
+        "regrade": (seeded.regrade_url, None),
+    }[action]
+
+    with Session(test_engine, autoflush=False) as importing:
+        importing.query(Submission).filter_by(id=pair.submission_id).update(
+            {"total_points_max": 99.0}
+        )
+        async with api() as client:
+            call = asyncio.create_task(client.post(url, json=body))
+            await _wait_for_blocked_query(test_engine)
+            GradingService(importing).grade_submission(
+                pair.submission_id, precomputed_open_ended=precomputed
+            )
+            importing.commit()
+            response = await call
+
+    # The import replaced the viewed proposal before the bulk approval got it.
+    assert response.status_code == (409 if action == "bulk-approve" else 200), (
+        response.text
+    )
+
+
+def test_import_keeps_an_override_saved_during_its_model_calls(
+    seeded, pair, wf_db, test_engine
+):
+    precomputed = {i: _outcome() for i in _answer_ids(wf_db, [pair.first, pair.second])}
+    with Session(test_engine, autoflush=False) as importing:
+        # Loaded for the model calls, before the override.
+        loaded = importing.query(Grade).all()
+        with Session(test_engine) as other:
+            GradingService(other).override_grade(
+                grade_id=pair.first, reviewer_id=seeded.user_id, points_awarded=1.0
+            )
+            other.commit()
+        GradingService(importing).grade_submission(
+            pair.submission_id, precomputed_open_ended=precomputed
+        )
+        importing.commit()
+        del loaded
+
+    kept = _grade(wf_db, pair.first)
+    assert (kept.status, kept.points_awarded) == ("manual_override", 1.0)
+    assert _submission(wf_db, pair).total_points_awarded == 4.0

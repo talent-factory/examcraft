@@ -389,6 +389,10 @@ class GradingService:
                 exist; callers must observe the failure (silent ``None``
                 returns previously masked typos).
         """
+        # Fresh rows: a teacher may have overridden a grade during the model calls
+        # of the import.
+        self.db.flush()
+        self.lock_submissions([submission_id])
         submission = self.db.get(Submission, submission_id)
         if submission is None:
             raise SubmissionNotFoundError(f"Submission {submission_id} nicht gefunden")
@@ -404,6 +408,7 @@ class GradingService:
                 joinedload(Attempt.answers).joinedload(AttemptAnswer.grade),
             )
             .filter(Attempt.submission_id == submission_id)
+            .populate_existing()
             .all()
         )
         if not attempts:
@@ -565,6 +570,34 @@ class GradingService:
     # Review actions (Spec 6.4 / 6.5)
     # ------------------------------------------------------------------
 
+    def lock_submissions(self, submission_ids: Iterable[int]) -> None:
+        """Lock submissions, in their current state, before any of their grades.
+
+        The same order everywhere, submissions by ascending id and then grades:
+        an import holds its submissions until it is done, and the
+        retention run takes them first as well. The other way round they block
+        each other (EXAMCRAFT-439). The lock also makes changes within one
+        submission wait for each other, so that its totals include all of them.
+        """
+        (
+            self.db.query(Submission)
+            .filter(Submission.id.in_(sorted(submission_ids)))
+            .order_by(Submission.id)
+            .with_for_update(of=Submission, key_share=True)
+            .populate_existing()
+            .all()
+        )
+
+    def _submission_ids(self, *criteria) -> set[int]:
+        """Submissions of the grades that match ``criteria``."""
+        return {
+            submission_id
+            for (submission_id,) in self.db.query(Attempt.submission_id)
+            .join(AttemptAnswer, AttemptAnswer.attempt_id == Attempt.id)
+            .join(Grade, Grade.attempt_answer_id == AttemptAnswer.id)
+            .filter(*criteria)
+        }
+
     def _lock_grade(self, grade_id: int) -> Grade:
         """Current, locked state of a grade the session may already hold.
 
@@ -572,6 +605,7 @@ class GradingService:
         the stale state, unchanged points would not be written at all and those
         of the re-grade would stay (EXAMCRAFT-439).
         """
+        self.lock_submissions(self._submission_ids(Grade.id == grade_id))
         grade = self.db.get(
             Grade, grade_id, populate_existing=True, with_for_update={"of": Grade}
         )
@@ -739,6 +773,12 @@ class GradingService:
 
         # Locked, so that a re-grade cannot replace a proposal after the check
         # below (EXAMCRAFT-439).
+        self.lock_submissions(
+            {
+                submission_id
+                for (submission_id,) in query.with_entities(Attempt.submission_id)
+            }
+        )
         candidates = (
             query.order_by(Grade.id).with_for_update(of=Grade).populate_existing().all()
         )
@@ -777,7 +817,7 @@ class GradingService:
             sid = self._submission_id_for_grade(g)
             if sid is not None:
                 submission_ids.add(sid)
-        for sid in sorted(submission_ids):
+        for sid in submission_ids:
             self._refresh_submission_aggregate(sid)
         self.db.flush()
         return approved
@@ -946,7 +986,7 @@ class GradingService:
             if sid is not None:
                 affected_submission_ids.add(sid)
 
-        for sid in sorted(affected_submission_ids):
+        for sid in affected_submission_ids:
             self._refresh_submission_aggregate(sid)
         self.db.flush()
         return regraded
@@ -971,9 +1011,13 @@ class GradingService:
             raise QuestionVersionChangedError(
                 f"ExamQuestion {exam_question_id} was re-pinned during the re-grade"
             )
+        answer_ids = list(answer_ids)
+        self.lock_submissions(
+            self._submission_ids(Grade.attempt_answer_id.in_(answer_ids))
+        )
         grades = (
             self.db.query(Grade)
-            .filter(Grade.attempt_answer_id.in_(list(answer_ids)))
+            .filter(Grade.attempt_answer_id.in_(answer_ids))
             .order_by(Grade.id)
             .with_for_update(of=Grade)
             .populate_existing()
@@ -1235,20 +1279,12 @@ class GradingService:
         Re-uses ``_aggregate`` so the source of truth for
         scoring-strategy + grade_status logic stays in one place.
 
-        The submission is locked first, so that two changes in one submission
-        are summed up one after the other and the second sees the first
-        (EXAMCRAFT-439). Lock order everywhere: grades, then submissions, each
-        by ascending id.
+        The caller holds the lock of the submission (``lock_submissions``).
         """
-        # Write our changes, then read everything afresh: the session may hold
-        # rows from before the model calls of a re-grade.
+        # Write our changes, then read the grades afresh: the session may hold
+        # some from before the model calls of a re-grade.
         self.db.flush()
-        submission = self.db.get(
-            Submission,
-            submission_id,
-            populate_existing=True,
-            with_for_update={"of": Submission, "key_share": True},
-        )
+        submission = self.db.get(Submission, submission_id)
         if submission is None:
             return
         attempts = (
