@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from api import auth, documents, monitoring, submissions
 from api.monitoring import _MAX_REPLAY_BATCH_BYTES
 from api.submissions import MAX_UPLOAD_BYTES
 from services.avatar_service import AVATAR_MAX_UPLOAD_BYTES
@@ -41,11 +42,13 @@ def _api_block() -> str:
     raise AssertionError("location /api/ is not closed")
 
 
+NESTED = re.compile(r"location\s+([^{]*?)\s*\{([^{}]*)\}")
+
+
 def _split() -> tuple[str, list[str]]:
     """Directives of ``/api/`` itself and the bodies of its nested locations."""
-    nested = re.compile(r"location\s[^{]*\{([^{}]*)\}")
     block = _api_block()
-    return nested.sub("", block), nested.findall(block)
+    return NESTED.sub("", block), [body for _, body in NESTED.findall(block)]
 
 
 def _limit(directives: str) -> int:
@@ -74,6 +77,25 @@ def test_only_nested_locations_have_a_high_limit():
     assert nested
     for body in nested:
         assert _limit(body) > _limit(own)
+        # Large bodies must not be written to the disk of the small nginx machine, and
+        # the API needs time to store them.
+        assert "proxy_request_buffering off;" in body
+        assert "proxy_read_timeout 600s;" in body
+
+
+def test_high_limit_does_not_reach_the_other_upload_paths():
+    matchers = [matcher for matcher, _ in NESTED.findall(_api_block())]
+    paths = [
+        re.sub(r"\{[^}]+\}", "1", route.path)
+        for module in (auth, documents, monitoring, submissions)
+        for route in module.router.routes
+    ]
+    assert "/api/v1/documents/upload" in paths
+    for matcher in matchers:
+        # Only anchored regexes: they are easy to check and match a single route.
+        assert re.fullmatch(r"~ \^/api/\S+\$", matcher), matcher
+        pattern = matcher.removeprefix("~ ")
+        assert not [path for path in paths if re.search(pattern, path)]
 
 
 def test_nested_locations_keep_the_proxy_headers():
@@ -83,6 +105,7 @@ def test_nested_locations_keep_the_proxy_headers():
     assert "X-Examcraft-Proxy-Secret" in own
     for body in nested:
         assert "proxy_set_header" not in body
+        assert "proxy_ssl_" not in body
         assert re.search(r"proxy_pass\s+\$backend;", body)
         backend = r'set\s+\$backend\s+"([^"]+)";'
         assert re.findall(backend, body) == re.findall(backend, own)

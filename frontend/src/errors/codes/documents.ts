@@ -61,7 +61,7 @@
  *
  * They exist so a network failure or a bodyless 500 still produces a sentence
  * about the operation the user actually attempted. If the backend later grows
- * real codes for the remaining two, replace them here and drop the locale
+ * real codes for the two fallbacks, replace them here and drop the locale
  * entries.
  *
  * Not included, deliberately: `documents_patch_no_fields`,
