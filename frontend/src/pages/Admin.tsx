@@ -138,7 +138,7 @@ export const Admin: React.FC = () => {
   // are all unconditionally visible for any superuser, so platformTabs is
   // never actually empty. Kept in case a future platform tab gets gated
   // behind an extra permission (the way institution-scope tabs like
-  // audit/tags already are via isAdmin), which would make this guard
+  // audit/tags already are), which would make this guard
   // meaningful.
   const hasPlatformScope = isSuperuser && platformTabs.length > 0;
 
