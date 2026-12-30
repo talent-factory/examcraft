@@ -6,6 +6,7 @@ Each test builds its own StorageService instance (not the module-level
 singleton) so environment-variable configuration stays isolated.
 """
 
+import io
 import pytest
 from unittest.mock import MagicMock, patch
 from botocore.exceptions import ClientError
@@ -122,6 +123,30 @@ class TestUploadFile:
 
         with pytest.raises(RuntimeError, match="S3 upload failed"):
             service.upload_file(b"data", "key.txt")
+
+
+class TestDownloadToFile:
+    def test_raises_when_not_configured(self, unconfigured_env):
+        with pytest.raises(RuntimeError, match="not configured"):
+            StorageService().download_to_file("key.txt", io.BytesIO())
+
+    def test_copies_in_pieces(self, configured_env, mock_boto_client):
+        _, client = mock_boto_client
+        body = MagicMock()
+        body.read.side_effect = [b"file-", b"contents", b""]
+        client.get_object.return_value = {"Body": body}
+        target = io.BytesIO()
+
+        StorageService().download_to_file("key.txt", target)
+
+        assert target.getvalue() == b"file-contents"
+        assert all(call.args[0] > 0 for call in body.read.call_args_list)
+
+    def test_not_found_raises_file_not_found(self, configured_env, mock_boto_client):
+        _, client = mock_boto_client
+        client.get_object.side_effect = _client_error("NoSuchKey")
+        with pytest.raises(FileNotFoundError):
+            StorageService().download_to_file("key.txt", io.BytesIO())
 
 
 class TestDownloadFile:

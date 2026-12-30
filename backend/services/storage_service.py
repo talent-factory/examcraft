@@ -5,12 +5,15 @@ Supports Fly.io Tigris and AWS S3 for distributed file storage
 
 import os
 import logging
-from typing import Optional
+import shutil
+from typing import BinaryIO, NoReturn, Optional
 
 import boto3
 from botocore.exceptions import ClientError
 
 logger = logging.getLogger(__name__)
+
+_DOWNLOAD_CHUNK_BYTES = 1024 * 1024
 
 
 class StorageAccessDeniedError(RuntimeError):
@@ -170,55 +173,73 @@ class StorageService:
             return data
 
         except ClientError as e:
-            error_code = e.response.get("Error", {}).get("Code", "")
-            status = e.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
-            if error_code in ("NoSuchKey", "NoSuchBucket", "404"):
-                logger.warning(
-                    f"File not found in S3: {object_key} (code={error_code})"
-                )
-                raise FileNotFoundError(f"File not found: {object_key}")
-            if error_code in ("AccessDenied", "403"):
-                logger.error(f"S3 AccessDenied on {object_key}", exc_info=True)
-                raise StorageAccessDeniedError(
-                    f"S3 access denied for {object_key}"
-                ) from e
-            if error_code in ("SlowDown", "Throttling", "ThrottlingException", "429"):
-                logger.warning(f"S3 throttled on {object_key} (code={error_code})")
-                raise StorageThrottledError(f"S3 throttled: {error_code}") from e
-            if error_code in (
-                "ServiceUnavailable",
-                "InternalError",
-                "503",
-            ) or (isinstance(status, int) and 500 <= status < 600):
-                logger.error(
-                    f"S3 unavailable for {object_key} (code={error_code}, "
-                    f"http={status})",
-                    exc_info=True,
-                )
-                raise StorageUnavailableError(f"S3 unavailable: {error_code}") from e
-            if error_code in (
-                "InvalidAccessKeyId",
-                "SignatureDoesNotMatch",
-                "ExpiredToken",
-                "InvalidToken",
-                "IllegalLocationConstraintException",
-            ):
-                logger.error(
-                    f"S3 misconfigured for {object_key} (code={error_code})",
-                    exc_info=True,
-                )
-                raise StorageConfigurationError(
-                    f"S3 misconfigured: {error_code}"
-                ) from e
-            # Unknown ClientError — log fully and surface as a generic runtime
-            # error so the caller still gets a 500, but the log carries the
-            # error_code for triage.
+            self._raise_download_error(object_key, e)
+
+    def download_to_file(self, object_key: str, target: BinaryIO) -> None:
+        """Write an object into ``target`` piece by piece, for objects too large
+        for the memory of the process. Raises like ``download_file``.
+
+        Copies in the calling thread: boto3's ``download_fileobj`` would use
+        worker threads, and a Celery soft time limit only reaches the main one.
+        """
+        if not self.is_configured:
+            raise RuntimeError("S3 storage not configured")
+
+        try:
+            response = self.s3_client.get_object(
+                Bucket=self.bucket_name,
+                Key=object_key,
+            )
+            shutil.copyfileobj(response["Body"], target, _DOWNLOAD_CHUNK_BYTES)
+            logger.info(f"Downloaded file from S3: {object_key}")
+
+        except ClientError as e:
+            self._raise_download_error(object_key, e)
+
+    @staticmethod
+    def _raise_download_error(object_key: str, e: ClientError) -> NoReturn:
+        error_code = e.response.get("Error", {}).get("Code", "")
+        status = e.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        if error_code in ("NoSuchKey", "NoSuchBucket", "404"):
+            logger.warning(f"File not found in S3: {object_key} (code={error_code})")
+            raise FileNotFoundError(f"File not found: {object_key}")
+        if error_code in ("AccessDenied", "403"):
+            logger.error(f"S3 AccessDenied on {object_key}", exc_info=True)
+            raise StorageAccessDeniedError(f"S3 access denied for {object_key}") from e
+        if error_code in ("SlowDown", "Throttling", "ThrottlingException", "429"):
+            logger.warning(f"S3 throttled on {object_key} (code={error_code})")
+            raise StorageThrottledError(f"S3 throttled: {error_code}") from e
+        if error_code in (
+            "ServiceUnavailable",
+            "InternalError",
+            "503",
+        ) or (isinstance(status, int) and 500 <= status < 600):
             logger.error(
-                f"S3 download failed for {object_key} (code={error_code}, "
-                f"http={status}): {e}",
+                f"S3 unavailable for {object_key} (code={error_code}, http={status})",
                 exc_info=True,
             )
-            raise RuntimeError(f"S3 download failed: {error_code or e}") from e
+            raise StorageUnavailableError(f"S3 unavailable: {error_code}") from e
+        if error_code in (
+            "InvalidAccessKeyId",
+            "SignatureDoesNotMatch",
+            "ExpiredToken",
+            "InvalidToken",
+            "IllegalLocationConstraintException",
+        ):
+            logger.error(
+                f"S3 misconfigured for {object_key} (code={error_code})",
+                exc_info=True,
+            )
+            raise StorageConfigurationError(f"S3 misconfigured: {error_code}") from e
+        # Unknown ClientError — log fully and surface as a generic runtime
+        # error so the caller still gets a 500, but the log carries the
+        # error_code for triage.
+        logger.error(
+            f"S3 download failed for {object_key} (code={error_code}, "
+            f"http={status}): {e}",
+            exc_info=True,
+        )
+        raise RuntimeError(f"S3 download failed: {error_code or e}") from e
 
     def delete_file(self, object_key: str) -> bool:
         """
