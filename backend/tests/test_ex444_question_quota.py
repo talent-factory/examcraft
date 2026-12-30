@@ -186,6 +186,13 @@ def test_a_job_holds_its_questions_until_it_fails(world, started, status):
     quota.reserve_questions(world.db, world.inst, 10)
 
 
+def test_job_the_watchdog_cannot_decide_stops_counting(world):
+    now = datetime.now(UTC)
+    _job(world.db, world.user, 3, created_at=now - timedelta(hours=8))
+    _job(world.db, world.user, 5, created_at=now - quota.JOB_MAX_AGE)
+    assert _used(world, now=now) == 3
+
+
 def test_jobs_of_another_institution_do_not_count(world):
     other = make_institution(world.db)
     _job(world.db, make_user(world.db, other.id, []), 8)

@@ -14,7 +14,8 @@ questions; nothing lowers it.
 from rows that exist only while the work is open, so a failure needs no refund:
 
 - ``QuestionGenerationJob`` rows in ``PENDING``. Every way a job ends, including
-  a lost worker (watchdog), takes the row out of that status.
+  a lost worker (watchdog), takes the row out of that status. If the watchdog
+  cannot decide (unreadable Celery state), it stops counting after ``JOB_MAX_AGE``.
 - Leases for generations without a job, see :func:`open_lease`. A lease that was
   never closed (process killed) stops counting after ``LEASE_MAX_AGE``.
 
@@ -62,6 +63,10 @@ _RETURNED_LEASE = "question_lease:returned:"
 
 # As long as the hard time limit of a generation task (celery_app.py).
 LEASE_MAX_AGE = timedelta(hours=1)
+
+# Well above the longest wait in the queue (``QUEUED_STUCK_THRESHOLD``, 3 h) plus
+# the run time with redeliveries.
+JOB_MAX_AGE = timedelta(days=1)
 
 # Batch size of a job row without a count, the default of the request model.
 _DEFAULT_JOB_COUNT = 5
@@ -169,6 +174,7 @@ def questions_used(
         .where(
             User.institution_id == institution_id,
             QuestionGenerationJob.status == "PENDING",
+            QuestionGenerationJob.created_at > now - JOB_MAX_AGE,
         )
         .scalar_subquery()
     )
