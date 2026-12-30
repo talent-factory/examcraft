@@ -43,6 +43,18 @@ La clé fait exactement 44 caractères et doit rester secrète. En cas de perte,
 4. Cliquez sur **Tester la connexion** — ExamCraft appelle `core_webservice_get_site_info`. En cas de succès, le nom du site Moodle s'affiche en confirmation.
 5. **Enregistrer**
 
+## Adresses Moodle autorisées
+
+L'URL de base doit commencer par `https://`, être accessible publiquement et ne contenir ni identifiants, ni requête, ni fragment. Les redirections ne sont pas suivies : saisissez l'adresse définitive. Si vous modifiez l'URL de base, saisissez aussi un nouveau token.
+
+Si Moodle fonctionne sur un réseau interne ou sans https, l'exploitant ajoute son nom d'hôte à la variable d'environnement `MOODLE_ALLOWED_HOSTS` pour l'API et le worker Celery (plusieurs noms d'hôte séparés par des virgules, sans caractère générique). Une entrée vaut pour les ports 80 et 443 ; pour un autre port, écrivez `hostname:port` :
+
+```bash
+MOODLE_ALLOWED_HOSTS=moodle.intranet.example
+```
+
+La règle s'applique aussi aux connexions existantes. Les requêtes vers Moodle sont directes ; les variables de proxy comme `HTTPS_PROXY` ne sont pas utilisées.
+
 ## Fonctionnement interne de l'import API
 
 Lors de l'import, la séquence de requêtes suivante est exécutée:

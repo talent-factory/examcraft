@@ -16,6 +16,17 @@ and this project adheres to
   nichts. Den Schlüssel zuerst bei API und Celery setzen, danach bei Qdrant
   (`QDRANT__SERVICE__API_KEY`).
 
+### Changed
+
+- **Moodle-Adressen (EXAMCRAFT-426):** Die Base-URL einer Moodle-Verbindung muss
+  eine öffentlich erreichbare https-Adresse ohne Zugangsdaten, Query und Fragment
+  sein; Weiterleitungen werden nicht verfolgt. Wer die Base-URL ändert, gibt auch
+  einen neuen Token ein. Läuft Moodle im internen Netz oder ohne https, trägt der
+  Betreiber den Hostnamen bei API und Celery in `MOODLE_ALLOWED_HOSTS` ein. Die
+  Regel gilt auch für bestehende Verbindungen: den Hostnamen vor dem Update
+  eintragen, bei einem anderen Port als 80 oder 443 als `hostname:port`. Anfragen an
+  Moodle laufen direkt, nicht über `HTTPS_PROXY`.
+
 ### Fixed
 
 - **Sichtbarkeit von Tags (EXAMCRAFT-425):** Für alle Endpunkte gilt dieselbe Regel:

@@ -9,6 +9,8 @@ import httpx
 import logging
 from typing import Optional
 
+from utils.public_address import AddressNotAllowed, resolve_public_addresses
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -150,39 +152,14 @@ def _host_allowed(host: str) -> bool:
 def _resolve_public_ip(host: str, port: int) -> Optional[str]:
     """Resolve ``host`` and return one address, or None if ANY address is not public.
 
-    Loopback, private, link-local, reserved, multicast and unspecified targets
-    are refused. The caller connects to the returned IP, so a second DNS
-    lookup (rebinding) cannot change the target.
+    The caller connects to the returned IP, so a second DNS lookup (rebinding)
+    cannot change the target.
     """
-    import ipaddress
-    import socket
-
     try:
-        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except socket.gaierror:
-        logger.warning("Avatar-Sync: Host nicht auflösbar (host=%s).", host)
+        return resolve_public_addresses(host, port)[0]
+    except AddressNotAllowed as exc:
+        logger.warning("Avatar-Sync: %s (host=%s).", exc, host)
         return None
-    addresses = []
-    for info in infos:
-        try:
-            ip = ipaddress.ip_address(info[4][0].split("%")[0])
-        except ValueError:
-            return None
-        if (
-            ip.is_loopback
-            or ip.is_private
-            or ip.is_link_local
-            or ip.is_reserved
-            or ip.is_multicast
-            or ip.is_unspecified
-            or not ip.is_global
-        ):
-            logger.warning("Avatar-Sync: Ziel nicht öffentlich (host=%s).", host)
-            return None
-        addresses.append(ip)
-    if not addresses:
-        return None
-    return str(addresses[0])
 
 
 def _fetch_idp_picture(url: str) -> Optional[bytes]:

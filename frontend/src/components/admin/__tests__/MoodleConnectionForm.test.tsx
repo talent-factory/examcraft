@@ -150,6 +150,60 @@ describe('MoodleConnectionForm', () => {
     );
   });
 
+  describe('updating a connection', () => {
+    const conn = {
+      id: 7,
+      institution_id: 1,
+      base_url: 'https://moodle.example.org',
+      token_masked: '****1234',
+      last_used_at: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    const changeAndSave = async (token: string) => {
+      mocked.list.mockResolvedValue({ items: [conn], total: 1 });
+      render(
+        <Wrapper>
+          <MoodleConnectionForm />
+        </Wrapper>,
+      );
+      fireEvent.change(await screen.findByTestId('moodle-base-url'), {
+        target: { value: 'https://new.example.org' },
+      });
+      fireEvent.change(screen.getByTestId('moodle-token'), {
+        target: { value: token },
+      });
+      fireEvent.click(screen.getByTestId('moodle-save'));
+    };
+
+    it('sends the new address together with the new token', async () => {
+      mocked.update.mockResolvedValue(conn);
+      await changeAndSave('newtoken5678');
+      await waitFor(() =>
+        expect(mocked.update).toHaveBeenCalledWith(7, {
+          base_url: 'https://new.example.org',
+          token: 'newtoken5678',
+        }),
+      );
+    });
+
+    it('explains that a new address needs a new token', async () => {
+      mocked.update.mockRejectedValue(
+        new ApiError({
+          kind: 'validation',
+          status: 400,
+          message: 'ROHER BACKEND-TEXT',
+          errorCode: 'moodle_connections_token_required_for_new_url',
+        }),
+      );
+      await changeAndSave('');
+      expect(await screen.findByTestId('moodle-form-error')).toHaveTextContent(
+        'Für die neue Adresse ist ein neuer Token nötig.',
+      );
+    });
+  });
+
   it('runs the connection test', async () => {
     const conn = {
       id: 7,

@@ -169,6 +169,10 @@ COVERED: dict[str, str] = {
     "moodle_connections_already_exists": "test_connections_duplicate",
     "moodle_connections_no_fields": "test_connections_empty_update",
     "moodle_connections_token_decryption_failed": "test_connections_token_undecryptable",
+    "moodle_connections_token_required_for_new_url": (
+        "test_connections_new_url_without_token"
+    ),
+    "moodle_connections_url_not_allowed": "test_connections_url_not_allowed",
     # -- moodle_feedback_push.py
     "moodle_feedback_push_no_connection": "test_push_without_connection",
     "moodle_feedback_push_no_quiz_id": "test_push_without_quiz_id",
@@ -739,7 +743,8 @@ def test_connections_duplicate(test_db: Session) -> None:
     test_db.commit()
     resp = _client(test_db, user, "api.moodle_connections").post(
         "/api/v1/admin/moodle-connections",
-        json={"base_url": "https://m2.example", "token": "zweites-token"},
+        # An IP address, so the address check needs no DNS lookup.
+        json={"base_url": "https://93.184.216.34", "token": "zweites-token"},
     )
     assert resp.status_code == 409
     body = resp.json()
@@ -759,6 +764,35 @@ def test_connections_empty_update(test_db: Session) -> None:
     )
     assert resp.status_code == 400
     assert resp.json()["error_code"] == "moodle_connections_no_fields"
+
+
+def test_connections_new_url_without_token(test_db: Session) -> None:
+    inst = _institution(test_db, "mc-newurl")
+    user = _user(test_db, inst.id, "mcnewurl@test.ch")
+    conn = _connection(test_db, inst.id)
+    test_db.commit()
+    resp = _client(test_db, user, "api.moodle_connections").patch(
+        f"/api/v1/admin/moodle-connections/{conn.id}",
+        json={"base_url": "https://93.184.216.34"},
+    )
+    assert resp.status_code == 400
+    body = resp.json()
+    assert body["error_code"] == "moodle_connections_token_required_for_new_url"
+    assert body["detail"] == "Für die neue Adresse ist ein neuer Token nötig."
+
+
+def test_connections_url_not_allowed(test_db: Session) -> None:
+    inst = _institution(test_db, "mc-url")
+    user = _user(test_db, inst.id, "mcurl@test.ch")
+    test_db.commit()
+    resp = _client(test_db, user, "api.moodle_connections").post(
+        "/api/v1/admin/moodle-connections",
+        json={"base_url": "http://moodle.example", "token": "erstes-token"},
+    )
+    assert resp.status_code == 400
+    body = resp.json()
+    assert body["error_code"] == "moodle_connections_url_not_allowed"
+    assert "https" in body["detail"]
 
 
 def test_connections_token_undecryptable(test_db: Session) -> None:

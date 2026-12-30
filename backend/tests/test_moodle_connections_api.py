@@ -28,6 +28,15 @@ def _crypto_env(monkeypatch):
     reset_cache_for_tests()
 
 
+@pytest.fixture(autouse=True)
+def _public_dns(monkeypatch):
+    """The example hosts resolve to a public address, without a DNS lookup."""
+    monkeypatch.setattr(
+        "services.moodle_http.resolve_public_addresses",
+        lambda host, port: ["93.184.216.34"],
+    )
+
+
 def _make_institution(db: Session, slug: str) -> Institution:
     inst = Institution(
         name=f"Inst-{slug}",
