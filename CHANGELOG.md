@@ -22,7 +22,7 @@ Dieses Release enthält keine Migration.
   LLM-Gateway, etwa wegen eines erreichten Limits beim Anbieter oder eines abgelehnten
   Schlüssels, schreibt ExamCraft eine Betriebsmeldung mit der Ursache ins Log. Kurze
   Störungen zählen erst ab drei gescheiterten Aufrufen in 30 Minuten. Dieselbe Ursache
-  wird höchstens alle 30 Minuten gemeldet, einstellbar mit
+  melden API und Celery je höchstens alle 30 Minuten, einstellbar mit
   `LLM_ALERT_COOLDOWN_SECONDS`.
 
 ### Changed
