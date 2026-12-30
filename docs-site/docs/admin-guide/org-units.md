@@ -33,7 +33,7 @@ Referenzieren Dokumente, Prompts, Fragen, Prüfungen oder Kompetenzraster mit Te
 
 Die Organisationsstruktur ist nicht rein informativ — sie kann zwei Dinge steuern:
 
-- **Verliehene Rolle**: Ist einer Organisationseinheit eine Rolle zugewiesen, erhalten alle **direkten** Mitglieder dieser Einheit automatisch deren Berechtigungen — zusätzlich zu ihrer eigenen Rolle. Die Vererbung wirkt nicht kaskadierend über Unter-Einheiten. Verleihen können eine Rolle nur Personen, denen die ADMIN-Rolle direkt zugewiesen ist; andere mit `manage_org_units` sehen sie im Dialog, können sie aber nicht ändern.
+- **Verliehene Rolle**: Ist einer Organisationseinheit eine Rolle zugewiesen, erhalten alle **direkten** Mitglieder dieser Einheit automatisch deren Berechtigungen — zusätzlich zu ihrer eigenen Rolle. Die Vererbung wirkt nicht kaskadierend über Unter-Einheiten. Verleihen können eine Rolle nur Personen, denen die ADMIN-Rolle direkt zugewiesen ist; andere mit `manage_org_units` sehen sie im Dialog, können sie aber nicht ändern. Dasselbe gilt für das Aufnehmen von Mitgliedern in eine Einheit, die eine Rolle verleiht.
 - **Team-Sichtbarkeit**: Bei Dokumenten, Prompts, Fragen, Prüfungen und Kompetenzrastern mit der Sichtbarkeitsstufe „Team" bestimmt die Organisationseinheits-Zugehörigkeit — inklusive Hierarchie — wer sie sehen kann.
 
 Welcher Organisationseinheit ein Benutzer angehört, weisen Sie über den Button **Org-Units** in der [Benutzerverwaltung](user-mgmt.md) zu.

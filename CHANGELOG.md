@@ -50,6 +50,14 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
 - **nginx prüft das Zertifikat der API (EXAMCRAFT-407):** Bisher nahm das Frontend
   jedes Zertifikat an. Schlägt die Prüfung fehl, antwortet es mit `502`.
 
+### Security
+
+- **Rolle über die Mitgliedschaft in einer Organisationseinheit (EXAMCRAFT-419):**
+  Verleiht eine Einheit eine Rolle, nehmen nur noch Personen mit direkt
+  zugewiesener Rolle Admin und Superuser Mitglieder auf. Bisher genügte über die API
+  `manage_org_units`, um sich selbst eine solche Rolle zu verschaffen. Einheiten ohne
+  Rolle und das Entfernen von Mitgliedern bleiben unverändert.
+
 ## [1.25.0] - 2026-12-30
 
 **Vor dem Update beachten:** Dieses Release bringt sieben Migrationen. Images

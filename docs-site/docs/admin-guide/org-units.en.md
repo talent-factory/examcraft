@@ -33,7 +33,7 @@ If documents, prompts, questions, exams, or competency frameworks with team visi
 
 The organizational structure is not purely informational — it can control two things:
 
-- **Granted role**: if a role is assigned to an organizational unit, all **direct** members of that unit automatically receive that role's permissions — in addition to their own role. This inheritance does not cascade through sub-units. Only people who are assigned the ADMIN role directly can grant a role; others with `manage_org_units` see it in the dialog but cannot change it.
+- **Granted role**: if a role is assigned to an organizational unit, all **direct** members of that unit automatically receive that role's permissions — in addition to their own role. This inheritance does not cascade through sub-units. Only people who are assigned the ADMIN role directly can grant a role; others with `manage_org_units` see it in the dialog but cannot change it. The same applies to adding members to a unit that grants a role.
 - **Team visibility**: for documents, prompts, questions, exams, and competency frameworks set to "Team" visibility, organizational-unit membership — including the hierarchy — determines who can see them.
 
 Assign users to organizational units via the **Org Units** button in [User Management](user-mgmt.md).

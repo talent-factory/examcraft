@@ -467,6 +467,14 @@ async def assign_member_endpoint(
             request=http_request,
         )
         raise api_error(403, "org_units_grant_role_admin_only", locale)
+    # EXAMCRAFT-419: membership in a unit that grants a role is a grant of that
+    # role, so it needs the same gate as ``_load_role_for_institution``.
+    # Otherwise ``manage_org_units`` alone would let its holder join a unit
+    # that grants the admin role.
+    if org_unit.role is not None and not (
+        current_user.is_superuser or _is_admin_role(current_user)
+    ):
+        raise api_error(403, "org_units_grant_role_admin_only", locale)
     target_user = (
         db.query(User)
         .filter(

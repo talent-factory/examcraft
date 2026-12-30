@@ -664,15 +664,57 @@ def test_me_endpoint_surfaces_granted_role_permission(test_db: Session) -> None:
     assert [(r["id"], r["via_org_unit"]) for r in roles] == [(granted.id, False)]
 
 
+def test_assign_member_to_role_granting_unit_requires_admin_role(
+    test_db: Session,
+) -> None:
+    """EXAMCRAFT-419: ``manage_org_units`` alone must not hand out a role by
+    adding someone, or oneself, to a unit that grants it."""
+    from models.org_unit import OrgUnit
+
+    inst = _make_institution(test_db, "granted-member-gate")
+    caller = _make_admin(test_db, inst.id, "ou@granted-member-gate.ch")
+    admin = _make_institution_admin(test_db, inst.id, "ia@granted-member-gate.ch")
+    granted = _make_granted_role(test_db, "backend-grader-gate", "Backend-Grader")
+    granting = OrgUnit(
+        institution_id=inst.id, unit_type="team", name="Mit", role_id=granted.id
+    )
+    plain = OrgUnit(institution_id=inst.id, unit_type="team", name="Ohne")
+    test_db.add_all([granting, plain])
+    test_db.commit()
+
+    def join(user: User, unit: OrgUnit):
+        return _client(test_db, user).post(
+            f"/api/v1/org-units/{unit.id}/members", json={"user_id": caller.id}
+        )
+
+    denied = join(caller, granting)
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["error_code"] == "org_units_grant_role_admin_only"
+    test_db.refresh(caller)
+    assert caller.org_unit_memberships == []
+    assert caller.has_permission("submissions:grade") is False
+
+    assert join(caller, plain).status_code == 201
+    assert join(admin, granting).status_code == 201
+    # Taking a role away escalates nothing and stays open.
+    removed = _client(test_db, caller).delete(
+        f"/api/v1/org-units/{granting.id}/members/{caller.id}"
+    )
+    assert removed.status_code == 204, removed.text
+
+
+@pytest.mark.parametrize("is_admin", [True, False])
 def test_assign_member_to_unit_with_mcp_use_role_requires_superuser(
     test_db: Session,
+    is_admin: bool,
 ) -> None:
     """EXAMCRAFT-127: membership in a unit whose granted role carries mcp:use is
     a grant of mcp:use; only a superuser may do it (platform-wide ops tools)."""
     from models.org_unit import OrgUnit
 
     inst = _make_institution(test_db, "granted-mcp-member")
-    caller = _make_institution_admin(test_db, inst.id, "ia@granted-mcp-member.ch")
+    make_caller = _make_institution_admin if is_admin else _make_admin
+    caller = make_caller(test_db, inst.id, "ia@granted-mcp-member.ch")
     mcp_role = Role(name="mcp_user_ou", display_name="MCP", permissions=["mcp:use"])
     test_db.add(mcp_role)
     test_db.flush()
