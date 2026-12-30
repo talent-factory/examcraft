@@ -1563,6 +1563,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#allowed-moodle-addresses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Allowed Moodle Addresses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-the-api-import-works-internally" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1931,6 +1942,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#allowed-moodle-addresses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Allowed Moodle Addresses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-the-api-import-works-internally" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2047,6 +2069,12 @@
 <li>Click on <strong>Test Connection</strong> — ExamCraft calls <code>core_webservice_get_site_info</code>. On success, the Moodle site name appears as confirmation.</li>
 <li><strong>Save</strong></li>
 </ol>
+<h2 id="allowed-moodle-addresses">Allowed Moodle Addresses</h2>
+<p>The base URL must start with <code>https://</code>, be publicly reachable and contain no credentials, query or fragment. Redirects are not followed: enter the final address. If you change the base URL, enter a new token as well.</p>
+<p>If Moodle runs on an internal network or without https, the operator adds its host name to the environment variable <code>MOODLE_ALLOWED_HOSTS</code> for the API and the Celery worker (several host names separated by commas, without wildcards). An entry covers ports 80 and 443; for another port, write <code>hostname:port</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nv">MOODLE_ALLOWED_HOSTS</span><span class="o">=</span>moodle.intranet.example
+</code></pre></div>
+<p>The rule also applies to existing connections. Requests to Moodle connect directly; proxy variables such as <code>HTTPS_PROXY</code> are not used for them.</p>
 <h2 id="how-the-api-import-works-internally">How the API Import Works Internally</h2>
 <p>During import, the following query sequence runs:</p>
 <ol>

@@ -1563,6 +1563,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#indirizzi-moodle-consentiti" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Indirizzi Moodle consentiti
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#come-funziona-internamente-limportazione-api" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1931,6 +1942,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#indirizzi-moodle-consentiti" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Indirizzi Moodle consentiti
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#come-funziona-internamente-limportazione-api" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2047,6 +2069,12 @@
 <li>Fate clic su <strong>Testa connessione</strong> — ExamCraft chiama <code>core_webservice_get_site_info</code>. In caso di successo compare il nome del sito Moodle come conferma.</li>
 <li><strong>Salva</strong></li>
 </ol>
+<h2 id="indirizzi-moodle-consentiti">Indirizzi Moodle consentiti</h2>
+<p>L'URL di base deve iniziare con <code>https://</code>, essere raggiungibile pubblicamente e non contenere credenziali, query o frammenti. I reindirizzamenti non vengono seguiti: inserite l'indirizzo definitivo. Se modificate l'URL di base, inserite anche un nuovo token.</p>
+<p>Se Moodle funziona in una rete interna o senza https, il gestore aggiunge il nome host alla variabile d'ambiente <code>MOODLE_ALLOWED_HOSTS</code> per l'API e il worker Celery (più nomi host separati da virgole, senza caratteri jolly). Una voce vale per le porte 80 e 443; per un'altra porta scrivete <code>hostname:port</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nv">MOODLE_ALLOWED_HOSTS</span><span class="o">=</span>moodle.intranet.example
+</code></pre></div>
+<p>La regola vale anche per le connessioni esistenti. Le richieste a Moodle sono dirette; le variabili proxy come <code>HTTPS_PROXY</code> non vengono utilizzate.</p>
 <h2 id="come-funziona-internamente-limportazione-api">Come funziona internamente l'importazione API</h2>
 <p>Durante l'importazione viene eseguita la seguente sequenza di query:</p>
 <ol>

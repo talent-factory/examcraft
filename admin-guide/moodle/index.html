@@ -1563,6 +1563,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#erlaubte-moodle-adressen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Erlaubte Moodle-Adressen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#wie-der-api-import-intern-funktioniert" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1931,6 +1942,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#erlaubte-moodle-adressen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Erlaubte Moodle-Adressen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#wie-der-api-import-intern-funktioniert" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2047,6 +2069,12 @@
 <li>Klicken Sie auf <strong>Verbindung testen</strong> — ExamCraft ruft <code>core_webservice_get_site_info</code> auf. Bei Erfolg erscheint der Moodle-Sitename als Bestätigung.</li>
 <li><strong>Speichern</strong></li>
 </ol>
+<h2 id="erlaubte-moodle-adressen">Erlaubte Moodle-Adressen</h2>
+<p>Die Base-URL muss mit <code>https://</code> beginnen, öffentlich erreichbar sein und darf weder Zugangsdaten noch Query oder Fragment enthalten. Weiterleitungen werden nicht verfolgt: Tragen Sie die endgültige Adresse ein. Wenn Sie die Base-URL ändern, geben Sie auch einen neuen Token ein.</p>
+<p>Läuft Moodle im internen Netz oder ohne https, trägt der Betreiber den Hostnamen bei API und Celery-Worker in die Umgebungsvariable <code>MOODLE_ALLOWED_HOSTS</code> ein (mehrere Hostnamen kommagetrennt, ohne Platzhalter). Ein Eintrag gilt für die Ports 80 und 443; für einen anderen Port lautet er <code>hostname:port</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nv">MOODLE_ALLOWED_HOSTS</span><span class="o">=</span>moodle.intranet.example
+</code></pre></div>
+<p>Die Regel gilt auch für bestehende Verbindungen. Anfragen an Moodle laufen direkt; Proxy-Variablen wie <code>HTTPS_PROXY</code> werden dafür nicht verwendet.</p>
 <h2 id="wie-der-api-import-intern-funktioniert">Wie der API-Import intern funktioniert</h2>
 <p>Beim Import läuft folgende Abfragesequenz:</p>
 <ol>
