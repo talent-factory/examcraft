@@ -175,6 +175,14 @@ describe('Admin Page', () => {
       expect(screen.getByTestId('tag-settings')).toBeInTheDocument();
     });
 
+    it('ties tags and competency frameworks to create_questions', () => {
+      grant('manage_settings', 'create_questions');
+
+      render(<Admin />);
+
+      expect(tabKeys()).toEqual(['tags', 'competency-frameworks', 'result-retention']);
+    });
+
     it('still opens the user tab for the admin role, with every institution tab', () => {
       mockHasRole.mockReturnValue(true);
       mockHasPermission.mockReturnValue(true);

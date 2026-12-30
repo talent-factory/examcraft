@@ -110,7 +110,7 @@ export const Admin: React.FC = () => {
   };
 
   // The page is also open to holders of `manage_settings` without the admin role
-  // (EXAMCRAFT-419), so every tab carries the check its endpoints make. `isAdmin`
+  // (EXAMCRAFT-419), so no tab may be open to more people than its endpoints. `isAdmin`
   // stands where the backend checks the role itself (users, audit) or no
   // permission at all (subscription).
   const tabs: TabConfig[] = [
