@@ -25,14 +25,23 @@ logger = logging.getLogger(__name__)
 _MCP_TRANSPORT_PATHS = ("/mcp", "/mcp/")
 _MCP_DISCOVERY_PREFIX = "/mcp/.well-known/"
 _MCP_OAUTH_PREFIX = "/mcp/oauth/"
+_MCP_OAUTH_FINISH_PATHS = (
+    "/mcp/oauth/consent",
+    "/mcp/oauth/callback",
+    "/mcp/oauth/token",
+)
 
-# Connecting one client takes five requests (register, authorize, consent,
-# callback, token). A local client sends all of them from the address of the
-# person, and a school shares one address. Claude on the web sends register and
-# token from the servers of Anthropic, which many people share. So one address can
-# connect 12 clients per minute and 60 per hour, 30 and 150 for the servers.
-MCP_OAUTH_REQUESTS_PER_MINUTE = 60
-MCP_OAUTH_REQUESTS_PER_HOUR = 300
+# Connecting one client takes two requests to start (register, authorize) and
+# three to finish (consent, callback, token). A local client sends all of them
+# from the address of the person, and a school shares one address. Claude on the
+# web sends register and token from the servers of Anthropic, which many people
+# share. So one address can start 30 connections per minute and 150 per hour, the
+# servers twice as many. The steps that finish a sign-in have a counter of their
+# own with room for all of these: new sign-ins must not stop those under way.
+MCP_OAUTH_START_PER_MINUTE = 60
+MCP_OAUTH_START_PER_HOUR = 300
+MCP_OAUTH_FINISH_PER_MINUTE = 120
+MCP_OAUTH_FINISH_PER_HOUR = 600
 
 
 def _limit_key(address: str) -> str:
@@ -113,35 +122,40 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             # The web proxy does not serve /mcp, so these requests carry the
             # address of the caller even without the proxy secret.
             address = _limit_key(get_client_address(request) or "unknown")
-            # Own counter: working in the browser and connecting a client do not
+            # Own counters: working in the browser and connecting a client do not
             # use up each other's limit.
-            limit_type, client_key = "mcp_oauth", f"mcp-oauth:{address}"
-            is_limited, retry_after = self._check_rate_limit(
-                client_key,
-                MCP_OAUTH_REQUESTS_PER_MINUTE,
-                MCP_OAUTH_REQUESTS_PER_HOUR,
-            )
+            if path in _MCP_OAUTH_FINISH_PATHS:
+                limit_type = "mcp-oauth-finish"
+                limits = (MCP_OAUTH_FINISH_PER_MINUTE, MCP_OAUTH_FINISH_PER_HOUR)
+            else:
+                limit_type = "mcp-oauth-start"
+                limits = (MCP_OAUTH_START_PER_MINUTE, MCP_OAUTH_START_PER_HOUR)
+            # The type comes first, so that the keys stay apart from the general ones.
+            namespace = f"ratelimit:{limit_type}"
         else:
-            limit_type, client_key = "ip", self._get_client_ip(request)
-            is_limited, retry_after = self._check_rate_limit(
-                client_key, self.requests_per_minute, self.requests_per_hour
-            )
+            address = self._get_client_ip(request)
+            limit_type, namespace = "ip", "ratelimit"
+            limits = (self.requests_per_minute, self.requests_per_hour)
+        is_limited, retry_after, is_first = self._check_rate_limit(
+            namespace, address, *limits
+        )
 
         if is_limited:
-            logger.warning(f"Rate limit exceeded for IP: {client_key}")
+            logger.warning(f"Rate limit exceeded for {limit_type}:{address}")
 
-            # Audit log: Rate limit exceeded (async, don't block request)
-            try:
-                from database import SessionLocal
-                from services.audit_service import AuditService
+            # Audit log: one entry per address and time window
+            if is_first:
+                try:
+                    from database import SessionLocal
+                    from services.audit_service import AuditService
 
-                db = SessionLocal()
-                AuditService.log_rate_limit_exceeded(
-                    db, request=request, limit_type=limit_type
-                )
-                db.close()
-            except Exception as e:
-                logger.error(f"Failed to log rate limit event: {e}")
+                    db = SessionLocal()
+                    AuditService.log_rate_limit_exceeded(
+                        db, request=request, limit_type=limit_type
+                    )
+                    db.close()
+                except Exception as e:
+                    logger.error(f"Failed to log rate limit event: {e}")
 
             return JSONResponse(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -170,19 +184,19 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         return _limit_key(get_client_address(request) or "unknown")
 
     def _check_rate_limit(
-        self, client_key: str, per_minute: int, per_hour: int
-    ) -> tuple[bool, int]:
+        self, namespace: str, address: str, per_minute: int, per_hour: int
+    ) -> tuple[bool, int, bool]:
         """
         Check if client has exceeded rate limits
 
         Returns:
-            (is_limited, retry_after_seconds)
+            (is_limited, retry_after_seconds, is_first_rejection_in_window)
         """
         try:
             current_time = int(time.time())
 
             # Check per-minute limit
-            minute_key = f"ratelimit:minute:{client_key}:{current_time // 60}"
+            minute_key = f"{namespace}:minute:{address}:{current_time // 60}"
             minute_count = self.redis_client.incr(minute_key)
 
             if minute_count == 1:
@@ -191,10 +205,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
             if minute_count > per_minute:
                 retry_after = 60 - (current_time % 60)
-                return True, retry_after
+                return True, retry_after, minute_count == per_minute + 1
 
             # Check per-hour limit
-            hour_key = f"ratelimit:hour:{client_key}:{current_time // 3600}"
+            hour_key = f"{namespace}:hour:{address}:{current_time // 3600}"
             hour_count = self.redis_client.incr(hour_key)
 
             if hour_count == 1:
@@ -203,15 +217,15 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
             if hour_count > per_hour:
                 retry_after = 3600 - (current_time % 3600)
-                return True, retry_after
+                return True, retry_after, hour_count == per_hour + 1
 
-            return False, 0
+            return False, 0, False
 
         except Exception as e:
             logger.error(f"Rate limit check failed: {str(e)}")
             # On Redis failure, allow request (fail open). Whatever the MCP sign-in
             # has to store goes to the same Redis and then ends in a 503.
-            return False, 0
+            return False, 0, False
 
 
 class UserRateLimiter:
