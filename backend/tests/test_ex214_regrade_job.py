@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from celery.exceptions import Retry
+from sqlalchemy import event
 
 from enums import GradeStatus
 from models.exam import ExamQuestion
@@ -143,6 +144,13 @@ def test_retry_after_an_outage_completes_the_job(wf_db, wf_client, world, monkey
     assert (job.status, job.regraded_count, job.answers_failed) == ("succeeded", 1, 0)
 
 
+def _rollbacks(session):
+    """Records the rollbacks of ``session``: they release the row lock."""
+    seen = []
+    event.listen(session, "after_soft_rollback", lambda *_: seen.append(1))
+    return seen
+
+
 def test_second_repin_is_refused_while_a_job_runs(wf_db, wf_client, world):
     _, exam_id, eq, _, v1, v2, exam_user = _prepare(wf_db, wf_client, world)
     wf_db.add(
@@ -154,9 +162,11 @@ def test_second_repin_is_refused_while_a_job_runs(wf_db, wf_client, world):
         )
     )
     wf_db.commit()
+    rollbacks = _rollbacks(wf_db)
     resp = _post(wf_client, exam_id, eq.id, v2.id)
     assert resp.status_code == 409
     assert "exams_repin_job_running" in resp.text
+    assert rollbacks
     wf_db.expire_all()
     assert wf_db.get(ExamQuestion, eq.id).question_version_id == v1.id
 
@@ -483,9 +493,11 @@ def test_retry_is_refused_while_a_job_runs(wf_db, wf_client, world, monkeypatch)
         )
     )
     wf_db.commit()
+    rollbacks = _rollbacks(wf_db)
     resp = wf_client.post(_jobs_url(exam_id, f"/{failed['id']}/retry"))
     assert resp.status_code == 409
     assert resp.json()["error_code"] == "exams_repin_job_running"
+    assert rollbacks
 
 
 def test_retry_is_refused_after_the_pin_moved_on(wf_db, wf_client, world, monkeypatch):

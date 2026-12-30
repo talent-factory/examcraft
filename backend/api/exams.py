@@ -2464,6 +2464,9 @@ def repin_and_regrade(
     # Two runs on one position would grade against each other's pin. Lock the
     # position first so concurrent requests queue up behind each other and the
     # second one sees the first one's job.
+    # Every rejection below releases the lock itself: the ``get_db`` cleanup needs
+    # the event loop, which an ``async`` handler writing to the same position
+    # would block while it waits for the lock (EXAMCRAFT-433).
     db.query(ExamQuestion.id).filter(ExamQuestion.id == eq.id).with_for_update().first()
     running = (
         db.query(RegradeJob.id)
@@ -2474,8 +2477,10 @@ def repin_and_regrade(
         .first()
     )
     if running is not None:
+        db.rollback()
         raise api_error(409, "exams_repin_job_running", locale)
     if question_has_purged_answers(db, eq_id):
+        db.rollback()
         raise api_error(409, "exams_regrade_answers_purged", locale)
 
     old_version_id = eq.question_version_id
@@ -2678,7 +2683,7 @@ def retry_regrade_job(
         db=db, user=current_user, exam_id=exam.id, exam_question_id=eq_id
     )
     # Same lock as the re-pin: concurrent retries queue up and the second one
-    # sees the first one's job.
+    # sees the first one's job. Rejections release it, see there.
     db.query(ExamQuestion.id).filter(ExamQuestion.id == eq_id).with_for_update().first()
     running = (
         db.query(RegradeJob.id)
@@ -2689,11 +2694,14 @@ def retry_regrade_job(
         .first()
     )
     if running is not None:
+        db.rollback()
         raise api_error(409, "exams_repin_job_running", locale)
     if question_has_purged_answers(db, eq_id):
+        db.rollback()
         raise api_error(409, "exams_regrade_answers_purged", locale)
     db.refresh(old)
     if _regrade_retry_blocked(db, old):
+        db.rollback()
         raise api_error(409, "exams_regrade_retry_not_possible", locale)
 
     try:
