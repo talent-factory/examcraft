@@ -50,6 +50,8 @@ from typing import Any, Optional
 
 from subscribeflow import SubscribeFlowClient
 
+from scripts.retention_email_templates import RETENTION_TEMPLATES
+
 logger = logging.getLogger(__name__)
 
 API_KEY_NAME = "ExamCraft emails:send"
@@ -195,6 +197,7 @@ TEMPLATES: list[dict[str, Any]] = [
   </mj-body>
 </mjml>""",
     },
+    *RETENTION_TEMPLATES,
 ]
 
 

@@ -128,6 +128,19 @@ def test_git_import_safeguards_are_documented_in_the_tom() -> None:
     assert "noch nicht festgelegt" in tom_text
 
 
+def test_tom_states_the_retention_of_result_import_jobs() -> None:
+    """EXAMCRAFT-369: the stated period is the one the sweep applies."""
+    from tasks.maintenance_tasks import IMPORT_JOB_RETENTION
+
+    (paragraph,) = [
+        paragraph
+        for section in get_compliance_content().tom.sections
+        for paragraph in section.paragraphs
+        if paragraph.startswith("Resultat-Import:")
+    ]
+    assert f"{IMPORT_JOB_RETENTION.days} Tage nach Abschluss" in paragraph
+
+
 def test_sentry_is_no_longer_referenced_anywhere_in_the_compliance_content() -> None:
     """Regression test (TF-873): Sentry was replaced by the self-hosted
     Specula stack (TF-847 epic) and must no longer appear anywhere in the
@@ -208,9 +221,25 @@ def test_llm_subprocessors_document_the_actual_processing_path() -> None:
         assert "Landesspezifika" not in sp.location
     assert "keine EU-Inferenzoption" in anthropic.location
     assert "Fragencheck" in anthropic.purpose
-    assert "Chat-Nachrichten" in anthropic.purpose
-    assert "Musterlösung" in anthropic.purpose
     assert "LLM-Gateway" in fly.purpose
+
+
+def test_anthropic_purpose_lists_the_transmitted_question_fields() -> None:
+    """EXAMCRAFT-383: the list must match what AI editing and the question
+    check actually send: no topic and no chat history. The privacy policy
+    carries the same list in four languages (pinned in LegalPages.test.tsx).
+    """
+    content = get_compliance_content()
+    anthropic = next(sp for sp in content.subprocessors if "Anthropic" in sp.name)
+
+    assert (
+        "übermittelt werden Fragetyp, Schwierigkeit, Fragetext, "
+        "Antwortoptionen, Musterlösung und Erklärung, bei der KI-Bearbeitung "
+        "zusätzlich die Sprache der Frage und die jeweilige Anweisung der "
+        "Lehrperson (Schnellaktion oder Freitext) für den gewählten "
+        "Textblock, nicht aber der bisherige Chatverlauf)"
+    ) in anthropic.purpose
+    assert "Chat-Nachrichten" not in anthropic.purpose
 
 
 def test_every_subprocessor_documents_location_and_change_notice() -> None:
@@ -358,6 +387,8 @@ def test_profile_picture_is_documented_in_avv_tom_and_vvt() -> None:
 
     assert "Profilbild" in section(content.avv, "3. ")
     assert "Profilbild" in section(content.avv, "12. ")
+    # EXAMCRAFT-188: a removed picture is not taken over again at login
+    assert "erneut übernommen" not in section(content.avv, "12. ")
     assert "Profilbild" in section(content.tom, "5. ")
     assert "Profilbild" in content.vvt_text
     oauth = next((sp for sp in content.subprocessors if "OAuth" in sp.name), None)

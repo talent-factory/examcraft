@@ -58,6 +58,7 @@ from services.grading_service import (
 )
 from utils.auth_utils import require_permission
 from errors import AppHTTPException, api_error
+from services.result_retention_service import question_has_purged_answers
 from services.translation_service import DEFAULT_LOCALE, get_request_locale
 
 
@@ -89,6 +90,8 @@ class ReviewQueueItemOut(BaseModel):
     correct_answer: str | None = None
     explanation: str | None = None
     given_answer: str | None = None
+    # EXAMCRAFT-301: answer contents deleted after the retention period.
+    answers_purged: bool = False
     points_awarded: float
     points_max: float
     confidence: float | None = None
@@ -340,6 +343,7 @@ async def get_review_queue(
             correct_answer=qv.correct_answer,
             explanation=qv.explanation,
             given_answer=ans.given_answer,
+            answers_purged=attempt.answers_purged_at is not None,
             points_awarded=g.points_awarded,
             points_max=g.points_max,
             confidence=g.llm_confidence,
@@ -350,7 +354,7 @@ async def get_review_queue(
             viewed=g.viewed_at is not None and g.viewed_by == current_user.id,
             grading_failed=is_llm_failure_rationale(g.llm_rationale, g.llm_confidence),
         )
-        for (g, ans, _attempt, submission, student, eq, qr, qv) in rows
+        for (g, ans, attempt, submission, student, eq, qr, qv) in rows
     ]
     return ReviewQueueOut(items=items, total=total)
 
@@ -444,6 +448,7 @@ def regrade_grade(
             Submission.exam_id,
             pinned_column("question_type"),
             QuestionVersion.correct_answer,
+            Attempt.answers_purged_at,
         )
         .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
         .join(Submission, Submission.id == Attempt.submission_id)
@@ -454,11 +459,14 @@ def regrade_grade(
     )
     if row is None:
         raise api_error(404, "grades_not_found", locale)
-    answer_id, exam_question_id, exam_id, question_type, reference = row
+    answer_id, exam_question_id, exam_id, question_type, reference, purged_at = row
 
     _ensure_exam_for_user(db=db, user=current_user, exam_id=exam_id, locale=locale)
     if question_type != "open_ended":
         raise api_error(422, "grades_regrade_not_open_ended", locale)
+    if purged_at is not None:
+        # Graded again, the emptied answer would count as handed in blank.
+        raise api_error(409, "exams_regrade_answers_purged", locale)
     if not (reference or "").strip():
         # Nothing to grade against: a regrade would only produce another stub.
         raise api_error(422, "grades_regrade_no_reference_answer", locale)
@@ -480,8 +488,10 @@ def regrade_grade(
             demote_on_failure=False,
         )
         if regraded == 0 and not failed_answer_ids:
-            # Nothing happened: a manual override saved in the meantime.
+            # Nothing happened: emptied or manually overridden in the meantime.
             db.rollback()
+            if question_has_purged_answers(db, exam_question_id, answer_id):
+                raise api_error(409, "exams_regrade_answers_purged", locale)
             raise api_error(409, "grades_regrade_manual_override", locale)
         db.commit()
     except AppHTTPException:
@@ -613,13 +623,22 @@ async def regrade_question(
     )
     if eq_row is None:
         raise api_error(404, "grades_question_not_found", locale)
+    if question_has_purged_answers(db, exam_question_id):
+        raise api_error(409, "exams_regrade_answers_purged", locale)
 
     try:
         count = GradingService(db).regrade_after_correct_answer_update(
             exam_question_id=exam_question_id,
             triggered_by=current_user.id,
         )
+        # The model calls take minutes: the retention run may have emptied the
+        # answers since the check above. From here on it skips our locked grades.
+        if question_has_purged_answers(db, exam_question_id):
+            db.rollback()
+            raise api_error(409, "exams_regrade_answers_purged", locale)
         db.commit()
+    except AppHTTPException:
+        raise
     except Exception:
         logger.exception(
             "regrade_question failed: exam_id=%s exam_question_id=%s",

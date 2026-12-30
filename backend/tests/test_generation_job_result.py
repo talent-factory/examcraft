@@ -6,7 +6,7 @@ questions linked to it are the lasting record, so ``/tasks/{id}/result``,
 ``/active-tasks`` and the WebSocket report «successful» and deliver the saved
 questions, rebuilt by ``services.generation_job_result.build_job_result``.
 
-Real rows in the test transaction; only Celery (``AsyncResult``) and the
+Real rows in the test transaction; only Celery (its result backend) and the
 WebSocket token check are mocked.
 """
 
@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 
 from models.auth import Institution, User, UserStatus
 from models.question_generation_job import QuestionGenerationJob
+from tests.generation_job_fakes import patch_celery_result
 
 TASK_ID = "tf964-display"
 
@@ -179,10 +180,7 @@ class TestResultEndpoint:
         celery_info = (
             RuntimeError("WorkerLostError") if celery_state != "PENDING" else None
         )
-        with patch(
-            "services.generation_job_state.AsyncResult",
-            return_value=_celery(celery_state, celery_info),
-        ):
+        with patch_celery_result(return_value=_celery(celery_state, celery_info)):
             response = api_client.get(f"/api/v1/rag/tasks/{TASK_ID}/result")
 
         assert response.status_code == 200
@@ -197,10 +195,7 @@ class TestResultEndpoint:
     def test_live_celery_result_is_still_preferred(self, api_client):
         """While Celery still has the result, it is the fresher source."""
         live = {"exam_id": "live", "questions": []}
-        with patch(
-            "services.generation_job_state.AsyncResult",
-            return_value=_celery("SUCCESS", live),
-        ):
+        with patch_celery_result(return_value=_celery("SUCCESS", live)):
             body = api_client.get(f"/api/v1/rag/tasks/{TASK_ID}/result").json()
 
         assert body["result"] == live
@@ -210,9 +205,7 @@ class TestActiveTasks:
     def test_db_success_is_listed_as_success(self, api_client):
         """/active-tasks takes terminal rows from the DB without asking
         Celery, so Celery's FAILURE can't turn the entry red."""
-        with patch(
-            "services.generation_job_state.AsyncResult", return_value=_celery("FAILURE")
-        ) as async_result:
+        with patch_celery_result(return_value=_celery("FAILURE")) as async_result:
             body = api_client.get("/api/v1/rag/active-tasks").json()
 
         [task] = [t for t in body["tasks"] if t["task_id"] == TASK_ID]
@@ -248,9 +241,8 @@ class TestWebSocket:
         with (
             patch("api.v1.websocket.SessionLocal", bound),
             patch("database.SessionLocal", bound),
-            patch(
-                "services.generation_job_state.AsyncResult",
-                return_value=_celery("FAILURE", RuntimeError("WorkerLostError")),
+            patch_celery_result(
+                return_value=_celery("FAILURE", RuntimeError("WorkerLostError"))
             ),
         ):
             client = _session_client(app, test_db, finished_job.user)
@@ -281,10 +273,7 @@ class TestWebSocket:
         with (
             patch("api.v1.websocket.SessionLocal", bound),
             patch("database.SessionLocal", bound),
-            patch(
-                "services.generation_job_state.AsyncResult",
-                return_value=_celery("PENDING"),
-            ),
+            patch_celery_result(return_value=_celery("PENDING")),
             patch("api.v1.websocket.POLL_INTERVAL_SECONDS", 0),
             patch("api.v1.websocket.PENDING_TIMEOUT_SECONDS", 0),
         ):
@@ -315,10 +304,7 @@ class TestWebSocket:
         with (
             patch("api.v1.websocket.SessionLocal", bound),
             patch("database.SessionLocal", bound),
-            patch(
-                "services.generation_job_state.AsyncResult",
-                return_value=_celery("FAILURE", task_error),
-            ),
+            patch_celery_result(return_value=_celery("FAILURE", task_error)),
             patch(
                 "services.generation_job_state._load_job",
                 side_effect=OperationalError("stmt", {}, Exception("db down")),

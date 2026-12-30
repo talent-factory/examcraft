@@ -24,7 +24,8 @@ RETRY_INTERVAL=3
 
 for i in $(seq 1 $MAX_RETRIES); do
     echo "Migration attempt $i/$MAX_RETRIES..."
-    if alembic upgrade head; then
+    # not plain "alembic": its error output can contain row values (EXAMCRAFT-393)
+    if python -m scripts.run_alembic upgrade head; then
         echo "✓ Migrations completed successfully!"
         break
     fi

@@ -44,6 +44,7 @@ from services.grading.deterministic_grader import (
 )
 from services.grading.llm_grader import LlmGradeOutcome, LlmGrader
 from services.llm_pii import redact_known
+from services.student_correction import former_identifiers
 
 
 logger = logging.getLogger(__name__)
@@ -233,7 +234,13 @@ class GradingService:
             .filter(Attempt.submission_id.in_(submission_ids))
             .all()
         )
-        all_answers = [answer for attempt in attempts for answer in attempt.answers]
+        all_answers = [
+            answer
+            for attempt in attempts
+            # EXAMCRAFT-301: emptied answers must not be graded as blank ones.
+            if attempt.answers_purged_at is None
+            for answer in attempt.answers
+        ]
         if not all_answers:
             return {}
 
@@ -333,7 +340,12 @@ class GradingService:
         given_answer = answer.given_answer
         if given_answer and student is not None:
             given_answer = redact_known(
-                given_answer, [student.display_name, student.external_id]
+                given_answer,
+                [
+                    student.display_name,
+                    student.external_id,
+                    *former_identifiers(answer.attempt),
+                ],
             )
         return dict(
             question_text=qmeta.question_text or "",
@@ -418,6 +430,10 @@ class GradingService:
         precomputed: dict[int, LlmGradeOutcome] | None = None,
     ) -> None:
         if not attempt.answers:
+            return
+        # EXAMCRAFT-301: a later import can re-grade a submission whose older
+        # attempts were emptied after the retention period. Their grades stand.
+        if attempt.answers_purged_at is not None:
             return
 
         question_lookup = self._load_question_lookup(attempt.answers)
@@ -794,8 +810,10 @@ class GradingService:
             (
                 self.db.query(Grade)
                 .join(AttemptAnswer, Grade.attempt_answer_id == AttemptAnswer.id)
+                .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
                 .filter(
                     AttemptAnswer.exam_question_id == exam_question_id,
+                    Attempt.answers_purged_at.is_(None),
                     *(
                         [AttemptAnswer.id.in_(only_answer_ids)]
                         if only_answer_ids is not None
@@ -809,8 +827,11 @@ class GradingService:
         affected_answers = (
             self.db.query(AttemptAnswer)
             .options(joinedload(AttemptAnswer.grade))
+            .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
             .filter(
                 AttemptAnswer.exam_question_id == exam_question_id,
+                # EXAMCRAFT-301: an emptied answer would be graded as blank.
+                Attempt.answers_purged_at.is_(None),
                 *(
                     [AttemptAnswer.id.in_(only_answer_ids)]
                     if only_answer_ids is not None

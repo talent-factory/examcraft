@@ -67,7 +67,7 @@
       "tabStatistik": "Statistics",
       "tabExport": "Grade export",
       "emptyHint": "No results imported yet. Upload a Moodle JSON export.",
-      "colExternalId": "Identifier",
+      "colExternalId": "External ID",
       "colDisplayName": "Name",
       "colAttempts": "Attempts",
       "colPoints": "Points",
@@ -138,7 +138,8 @@
         "confidenceRangeAria": "Confidence range",
         "selectGradeAria": "Select grade",
         "notViewedYet": "Not viewed yet"
-      }
+      },
+      "answerPurged": "Answer deleted after the retention period"
     },
     "deleteImportDialog": {
       "title": "Delete import — {{examTitle}}",
@@ -189,7 +190,7 @@
       "rowError": "Row {{row}}: {{reason}}",
       "fileTooLarge": "File too large ({{actualMb}} MB). Maximum: {{maxMb}} MB.",
       "truncatedTag": "Preview truncated — full list after import",
-      "colExternalId": "Identifier",
+      "colExternalId": "External ID",
       "colDisplayName": "Name",
       "confirm": "Import",
       "submitting": "Importing…",
@@ -336,16 +337,37 @@
       "title": "Students",
       "subtitle": "Master data and cross-exam history per student.",
       "loadError": "Students could not be loaded.",
-      "emptyHint": "No students yet. Students are created automatically as soon as you import exam results under 'Analytics'.",
+      "emptyHint": "No students found. You can add them here by hand; importing exam results under 'Evaluations' creates them automatically.",
       "searchLabel": "Search by email / name",
       "filterClass": "Class filter",
       "filterAllClasses": "All classes",
-      "colExternalId": "Identifier",
+      "colExternalId": "External ID",
       "colDisplayName": "Name",
       "colClasses": "Classes",
       "colSubmissions": "Exams",
       "colAvg": "Average",
       "noClasses": "—",
+      "actionCreate": "Add student",
+      "createDialog": {
+        "title": "Add student",
+        "externalIdLabel": "External ID",
+        "externalIdHelper": "Enter it exactly as the import of exam results supplies it: the e-mail address for a file import, the Moodle user ID for the direct Moodle connection. Upper and lower case matter. If it differs, the import creates a second entry.",
+        "displayNameLabel": "Name (optional)",
+        "submit": "Add"
+      },
+      "colActions": "Actions",
+      "actionEdit": "Edit",
+      "actionDelete": "Delete",
+      "editDialog": {
+        "title": "Edit student",
+        "externalIdWarning": "The import of exam results and the return of grades to Moodle find the student by this ID. If it does not exactly match the value from Moodle, the import creates a second entry and the grade return does not find the student.",
+        "submit": "Save"
+      },
+      "deleteDialog": {
+        "title": "Delete student?",
+        "text": "“{{name}}” will be deleted permanently, including class memberships. This only works if there are no exam results and no portfolio assessments.",
+        "submit": "Delete"
+      },
       "detail": {
         "loadError": "Student detail could not be loaded.",
         "submissionsTitle": "Submissions chronologically",
@@ -475,7 +497,7 @@
       },
       "avatar": {
         "title": "Profile picture",
-        "text": "You may optionally use a profile picture. The picture comes either from your sign-in provider (currently Google; it is taken over at login) or is uploaded by you. When it is taken over, the ExamCraft server downloads the picture from the URL supplied by the provider; the provider thereby learns the server's IP address, not yours. The picture is converted to a square PNG (256 × 256 pixels), which removes metadata such as EXIF or GPS data, and is stored in your user account in ExamCraft AI. It is visible to you, to signed-in users of your institution and to the platform administration. A picture you uploaded yourself is not replaced by the sign-in provider's picture at login. The legal basis is Art. 6(1)(b) GDPR (performance of the contract: displaying your account) or, for a picture you uploaded yourself, your consent under Art. 6(1)(a) GDPR, which you give by uploading and can withdraw by removing the picture in your profile. A picture taken over from the sign-in provider is taken over again at the next login after you remove it; this can only be prevented permanently by removing the picture at the provider. If your account is deleted, the picture is deleted together with your user account."
+        "text": "You may optionally use a profile picture. The picture comes either from your sign-in provider (currently Google; it is taken over at login) or is uploaded by you. When it is taken over, the ExamCraft server downloads the picture from the URL supplied by the provider; the provider thereby learns the server's IP address, not yours. The picture is converted to a square PNG (256 × 256 pixels), which removes metadata such as EXIF or GPS data, and is stored in your user account in ExamCraft AI. It is visible to you, to signed-in users of your institution and to the platform administration. A picture you uploaded yourself is not replaced by the sign-in provider's picture at login. The legal basis is Art. 6(1)(b) GDPR (performance of the contract: displaying your account) or, for a picture you uploaded yourself, your consent under Art. 6(1)(a) GDPR, which you give by uploading and can withdraw by removing the picture in your profile. You can remove the picture in your profile at any time; after that, no picture is taken over from your sign-in provider at later logins either. If your account is deleted, the picture is deleted together with your user account."
       },
       "hosting": {
         "title": "Hosting and data location",
@@ -484,6 +506,14 @@
       "gitImport": {
         "title": "Git import",
         "text": "Teachers can select a public GitHub repository containing course materials and import its files as documents. The repository is provided by the teacher; ExamCraft AI accesses it read-only. During retrieval, GitHub learns the IP address of our server and the repository path (which may contain a GitHub username); no credentials and no other user data are transmitted. GitHub is not our processor here but the source of the materials. We store the repository URL, branch, commit and file path as provenance on the imported document, as well as the import job with your user ID. The provenance is deleted with the document or, at the latest, with your user account. Finished import jobs are deleted automatically 90 days after completion; running jobs remain until they finish. The audit log is excluded: it records the import event (repository URL, commit, job number, not the file path), is only detached from your user ID when your account is deleted, and is not deleted with the account. A general retention period for the audit log has not yet been set. The legal basis is Art. 6(1)(b) GDPR (performance of a contract). The same rules apply to third-party content in imported files as for uploads."
+      },
+      "accessLogs": {
+        "title": "Access logs",
+        "text": "When you open documents, generate questions, use the document chat or the document search, or export exams, grades, chats or prompts, we log the time, user ID, institution, function, document IDs, number of results, IP address and user agent, but not the search text, titles or file names. The purpose is to investigate unauthorised access (Art. 6(1)(f) GDPR). The entries are deleted after 12 months; entries about grade exports and about the export of your own data belong to the general audit log, for which no retention period has been set yet. The same applies to an additional entry for each question generation, which also contains the topic you entered."
+      },
+      "studentResults": {
+        "title": "Students' exam results",
+        "text": "Students' answers, raw import data and AI rationales are deleted after 12 months by default, and the entire result including grades and grade history after 24 months. The period starts at the exam date or the last submission, whichever is later, otherwise at the import; nothing is deleted within 90 days of the import. Your educational institution can set the periods between 90 days and 5 years and is responsible for archiving grades. For institutions that already existed when these periods were introduced, deletion starts 60 days later. Students' master data (identifier, name, class) and portfolio assessments do not have an automatic period yet. Database backups may contain deleted data until they expire."
       },
       "subprocessors": {
         "title": "Processors and subprocessors",
@@ -538,7 +568,7 @@
         "items": [
           {
             "name": "GitHub",
-            "description": "For the optional portfolio assessment feature, teachers can link a GitHub repository to a portfolio assessment to retrieve the code portion of a student's work directly, instead of uploading it as a ZIP file. The repository belongs to the student; the teacher needs their own personal GitHub access token, which they generate themselves on GitHub and store in their ExamCraft account (stored encrypted there). When linking, ExamCraft AI reads repository metadata and repository content via the GitHub API. Provider: GitHub, Inc. (Microsoft Corporation), USA. Because we do not select or commission this service, there is no data processing agreement with GitHub; the transfer of data to the USA occurs at the teacher's own initiative, under GitHub's own data protection and transfer mechanisms. If the repository content contains personal data (e.g. in commit messages or file names), it is not filtered out. The access token can be revoked at any time directly in your own GitHub account, which immediately ends ExamCraft's access."
+            "description": "For the optional portfolio assessment feature, teachers can link a GitHub repository to a portfolio assessment to retrieve the code portion of a student's work directly, instead of uploading it as a ZIP file. The repository belongs to the student; the teacher needs their own personal GitHub access token, which they generate themselves on GitHub and store in their ExamCraft account (stored encrypted there). When linking, ExamCraft AI reads repository metadata and repository content via the GitHub API. Provider: GitHub, Inc. (Microsoft Corporation), USA. Because we do not select or commission this service, there is no data processing agreement with GitHub; the transfer of data to the USA occurs at the teacher's own initiative, under GitHub's own data protection and transfer mechanisms. If the repository content contains personal data (e.g. in commit messages or file names), it is not filtered out. The access token can be revoked at any time directly in your own GitHub account, which immediately ends ExamCraft's access. You can delete the token stored in ExamCraft at any time in your profile; it is also deleted when the user account is deleted. Database backups may still contain it in encrypted form until they expire."
           }
         ]
       },
@@ -561,11 +591,15 @@
           },
           {
             "label": "AI editing and question check",
-            "description": "In question review: question text, answer options, model answer, explanation and topic of the question, plus the chat messages of the session. Source excerpts, generation metadata and details about author or reviewer are not transmitted. The chat history and the question-check notes are not stored on the server by ExamCraft and are kept in the browser only; Anthropic's retention rules apply at the provider. The results are suggestions and notes; they only warn, never block, and do not replace approval by a teacher. Please do not enter personal data."
+            "description": "In question review: question type, difficulty, question text, answer options, model answer and explanation of the question; for AI editing also the language of the question and the teacher's current instruction (quick action or free text) for the selected text block, but not the previous chat history. Source excerpts, generation metadata and details about author or reviewer are not transmitted. The chat history and the question-check notes are not stored on the server by ExamCraft and are kept in the browser only; Anthropic's retention rules apply at the provider. The results are suggestions and notes; they only warn, never block, and do not replace approval by a teacher. Please do not enter personal data."
           },
           {
             "label": "Document indexing",
             "description": "When a document is uploaded, its content is split into text chunks and sent to an embedding model for full-text search (RAG) — independent of whether a question is later generated from it."
+          },
+          {
+            "label": "Prompt search (Premium)",
+            "description": "The name, description, category, use case, tags and content of active prompts are sent to an embedding model, including for private prompts. This happens when a prompt is saved or activated and when the search index is reconciled. When you search, your search query is sent. The search index contains only the calculated vector and technical metadata, no text. The entry is removed when the prompt is deactivated or deleted and, for private prompts, also when the user account is deleted. Please do not enter any personal data."
           }
         ],
         "premiumNote": "Institutions with Premium features also use the document-based chat assistant and the prompt wizard, which transmit content to the LLM gateway following the same principle.",
@@ -762,6 +796,7 @@
       "tabInstitutions": "Institutions",
       "tabRoles": "Roles & Permissions",
       "tabAudit": "Audit Logs",
+      "tabResultRetention": "Retention",
       "tabSubscription": "Subscription",
       "tabGradingSchemes": "Grading Schemes",
       "tabOrgUnits": "Organizational Units",
@@ -884,6 +919,30 @@
           "failure": "Failure",
           "error": "Error"
         }
+      },
+      "resultRetention": {
+        "title": "Retention of answers and grades",
+        "intro": "After the retention period, ExamCraft permanently deletes students' answers and later their entire results. The period starts at the exam date or the last submission, whichever is later. Nothing is deleted within {{days}} days of the import. Exams and questions are kept.",
+        "startsOn": "Deletion starts on {{date}}. Nothing is deleted before then.",
+        "due": "Currently past the period: answers of {{answers}} results, entire results: {{results}}.",
+        "exportHint": "Export grades you have to keep longer before the period ends.",
+        "upcomingTitle": "Deletion within the next {{days}} days",
+        "upcomingNone": "Nothing will be deleted within the next {{days}} days.",
+        "upcomingSummary": "Answers only: {{answers}} results, entire results: {{results}}. Results already past their period are included.",
+        "upcomingExam": "Exam",
+        "upcomingFrom": "Deletion from",
+        "upcomingAnswers": "Answers only",
+        "upcomingResults": "Entire results",
+        "upcomingHidden": "Other affected exams you are not allowed to view: {{exams}}.",
+        "answersLabel": "Student answers (days)",
+        "gradesLabel": "Grades and grade history (days)",
+        "rangeHint": "{{min}} to {{max}} days, default {{default}}",
+        "save": "Save",
+        "saved": "The retention periods have been saved.",
+        "confirmTitle": "Shorten the period?",
+        "confirmText": "With the new period, the answers of {{answers}} results and {{results}} entire results are past due. They will be permanently deleted in {{days}} days at the earliest. Until then you can extend the period again.",
+        "confirm": "Shorten period",
+        "cancel": "Cancel"
       }
     },
     "promptLibrary": {
@@ -1047,6 +1106,30 @@
           "typeTagHelper": "Optional, e.g. [T] or [P]",
           "visibility": "Visibility"
         },
+        "export": "Export",
+        "exportNotImportable": "The file for “{{name}}” was downloaded, but it cannot be imported again as it is.",
+        "import": {
+          "button": "Import",
+          "errorInvalid": "Import not possible ({{location}}): “{{field}}” has an invalid value.",
+          "errorInvalidJson": "Import not possible: the file does not contain valid JSON.",
+          "errorMaxPoints": "Import not possible ({{location}}): “{{field}}” must be a whole number from 1 to {{max}}.",
+          "errorMissing": "Import not possible ({{location}}): “{{field}}” is missing or empty.",
+          "errorNewerVersion": "Import not possible: the file has the newer format version {{version}}. It comes from a newer version of ExamCraft.",
+          "errorTooLarge": "Import not possible: the file is larger than {{max}} MB.",
+          "errorTooMany": "Import not possible: at most {{phases}} phases, and {{criteria}} criteria and {{scores}} rubric scores in total are allowed.",
+          "errorUnreadable": "The file could not be read. Please choose it again.",
+          "errorWrongFormat": "Import not possible: the file is not an exported portfolio template.",
+          "nameTaken": "A template named “{{name}}” already exists. Saving creates another one; the existing template stays unchanged.",
+          "noticeBlankItems": "{{location}}: blank entries in {{values}}",
+          "noticeChecklist": "{{location}}: checklist items with a line break: {{values}}",
+          "noticeEncoding": "The file contains characters that could not be read (�). Please check the texts, or save the file as UTF-8 and import it again.",
+          "noticeFolderPatterns": "{{location}}: folders with a comma or line break: {{values}}",
+          "noticeSurplusRubric": "{{location}}: rubric scores above the maximum points: {{values}}",
+          "noticeUnknownFields": "{{location}}: unknown fields: {{values}}",
+          "noticesIntro": "This form cannot show some values exactly. They are kept only if you leave phases and criteria unchanged before saving; otherwise they are split.",
+          "omittedIntro": "These entries of the file were not imported:",
+          "wholeFile": "Template"
+        },
         "inactive": "Inactive",
         "own": "Mine",
         "validation": {
@@ -1095,6 +1178,7 @@
         "fully_reviewed": "Reviewed"
       },
       "job": {
+        "tokenProfileLink": "Go to profile",
         "title": "Background job",
         "status": {
           "queued": "Queued",
@@ -1151,6 +1235,7 @@
         "portfolio_grading_no_phases": "The template was not found or has no phases. Grading is not possible.",
         "portfolio_grading_output_truncated": "The AI response was too long and was cut off. The phase was not retried; please contact support.",
         "portfolio_grading_phase_failed": "Grading a phase failed even after a retry. You can resume the grading.",
+        "portfolio_grading_phase_only_other_documents": "No file is assigned to this phase; it was graded on files of other phases.",
         "portfolio_grading_phase_without_documents": "No file is assigned to this phase; it was graded without any material.",
         "portfolio_grading_queue_unavailable": "The grading could not be started because the background service was unreachable.",
         "portfolio_grading_time_budget_exceeded": "The grading ran out of time before all phases were graded. You can resume the grading.",
@@ -1192,7 +1277,12 @@
         "strengths": "Strengths",
         "improvements": "Suggested improvements",
         "phaseFailed": "Grading this phase failed. Resume the grading to try again.",
-        "phaseRunning": "This phase is being graded …"
+        "phaseRunning": "This phase is being graded …",
+        "usedDocuments": "Documents used",
+        "usedDocumentWhole": "(complete)",
+        "usedDocumentExcerpt": "(excerpt)",
+        "usedDocumentsNone": "No document with readable text",
+        "usedDocumentsNotRecorded": "Not recorded: this phase was graded before this information was introduced."
       },
       "phaseStatus": {
         "pending": "Pending",
@@ -1267,10 +1357,11 @@
         "repository": "Repository:",
         "repositoryAlwaysFetched": "The repository is fetched on every import, also together with a ZIP archive.",
         "tokenMissing": "Importing from GitHub requires a personal GitHub token. Store it here before you start the import.",
-        "tokenReplace": "The stored GitHub token did not work. Store a new token and start the import again.",
+        "tokenReplace": "The last import failed because of the GitHub token. Store a new token if you have not replaced it since, then start the import again.",
         "tokenLabel": "GitHub token",
         "tokenSave": "Save token",
         "tokenDelete": "Delete token",
+        "tokenProfileLink": "Manage GitHub token in your profile",
         "transfer": {"button": "Hand over to a substitute", "title": "Hand over portfolio assessment", "body": "The selected teacher gets all rights to this assessment and you lose them. You cannot undo this yourself.", "label": "Teacher", "none": "No teacher with grading rights available.", "confirm": "Hand over", "cancel": "Cancel"},
         "tokenHelp": "A token with read access to the repository is enough. It is stored encrypted and never shown again.",
         "zipTitle": "ZIP archive",
@@ -1686,6 +1777,16 @@
       "successCreated": "Prompt created successfully",
       "failedLoad": "Error loading prompt",
       "failedSave": "Error saving"
+    },
+    "promptActivation": {
+      "running": "Activating version",
+      "title": "Restrict the other versions too?",
+      "text": "Other versions of this prompt can be read by more people than the version you are activating. Should they be readable by the same people at most? This only affects versions you are allowed to edit.",
+      "btnCancel": "Cancel",
+      "btnKeep": "Activate only",
+      "btnRestrict": "Activate and restrict",
+      "stillWider": "More people can still read these versions. Their visibility was not changed: {{versions}}",
+      "btnClose": "Close"
     },
     "promptVersionHistory": {
       "btnBack": "Back",
@@ -2378,6 +2479,7 @@
       "contextLimitedBody": "Only {{generated}} of {{requested}} requested questions could be created because the selected documents contain too little searchable content.",
       "contextLimitedAction": "For more questions, select additional or larger documents.",
       "progress": {
+        "queued": "Waiting to start. Other jobs are still in progress...",
         "generationStarted": "Starting question generation...",
         "contextLoaded": "Context loaded...",
         "questionGenerated": "Question {{current}} of {{total}} created..."
@@ -2415,6 +2517,8 @@
     "errorBoundary": {
       "title": "An error occurred",
       "message": "Sorry, an unexpected error has occurred. We have been automatically notified and will fix the problem.",
+      "reloadHint": "Reloading the page usually helps. Unsaved input will be lost.",
+      "reload": "Reload page",
       "retry": "Try again",
       "home": "Go to Home",
       "support": "If the problem persists, please contact support."
@@ -2917,6 +3021,20 @@
       "avatarUpload": "Upload picture",
       "avatarRemove": "Remove picture",
       "avatarHint": "Images up to 2 MB are allowed. An uploaded picture replaces the one from your sign-in provider."
+    },
+    "githubToken": {
+      "title": "GitHub token",
+      "description": "For portfolio assessments with a GitHub repository, ExamCraft downloads the repository using your personal GitHub token.",
+      "configured": "Stored",
+      "notConfigured": "Not stored",
+      "saved": "The token has been saved.",
+      "addHint": "Store a token to import portfolios from GitHub.",
+      "replaceHint": "A new token replaces the stored one.",
+      "unknownHint": "A new token replaces any stored one.",
+      "loading": "Loading status",
+      "deleteTitle": "Delete GitHub token?",
+      "deleteBody": "Imports from GitHub will then fail until you store a new token. The token stays valid at GitHub; revoke it there if you no longer need it.",
+      "cancel": "Cancel"
     },
     "profileEdit": {
       "header": "Edit Profile",
@@ -3566,6 +3684,7 @@
     "exams_question_remove_failed": "Could not remove question.",
     "exams_questions_not_approved": "Not all questions are approved",
     "exams_questions_reorder_failed": "Could not save order.",
+    "exams_regrade_answers_purged": "Re-grading is no longer possible: the answers were deleted after the retention period.",
     "exams_tag_ids_invalid": "tag_ids contains no valid integer values.",
     "exams_unfinalize_failed": "Revert failed. Please try again.",
     "exams_unfinalize_has_submissions": "The exam cannot be reverted to draft because submissions already exist",
@@ -3700,7 +3819,10 @@
     "portfolio_assessment_not_found": "Portfolio assessment not found.",
     "portfolio_assessment_phase_result_not_found": "The phase result was not found in this portfolio assessment.",
     "portfolio_assessment_phase_result_not_reviewable": "This phase is not yet completed and cannot be reviewed yet.",
-    "portfolio_assessment_phase_result_override_invalid": "Invalid criterion override.",
+    "portfolio_assessment_phase_result_override_criterion_duplicate": "The criterion “{{criterion}}” appears more than once in the adjustment.",
+    "portfolio_assessment_phase_result_override_criterion_not_graded": "There is no saved grading for the criterion “{{criterion}}” in this phase.",
+    "portfolio_assessment_phase_result_override_criterion_unknown": "An adjusted criterion does not belong to this phase. Please reload the page.",
+    "portfolio_assessment_phase_result_override_score_out_of_range": "The points for “{{criterion}}” must be between 0 and {{max}}.",
     "portfolio_assessment_repository_missing": "No GitHub repository is set for this portfolio assessment. Upload a ZIP archive instead.",
     "portfolio_assessment_review_failed": "The review could not be saved.",
     "portfolio_assessment_student_not_found": "The student was not found in your institution.",
@@ -3728,6 +3850,7 @@
     "portfolio_template_visibility_system_forbidden": "Only superusers may create system-wide templates.",
     "portfolio_template_visibility_team_forbidden": "You are not a member of this organizational unit.",
     "prompts_access_denied": "You do not have access to this prompt.",
+    "prompts_active_version_not_editable": "Another version of this prompt is active and you are not allowed to edit it. Nothing was changed.",
     "prompts_bulk_too_many_files": "Too many files: {{count}}. At most {{max}} are allowed.",
     "prompts_bulk_upload_failed": "Failed to upload the prompts",
     "prompts_create_failed": "Failed to create the prompt",
@@ -3739,7 +3862,6 @@
     "prompts_list_failed": "Failed to load the prompts",
     "prompts_load_failed": "Failed to load the prompt",
     "prompts_name_exists": "A prompt named '{{name}}' already exists in this institution.",
-    "prompts_name_not_found": "Prompt '{{name}}' not found.",
     "prompts_not_available_in_core": "Prompt management is only available in the Premium package",
     "prompts_not_found": "Prompt not found.",
     "prompts_render_failed": "Failed to render the preview",
@@ -3782,11 +3904,12 @@
     "prompts_use_case_invalid": "Please select a question type (Use Case).",
     "prompts_validation_failed": "Please check your input: {{issues}}",
     "prompts_variables_load_failed": "Failed to load the template variables",
-    "prompts_version_conflict": "Version conflict: another update is already in progress.",
+    "prompts_version_conflict": "The prompt has been changed in the meantime. Nothing was saved. Open it again and retry.",
     "prompts_version_create_failed": "Failed to create the new version",
     "prompts_version_name_too_long": "The prompt name is too long for versioning ({{length}} characters, at most {{max}}).",
     "prompts_versions_load_failed": "Failed to load the version history",
     "prompts_versions_not_found": "No versions found for prompt '{{name}}'.",
+    "prompts_wider_versions_exist": "Other versions of this prompt can be read by more people than this one. Nothing was changed.",
     "questions_document_ids_invalid": "Invalid document_ids: no valid integer values.",
     "questions_has_approved_version_invalid": "Invalid value for has_approved_version. Allowed: true, false.",
     "questions_has_open_version_invalid": "Invalid value for has_open_version. Allowed: true, false.",
@@ -3803,6 +3926,7 @@
     "rag_health_check_failed": "The RAG service is currently unavailable.",
     "rag_no_institution": "User is not associated with an institution",
     "rag_not_available_in_core": "This feature is not available in the Core edition.",
+    "rag_prompt_unavailable": "The selected prompt template is not available. Please start a new generation with a different template.",
     "rag_question_types_failed": "The question types could not be loaded.",
     "rag_retry_already_succeeded": "This generation already succeeded. The questions are in the review queue.",
     "rag_retry_documents_unavailable": "Retry not possible: this task's documents are missing or no longer available. Please start a new generation with a fresh document selection.",
@@ -3841,6 +3965,10 @@
     "rbac_tier_quotas_load_failed": "Failed to load the subscription tier's quotas",
     "rbac_tiers_load_failed": "Failed to load the subscription tiers",
     "restore_failed": "Restore failed",
+    "result_retention_confirmation_required": "A shorter period deletes additional data. Please confirm the change.",
+    "result_retention_grade_shorter": "The retention period for grades must not be shorter than the one for answers.",
+    "result_retention_load_failed": "The retention periods could not be loaded.",
+    "result_retention_save_failed": "The retention period could not be saved. Please try again later.",
     "review_add_comment_failed": "Failed to add comment",
     "review_approve_failed": "Failed to approve question",
     "review_bulk_item_failed": "The action could not be applied to this question",
@@ -3878,9 +4006,17 @@
     "student_classes_remove_member_failed": "The student could not be removed from the class.",
     "student_classes_rename_failed": "Class could not be renamed.",
     "student_classes_student_not_found": "Student not found",
+    "students_busy": "This student or external ID is being used by another process right now, for example a running import. Please try again later.",
+    "students_create_failed": "The student could not be added.",
+    "students_delete_blocked": "This student cannot be deleted because data is still linked to them. Exam results: {{results}}, portfolio assessments: {{assessments}}.",
+    "students_delete_blocked_other": "This student cannot be deleted because other data is still linked to them.",
+    "students_delete_failed": "The student could not be deleted.",
+    "students_external_id_busy": "This external ID is being added by another process right now, for example a running import. Please try again later.",
+    "students_external_id_exists": "This external ID already exists in your institution.",
     "students_history_load_failed": "Student detail could not be loaded.",
     "students_list_failed": "Students could not be loaded.",
     "students_not_found": "Student not found",
+    "students_update_failed": "The changes could not be saved.",
     "submissions_delete_audit_unavailable": "The results were not deleted because the audit log is currently unavailable. Please try again later.",
     "submissions_detail_load_failed": "Could not load submission detail.",
     "submissions_grade_export_blocked_draft": "Grade export blocked: the exam is still in draft status. Please finalize it first.",
@@ -3918,6 +4054,7 @@
     "submissions_import_quiz_not_found": "Moodle quiz {{quiz_id}} was not found. Please check the quiz ID and whether the stored access may see this quiz.",
     "submissions_import_row_persist_failed": "This attempt could not be saved and was skipped.",
     "submissions_import_row_student_missing": "The student for this attempt could not be created or found. The attempt was skipped.",
+    "submissions_import_row_unreadable": "This row could not be read and was skipped.",
     "submissions_import_summary_load_failed": "Could not load the summary.",
     "submissions_import_timeout": "The import exceeded the time limit and was stopped. Please import the results in several parts.",
     "submissions_list_failed": "Could not load submissions.",
@@ -3950,6 +4087,7 @@
     "wizard_generate_failed": "Failed to generate the template",
     "wizard_no_institution": "You must belong to an institution to save.",
     "wizard_reference_prompt_invalid": "The reference prompt is invalid.",
+    "wizard_reference_prompt_unavailable": "The selected template is not available to you. Please start a new session with a different template.",
     "wizard_save_template_failed": "Failed to save the template",
     "wizard_send_message_failed": "Failed to send the message",
     "wizard_session_load_failed": "Failed to load the session",
@@ -4007,6 +4145,8 @@
     },
     "feedback": {
       "helpful": "Was this helpful?",
+      "rateDown": "No, not helpful",
+      "rateUp": "Yes, helpful",
       "thanks": "Thanks for your feedback!"
     },
     "tour": {
@@ -4060,7 +4200,7 @@
               },
               "2": {
                 "title": "Students",
-                "description": "The per-student view: all exam results, strengths, and gaps at a glance. Students are created automatically as soon as you import exam results — no manual entry needed."
+                "description": "The per-student view: all exam results, strengths, and gaps at a glance. Students are created automatically when you import exam results; you can also add them here by hand."
               }
             }
           },
@@ -4154,7 +4294,7 @@
               },
               "2": {
                 "title": "Students",
-                "description": "The per-student view: all exam results, strengths, and gaps at a glance. Students are created automatically as soon as you import exam results — no manual entry needed."
+                "description": "The per-student view: all exam results, strengths, and gaps at a glance. Students are created automatically when you import exam results; you can also add them here by hand."
               }
             }
           },
@@ -4305,6 +4445,18 @@
       "security": "Security & Reliability"
     },
     "entries": {
+      "v1_25_0_retention": "Retention periods: by default, student answers are deleted 12 months after the exam or the last submission, the whole result including grades after 24 months. For existing institutions, deletion starts 60 days after this update. Administrators set the periods between 90 days and 5 years in the admin panel under “Retention” and receive an email at most once a month if results will be deleted within the next 60 days. Please export grades you need for longer beforehand.",
+      "v1_25_0_students": "Students: students can be added by hand, also directly when creating a portfolio assessment. You can correct their identifier and name. A person can be deleted as long as no results or assessments are linked to them.",
+      "v1_25_0_portfolio_templates": "Portfolio templates: templates can be downloaded as a JSON file and imported again. An import opens the editor with the content of the file. Only saving creates a new template, private by default; existing ones remain unchanged.",
+      "v1_25_0_github_token": "GitHub token: anyone who manages portfolio assessments can see in their profile whether a GitHub token is stored, and can replace or delete it there.",
+      "v1_25_0_portfolio_grading": "Portfolio assessment: for every phase the AI now considers the documents of the whole submission, or a selection for large submissions, and no longer reports existing documents as missing. It writes the rationale before it sets the score. For new assessments, the details of each phase show which documents the AI received. Existing assessments remain unchanged.",
+      "v1_25_0_prompts": "Prompts: activating a version or changing the content now deactivates all other versions of that prompt. “Show versions” in the editor opens the history. Semantic search also finds prompts you wrote yourself once they have been saved again or added to the search index afterwards. If no prompt is explicitly selected, question generation may use a different prompt after this update than before.",
+      "v1_25_0_portfolio_long_context": "Portfolio assessment: with extensive framework conditions, grading no longer stops with the message that the AI response was too long.",
+      "v1_25_0_generation": "Question generation: jobs that wait a long time or get lost appear in the panel again after reloading and can be retried if they failed. Progress no longer jumps to 0 at the end.",
+      "v1_25_0_profile_picture": "Profile picture: a removed profile picture stays removed after the next sign-in. If you removed your picture before this update, you may have to remove it once more.",
+      "v1_25_0_browser_translation": "Browser translation: the browser's automatic page translation is switched off because it can crash pages. You choose the language in ExamCraft AI.",
+      "v1_25_0_assistant_sessions": "AI assistant for prompts: all unfinished sessions were closed with this update because older sessions could contain content from other people's private prompts. The conversation remains readable. Generated templates that were not saved have been deleted. To continue, start a new session.",
+      "v1_25_0_prompt_visibility": "Private prompts: prompt search, question generation and the AI assistant only use prompts you are allowed to read. Other versions of a prompt that more people could see than the active version were restricted with this update.",
       "v1_24_0_access_denied": "Missing permission: opening a page without permission now shows an “Access Denied” notice. Previously the dashboard appeared without any explanation.",
       "v1_24_0_user_admin": "User management: the action menu can be operated with the keyboard and stays open after a search. After moving a user to another institution, the dialog shows the new institution immediately. When creating a role, the dialog lists the characters allowed in its name.",
       "v1_24_0_local_time": "Times: times in the review, for prompts, in chats and in wizard sessions are shown in the correct local time. In Switzerland they used to be one hour early in winter and two hours early in summer.",

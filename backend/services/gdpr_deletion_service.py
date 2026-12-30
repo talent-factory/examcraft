@@ -17,7 +17,8 @@ Retention-Policy:
     ImpersonationSessions, Grades/GradeHistory/ImportJobs/
     MoodleFeedbackPushJobs (Noten-/Import-Audit-Trail), Tags,
     TagMergeLogs, CompetencyFrameworks, Subscriptions, Prompts (Premium),
-    HelpFaqCache (approved_by).
+    HelpFaqCache (approved_by). Beendete ImportJobs löscht unabhängig davon
+    ein täglicher Lauf nach 90 Tagen (EXAMCRAFT-369).
 
   Diese Liste ist der Stand zum Zeitpunkt dieses Reviews, von Hand gegen
   jede ``ForeignKey("users.id", ...)``-Deklaration in core/backend/models
@@ -39,10 +40,16 @@ Platzhalter wird übersprungen.
 
 Prompt-Vektoren (EXAMCRAFT-299): Private Prompts (Tier ``private``) sind nach
 der Löschung für niemanden mehr lesbar (``user_id`` -> NULL); ihre Vektoren in
-Qdrant tragen Name und Textauszug. Sie werden wie die Dokument-Chunks
+Qdrant sind aus dem Prompt-Text berechnet. Sie werden wie die Dokument-Chunks
 vorgemerkt (``pending_prompt_vector_deletions``) und nach dem Commit entfernt.
 Prompts der Tiers team/institution/institution_default sind geteilte Inhalte
 der Organisation und bleiben (anonymisiert) samt Vektor bestehen.
+
+Beide Pfade teilen sich die Hilfsfunktionen, beschrieben durch je einen
+``VectorDeletionPath`` (EXAMCRAFT-304). Bewusste Unterschiede stehen dort als
+Felder oder in den beiden Retry-Jobs (``tasks/gdpr_tasks.py``). Dazu kommt:
+Prompts werden nur im Full-Betrieb vorgemerkt
+(``_collect_prompt_vector_deletions``), Dokumente immer.
 
 Hochgeladene Dateien (S3 oder lokale Disk) werden explizit entfernt
 (``_delete_document_files``) — die FK-Cascade löscht nur die
@@ -60,10 +67,12 @@ für die vollständige Analyse der FK-Policy und die Design-Entscheidungen.
 import asyncio
 import logging
 import os
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
 
 from models.auth import User
 from models.document import Document
@@ -78,6 +87,67 @@ from services.zitadel_user_service import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class VectorDeletionPath:
+    """Parameter der gemeinsamen Hilfsfunktionen für einen der Löschpfade.
+
+    Die Purge-Funktion gehört nicht dazu, die Aufrufer übergeben sie. Weitere
+    Unterschiede stehen in den Retry-Jobs (``tasks/gdpr_tasks.py``).
+    """
+
+    model: type
+    # Schlüsselspalte im Modell; mit angehängtem «s» der Schlüssel im Audit-Eintrag.
+    key: str
+    # Bezeichnung der Vektoren in Logmeldungen, gefolgt von der ID-Liste.
+    label: str
+    resource_type: str
+    pending_action: str
+    completed_action: str
+    # ``skipped`` nach dem Commit: Ohne Vektordienst gibt es keine Dokument-
+    # Chunks, die Vormerkung entfällt. Prompts werden nur im Full-Betrieb
+    # vorgemerkt, ``skipped`` ist dort ein Konfigurationsfehler dieses
+    # Prozesses und ein Worker mit Qdrant holt die Löschung nach.
+    keeps_marker_on_skip: bool
+    # Retry-Job: Einzelversuche nach mehreren Fehlschlägen in Folge auch dann
+    # abbrechen, wenn vorher schon eine Löschung gelang.
+    gives_up_despite_success: bool
+    # Retry-Job: jeden Einzelfehlschlag mit Stacktrace loggen, nicht nur die
+    # Zusammenfassung am Ende.
+    logs_single_failures: bool
+
+    def markers(self, db: Session, ids: list) -> Query:
+        """Vormerkungen zu den gegebenen Dokument- bzw. Prompt-IDs."""
+        return db.query(self.model).filter(getattr(self.model, self.key).in_(ids))
+
+    def audit_data(self, ids: list) -> dict:
+        return {f"{self.key}s": ids}
+
+
+DOCUMENT_VECTORS = VectorDeletionPath(
+    model=PendingVectorDeletion,
+    key="document_id",
+    label="Qdrant-Chunks (Dokumenttext) der Dokumente",
+    resource_type=AuditService.RESOURCE_DOCUMENT,
+    pending_action="gdpr_vector_cleanup_pending",
+    completed_action="gdpr_vector_cleanup_completed",
+    keeps_marker_on_skip=False,
+    gives_up_despite_success=False,
+    logs_single_failures=True,
+)
+
+PROMPT_VECTORS = VectorDeletionPath(
+    model=PendingPromptVectorDeletion,
+    key="prompt_id",
+    label="Qdrant-Vektoren der Prompts",
+    resource_type=AuditService.RESOURCE_PROMPT,
+    pending_action="gdpr_prompt_vector_cleanup_pending",
+    completed_action="gdpr_prompt_vector_cleanup_completed",
+    keeps_marker_on_skip=True,
+    gives_up_despite_success=True,
+    logs_single_failures=False,
+)
 
 
 def _document_file_paths(db: Session, user_id: int) -> list[str]:
@@ -202,22 +272,65 @@ def purge_prompt_vectors(prompt_ids: list[str]) -> str:
     return "deleted"
 
 
-def _record_pending_prompt_vector_deletions(db: Session, prompt_ids: list[str]) -> None:
-    """Merkt die Prompt-IDs in der Transaktion der Löschung vor (nur flush)."""
-    if not prompt_ids:
+def _record_pending_deletions(db: Session, path: VectorDeletionPath, ids: list) -> None:
+    """Merkt die IDs in der Transaktion der Löschung vor (nur flush).
+
+    Wird mit dem User-Delete committet (oder zurückgerollt). So verschwindet
+    die Information nicht, wenn Qdrant ausfällt oder der Prozess nach dem
+    Commit stirbt.
+    """
+    if not ids:
         return
-    existing = {
-        pid
-        for (pid,) in db.query(PendingPromptVectorDeletion.prompt_id).filter(
-            PendingPromptVectorDeletion.prompt_id.in_(prompt_ids)
-        )
-    }
-    db.add_all(
-        PendingPromptVectorDeletion(prompt_id=pid)
-        for pid in prompt_ids
-        if pid not in existing
-    )
+    existing = {getattr(row, path.key) for row in path.markers(db, ids)}
+    db.add_all(path.model(**{path.key: i}) for i in ids if i not in existing)
     db.flush()
+
+
+def error_text(exc: Exception) -> str:
+    """Fehlertext für ``last_error`` und Audit-Eintrag."""
+    return f"{type(exc).__name__}: {exc}"[:1000]
+
+
+def record_failed_attempt(
+    db: Session, path: VectorDeletionPath, ids: list, message: str, now: datetime
+) -> None:
+    """Zählt einen Fehlversuch an den Vormerkungen (ohne Commit).
+
+    Bulk-Update statt Zuweisung pro Zeile: tolerant gegenüber Zeilen, die
+    parallel entfernt wurden.
+    """
+    path.markers(db, ids).update(
+        {
+            path.model.attempts: path.model.attempts + 1,
+            path.model.last_error: message,
+            path.model.last_attempt_at: now,
+        },
+        synchronize_session=False,
+    )
+
+
+def complete_vector_deletion(db: Session, path: VectorDeletionPath, ids: list) -> bool:
+    """Schreibt den Nachweis und entfernt die Vormerkungen in EINER Transaktion.
+
+    Kein Nachweis ohne Löschung und keine Löschung ohne Nachweis.
+
+    Returns:
+        ``False``, wenn der Audit-Eintrag nicht geschrieben werden konnte
+        (``log_action`` hat dann bereits zurückgerollt); die Vormerkungen
+        bleiben bestehen.
+    """
+    audit_entry = AuditService.log_action(
+        db=db,
+        action=path.completed_action,
+        resource_type=path.resource_type,
+        additional_data={**path.audit_data(ids), "result": "deleted"},
+        commit=False,
+    )
+    if audit_entry is None:
+        return False
+    path.markers(db, ids).delete(synchronize_session=False)
+    db.commit()
+    return True
 
 
 def _collect_prompt_vector_deletions(db: Session, user_id: int) -> list[str]:
@@ -232,231 +345,114 @@ def _collect_prompt_vector_deletions(db: Session, user_id: int) -> list[str]:
     if os.getenv("DEPLOYMENT_MODE", "core") != "full":
         return []
     prompt_ids = _private_prompt_ids(db, user_id)
-    _record_pending_prompt_vector_deletions(db, prompt_ids)
+    _record_pending_deletions(db, PROMPT_VECTORS, prompt_ids)
     return prompt_ids
 
 
-def _delete_prompt_vectors(db: Session, prompt_ids: list[str], user_id: int) -> str:
-    """Entfernt die Prompt-Vektoren NACH dem Commit (Art. 17 DSGVO).
-
-    Fehler lassen die Löschung des Users gültig: die Vormerkung bleibt und der
-    Celery-Job ``retry_pending_prompt_vector_deletions`` wiederholt sie.
-
-    Returns:
-        ``none``, ``deleted``, ``skipped`` oder ``pending``.
-    """
-    if not prompt_ids:
-        return "none"
-    try:
-        status = purge_prompt_vectors(prompt_ids)
-    except Exception as exc:
-        logger.error(
-            "GDPR-Löschung: Prompt-Vektoren %s (User %s) wurden NICHT entfernt, "
-            "die Löschung wird per Celery-Job wiederholt",
-            prompt_ids,
-            user_id,
-            exc_info=True,
-        )
-        try:
-            db.query(PendingPromptVectorDeletion).filter(
-                PendingPromptVectorDeletion.prompt_id.in_(prompt_ids)
-            ).update(
-                {
-                    PendingPromptVectorDeletion.attempts: PendingPromptVectorDeletion.attempts
-                    + 1,
-                    PendingPromptVectorDeletion.last_error: f"{type(exc).__name__}: {exc}"[
-                        :1000
-                    ],
-                    PendingPromptVectorDeletion.last_attempt_at: datetime.now(
-                        timezone.utc
-                    ),
-                },
-                synchronize_session=False,
-            )
-            db.commit()
-        except Exception:
-            db.rollback()
-            logger.warning(
-                "GDPR-Löschung: Fehlversuch konnte nicht an der Prompt-Vormerkung "
-                "vermerkt werden",
-                exc_info=True,
-            )
-        audit_entry = AuditService.log_action(
-            db=db,
-            action="gdpr_prompt_vector_cleanup_pending",
-            resource_type=AuditService.RESOURCE_PROMPT,
-            status=AuditService.STATUS_ERROR,
-            additional_data={"prompt_ids": prompt_ids},
-            error_message=f"{type(exc).__name__}: {exc}"[:1000],
-        )
-        if audit_entry is None:
-            logger.critical(
-                "GDPR-Löschung: Audit-Eintrag gdpr_prompt_vector_cleanup_pending "
-                "für die Prompts %s (User %s) konnte nicht geschrieben werden; "
-                "die Vormerkung bleibt bestehen",
-                prompt_ids,
-                user_id,
-            )
-        return "pending"
-
-    if status != "deleted":
-        # ``skipped``: dieser Prozess hat keinen echten Vektordienst (z. B.
-        # DEPLOYMENT_MODE=full fehlt). Die Vormerkung bleibt, ein Worker mit
-        # Qdrant holt die Löschung nach.
-        logger.error(
-            "GDPR-Löschung: Prompt-Vektoren %s (User %s) im Status '%s' nicht "
-            "gelöscht, Vormerkung bleibt für den Retry-Job",
-            prompt_ids,
-            user_id,
-            status,
-        )
-        return status
-
-    try:
-        if status == "deleted":
-            audit_entry = AuditService.log_action(
-                db=db,
-                action="gdpr_prompt_vector_cleanup_completed",
-                resource_type=AuditService.RESOURCE_PROMPT,
-                additional_data={"prompt_ids": prompt_ids, "result": status},
-                commit=False,
-            )
-            if audit_entry is None:
-                raise RuntimeError("Audit-Eintrag gdpr_prompt_vector_cleanup_completed")
-        db.query(PendingPromptVectorDeletion).filter(
-            PendingPromptVectorDeletion.prompt_id.in_(prompt_ids)
-        ).delete(synchronize_session=False)
-        db.commit()
-    except Exception:
-        db.rollback()
-        logger.error(
-            "GDPR-Löschung: Vormerkung der Prompts %s konnte nicht entfernt werden, "
-            "der Retry-Job räumt sie ab",
-            prompt_ids,
-            exc_info=True,
-        )
-    return status
-
-
-def _record_pending_vector_deletions(db: Session, document_ids: list[int]) -> None:
-    """Merkt die Dokument-IDs in der Transaktion der Löschung vor (nur flush).
-
-    Wird mit dem User-Delete committet (oder zurückgerollt). So verschwindet
-    die Information nicht, wenn Qdrant ausfällt oder der Prozess nach dem
-    Commit stirbt.
-    """
-    if not document_ids:
-        return
-    existing = {
-        doc_id
-        for (doc_id,) in db.query(PendingVectorDeletion.document_id).filter(
-            PendingVectorDeletion.document_id.in_(document_ids)
-        )
-    }
-    db.add_all(
-        PendingVectorDeletion(document_id=doc_id)
-        for doc_id in document_ids
-        if doc_id not in existing
-    )
-    db.flush()
-
-
-def _delete_document_vectors(db: Session, document_ids: list[int], user_id: int) -> str:
-    """Entfernt die Qdrant-Chunks der gegebenen Documents (Art. 17 DSGVO).
+def _delete_vectors(
+    db: Session,
+    path: VectorDeletionPath,
+    purge: Callable[[list], str],
+    ids: list,
+    user_id: int,
+) -> str:
+    """Entfernt die Vektoren zu den gegebenen IDs (Art. 17 DSGVO).
 
     Läuft wie ``_delete_document_files`` erst NACH dem Commit. Ein Fehler
     (Qdrant nicht erreichbar) lässt die Löschung des Users gültig: die
-    Vormerkung in ``pending_vector_deletions`` bleibt bestehen und der
-    Celery-Job ``retry_pending_vector_deletions`` wiederholt die Löschung.
-    Der Fehler steht trotzdem mit User- und Dokument-IDs auf ERROR-Level im
-    Log und als Audit-Eintrag ``gdpr_vector_cleanup_pending`` (ohne User-ID).
+    Vormerkung bleibt bestehen und der Celery-Job wiederholt die Löschung.
+    Der Fehler steht trotzdem mit User-ID und IDs auf ERROR-Level im Log und
+    als Audit-Eintrag ``path.pending_action`` (ohne User-ID).
 
     Returns:
-        ``none`` (keine Dokumente), ``deleted``, ``skipped`` (Platzhalter,
-        nichts zu löschen) oder ``pending`` (Wiederholung durch den Job).
+        ``none`` (keine IDs), ``deleted``, ``skipped`` (kein Vektordienst)
+        oder ``pending`` (Wiederholung durch den Job).
     """
-    if not document_ids:
+    if not ids:
         return "none"
     try:
-        status = purge_document_vectors(document_ids)
+        status = purge(ids)
     except Exception as exc:
         logger.error(
-            "GDPR-Löschung: Qdrant-Chunks der Dokumente %s (User %s) wurden "
-            "NICHT entfernt, die Löschung wird per Celery-Job wiederholt "
-            "(User war bereits gelöscht)",
-            document_ids,
+            f"GDPR-Löschung: {path.label} %s (User %s) wurden NICHT entfernt, "
+            "die Löschung wird per Celery-Job wiederholt (User war bereits "
+            "gelöscht)",
+            ids,
             user_id,
             exc_info=True,
         )
         try:
-            db.query(PendingVectorDeletion).filter(
-                PendingVectorDeletion.document_id.in_(document_ids)
-            ).update(
-                {
-                    PendingVectorDeletion.attempts: PendingVectorDeletion.attempts + 1,
-                    PendingVectorDeletion.last_error: f"{type(exc).__name__}: {exc}"[
-                        :1000
-                    ],
-                    PendingVectorDeletion.last_attempt_at: datetime.now(timezone.utc),
-                },
-                synchronize_session=False,
+            record_failed_attempt(
+                db, path, ids, error_text(exc), datetime.now(timezone.utc)
             )
             db.commit()
         except Exception:
             db.rollback()
             logger.warning(
                 "GDPR-Löschung: Fehlversuch konnte nicht an der Vormerkung "
-                "vermerkt werden",
+                f"vermerkt werden ({path.label})",
                 exc_info=True,
             )
         audit_entry = AuditService.log_action(
             db=db,
-            action="gdpr_vector_cleanup_pending",
-            resource_type=AuditService.RESOURCE_DOCUMENT,
+            action=path.pending_action,
+            resource_type=path.resource_type,
             status=AuditService.STATUS_ERROR,
-            additional_data={"document_ids": document_ids},
-            error_message=f"{type(exc).__name__}: {exc}"[:1000],
+            additional_data=path.audit_data(ids),
+            error_message=error_text(exc),
         )
         if audit_entry is None:
             logger.critical(
-                "GDPR-Löschung: Audit-Eintrag gdpr_vector_cleanup_pending für "
-                "die Dokumente %s (User %s) konnte nicht geschrieben werden; "
+                f"GDPR-Löschung: Audit-Eintrag {path.pending_action} für "
+                f"{path.label} %s (User %s) konnte nicht geschrieben werden; "
                 "die Vormerkung bleibt bestehen",
-                document_ids,
+                ids,
                 user_id,
             )
         return "pending"
 
+    if status != "deleted" and path.keeps_marker_on_skip:
+        logger.error(
+            f"GDPR-Löschung: {path.label} %s (User %s) im Status '%s' nicht "
+            "gelöscht, Vormerkung bleibt für den Retry-Job",
+            ids,
+            user_id,
+            status,
+        )
+        return status
+
     try:
-        if status == "deleted":
-            # Nachweis auch beim Erfolg im ersten Versuch, in derselben
-            # Transaktion wie das Entfernen der Vormerkung. Schlägt der Eintrag
-            # fehl (None, intern bereits zurückgerollt), bleibt die Vormerkung
-            # und der Retry-Job schreibt den Nachweis nach.
-            audit_entry = AuditService.log_action(
-                db=db,
-                action="gdpr_vector_cleanup_completed",
-                resource_type=AuditService.RESOURCE_DOCUMENT,
-                additional_data={"document_ids": document_ids, "result": status},
-                commit=False,
-            )
-            if audit_entry is None:
-                raise RuntimeError("Audit-Eintrag gdpr_vector_cleanup_completed")
-        db.query(PendingVectorDeletion).filter(
-            PendingVectorDeletion.document_id.in_(document_ids)
-        ).delete(synchronize_session=False)
-        db.commit()
+        if status != "deleted":
+            path.markers(db, ids).delete(synchronize_session=False)
+            db.commit()
+        elif not complete_vector_deletion(db, path, ids):
+            raise RuntimeError(f"Audit-Eintrag {path.completed_action}")
     except Exception:
-        # Die Chunks sind weg; eine stehengebliebene Vormerkung räumt der Job
-        # beim nächsten Lauf ab (Qdrant-Delete ist idempotent).
+        # Bei ``deleted`` sind die Vektoren weg: der Job räumt die stehen-
+        # gebliebene Vormerkung beim nächsten Lauf ab und schreibt den Nachweis
+        # nach (Qdrant-Delete ist idempotent).
         db.rollback()
         logger.error(
-            "GDPR-Löschung: Vormerkung der Dokumente %s konnte nicht entfernt "
-            "werden, der Retry-Job räumt sie ab",
-            document_ids,
+            f"GDPR-Löschung: Vormerkung für {path.label} %s konnte nicht "
+            "entfernt werden, der Retry-Job räumt sie ab",
+            ids,
             exc_info=True,
         )
     return status
+
+
+def _delete_document_vectors(db: Session, document_ids: list[int], user_id: int) -> str:
+    """Dokument-Chunks; Wiederholung: ``retry_pending_vector_deletions``."""
+    return _delete_vectors(
+        db, DOCUMENT_VECTORS, purge_document_vectors, document_ids, user_id
+    )
+
+
+def _delete_prompt_vectors(db: Session, prompt_ids: list[str], user_id: int) -> str:
+    """Prompt-Vektoren; Wiederholung: ``retry_pending_prompt_vector_deletions``."""
+    return _delete_vectors(
+        db, PROMPT_VECTORS, purge_prompt_vectors, prompt_ids, user_id
+    )
 
 
 def _delete_document_files(file_paths: list[str], user_id: int) -> None:
@@ -543,12 +539,12 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
             unterscheiden.
 
     Returns:
-        dict mit ``user_id``, ``email``, ``zitadel`` (``deleted``
-        oder ``already_absent``) und ``vectors`` (Qdrant-Status:
-        ``none``, ``deleted``, ``skipped`` oder ``pending``, siehe
-        ``_delete_document_vectors``) des gelöschten Users (für Logging
-        und Tests — nach dem Löschen sind diese Werte am ORM-Objekt nicht
-        mehr zuverlässig abrufbar).
+        dict mit ``user_id``, ``zitadel`` (``deleted`` oder
+        ``already_absent``) sowie ``vectors`` und ``prompt_vectors``
+        (Qdrant-Status: ``none``, ``deleted``, ``skipped`` oder ``pending``,
+        siehe ``_delete_vectors``). Bewusst ohne E-Mail-Adresse: Celery loggt
+        den Rückgabewert von ``execute_gdpr_deletion`` und legt ihn im
+        Result-Backend ab.
 
     Raises:
         ZitadelMissingSubError: wenn der User keine ``zitadel_sub`` hat; lokal
@@ -619,7 +615,7 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
         # Eintrag ungerollbackt in der Session zurück.
         document_file_paths = _document_file_paths(db, user_id)
         document_ids = _document_ids(db, user_id)
-        _record_pending_vector_deletions(db, document_ids)
+        _record_pending_deletions(db, DOCUMENT_VECTORS, document_ids)
         prompt_ids = _collect_prompt_vector_deletions(db, user_id)
         db.delete(user)
         db.commit()
@@ -637,10 +633,9 @@ def delete_user_and_gdpr_data(db: Session, user: User, *, action: str) -> dict:
     vectors = _delete_document_vectors(db, document_ids, user_id)
     prompt_vectors = _delete_prompt_vectors(db, prompt_ids, user_id)
 
-    logger.info("GDPR-Löschung abgeschlossen für User %s (%s)", user_id, email)
+    logger.info("GDPR-Löschung abgeschlossen für User %s", user_id)
     return {
         "user_id": user_id,
-        "email": email,
         "zitadel": zitadel_result,
         "vectors": vectors,
         "prompt_vectors": prompt_vectors,

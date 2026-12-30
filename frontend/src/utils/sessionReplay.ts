@@ -306,7 +306,7 @@ let defaultRecorder: SessionReplayRecorder | undefined;
 export function initSessionReplay(): void {
   const environment = process.env.REACT_APP_ENVIRONMENT || 'development';
   if (!isReplayReportingEnabled()) {
-    console.log('[sessionReplay] Disabled in', environment);
+    console.debug('[sessionReplay] Disabled in', environment);
     return;
   }
   try {
@@ -321,7 +321,7 @@ export function initSessionReplay(): void {
     window.addEventListener('pagehide', () => {
       void defaultRecorder?.stop();
     });
-    console.log('[sessionReplay] Initialized for', environment);
+    console.debug('[sessionReplay] Initialized for', environment);
   } catch (err) {
     console.error('[sessionReplay] Initialisierung fehlgeschlagen:', err);
   }

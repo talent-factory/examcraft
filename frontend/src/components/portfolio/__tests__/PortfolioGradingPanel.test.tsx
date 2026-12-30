@@ -156,6 +156,7 @@ const completedPlanning: PortfolioPhaseResult = {
   max_points: 2,
   review_status: 'proposed',
   warnings: null,
+  used_documents: null,
   reviewer_id: null,
   reviewer_note: null,
   reviewed_at: null,
@@ -171,6 +172,7 @@ const failedRealisation: PortfolioPhaseResult = {
   max_points: null,
   review_status: null,
   warnings: null,
+  used_documents: null,
   reviewer_id: null,
   reviewer_note: null,
   reviewed_at: null,
@@ -305,7 +307,7 @@ describe('PortfolioGradingPanel', () => {
     expect(screen.getByTestId('portfolio-grading-ai-notice')).toHaveTextContent(
       'KI-Vorschlag – nicht final',
     );
-    expect(screen.queryByText(/5\.0/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/5[.,]0/)).not.toBeInTheDocument();
     expect(screen.queryByTestId('portfolio-aggregate-grade')).not.toBeInTheDocument();
     expect(screen.getByTestId('portfolio-aggregate-provisional')).toHaveTextContent(
       'Vorläufig – KI-Vorschlag, nicht final',
@@ -403,7 +405,7 @@ describe('PortfolioGradingPanel – Review und Noten-Gate (TF-992)', () => {
     expect(within(aggregate).getByText('Vorläufig – KI-Vorschlag')).toBeInTheDocument();
     expect(screen.getByTestId('portfolio-aggregate-provisional')).toBeInTheDocument();
     expect(screen.queryByTestId('portfolio-aggregate-grade')).not.toBeInTheDocument();
-    expect(screen.queryByText(/4\.5/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/4[.,]5/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Note:/)).not.toBeInTheDocument();
     // Nothing claims to be final before the gate.
     expect(screen.queryByText(/(?<!nicht )final/i)).not.toBeInTheDocument();
@@ -423,7 +425,7 @@ describe('PortfolioGradingPanel – Review und Noten-Gate (TF-992)', () => {
     );
     renderPage();
 
-    expect(await screen.findByTestId('portfolio-aggregate-grade')).toHaveTextContent('Note: 4.5');
+    expect(await screen.findByTestId('portfolio-aggregate-grade')).toHaveTextContent('Note: 4,5');
     expect(screen.getByText('Alle Phasen überprüft')).toBeInTheDocument();
     expect(screen.getByText('2 von 2 Phasen überprüft')).toBeInTheDocument();
     expect(screen.queryByTestId('portfolio-aggregate-provisional')).not.toBeInTheDocument();
@@ -510,7 +512,7 @@ describe('PortfolioGradingPanel – Review und Noten-Gate (TF-992)', () => {
     await screen.findByTestId('portfolio-phase-result-p-1');
     fireEvent.click(within(expandPhase('p-2')).getByRole('button', { name: 'Übernehmen' }));
 
-    expect(await screen.findByTestId('portfolio-aggregate-grade')).toHaveTextContent('Note: 4.5');
+    expect(await screen.findByTestId('portfolio-aggregate-grade')).toHaveTextContent('Note: 4,5');
     expect(api.getAssessment).toHaveBeenCalledTimes(2);
   });
 

@@ -23,6 +23,22 @@ export interface StudentListItem {
   classes: StudentClassRefOut[];
 }
 
+export interface StudentCreatePayload {
+  external_id: string;
+  display_name: string | null;
+}
+
+/** Answer to creating and to correcting a student. */
+export interface StudentRecord {
+  id: number;
+  external_id: string;
+  display_name: string | null;
+  classes: StudentClassRefOut[];
+}
+
+/** A field left out stays unchanged; `display_name: null` removes the name. */
+export type StudentUpdatePayload = Partial<StudentCreatePayload>;
+
 export interface StudentList {
   items: StudentListItem[];
   total: number;

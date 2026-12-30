@@ -21,6 +21,10 @@ AVATAR_MAX_PIXELS = 25_000_000  # checked before decoding (bomb guard)
 AVATAR_SIZE = 256  # stored edge length in px
 AVATAR_SOURCE_IDP = "idp"
 AVATAR_SOURCE_UPLOAD = "upload"
+# Opt-out marker, not a picture: the user removed the picture (EXAMCRAFT-188).
+AVATAR_SOURCE_REMOVED = "removed"
+# The user's own choice: the IdP sync must not touch these rows.
+_AVATAR_SOURCES_KEPT = (AVATAR_SOURCE_UPLOAD, AVATAR_SOURCE_REMOVED)
 
 
 class InvalidAvatarImage(ValueError):
@@ -63,6 +67,24 @@ def normalize_avatar_image(raw: bytes) -> bytes:
         raise InvalidAvatarImage(str(exc)) from exc
 
 
+def _write_all_avatar_columns(user) -> None:
+    """Put every avatar column into the UPDATE, even if its value is unchanged.
+
+    SQLAlchemy skips columns equal to the loaded value. If another request
+    changed the row meanwhile, the result would mix both changes, for example a
+    stored picture marked as ``removed``. This way the last write wins as a whole.
+    """
+    from sqlalchemy.orm.attributes import flag_modified
+
+    for column in (
+        "avatar_data",
+        "avatar_content_type",
+        "avatar_source",
+        "avatar_updated_at",
+    ):
+        flag_modified(user, column)
+
+
 def store_avatar(user, raw: bytes, source: str) -> None:
     """Normalise ``raw`` and set the avatar columns on ``user`` (no commit)."""
     from datetime import datetime, timezone
@@ -71,14 +93,28 @@ def store_avatar(user, raw: bytes, source: str) -> None:
     user.avatar_content_type = "image/png"
     user.avatar_source = source
     user.avatar_updated_at = datetime.now(timezone.utc)
+    _write_all_avatar_columns(user)
 
 
 def clear_avatar(user) -> None:
-    """Remove the stored picture (no commit)."""
+    """Remove the stored picture and keep later logins from restoring it.
+
+    Leaves the ``removed`` marker, which only an own upload replaces. The IdP
+    URL goes too: it points to the picture the user no longer wants (no commit).
+    """
     user.avatar_data = None
     user.avatar_content_type = None
-    user.avatar_source = None
+    user.avatar_url = None
+    user.avatar_source = AVATAR_SOURCE_REMOVED
     user.avatar_updated_at = None
+    _write_all_avatar_columns(user)
+
+
+def visible_avatar_source(user) -> Optional[str]:
+    """Origin of the stored picture for API clients; None if it was removed."""
+    if user.avatar_source == AVATAR_SOURCE_REMOVED:
+        return None
+    return user.avatar_source
 
 
 # Hosts the IdP picture may be fetched from (exact match or dotted suffix).
@@ -219,17 +255,27 @@ def _fetch_idp_picture(url: str) -> Optional[bytes]:
 def sync_idp_avatar(db, user, picture_url: Optional[str]) -> bool:
     """Copy the IdP picture into the user row at login. Never raises.
 
-    Skipped when the user uploaded their own picture, when the claim is
-    empty, or when the same URL was already synced. Returns True if the
-    stored picture changed.
+    Skipped when the user uploaded their own picture or removed the picture,
+    when the claim is empty, or when the same URL was already synced. Returns
+    True if the stored picture changed.
     """
     try:
-        if user.avatar_source == AVATAR_SOURCE_UPLOAD or not picture_url:
+        if not picture_url or user.avatar_source in _AVATAR_SOURCES_KEPT:
             return False
         if picture_url == user.avatar_url and user.avatar_data is not None:
             return False
         raw = _fetch_idp_picture(picture_url)
         if raw is None:
+            return False
+        # The user may have removed or uploaded a picture in another session
+        # during the download: lock the row and check again before writing.
+        db.refresh(
+            user,
+            attribute_names=["avatar_source", "avatar_url"],
+            with_for_update=True,
+        )
+        if user.avatar_source in _AVATAR_SOURCES_KEPT:
+            db.rollback()  # releases the row lock
             return False
         store_avatar(user, raw, AVATAR_SOURCE_IDP)
         user.avatar_url = picture_url

@@ -88,7 +88,6 @@ The following table shows technical limits per tier:
 | Max. document size | 10 MB | 50 MB | 100 MB | Unlimited |
 | Batch question generation | 1 | 3 | 10 | Unlimited |
 | API calls/month | 50 | 500 | 5000 | Unlimited |
-| Retention period (data) | 3 months | 6 months | 12 months | Custom |
 
 ## Upgrade and Downgrade
 

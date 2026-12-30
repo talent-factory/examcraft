@@ -156,6 +156,11 @@ describe('UserEditDialog after an institution transfer', () => {
   }
 
   beforeEach(() => {
+    // The transfer dialog debounces its preview by 300 ms. On a stalled
+    // CI runner, waitFor's real 1000 ms limit can expire before React has rendered
+    // the result. With fake timers waitFor advances the clock itself and re-checks
+    // after each step, so a stall does not use up the limit.
+    jest.useFakeTimers();
     jest.clearAllMocks();
     mockCurrentUser.is_superuser = true;
     const counts = { documents: 0, exams: 0, questions: 0, tags: 0 };
@@ -181,6 +186,10 @@ describe('UserEditDialog after an institution transfer', () => {
   });
 
   afterEach(() => {
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    jest.useRealTimers();
     mockCurrentUser.is_superuser = false;
   });
 

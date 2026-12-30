@@ -113,6 +113,27 @@ function folderPatternList(stored: unknown): string[] | null {
   return null;
 }
 
+/** Editor phases for a payload; missing rubric scores become empty fields. */
+export function phaseDrafts(phases: PortfolioTemplatePhasePayload[]): PhaseDraft[] {
+  return phases.map((phase) => ({
+    key: nextKey('phase'),
+    name: phase.name,
+    description: phase.description ?? '',
+    folderPatterns: (phase.expected_folder_patterns ?? []).join(', '),
+    criteria: phase.criteria.map((criterion) => ({
+      key: nextKey('criterion'),
+      name: criterion.name,
+      typeTag: criterion.type_tag ?? '',
+      maxPoints: String(criterion.max_points),
+      rubric: Array.from(
+        { length: criterion.max_points + 1 },
+        (_, score) => criterion.rubric_by_score[String(score)] ?? '',
+      ),
+      checklist: (criterion.checklist_items ?? []).join('\n'),
+    })),
+  }));
+}
+
 export function draftFromTemplate(template: PortfolioTemplate): TemplateDraft {
   return {
     name: template.name,
@@ -120,23 +141,7 @@ export function draftFromTemplate(template: PortfolioTemplate): TemplateDraft {
     visibility: template.visibility,
     orgUnitId: template.org_unit_id,
     isActive: template.is_active,
-    phases: [...template.phases].sort(byPosition).map((phase) => ({
-      key: nextKey('phase'),
-      name: phase.name,
-      description: phase.description ?? '',
-      folderPatterns: (folderPatternList(phase.expected_folder_patterns) ?? []).join(', '),
-      criteria: [...phase.criteria].sort(byPosition).map((criterion) => ({
-        key: nextKey('criterion'),
-        name: criterion.name,
-        typeTag: criterion.type_tag ?? '',
-        maxPoints: String(criterion.max_points),
-        rubric: Array.from(
-          { length: criterion.max_points + 1 },
-          (_, score) => criterion.rubric_by_score[String(score)] ?? '',
-        ),
-        checklist: (criterion.checklist_items ?? []).join('\n'),
-      })),
-    })),
+    phases: phaseDrafts(phasesPayloadFromTemplate(template)),
   };
 }
 
@@ -290,6 +295,9 @@ export function criterionErrorsByName(
 // Payload
 // ---------------------------------------------------------------------------
 
+/** Stored templates and drafts always have a phase and a criterion each. */
+const nonEmpty = <T>(items: T[]) => items as NonEmptyArray<T>;
+
 const orNull = (value: string) => (value.trim() ? value.trim() : null);
 
 function splitList(raw: string, separator: RegExp): string[] | null {
@@ -299,6 +307,9 @@ function splitList(raw: string, separator: RegExp): string[] | null {
     .filter(Boolean);
   return items.length > 0 ? items : null;
 }
+
+export const splitFolderPatterns = (raw: string) => splitList(raw, /[,\n]/);
+export const splitChecklist = (raw: string) => splitList(raw, /\n/);
 
 function criterionPayload(criterion: CriterionDraft): PortfolioTemplateCriterionPayload {
   const maxPoints = parseMaxPoints(criterion.maxPoints);
@@ -312,7 +323,7 @@ function criterionPayload(criterion: CriterionDraft): PortfolioTemplateCriterion
     rubric_by_score: Object.fromEntries(
       criterion.rubric.slice(0, maxPoints + 1).map((text, score) => [String(score), text.trim()]),
     ),
-    checklist_items: splitList(criterion.checklist, /\n/),
+    checklist_items: splitChecklist(criterion.checklist),
   };
 }
 
@@ -342,27 +353,29 @@ export function samePhases(a: PhaseDraft[], b: PhaseDraft[]): boolean {
 export function phasesPayloadFromTemplate(
   template: PortfolioTemplate,
 ): NonEmptyArray<PortfolioTemplatePhasePayload> {
-  return [...template.phases].sort(byPosition).map(
-    (phase): PortfolioTemplatePhasePayload => ({
+  return nonEmpty(
+    [...template.phases].sort(byPosition).map((phase) => ({
       name: phase.name,
       description: phase.description,
       expected_folder_patterns: folderPatternList(phase.expected_folder_patterns),
-      criteria: [...phase.criteria].sort(byPosition).map((criterion) => ({
-        name: criterion.name,
-        type_tag: criterion.type_tag,
-        max_points: criterion.max_points,
-        rubric_by_score: criterion.rubric_by_score,
-        checklist_items: criterion.checklist_items,
-      })) as NonEmptyArray<PortfolioTemplateCriterionPayload>,
-    }),
-  ) as NonEmptyArray<PortfolioTemplatePhasePayload>;
+      criteria: nonEmpty(
+        [...phase.criteria].sort(byPosition).map((criterion) => ({
+          name: criterion.name,
+          type_tag: criterion.type_tag,
+          max_points: criterion.max_points,
+          rubric_by_score: criterion.rubric_by_score,
+          checklist_items: criterion.checklist_items,
+        })),
+      ),
+    })),
+  );
 }
 
 /**
  * Full body for `POST` and `PUT` alike (PUT replaces everything, see
  * `PortfolioTemplateUpdatePayload`). Call only when `validateDraft` found
  * nothing: the editor never lets the last phase or criterion be removed, so
- * the non-empty casts hold.
+ * `nonEmpty` holds.
  */
 export function draftToPayload(draft: TemplateDraft): PortfolioTemplateUpdatePayload {
   return {
@@ -371,13 +384,13 @@ export function draftToPayload(draft: TemplateDraft): PortfolioTemplateUpdatePay
     visibility: draft.visibility,
     org_unit_id: draft.visibility === 'team' ? draft.orgUnitId : null,
     is_active: draft.isActive,
-    phases: draft.phases.map(
-      (phase): PortfolioTemplatePhasePayload => ({
+    phases: nonEmpty(
+      draft.phases.map((phase) => ({
         name: phase.name.trim(),
         description: orNull(phase.description),
-        expected_folder_patterns: splitList(phase.folderPatterns, /[,\n]/),
-        criteria: phase.criteria.map(criterionPayload) as NonEmptyArray<PortfolioTemplateCriterionPayload>,
-      }),
-    ) as NonEmptyArray<PortfolioTemplatePhasePayload>,
+        expected_folder_patterns: splitFolderPatterns(phase.folderPatterns),
+        criteria: nonEmpty(phase.criteria.map(criterionPayload)),
+      })),
+    ),
   };
 }

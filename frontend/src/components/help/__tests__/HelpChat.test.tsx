@@ -162,6 +162,9 @@ describe('HelpChat — KI-Kennzeichnung (EU AI Act Art. 50, TF-747)', () => {
 
 describe('HelpChat — Fehlermeldungen', () => {
   beforeEach(() => {
+    // Messages persist in sessionStorage: without this, a case could match
+    // the sentence an earlier one left behind.
+    sessionStorage.clear();
     jest.clearAllMocks();
   });
 
@@ -197,6 +200,21 @@ describe('HelpChat — Fehlermeldungen', () => {
       await screen.findByText('Du hast das Fragelimit erreicht. Bitte versuche es später erneut.')
     ).toBeInTheDocument();
     expect(screen.queryByText('Deine Frage konnte nicht gesendet werden.')).not.toBeInTheDocument();
+  });
+
+  it.each([401, 403])('zeigt bei %i den Sitzung-abgelaufen-Satz', async (status) => {
+    (helpService.sendMessage as jest.Mock).mockRejectedValue(
+      new AppError('help_message_failed', `HTTP ${status}`, status)
+    );
+
+    await ask();
+
+    expect(
+      await screen.findByText('Deine Sitzung ist abgelaufen. Bitte lade die Seite neu.')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Der Hilfe-Chat ist derzeit nicht verfügbar.')
+    ).not.toBeInTheDocument();
   });
 
   it('zeigt bei anderen Fehlern weiterhin den Nicht-verfügbar-Satz', async () => {

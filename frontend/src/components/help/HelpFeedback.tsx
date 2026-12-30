@@ -49,10 +49,18 @@ const HelpFeedback: React.FC<HelpFeedbackProps> = ({ question, answer, confidenc
       <Typography variant="caption" color="text.secondary">
         {t('help.feedback.helpful')}
       </Typography>
-      <IconButton size="small" onClick={() => handleFeedback('up')}>
+      <IconButton
+        size="small"
+        aria-label={t('help.feedback.rateUp')}
+        onClick={() => handleFeedback('up')}
+      >
         <ThumbUpOutlined fontSize="small" />
       </IconButton>
-      <IconButton size="small" onClick={() => handleFeedback('down')}>
+      <IconButton
+        size="small"
+        aria-label={t('help.feedback.rateDown')}
+        onClick={() => handleFeedback('down')}
+      >
         <ThumbDownOutlined fontSize="small" />
       </IconButton>
       {error && (

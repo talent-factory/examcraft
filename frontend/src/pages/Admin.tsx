@@ -23,6 +23,7 @@ import AdminRoles from './AdminRoles';
 import SubscriptionTierOverview from '../components/admin/SubscriptionTierOverview';
 import HelpFeedbackQueue from '../components/admin/HelpFeedbackQueue';
 import TagSettingsPage from './TagSettingsPage';
+import ResultRetentionSettings from '../components/admin/ResultRetentionSettings';
 import CompetencyFrameworkSettingsPage from './CompetencyFrameworkSettingsPage';
 import { useAuth } from '../contexts/AuthContext';
 import { UserRole } from '../types/auth';
@@ -34,7 +35,7 @@ import LiveActivityPanel from '../components/admin/LiveActivityPanel';
 import OpsChatWidget from '../components/admin/OpsChatWidget';
 import { isFullDeployment } from '../utils/deploymentMode';
 
-type AdminTab = 'users' | 'institutions' | 'roles' | 'audit' | 'subscription' | 'help-feedback' | 'tags' | 'competency-frameworks' | 'grading-schemes' | 'org-units' | 'system-health' | 'live-activity';
+type AdminTab = 'users' | 'institutions' | 'roles' | 'audit' | 'subscription' | 'help-feedback' | 'tags' | 'competency-frameworks' | 'grading-schemes' | 'org-units' | 'system-health' | 'live-activity' | 'result-retention';
 type AdminScope = 'institution' | 'platform';
 
 // Closed set of sidebar section ids. Kept as a literal union (rather than
@@ -113,6 +114,7 @@ export const Admin: React.FC = () => {
     { key: 'grading-schemes', label: t('pages.admin.tabGradingSchemes'), visible: canManageGradingSchemes, scope: 'institution', categoryId: 'contentEvaluation' },
     { key: 'subscription', label: t('pages.admin.tabSubscription'), visible: isAdmin, scope: 'institution', categoryId: 'billingCompliance' },
     { key: 'audit', label: t('pages.admin.tabAudit'), visible: isAdmin, scope: 'institution', categoryId: 'billingCompliance' },
+    { key: 'result-retention', label: t('pages.admin.tabResultRetention'), visible: hasPermission('manage_settings'), scope: 'institution', categoryId: 'billingCompliance' },
     { key: 'institutions', label: t('pages.admin.tabInstitutions'), visible: isSuperuser, scope: 'platform', categoryId: 'tenants' },
     { key: 'roles', label: t('pages.admin.tabRoles'), visible: isSuperuser, scope: 'platform', categoryId: 'security' },
     { key: 'system-health', label: t('pages.admin.tabSystemHealth'), visible: showSystemHealth, scope: 'platform', categoryId: 'system' },
@@ -378,6 +380,11 @@ export const Admin: React.FC = () => {
           {effectiveTab === 'audit' && (
             <div data-testid="admin-tab-content-audit">
               <AuditLogView isSuperuser={isSuperuser} />
+            </div>
+          )}
+          {effectiveTab === 'result-retention' && (
+            <div data-testid="admin-tab-content-result-retention">
+              <ResultRetentionSettings />
             </div>
           )}
           {effectiveTab === 'subscription' && (

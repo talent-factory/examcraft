@@ -27,6 +27,15 @@ logger = logging.getLogger(__name__)
 # Load environment variables
 load_dotenv()
 
+# Console logging must be configured before the first message and before
+# init_observability() attaches its own root handler (EXAMCRAFT-57)
+from config.logging_setup import (  # noqa: E402
+    configure_console_logging,
+    describe_without_message,
+)
+
+configure_console_logging()
+
 # Initialize Observability (must be done before FastAPI app creation, TF-865)
 from config.observability import init_observability  # noqa: E402
 
@@ -90,9 +99,7 @@ async def lifespan(app: FastAPI):
     deployment_mode = os.getenv("DEPLOYMENT_MODE", "core")
     is_full_deployment = deployment_mode == "full"
 
-    print("\n" + "=" * 60)
-    print(f"🚀 ExamCraft AI - Starting ({deployment_mode.upper()} mode)")
-    print("=" * 60 + "\n")
+    logger.info(f"ExamCraft AI - Starting ({deployment_mode.upper()} mode)")
 
     # Startup: Initialize database tables
     from database import create_tables, SessionLocal
@@ -107,7 +114,7 @@ async def lifespan(app: FastAPI):
 
         await validate_claude_model_on_startup()
     except Exception as e:
-        print(f"⚠️  Claude model startup validation skipped: {str(e)}")
+        logger.warning(f"Claude model startup validation skipped: {e}", exc_info=True)
 
     # Startup: Check that the gateway key's scope covers every ExamCraft alias
     # (TF-999). Runs in a background thread so an unreachable gateway never
@@ -117,7 +124,7 @@ async def lifespan(app: FastAPI):
 
         llm_gateway.start_key_alias_scope_check()
     except Exception as e:
-        print(f"⚠️  LLM gateway key scope check skipped: {str(e)}")
+        logger.warning(f"LLM gateway key scope check skipped: {e}", exc_info=True)
 
     # Startup: Seed default roles
     try:
@@ -126,20 +133,20 @@ async def lifespan(app: FastAPI):
         db = SessionLocal()
         try:
             created, updated = seed_default_roles(db)
-            print(f"✅ Roles seeded: {created} created, {updated} updated")
+            logger.info(f"Roles seeded: {created} created, {updated} updated")
         finally:
             db.close()
     except Exception as e:
-        print(f"❌ Error seeding roles: {str(e)}")
+        logger.exception(f"Error seeding roles: {e}")
 
     # Startup: Seed RBAC data (Features, Tiers, Quotas)
     try:
         from scripts.seed_rbac_data import main as seed_rbac_data
 
         seed_rbac_data()
-        print("✅ RBAC data seeded successfully")
+        logger.info("RBAC data seeded successfully")
     except Exception as e:
-        print(f"❌ Error seeding RBAC data: {str(e)}")
+        logger.exception(f"Error seeding RBAC data: {e}")
 
     # Startup: Seed default prompts (Premium/Enterprise feature)
     if is_full_deployment:
@@ -147,11 +154,11 @@ async def lifespan(app: FastAPI):
             from utils.seed_prompts import seed_prompts
 
             seed_prompts()
-            print("✅ Premium prompts seeded")
+            logger.info("Premium prompts seeded")
         except ImportError:
-            print("⚠️  Premium package not available, skipping prompt seeding")
+            logger.warning("Premium package not available, skipping prompt seeding")
         except Exception as e:
-            print(f"❌ Error seeding prompts: {str(e)}")
+            logger.exception(f"Error seeding prompts: {e}")
 
         # Startup: Auto-index documentation into Qdrant (Full Replace)
         # Runs asynchronously as a fire-and-forget task so FastAPI can serve
@@ -184,7 +191,7 @@ async def lifespan(app: FastAPI):
                 try:
                     service = DocsIndexerService(db)
                     result = await service.run_index(full_scan=True)
-                    print(f"✅ Docs indexing completed: {result['indexed']} files")
+                    logger.info(f"Docs indexing completed: {result['indexed']} files")
                 except IndexingInProgressError:
                     # Only realistic on overlapping container rollovers; next
                     # startup or admin call will catch up.
@@ -205,15 +212,15 @@ async def lifespan(app: FastAPI):
         # errors above the try block). This is not duplication of the inner
         # handler — it catches a strictly disjoint set of failure modes.
         docs_index_task.add_done_callback(_log_task_exception)
-        print("🔄 Docs indexing started in background")
+        logger.info("Docs indexing started in background")
     else:
-        print("ℹ️  Running in Core mode - Premium features disabled")
+        logger.info("Running in Core mode - Premium features disabled")
 
     # Startup: Initialize i18n translations
     from services.translation_service import init_translations
 
     init_translations()
-    print("✅ i18n translations initialized")
+    logger.info("i18n translations initialized")
 
     # Startup: Seed help context hints
     try:
@@ -222,15 +229,15 @@ async def lifespan(app: FastAPI):
         db = SessionLocal()
         try:
             created = seed_help_hints(db)
-            print(f"✅ Help hints seeded: {created} created")
+            logger.info(f"Help hints seeded: {created} created")
         finally:
             db.close()
     except Exception as e:
-        print(f"❌ Error seeding help hints: {str(e)}")
+        logger.exception(f"Error seeding help hints: {e}")
 
     # Premium/Enterprise Features: Replace Core placeholders BEFORE loading routers
     if is_full_deployment:
-        print("\n🌟 Loading Premium/Enterprise Features...")
+        logger.info("Loading Premium/Enterprise Features...")
 
         # Premium: locale directory (ADR 0006). Registered before any premium
         # router is loaded, so api_error() with a premium key never resolves
@@ -245,12 +252,12 @@ async def lifespan(app: FastAPI):
         try:
             import premium
         except ImportError as e:
-            print(f"⚠️  Premium locales not available: {e}")
+            logger.warning(f"Premium locales not available: {e}")
         else:
             from services.translation_service import register_locale_dir
 
             register_locale_dir(os.path.join(premium.__path__[0], "locales"))
-            print("✅ Premium locales registered")
+            logger.info("Premium locales registered")
 
         # Premium: RAG Service (replace Core placeholder with Premium implementation)
         # IMPORTANT: This must happen BEFORE loading API routers that use rag_service
@@ -260,13 +267,10 @@ async def lifespan(app: FastAPI):
 
             # Replace Core RAG service singleton with Premium implementation
             core_rag_module.rag_service = RAGService()
-            print("✅ Premium RAG Service loaded")
             logger.info("✅ Premium RAG Service loaded and replaced Core placeholder")
         except ImportError as e:
-            print(f"⚠️  Premium RAG Service not available: {e}")
             logger.warning(f"Premium RAG Service not available: {e}")
         except Exception as e:
-            print(f"❌ Error loading Premium RAG Service: {e}")
             logger.error(f"Error loading Premium RAG Service: {e}", exc_info=True)
 
     # Startup: Load API routers (Core Package)
@@ -337,6 +341,9 @@ async def lifespan(app: FastAPI):
     student_classes_api = _load_api_module("api.student_classes", "student_classes.py")
     org_units_api = _load_api_module("api.org_units", "org_units.py")
     students_api = _load_api_module("api.students", "students.py")
+    result_retention_api = _load_api_module(
+        "api.result_retention", "result_retention.py"
+    )
     moodle_connections_api = _load_api_module(
         "api.moodle_connections", "moodle_connections.py"
     )
@@ -408,6 +415,7 @@ async def lifespan(app: FastAPI):
     app.include_router(student_classes_api.router)
     app.include_router(org_units_api.router)
     app.include_router(students_api.router)
+    app.include_router(result_retention_api.router)
     app.include_router(moodle_connections_api.router)
     app.include_router(moodle_roundtrip_api.router)
     app.include_router(grades_api.router_grades)
@@ -439,10 +447,10 @@ async def lifespan(app: FastAPI):
     except ImportError as e:
         logger.warning(f"Email webhooks not available: {e}")
     except Exception as e:
-        # print() here previously meant a broken webhook receiver could
-        # boot the app "successfully" (health checks pass) with zero
-        # logged error and zero observability event -- every SubscribeFlow
-        # delivery-status call would then 404 with nothing pointing at why.
+        # Without this log a broken webhook receiver would boot the app
+        # "successfully" (health checks pass) with zero observability event
+        # -- every SubscribeFlow delivery-status call would then 404 with
+        # nothing pointing at why.
         # logger.error reaches Specula (config/observability.py's
         # SpeculaLogHandler forwards ERROR+, TF-865); this is still a
         # soft-continue rather than a fatal startup failure, since email
@@ -475,35 +483,30 @@ async def lifespan(app: FastAPI):
             from database import Base
 
             Base.metadata.create_all(bind=engine)
-            print("✅ Premium database tables created/verified")
+            logger.info("Premium database tables created/verified")
         except ImportError as e:
-            print(f"⚠️  Premium models not available: {e}")
+            logger.warning(f"Premium models not available: {e}")
         except Exception as e:
-            print(f"❌ Error creating premium tables: {e}")
+            logger.exception(f"Error creating premium tables: {e}")
 
         # Premium: Prompts API
         try:
             from premium.api.v1 import prompts as prompts_api
 
             app.include_router(prompts_api.router)
-            print("✅ Premium Prompts API loaded")
+            logger.info("Premium Prompts API loaded")
         except ImportError as e:
-            print(f"⚠️  Premium Prompts API not available: {e}")
+            logger.warning(f"Premium Prompts API not available: {e}")
         except Exception as e:
-            print(f"❌ Error loading Premium Prompts API: {e}")
+            logger.exception(f"Error loading Premium Prompts API: {e}")
 
         # Premium: Portfolio-Template-API (Epic 1, TF-906)
         try:
             from premium.api.v1 import portfolio_templates as portfolio_templates_api
 
             app.include_router(portfolio_templates_api.router)
-            print("✅ Premium Portfolio-Templates API loaded")
+            logger.info("Premium Portfolio-Templates API loaded")
         except ImportError as e:
-            # logger.warning (not print()), same reasoning as the
-            # email-webhooks block above (TF-865): print() would let a
-            # broken router registration boot the app "successfully"
-            # (health checks pass) with zero logged error and zero
-            # observability event.
             logger.warning(f"Premium Portfolio-Templates API not available: {e}")
         except Exception as e:
             logger.error(
@@ -517,7 +520,7 @@ async def lifespan(app: FastAPI):
             )
 
             app.include_router(portfolio_github_credentials_api.router)
-            print("✅ Premium Portfolio-GitHub-Credential API loaded")
+            logger.info("Premium Portfolio-GitHub-Credential API loaded")
         except ImportError as e:
             logger.warning(
                 f"Premium Portfolio-GitHub-Credential API not available: {e}"
@@ -535,7 +538,7 @@ async def lifespan(app: FastAPI):
             )
 
             app.include_router(portfolio_assessments_api.router)
-            print("✅ Premium Portfolio-Assessments API loaded")
+            logger.info("Premium Portfolio-Assessments API loaded")
         except ImportError as e:
             logger.warning(f"Premium Portfolio-Assessments API not available: {e}")
         except Exception as e:
@@ -549,55 +552,55 @@ async def lifespan(app: FastAPI):
             from premium.api.v1 import chat as chat_api
 
             app.include_router(chat_api.router)
-            print("✅ Premium Chat API loaded")
+            logger.info("Premium Chat API loaded")
         except ImportError as e:
-            print(f"⚠️  Premium Chat API not available: {e}")
+            logger.warning(f"Premium Chat API not available: {e}")
         except Exception as e:
-            print(f"❌ Error loading Premium Chat API: {e}")
+            logger.exception(f"Error loading Premium Chat API: {e}")
 
         # Premium: KI-Vorschlag pro Block (EXAMCRAFT-229)
         try:
             from premium.api.v1 import ai_assist as ai_assist_api
 
             app.include_router(ai_assist_api.router)
-            print("✅ Premium AI Assist API loaded")
+            logger.info("Premium AI Assist API loaded")
         except ImportError as e:
-            print(f"⚠️  Premium AI Assist API not available: {e}")
+            logger.warning(f"Premium AI Assist API not available: {e}")
         except Exception as e:
-            print(f"❌ Error loading Premium AI Assist API: {e}")
+            logger.exception(f"Error loading Premium AI Assist API: {e}")
 
         # Premium: LLM-Fragencheck (EXAMCRAFT-230)
         try:
             from premium.api.v1 import question_check_ai as question_check_ai_api
 
             app.include_router(question_check_ai_api.router)
-            print("✅ Premium Question-Check-AI API loaded")
+            logger.info("Premium Question-Check-AI API loaded")
         except ImportError as e:
-            print(f"⚠️  Premium Question-Check-AI API not available: {e}")
+            logger.warning(f"Premium Question-Check-AI API not available: {e}")
         except Exception as e:
-            print(f"❌ Error loading Premium Question-Check-AI API: {e}")
+            logger.exception(f"Error loading Premium Question-Check-AI API: {e}")
 
         # Premium: Wizard API
         try:
             from premium.api.v1 import wizard as wizard_api
 
             app.include_router(wizard_api.router)
-            print("✅ Premium Wizard API loaded")
+            logger.info("Premium Wizard API loaded")
         except ImportError as e:
-            print(f"⚠️  Premium Wizard API not available: {e}")
+            logger.warning(f"Premium Wizard API not available: {e}")
         except Exception as e:
-            print(f"❌ Error loading Premium Wizard API: {e}")
+            logger.exception(f"Error loading Premium Wizard API: {e}")
 
         # Premium: Ops-Dashboard Health API (TF-785)
         try:
             from premium.api.v1 import ops as ops_api
 
             app.include_router(ops_api.router)
-            print("✅ Premium Ops Health API loaded")
+            logger.info("Premium Ops Health API loaded")
         except ImportError as e:
-            print(f"⚠️  Premium Ops Health API not available: {e}")
+            logger.warning(f"Premium Ops Health API not available: {e}")
         except Exception as e:
-            print(f"❌ Error loading Premium Ops Health API: {e}")
+            logger.exception(f"Error loading Premium Ops Health API: {e}")
 
         # Premium: Activity Heartbeat API (TF-833). Aliased to
         # activity_heartbeat_api, not activity_api like its siblings above —
@@ -610,11 +613,11 @@ async def lifespan(app: FastAPI):
             from premium.api.v1 import activity as activity_heartbeat_api
 
             app.include_router(activity_heartbeat_api.router)
-            print("✅ Premium Activity Heartbeat API loaded")
+            logger.info("Premium Activity Heartbeat API loaded")
         except ImportError as e:
-            print(f"⚠️  Premium Activity Heartbeat API not available: {e}")
+            logger.warning(f"Premium Activity Heartbeat API not available: {e}")
         except Exception as e:
-            print(f"❌ Error loading Premium Activity Heartbeat API: {e}")
+            logger.exception(f"Error loading Premium Activity Heartbeat API: {e}")
 
         # Premium: MCP Facade Server (Fly.io Management Tools)
         try:
@@ -652,15 +655,14 @@ async def lifespan(app: FastAPI):
             app.get("/.well-known/oauth-authorization-server")(
                 oauth_authorization_server
             )
-            print("✅ Premium MCP Facade Server mounted at /mcp/")
+            logger.info("Premium MCP Facade Server mounted at /mcp/")
         except ImportError as e:
-            print(f"⚠️  Premium MCP Server not available: {e}")
+            logger.warning(f"Premium MCP Server not available: {e}")
         except Exception as e:
-            print(f"❌ Error loading Premium MCP Server: {e}")
+            logger.exception(f"Error loading Premium MCP Server: {e}")
 
-        print("")
     else:
-        print("ℹ️  Core mode - Premium/Enterprise APIs not loaded")
+        logger.info("Core mode - Premium/Enterprise APIs not loaded")
 
     # Startup: Reset any documents stuck in PROCESSING status
     # (happens when backend restarts during document processing)
@@ -676,22 +678,29 @@ async def lifespan(app: FastAPI):
             )
 
             if processing_docs:
-                print(
-                    f"⚠️  Found {len(processing_docs)} documents stuck in PROCESSING status"
+                logger.warning(
+                    f"Found {len(processing_docs)} documents stuck in PROCESSING status"
                 )
                 for doc in processing_docs:
-                    print(f"   - Resetting {doc.original_filename} (ID: {doc.id})")
+                    # ID only: file names can contain personal data
+                    logger.info(f"Resetting document {doc.id}")
                     doc.status = DocumentStatus.UPLOADED
                     doc.doc_metadata = doc.doc_metadata or {}
                     if isinstance(doc.doc_metadata, dict):
                         doc.doc_metadata["reset_at_startup"] = True
 
                 db.commit()
-                print(f"✅ Reset {len(processing_docs)} documents to UPLOADED status")
+                logger.info(
+                    f"Reset {len(processing_docs)} documents to UPLOADED status"
+                )
         finally:
             db.close()
     except Exception as e:
-        print(f"❌ Error resetting processing documents: {str(e)}")
+        # No message text: for a failed UPDATE it contains the row values, and
+        # ERROR records are forwarded to the observability backend.
+        logger.error(
+            f"Error resetting processing documents: {describe_without_message(e)}"
+        )
 
     # Startup: Reap stuck ImportJob rows. A worker kill/OOM/deploy
     # mid-pipeline leaves ``import_jobs.status='running'`` forever
@@ -736,11 +745,12 @@ async def lifespan(app: FastAPI):
                 job.error_log = existing
             if stuck:
                 db.commit()
-                print(f"✅ Reaped {len(stuck)} stuck import_jobs")
+                logger.info(f"Reaped {len(stuck)} stuck import_jobs")
         finally:
             db.close()
     except Exception as e:
-        print(f"❌ Error reaping stuck import jobs: {str(e)}")
+        # No message text, as above: error_log can contain student data
+        logger.error(f"Error reaping stuck import jobs: {describe_without_message(e)}")
 
     yield  # Application is running
 

@@ -317,6 +317,7 @@ celery_app = Celery(
         "tasks.git_import_task",  # EXAMCRAFT-275 Git repo file import
         "tasks.moodle_feedback_push_task",  # TF-435 feedback push back to Moodle
         "tasks.gdpr_tasks",  # TF-745 GDPR scheduled deletion
+        "tasks.retention_tasks",  # EXAMCRAFT-301 student result retention
         # TF-759 review fix: was missing entirely, so the worker never
         # imported this module at startup and none of its tasks (incl. the
         # already-merged TF-742 send_impersonation_ended_email and the
@@ -394,6 +395,27 @@ celery_app.conf.beat_schedule = {
     "purge-finished-git-import-jobs-daily": {
         "task": "tasks.maintenance_tasks.purge_finished_git_import_jobs",
         "schedule": crontab(hour=3, minute=30),
+    },
+    # EXAMCRAFT-369: same for finished result ImportJob rows (90 days).
+    "purge-finished-import-jobs-daily": {
+        "task": "tasks.maintenance_tasks.purge_finished_import_jobs",
+        "schedule": crontab(hour=3, minute=40),
+    },
+    # EXAMCRAFT-74: access log rows (audit action api_access) older than 12 months.
+    "purge-expired-access-logs-daily": {
+        "task": "tasks.maintenance_tasks.purge_expired_access_logs",
+        "schedule": crontab(hour=3, minute=50),
+    },
+    # EXAMCRAFT-301: student answers and grades past the institution's period.
+    "purge-expired-results-daily": {
+        "task": "tasks.retention_tasks.purge_expired_results",
+        "schedule": crontab(hour=4, minute=0),
+    },
+    # EXAMCRAFT-301: tell institution admins about it by email. A run without
+    # anything to send does nothing; failed emails are retried the next day.
+    "send-retention-notices-daily": {
+        "task": "tasks.retention_tasks.send_retention_notices",
+        "schedule": crontab(hour=7, minute=30),
     },
     # EXAMCRAFT-214: same watchdog for RegradeJob rows.
     "reap-stuck-regrade-jobs-every-5-minutes": {
@@ -573,6 +595,22 @@ celery_app.conf.task_routes = {
         "routing_key": "maintenance.process",
     },
     "tasks.maintenance_tasks.purge_finished_git_import_jobs": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.retention_tasks.send_retention_notices": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.retention_tasks.purge_expired_results": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.maintenance_tasks.purge_finished_import_jobs": {
+        "queue": "maintenance_processing",
+        "routing_key": "maintenance.process",
+    },
+    "tasks.maintenance_tasks.purge_expired_access_logs": {
         "queue": "maintenance_processing",
         "routing_key": "maintenance.process",
     },

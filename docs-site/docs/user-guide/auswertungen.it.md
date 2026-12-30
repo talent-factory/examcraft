@@ -67,6 +67,26 @@ Dopo l'importazione, tutte le submission compaiono nella scheda **Submission**. 
 
 Fare clic su una riga per aprire il drawer di dettaglio. Mostra tutte le risposte con testo della domanda, tipo di risposta (MC, Vero/Falso, Aperta), risposta fornita, stato di valutazione e punti ottenuti. Per le domande aperte: proposta dell'IA con badge di confidenza.
 
+## Conservazione ed eliminazione
+
+ExamCraft non conserva i risultati a tempo indeterminato:
+
+| Dati | Periodo predefinito | Che cosa succede |
+|---|---|---|
+| Risposte, dati grezzi dell'importazione, motivazioni dell'IA | 12 mesi (365 giorni) | I contenuti vengono eliminati, punti e annotazioni restano. |
+| Voti, annotazioni e cronologia dei voti | 24 mesi (730 giorni) | L'intero risultato viene eliminato. |
+
+Il periodo decorre dalla data dell'esame o dall'ultima consegna, a seconda di quale sia successiva. Se mancano entrambe, vale la data di importazione. Nei primi 90 giorni dopo l'importazione non viene eliminato nulla. Esami, domande, studenti e classi restano conservati.
+
+!!! warning "Esportare prima della scadenza"
+    L'eliminazione è definitiva e in seguito anche le statistiche dell'esame sono vuote. Se la legge impone alla vostra istituzione di conservare i voti più a lungo, archiviateli voi stessi: con l'[esportazione dei voti](notenexport.md) o con il reinvio a [Moodle](moodle-integration.md).
+
+Una volta eliminate le risposte, non è più possibile una nuova valutazione. I punti possono ancora essere modificati manualmente.
+
+**Modificare il periodo:** gli amministratori impostano i periodi in **Pannello di amministrazione → Conservazione**, tra 90 giorni e 5 anni. La pagina mostra quanti risultati sono scaduti e quali esami sono interessati nei prossimi 60 giorni. Dopo una riduzione, l'eliminazione resta sospesa per 30 giorni nella vostra istituzione. In questo periodo potete annullare la modifica.
+
+**Preavviso via e-mail:** se nei prossimi 60 giorni scadono dei risultati, ExamCraft informa via e-mail, al massimo una volta al mese, tutte le persone autorizzate a impostare i periodi. Se usa ExamCraft da solo, senza un'istituzione condivisa, riceve Lei stesso l'e-mail. L'e-mail indica i numeri e la prima data di eliminazione, ma né esami né studenti.
+
 ## Passi successivi
 
 - [:octicons-arrow-right-24: Revisione delle domande aperte](review-grading.md)

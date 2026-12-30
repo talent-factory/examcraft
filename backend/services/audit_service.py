@@ -86,6 +86,9 @@ class AuditService:
 
     ACTION_CREATE_RESULT_IMPORT = "create_result_import"
     ACTION_DELETE_RESULT_IMPORT = "delete_result_import"
+    # EXAMCRAFT-301: retention run (counts only) and change of its periods.
+    ACTION_PURGE_EXPIRED_RESULTS = "purge_expired_results"
+    ACTION_UPDATE_RESULT_RETENTION = "update_result_retention"
 
     ACTION_CREATE_PROMPT = "create_prompt"
     ACTION_UPDATE_PROMPT = "update_prompt"
@@ -111,6 +114,13 @@ class AuditService:
     # to a colleague. Metadata only (ids), never student data.
     ACTION_TRANSFER_PORTFOLIO_ASSESSMENT = "transfer_portfolio_assessment"
 
+    # EXAMCRAFT-402: a student entered by hand. Only the row id is logged,
+    # never the identifier or the name.
+    ACTION_CREATE_STUDENT = "create_student"
+    # EXAMCRAFT-408: same rule; an update adds the names of the changed fields.
+    ACTION_UPDATE_STUDENT = "update_student"
+    ACTION_DELETE_STUDENT = "delete_student"
+
     # Ops-Dashboard KI-Chat-Widget (TF-787) — tool-call trail, never the
     # chat wording itself. Explicitly categorized as "security" (not left
     # to the fail-closed default) so it remains visible when a SuperAdmin
@@ -133,6 +143,7 @@ class AuditService:
     RESOURCE_PROMPT = "prompt"
     RESOURCE_GRADING_SCHEME = "grading_scheme"
     RESOURCE_ORG_UNIT = "org_unit"
+    RESOURCE_STUDENT = "student"
 
     @staticmethod
     def log_action(
@@ -699,6 +710,10 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             # share the "business" tier visible to Institution-Admins.
             AuditService.ACTION_CREATE_RESULT_IMPORT,
             AuditService.ACTION_DELETE_RESULT_IMPORT,
+            # The purge runs without a user, so only superusers see its entries
+            # (query_audit_logs scopes by the actor's institution).
+            AuditService.ACTION_PURGE_EXPIRED_RESULTS,
+            AuditService.ACTION_UPDATE_RESULT_RETENTION,
             # Grading-scheme lifecycle (api/grading_schemes.py, TF-502).
             # "business": academic-content action (a grading scheme is
             # subject-matter configuration, not user/RBAC administration) —
@@ -711,6 +726,11 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             # shares the "business" tier visible to Institution-Admins.
             AuditService.ACTION_EXPORT_GRADES,
             AuditService.ACTION_TRANSFER_PORTFOLIO_ASSESSMENT,
+            # Student entered by hand (api/students.py, EXAMCRAFT-402)
+            AuditService.ACTION_CREATE_STUDENT,
+            # ... corrected or deleted (EXAMCRAFT-408)
+            AuditService.ACTION_UPDATE_STUDENT,
+            AuditService.ACTION_DELETE_STUDENT,
             # GDPR data actions (api/gdpr.py, tasks/gdpr_tasks.py — TF-745)
             "data_export",
             "deletion_requested",

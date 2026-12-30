@@ -101,10 +101,6 @@ _RESERVED_ACTIONS = {
         "token rotation is high-frequency and lacks a clean user_id at the "
         "endpoint; the session is bound at login/logout"
     ),
-    "ACTION_API_ACCESS": (
-        "generic per-request API-access logging is not wired; auditing is "
-        "done per mutating endpoint instead"
-    ),
     "ACTION_PERMISSION_DENIED": (
         "AuditService.log_permission_denied is unused; permission denials are "
         "recorded in permission_audit_log via RBACService (separate table)"
@@ -191,7 +187,7 @@ def _require_sibling_tiers() -> None:
     )
     if os.environ.get("I18N_REQUIRE_ALL_TIERS"):
         pytest.fail(f"I18N_REQUIRE_ALL_TIERS is set, but {reason}")
-    pytest.skip(reason)
+    pytest.skip(f"EXAMCRAFT-345: {reason}")
 
 
 def test_every_audit_action_is_reachable_or_reserved():

@@ -5,7 +5,7 @@
 
 La file d'attente de révision affiche toutes les suggestions d'évaluation IA pour les questions ouvertes, triées par confiance croissante — les cas les plus incertains en premier. Route : onglet **Révision** dans `/auswertungen/:examId/submissions`.
 
-![File de révision — Vue d'ensemble](../screenshots/review-grading/review-queue-overview.png)
+![File de révision — Vue d'ensemble](../screenshots/review-grading/review-grading-overview.png)
 
 ## Comment fonctionne l'évaluation IA
 

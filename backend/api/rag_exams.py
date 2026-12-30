@@ -16,11 +16,15 @@ from database import get_db
 # runtime replacement of rag_service singleton by Premium package in main.py
 import services.rag_service as rag_service_module
 from services.rag_service import RAGExamRequest
+from services.access_audit import audited_access, current_access
 from services.document_service import document_service
 from services.generation_job_state import (
+    QUEUED_STUCK_THRESHOLD,
     TERMINAL_STATUSES,
     CeleryUnknown,
+    WriteOutcome,
     read_state,
+    set_terminal_status,
     sync_phantom,
 )
 from models.auth import User
@@ -251,8 +255,21 @@ def _documents_usable_by(
     return True
 
 
+def _prompts_usable_by(user: User, prompt_ids: List[str], db: Session) -> bool:
+    """True if ``user`` may use every prompt in ``prompt_ids`` (EXAMCRAFT-385).
+
+    The rag_service singleton decides, because only the edition with the
+    prompt library knows prompts. The Core placeholder raises, which ends the
+    request with a 500 before a job exists.
+    """
+    return not prompt_ids or rag_service_module.rag_service.prompts_usable_by(
+        prompt_ids, user, db
+    )
+
+
 # API Endpoints
 @router.post("/generate-exam", response_model=GenerateExamTaskResponse)
+@audited_access("POST /api/v1/rag/generate-exam", resource="question_generation_job")
 async def generate_rag_exam(
     request: RAGExamRequestModel,
     http_request: Request,
@@ -274,6 +291,8 @@ async def generate_rag_exam(
     - **context_chunks_per_question**: context chunks per question (1-10)
     """
     locale = get_request_locale(http_request, current_user)
+    access = current_access()
+    access.scope(request.document_ids)
     try:
         # Computed once per request, not once per document (TF-620 perf
         # fix) — is_document_visible_for's team-visibility branch would
@@ -320,6 +339,18 @@ async def generate_rag_exam(
             for tag in visible:
                 if tag.is_archived:
                     raise api_error(422, "rag_tag_archived", locale, name=tag.name)
+
+        # Same answer for a missing and an invisible prompt, so that it does
+        # not reveal whether a foreign ID exists (EXAMCRAFT-385).
+        prompt_ids = [c.prompt_id for c in (request.prompt_config or {}).values()]
+        if not _prompts_usable_by(current_user, prompt_ids, db):
+            logger.warning(
+                "Generation rejected: a prompt of %s is missing or not visible "
+                "to user %s",
+                prompt_ids,
+                current_user.id,
+            )
+            raise api_error(404, "rag_prompt_unavailable", locale)
 
         # Serialize the request
         prompt_config_dict = None
@@ -379,6 +410,7 @@ async def generate_rag_exam(
         # Generate the UUID up front — used both as the DB record key and
         # as the Celery task_id.
         task_id = str(uuid.uuid4())
+        access.resource_id = task_id
         job = QuestionGenerationJob(
             task_id=task_id,
             user_id=current_user.id,
@@ -404,7 +436,7 @@ async def generate_rag_exam(
 
         logger.info(
             f"Fragengenerierung gestartet: task_id={task_id}, "
-            f"user={current_user.id}, topic='{request.topic}'"
+            f"user={current_user.id}, topic_length={len(request.topic)}"
         )
 
         from services.audit_service import AuditService
@@ -438,6 +470,11 @@ async def generate_rag_exam(
 
 
 @router.post("/retry-generation/{task_id}", response_model=GenerateExamTaskResponse)
+@audited_access(
+    "POST /api/v1/rag/retry-generation/{task_id}",
+    resource="question_generation_job",
+    id_param="task_id",
+)
 async def retry_generation(
     task_id: str,
     http_request: Request,
@@ -458,6 +495,11 @@ async def retry_generation(
 
         if not original_job:
             raise api_error(404, "rag_task_not_found", locale)
+
+        stored = original_job.request_data
+        current_access().scope(
+            stored.get("document_ids") if isinstance(stored, dict) else None
+        )
 
         # Owner check (superuser bypass with audit log)
         from utils.auth_utils import enforce_resource_access
@@ -488,9 +530,30 @@ async def retry_generation(
                     task_id,
                     original_job.status,
                 )
-                original_job.status = "SUCCESS"
+                set_terminal_status(original_job, "SUCCESS")
                 db.commit()
             raise api_error(409, "rag_retry_already_succeeded", locale)
+
+        # EXAMCRAFT-356: the panel offers a retry once Celery reports the task as
+        # failed. If the task could not write its own status (e.g. killed by the
+        # hard time limit), the row stays PENDING until the watchdog runs; settle
+        # it here instead of rejecting the retry until then.
+        if original_job.status not in TERMINAL_STATUSES:
+            state = read_state(task_id, db=db, job=original_job, log_error=False)
+            if isinstance(state.celery, CeleryUnknown):
+                logger.warning(
+                    "Retry of task %s: Celery state unreadable: %r",
+                    task_id,
+                    state.celery.cause,
+                )
+                raise api_error(503, "rag_task_status_unavailable", locale)
+            if state.phantom and state.celery_status in ("FAILURE", "REVOKED"):
+                outcome = sync_phantom(state)
+                if outcome is WriteOutcome.FAILED:
+                    raise api_error(503, "rag_task_status_unavailable", locale)
+                if outcome is WriteOutcome.KEPT_SUCCESS:
+                    raise api_error(409, "rag_retry_already_succeeded", locale)
+                db.refresh(original_job)
 
         if original_job.status not in ("FAILURE", "REVOKED"):
             raise api_error(400, "rag_retry_only_failed", locale)
@@ -534,6 +597,31 @@ async def retry_generation(
             )
             raise api_error(400, "rag_retry_documents_unavailable", locale)
 
+        # EXAMCRAFT-385: same for the stored prompts. The job may predate the
+        # check in generate_rag_exam, or the prompt was unshared or deleted.
+        # Prompts of types the job does not generate are dropped, not checked:
+        # the form used to store them, and nobody can edit a stored job.
+        request_data = dict(original_job.request_data)
+        question_types = request_data.get("question_types")
+        prompt_config = {
+            question_type: config
+            for question_type, config in (
+                request_data.get("prompt_config") or {}
+            ).items()
+            if not question_types or question_type in question_types
+        }
+        request_data["prompt_config"] = prompt_config or None
+        prompt_ids = [c["prompt_id"] for c in prompt_config.values()]
+        if not _prompts_usable_by(owner_user, prompt_ids, db):
+            logger.warning(
+                "Retry of task %s rejected: a stored prompt of %s is missing or "
+                "not visible to owner %s",
+                task_id,
+                prompt_ids,
+                owner_user.id,
+            )
+            raise api_error(404, "rag_prompt_unavailable", locale)
+
         question_count = original_job.request_data.get("question_count", 5)
         SubscriptionLimits.check_question_limit(
             owner_user.institution,
@@ -550,15 +638,20 @@ async def retry_generation(
             user_id=owner_user.id,
             topic=original_job.topic,
             question_count=original_job.question_count,
-            request_data=original_job.request_data,
+            request_data=request_data,
         )
         db.add(new_job)
+        # The new job replaces the failed one in the panel. Otherwise the old
+        # entry would be back after a reload, offering another paid retry.
+        previously_dismissed_at = original_job.dismissed_at
+        if previously_dismissed_at is None:
+            original_job.dismissed_at = datetime.now(timezone.utc)
         db.commit()
 
         try:
             generate_questions_task.apply_async(
                 args=[
-                    original_job.request_data,
+                    request_data,
                     str(owner_user.id),
                     owner_user.institution_id,
                 ],
@@ -567,6 +660,7 @@ async def retry_generation(
             )
         except Exception as broker_error:
             db.delete(new_job)
+            original_job.dismissed_at = previously_dismissed_at
             db.commit()
             logger.error(
                 "Celery broker unreachable during retry: %s",
@@ -637,6 +731,7 @@ async def retry_generation(
 
 
 @router.post("/retrieve-context", response_model=RAGContextResponse)
+@audited_access("POST /api/v1/rag/retrieve-context")
 async def retrieve_context(
     request: ContextRetrievalRequest,
     http_request: Request,
@@ -657,6 +752,8 @@ async def retrieve_context(
       `estimated_question_count` (TF-736)
     """
     locale = get_request_locale(http_request, current_user)
+    access = current_access()
+    access.scope(request.document_ids)
     try:
         # Computed once per request, not once per document (TF-620 perf
         # fix) — see generate_exam_from_documents for the same pattern.
@@ -694,6 +791,10 @@ async def retrieve_context(
                 min_similarity=min_sim,
             )
 
+        access.results(
+            len(context.retrieved_chunks),
+            {chunk.document_id for chunk in context.retrieved_chunks},
+        )
         response = RAGContextResponse(
             query=context.query,
             total_chunks=len(context.retrieved_chunks),
@@ -704,7 +805,7 @@ async def retrieve_context(
         )
 
         logger.info(
-            f"Retrieved context for query '{request.query}': "
+            f"Retrieved context (query_length={len(request.query)}): "
             f"{len(context.retrieved_chunks)} chunks, "
             f"question_count={request.question_count}, "
             f"chunks_per_question={request.context_chunks_per_question}, "
@@ -937,12 +1038,17 @@ async def rag_service_health(
         ) from e
 
 
-ACTIVE_TASK_MAX_AGE = timedelta(hours=2)
+# EXAMCRAFT-356: a job may wait QUEUED_STUCK_THRESHOLD before the watchdog gives it
+# up, and one that starts just before that may still run: five attempts (four
+# autoretries) of up to one hour each (task_time_limit).
+ACTIVE_TASK_MAX_AGE = QUEUED_STUCK_THRESHOLD + timedelta(hours=5)
 # TF-608: window for already-completed jobs. A task that finished during a
 # page navigation/reload was reachable neither via `active-tasks` nor via
 # the WebSocket (which died with the page) — its result had vanished from
 # the UI. Deliberately much shorter than ACTIVE_TASK_MAX_AGE, so hour-old
-# generations don't pop back up on every page load.
+# generations don't pop back up on every page load. Measured from
+# ``finished_at`` (EXAMCRAFT-356): measured from the start, a job that waited
+# longer than this in the queue was never listed as finished.
 COMPLETED_TASK_MAX_AGE = timedelta(minutes=30)
 # TF-736: window for the caller's own under-filled generations
 # (context_limited). The panel is where a returning user learns why fewer
@@ -964,9 +1070,10 @@ async def get_active_tasks(
     """Return all recoverable generation tasks.
 
     That is: active (non-terminal) jobs from the last ``ACTIVE_TASK_MAX_AGE``,
-    plus jobs that already reached a terminal state within the last
+    plus jobs that reached a terminal state within the last
     ``COMPLETED_TASK_MAX_AGE`` (TF-608), plus the caller's own under-filled
-    SUCCESS jobs within ``CONTEXT_LIMITED_TASK_MAX_AGE`` (TF-736). Terminal
+    SUCCESS jobs within ``CONTEXT_LIMITED_TASK_MAX_AGE`` (TF-736), both measured
+    from ``finished_at`` (``created_at`` for rows without it). Terminal
     jobs closed via ``POST /tasks/{task_id}/dismiss`` are skipped. Terminal
     jobs carry no result payload — the frontend pulls it from
     ``GET /tasks/{task_id}/result``.
@@ -983,13 +1090,16 @@ async def get_active_tasks(
     the HTTP handler never blocks on a retry loop).
     The synced job reappears as a completed task on the next call.
     """
-    from sqlalchemy import and_, or_
+    from sqlalchemy import and_, func, or_
 
     # created_at is timestamptz since TF-972 — use aware cutoffs
     now = datetime.now(timezone.utc)
     cutoff = now - ACTIVE_TASK_MAX_AGE
     completed_cutoff = now - COMPLETED_TASK_MAX_AGE
     context_limited_cutoff = now - CONTEXT_LIMITED_TASK_MAX_AGE
+    finished = func.coalesce(
+        QuestionGenerationJob.finished_at, QuestionGenerationJob.created_at
+    )
     recoverable = or_(
         and_(
             QuestionGenerationJob.status.notin_(TERMINAL_STATUSES),
@@ -999,14 +1109,14 @@ async def get_active_tasks(
             QuestionGenerationJob.status.in_(TERMINAL_STATUSES),
             QuestionGenerationJob.dismissed_at.is_(None),
             or_(
-                QuestionGenerationJob.created_at > completed_cutoff,
+                finished > completed_cutoff,
                 # TF-736: own jobs only — the superuser listing below must
                 # not fill up with every user's under-filled runs of the day.
                 and_(
                     QuestionGenerationJob.status == "SUCCESS",
                     QuestionGenerationJob.context_limited.is_(True),
                     QuestionGenerationJob.user_id == current_user.id,
-                    QuestionGenerationJob.created_at > context_limited_cutoff,
+                    finished > context_limited_cutoff,
                 ),
             ),
         ),
@@ -1176,7 +1286,8 @@ async def get_task_result(
     The status comes from Celery as long as a terminal state is stored
     there; otherwise from the DB. This prevents an expired result entry
     (``result_expires``) from reverting a finished job back to PENDING
-    in the UI.
+    in the UI. The same goes for the error code of a failed job
+    (EXAMCRAFT-73); it is None for rows without a stored code.
 
     Exception (TF-964): a job whose row says SUCCESS is finished, even if
     Celery says FAILURE/REVOKED (worker lost after the commit) or has

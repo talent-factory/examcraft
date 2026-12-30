@@ -72,7 +72,6 @@ beforeEach(() => {
     is_superuser: false,
     roles: [],
   });
-  jest.spyOn(console, 'log').mockImplementation(() => {});
   // React logs caught render errors as well.
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });

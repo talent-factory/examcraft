@@ -118,6 +118,22 @@ describe('ReviewQueue', () => {
     expect(screen.getAllByText('Verhalten').length).toBeGreaterThan(0);
   });
 
+  it('marks a deleted answer and blocks its regrade (EXAMCRAFT-301)', async () => {
+    mockGradesService.getReviewQueue.mockResolvedValue({
+      total: 2,
+      items: [
+        { ...baseQueue.items[0], given_answer: null, answers_purged: true },
+        baseQueue.items[1],
+      ],
+    });
+    renderQueue();
+    const card = await screen.findByTestId('review-card-11');
+    expect(within(card).getByTestId('student-answer-purged')).toBeInTheDocument();
+    expect(screen.getByTestId('regrade-11')).toBeDisabled();
+    expect(screen.getByTestId('override-11')).toBeEnabled();
+    expect(screen.getByTestId('regrade-12')).toBeEnabled();
+  });
+
   it('renders question, model solution and rationale via MarkdownRenderer, student answer verbatim (TF-429, EXAMCRAFT-328)', async () => {
     mockGradesService.getReviewQueue.mockResolvedValue({
       total: 1,

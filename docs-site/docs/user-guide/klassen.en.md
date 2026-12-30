@@ -1,7 +1,7 @@
 # Classes and Students
 
 !!! note "Tier Note"
-    Classes, student progress statistics, and cross-exam evaluations are Enterprise features. Students are, however, automatically created in all tiers upon CSV import and can be viewed at any time.
+    Classes, student progress statistics, and cross-exam evaluations are Enterprise features. Students are, however, created automatically by the results import or added by hand in all tiers and can be viewed at any time.
 
 Use classes to group students and get a cross-exam overview of their performance over time. Routes: `/auswertungen/klassen`, `/auswertungen/klassen/:classId`, `/auswertungen/studierende`, `/auswertungen/studierende/:studentId`.
 
@@ -19,8 +19,8 @@ Use classes to group students and get a cross-exam overview of their performance
 
 Select the class in the list and click **Assign Students**. In the dialog you can add individual students by search, or import all participants from an existing exam.
 
-!!! tip "Auto-Assignment on CSV Import"
-    If the import CSV contains a `class_hint` column, students are automatically assigned to the matching class — without any manual step. Classes that do not yet exist are also created automatically.
+!!! tip "Auto-Assignment on File Import"
+    If the Moodle JSON export contains a `klasse` or `class` field for the students, they are automatically assigned to the matching class — without any manual step. Classes that do not yet exist are also created automatically.
 
 ## Class Detail and History
 
@@ -39,6 +39,24 @@ The class detail view shows the following for all exams taken so far:
 ![Students — Master Data List](../screenshots/klassen/studierende-liste.png)
 
 Navigate to **Evaluations → Students** for an institution-wide overview of all participants, including name, email, class(es), and last exam date.
+
+### Adding a Student by Hand
+
+Use **Add student** to create a person without a results import. The same form is available in the "New portfolio assessment" dialog when the search finds nobody; the new person is then selected. There, the permission to manage portfolio assessments is sufficient.
+
+- **External ID** (required): exactly the value the results import supplies, i.e. the e-mail address for a file import or the Moodle user ID for the direct Moodle connection. Upper and lower case matter. If the value matches, a later import uses the existing entry; otherwise it creates a second one.
+- **Name** (optional): if missing, a later import fills it in, provided that import supplies a name.
+
+Each identifier can exist only once per institution.
+
+### Correcting or Deleting a Student
+
+Use the **Edit** and **Delete** icons in the list to change or remove a student. This requires the `students:manage` permission.
+
+- **Correcting the external ID or the name:** results, classes and portfolio assessments stay linked to the student. The results import and the return of grades to Moodle find the student by the external ID, so set it to exactly the value your import supplies (see “External ID” above). Former IDs and names stay stored with the imported results until the answers are deleted, so that ExamCraft can keep removing them from answers before these are sent to the AI.
+- **Deleting:** this is only possible as long as the student has neither exam results nor portfolio assessments; otherwise the message states how many there are. Class memberships are deleted as well. Deleting cannot be undone.
+
+While an import that uses the student is running, deleting the student or changing the external ID is only possible afterwards. If the import is adding a missing name, this also applies to changing the name.
 
 ## Student Detail
 

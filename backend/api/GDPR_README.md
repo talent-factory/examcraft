@@ -15,7 +15,10 @@ ExamCraft AI implements GDPR (General Data Protection Regulation) compliance fea
 **Exported Data Includes:**
 - User profile information (email, name, institution, roles)
 - All uploaded documents
-- Generated questions and exams
+- Questions with all versions the user created (full content, also on other
+  people's questions); on own questions, versions by others are only counted
+  (`omitted_versions`)
+- Exams
 - Activity logs (last 1000 entries)
 
 **Example Request:**

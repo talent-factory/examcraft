@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProfileView } from './ProfileView';
 import { ProfileEdit } from './ProfileEdit';
+import { ProfileGithubToken } from './ProfileGithubToken';
 
 type ProfileTab = 'view' | 'edit';
 
@@ -59,7 +60,10 @@ export const ProfilePage: React.FC = () => {
       {/* Tab Content */}
       <div>
         {activeTab === 'view' && (
-          <ProfileView onEdit={() => setActiveTab('edit')} />
+          <>
+            <ProfileView onEdit={() => setActiveTab('edit')} />
+            <ProfileGithubToken />
+          </>
         )}
         {activeTab === 'edit' && (
           <ProfileEdit

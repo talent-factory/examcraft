@@ -7,6 +7,495 @@ The format is based on
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.25.0] - 2026-12-30
+
+**Vor dem Update beachten:** Dieses Release bringt sieben Migrationen. Images
+mit `docker-entrypoint.sh` (`Dockerfile.fly`) führen sie beim Start immer aus,
+unabhängig von `AUTO_MIGRATE`. Sonst laufen sie mit `AUTO_MIGRATE=true`
+automatisch; ohne diese Einstellung ist `alembic upgrade head` von Hand
+auszuführen. Vorher ein Backup der Datenbank anlegen.
+
+- **Reihenfolge:** Zuerst die API aktualisieren (sie führt die Migrationen aus),
+  danach den Celery-Worker. Er braucht die neuen Spalten und Tabellen aus
+  `ex356_job_finished_at`, `ex73_job_error_code`, `ex301_result_retention`,
+  `ex301_retention_notices` und `ex404_used_documents`.
+- **KI-Assistent für Prompts, unwiderruflich:** `ex386_close_wizard_sessions`
+  schliesst alle angefangenen Sitzungen und löscht die in Sitzungen
+  gespeicherten Kopien von Beispiel- und Referenztexten sowie generierte, aber
+  nicht gespeicherte Vorlagen. Die Prompts in der Bibliothek bleiben
+  unverändert.
+- **Sichtbarkeit anderer Prompt-Versionen, unwiderruflich:**
+  `ex390_restrict_old_versions` schränkt Versionen ein, die mehr Personen lesen
+  dürfen als die aktive Version desselben Prompts, auch bei anderen Besitzern.
+  Die frühere Sichtbarkeit wird nicht gespeichert. Prompts ohne aktive Version
+  bleiben unverändert. Private Versionen ohne Besitzer sehen danach nur noch
+  Superuser und Personen mit `prompt:read_all`.
+- **Aufbewahrungsfristen für Resultate:** Mit `ex301_result_retention` erhält
+  jede Institution Fristen. Für bestehende Institutionen beginnt die endgültige
+  Löschung 60 Tage nach der Migration, bis dahin wird nur gezählt. Noten, die
+  länger aufbewahrt werden müssen, sind vorher zu exportieren, oder die Frist
+  ist unter «Admin-Panel → Aufbewahrung» zu verlängern (höchstens 5 Jahre).
+- **E-Mails zur Aufbewahrung:** Vor dem Update des Celery-Workers die Vorlagen
+  mit `scripts/provision_subscribeflow_email.py` anlegen und auf dem Worker
+  `SUBSCRIBEFLOW_EMAILS_API_KEY` und `FRONTEND_URL` setzen. Sonst wird niemand
+  vor der Löschung gewarnt.
+- **Alte Importaufträge:** Der erste tägliche Lauf nach dem Update löscht alle
+  beendeten Resultat-Importaufträge, die älter als 90 Tage sind. Importierte
+  Resultate bleiben.
+
+**Rückbau:** Zuerst mit dem Code dieser Version
+`alembic downgrade ex50_display_timestamptz` ausführen, danach die ältere Version
+starten.
+Gelöschte Inhalte, der frühere Status der Sitzungen und die frühere Sichtbarkeit
+der Prompt-Versionen kommen nicht zurück. Verloren gehen auch eingestellte
+Aufbewahrungsfristen, der Starttermin der Löschung, die Liste der bereits
+verschickten E-Mails zur Aufbewahrung, die Angabe der verwendeten Dokumente pro
+Portfolio-Phase sowie Fehlercode und Abschlusszeit der Generierungsaufträge.
+Sind bereits Antworten nach Ablauf der Frist gelöscht, geht auch deren
+Markierung verloren: Die ältere Version hält sie für leer abgegeben und kann sie
+mit 0 Punkten neu bewerten. Betroffene Prüfungen danach nicht neu bewerten.
+
+**Nach dem Update prüfen:** Bedient während des Updates noch eine Instanz der
+alten Version Anfragen, kann sie Sitzungen anlegen, welche die Migration nicht
+mehr erfasst. Sobald keine alte Instanz mehr läuft, muss diese Abfrage 0
+ergeben:
+
+```sql
+SELECT count(*) FROM wizard_messages WHERE role = 'system' AND content <> '';
+```
+
+Andernfalls schliesst und leert dieser Block genau die betroffenen Sitzungen:
+
+```sql
+BEGIN;
+UPDATE wizard_sessions SET status = 'cancelled', generated_template = NULL
+WHERE status = 'active' AND id IN (
+    SELECT session_id FROM wizard_messages
+    WHERE role = 'system' AND content <> '');
+UPDATE wizard_messages SET content = ''
+WHERE role = 'system' AND content <> '';
+COMMIT;
+```
+
+**Suchindex der Prompts (nur Full-Deployment):** Sobald API und Celery-Worker
+aktualisiert sind, den Abgleich des Suchindex einmal von Hand starten. Bis dahin
+findet die semantische Suche bestehende selbst geschriebene Prompts nicht.
+
+### Added
+
+- **Verwendete Dokumente einer Portfolio-Phase anzeigen (EXAMCRAFT-404):** In
+  den Details jeder bewerteten Phase steht, welche Dokumente die KI erhalten hat,
+  jeweils ganz oder als Auszug. Für frühere Bewertungen steht dort «Nicht
+  erfasst». Die Migration `ex404_used_documents` ergänzt dafür eine leere Spalte
+  in `portfolio_phase_results`; sie muss laufen, bevor der Celery-Worker dieser
+  Version startet.
+
+- **Studierende korrigieren und löschen (EXAMCRAFT-408):** Kennung und Name
+  lassen sich auf der Seite «Studierende» ändern; Resultate und Bewertungen
+  bleiben verknüpft. Löschen geht nur, solange keine Prüfungsresultate,
+  Portfolio-Bewertungen oder anderen Daten an der Person hängen. Beides
+  verlangt `students:manage` und steht ohne Kennung und Name im Audit-Log.
+
+- **Portfolio-Templates exportieren und importieren (EXAMCRAFT-415):** Wer ein
+  Template sieht, kann es als JSON-Datei herunterladen. Mit
+  `portfolio_templates:manage` lässt sich eine solche Datei importieren: Der
+  Editor öffnet sich mit dem Inhalt, erst Speichern legt ein neues,
+  standardmässig privates Template an. Bestehende Templates werden nie
+  überschrieben. Fehlende Rubrik-Stufen sind markiert und werden nicht ergänzt.
+
+- **Aufbewahrungsfristen für Resultate (EXAMCRAFT-301):** Ein täglicher Lauf
+  löscht Antworten, Rohdaten des Imports und KI-Begründungen nach 12 Monaten und
+  das ganze Resultat samt Noten und Notenhistorie nach 24 Monaten. Die Frist
+  beginnt mit dem Prüfungsdatum oder der letzten Abgabe, je nachdem, was später
+  ist; fehlt beides, mit dem Import. Wer `manage_settings` hat, stellt die
+  Fristen pro Institution zwischen 90 Tagen und 5 Jahren ein; eine Verkürzung
+  verlangt eine Bestätigung und wirkt frühestens nach 30 Tagen. In den ersten 90
+  Tagen nach dem Import wird nichts gelöscht. Gelöschte Antworten sind als
+  solche gekennzeichnet und lassen sich nicht neu bewerten. Prüfungen, Fragen,
+  Studierende und Portfolio-Bewertungen bleiben bestehen.
+
+- **Vorwarnung vor der Löschung (EXAMCRAFT-301):** Wer `manage_settings` hat,
+  erhält eine E-Mail zur Einführung der Fristen und danach höchstens einmal pro
+  Monat eine Vorwarnung, wenn in den nächsten 60 Tagen Resultate gelöscht werden
+  (de, en, fr, it). In persönlichen Institutionen geht die E-Mail an die
+  Inhaberin oder den Inhaber. «Admin-Panel → Aufbewahrung» listet die
+  betroffenen Prüfungen auf. Die Seite öffnet derzeit nur die Rolle Admin; wer
+  `manage_settings` über eine eigene Rolle hat, erhält die E-Mail, stellt die
+  Fristen aber nur über die API ein. Für den Versand braucht der Celery-Worker
+  `SUBSCRIBEFLOW_EMAILS_API_KEY` und `FRONTEND_URL`, und die Vorlagen sind
+  vorher mit `scripts/provision_subscribeflow_email.py` anzulegen.
+
+- **Studierende von Hand erfassen (EXAMCRAFT-402):** Studierende lassen sich
+  auf der Seite «Studierende» und direkt im Dialog «Neue Portfolio-Bewertung»
+  anlegen, ohne Resultate zu importieren. Die Seite verlangt weiterhin
+  `students:manage`; im Dialog genügt `portfolio_assessments:manage`. Die
+  externe Kennung ist Pflicht; ein späterer Import mit derselben Kennung
+  verwendet den bestehenden Eintrag. Abgelehnte Zugriffe stehen neu mit
+  denselben Verbindungsdaten im Audit-Log wie die übrigen Einträge.
+
+- **Funktionsprüfung der Produktion (EXAMCRAFT-166):** `just verify-prod` prüft
+  zusätzlich, ob alle Fly-Apps laufen, ob `/api/v1/health` samt
+  Zitadel-Löschkonfiguration in Ordnung ist, ob Qdrant, RabbitMQ, Celery-Worker
+  und LLM-Gateway antworten und ob Dokumente oder Importe hängen. Die Prüfung liest
+  nur.
+
+- **GitHub-Token im Profil verwalten (EXAMCRAFT-70):** Wer Portfolio-Bewertungen
+  verwaltet, sieht im Profil, ob ein GitHub-Token hinterlegt ist, und kann ihn
+  ersetzen oder löschen. Scheitert ein Import am Token, führt die Fehlermeldung
+  dorthin. Löschen geht auch noch, wenn die Berechtigung inzwischen fehlt.
+  Während einer Impersonation sind Ersetzen und Löschen gesperrt. Bei GitHub
+  selbst bleibt ein gelöschter Token gültig, bis er dort widerrufen wird.
+
+- **Zugriffsprotokolle für sensible Endpunkte (EXAMCRAFT-74):**
+  Dokumentzugriffe, Kontextsuche für die Fragengenerierung, Dokumenten-Chat,
+  Fragengenerierung und Exporte von Prüfungen, Noten, Chats und Prompts
+  schreiben pro Aufruf einen Audit-Eintrag mit Endpunkt, Dokument-IDs und
+  Trefferzahl, auch wenn der Endpunkt den Zugriff ablehnt. Anfragen ohne gültige
+  Anmeldung oder mit ungültigen Eingaben (401, 422) schreiben keinen Eintrag,
+  eine fehlende Berechtigung steht ohne Endpunkt im Audit-Log. Suchtext, Titel
+  und Dateinamen stehen nicht darin. Ein täglicher Lauf löscht diese Einträge
+  nach 12 Monaten, ausgenommen Einträge zu Notenexporten. Lässt sich ein solcher
+  Eintrag nicht speichern, wird die Notendatei nicht ausgeliefert. INFO-Logs und
+  Spans enthalten den Suchtext nicht mehr. Keine Migration.
+
+### Changed
+
+- **Startmeldungen über das Logging (EXAMCRAFT-57):** Die API gibt ihre
+  Start- und Seed-Meldungen mit Log-Level aus statt per `print()`. Fehler beim
+  Laden eines Routers oder beim Seeden erscheinen als `ERROR` mit Stacktrace,
+  fehlende Pakete als `WARNING`.
+
+- **Automatischer Deploy meldet Celery-Fehler (EXAMCRAFT-365):** Scheitert der
+  Celery-Deploy oder laufen API und Celery danach nicht belegbar auf demselben
+  Commit, endet der Lauf von `deploy.yml` rot. Das Frontend wird trotzdem
+  deployt. Ein reiner Frontend-Deploy wird nicht geprüft.
+
+- **Dokumentation ohne Deploy der API (EXAMCRAFT-368):** Eine Änderung an der
+  Benutzerdokumentation auf `develop` veröffentlicht nur noch
+  `docs.examcraft.ch` und deployt die Produktions-API nicht mehr. Der LiveBot
+  übernimmt neue Inhalte mit dem nächsten Release.
+
+- **Löschung der Qdrant-Vektoren zusammengeführt (EXAMCRAFT-304):** Die
+  Bereinigung nach einer Konto-Löschung nutzt für Dokumente und Prompts
+  dieselben Hilfsfunktionen. Ablauf, Wiederholungen und Audit-Einträge bleiben
+  gleich, nur der Wortlaut einiger Logmeldungen ist vereinheitlicht.
+
+- **Aufbewahrungsfrist für Resultat-Importe (EXAMCRAFT-369):** Ein täglicher
+  Lauf löscht beendete Importaufträge 90 Tage nach Abschluss, samt
+  Fehlermeldungen und Dateiname. Der erste Lauf erfasst auch alle bestehenden
+  älteren Aufträge. Importierte Resultate und Bewertungen bleiben.
+
+- **DSGVO-Export mit allen Fragenversionen (EXAMCRAFT-382):** Der Datenexport
+  enthält alle selbst erstellten Versionen einer Frage samt Antwortoptionen,
+  Lösung, Erklärung und Thema, auch an Fragen anderer Personen. Die wirksame
+  Version ist gekennzeichnet. Versionen anderer Personen fehlen, bei eigenen
+  Fragen nennt der Export ihre Anzahl. Fragetext, Typ und Schwierigkeit stehen
+  neu unter `versions` statt direkt bei der Frage.
+
+- **Eindeutige Screenshot-Namen in der Dokumentation (EXAMCRAFT-87):** Die
+  Übersicht der Bewertungs-Review heisst jetzt `review-grading-overview.png`.
+  Ein Test prüft, dass alle im README und in der Benutzerdokumentation
+  referenzierten Screenshots existieren und kein Dateiname doppelt vorkommt.
+
+### Removed
+
+- **Debug-Ausgaben in der Browser-Konsole (EXAMCRAFT-58):** Die Rollenprüfung
+  schreibt Rollen und Superuser-Status nicht mehr in die Konsole. Die
+  Startmeldungen von Fehlermeldung und Session-Replay erscheinen nur noch auf
+  Stufe `debug`.
+
+- **Endpunkt `/api/v1/prompts/stats` (EXAMCRAFT-389):** Der ungenutzte
+  Endpunkt sollte die Zahl der indexierten Prompts über alle Institutionen
+  liefern, gab allen angemeldeten Personen aber nur einen technischen
+  Fehlertext aus. Er ist entfernt; der Pfad antwortet mit 404.
+
+### Fixed
+
+- **Portfolio-Bewertung meldet vorhandene Unterlagen nicht mehr als fehlend
+  (EXAMCRAFT-404):** Jede Phase kennt neu die Namen aller Dateien der Abgabe,
+  auch jener, deren Inhalt sie nicht sieht. Keine Migration.
+
+- **Portfolio-Bewertung unabhängiger von der Ablage der Dokumente
+  (EXAMCRAFT-404):** Umfasst eine Abgabe höchstens rund 300'000 Zeichen, bewertet
+  die KI jede Phase mit allen Dokumenten. Bei grösseren Abgaben erhält eine Phase
+  zuerst ihre eigenen Dokumente und von langen Dokumenten die passenden
+  Abschnitte, auch wenn sie einer anderen Phase zugeordnet sind. Dokumente über
+  30'000 Zeichen werden nicht mehr einfach am Ende abgeschnitten. Ein Hinweis
+  zeigt, wenn eine Phase nur mit Dateien anderer Phasen bewertet wurde. Bestehende
+  Bewertungen bleiben unverändert. Keine Migration.
+
+- **Entferntes Profilbild bleibt entfernt (EXAMCRAFT-188):** Nach «Bild
+  entfernen» übernimmt ein späterer Login das Bild des Anmeldedienstes nicht
+  mehr, auch nicht nach dem Entfernen eines selbst hochgeladenen Bildes. Der
+  Knopf steht im Profil neu auch bei Bildern des Anmeldedienstes. Ein neuer
+  Upload setzt wieder ein Bild. Die Kopfzeile zeigt beides ohne Neuladen. Wer
+  sein Bild vor diesem Update entfernt hat, muss es allenfalls einmal erneut
+  entfernen. Keine Migration.
+
+- **Portfolio-Bewertung mit ausführlichen Rahmenbedingungen (EXAMCRAFT-403):**
+  Die Bewertung bricht nicht mehr mit «Die Antwort der KI war zu lang» ab. Der
+  Denkaufwand des Modells ist neu begrenzt (`reasoning_effort: medium`), das
+  Limit steigt von 12'000 auf 14'000 Token pro Phase. Keine Migration.
+
+- **Portfolio-Bewertung begründet vor der Punktzahl (EXAMCRAFT-411):** Die KI
+  schreibt pro Kriterium neu zuerst Begründung und Prüfpunkte und legt erst
+  danach die Punktzahl fest. Vorher widersprachen sich Punktzahl und Begründung
+  teilweise. Bestehende Bewertungen bleiben unverändert. Keine Migration.
+
+- **Grund einer fehlgeschlagenen Generierung bleibt erhalten (EXAMCRAFT-73):**
+  Der Fehlercode steht neu am Generierungsauftrag. Ist das Celery-Resultat
+  abgelaufen oder nicht erreichbar, nennt die API weiterhin den Grund, zum
+  Beispiel fehlenden Kontext in den gewählten Dokumenten. Für ältere Aufträge
+  bleibt die allgemeine Meldung. Die Liste «Laufende Generierungen» zeigt auch
+  abgebrochene Aufträge mit Fehlersymbol und Fehlertext.
+
+- **Prompt-Suche findet neue und geänderte Prompts (EXAMCRAFT-388):** Anlegen,
+  Bearbeiten, Aktivieren, Hochladen, Speichern im KI-Assistenten und Löschen
+  führen den Suchindex im Hintergrund nach. Bisher fand die semantische Suche nur
+  vorinstallierte Prompts, und nach einer Inhaltsänderung auch diese nicht mehr.
+  Dafür gehen neu auch die Texte selbst geschriebener Prompts an das
+  Embedding-Modell; die Datenschutzerklärung nennt das. Neue Einträge im Index
+  enthalten keinen Textauszug mehr. Bestehende Prompts erfasst ein Abgleich, der
+  von Hand zu starten ist, sobald API und Celery-Worker aktualisiert sind.
+- **Ältere Prompt-Versionen (EXAMCRAFT-390):** Wer eine Version aktiviert, die
+  weniger Personen lesen dürfen als andere Versionen desselben Prompts, wird
+  gefragt, ob diese auch eingeschränkt werden sollen. Bleibt nach dem Speichern
+  oder Aktivieren eine Version für mehr Personen lesbar, weil man ihre
+  Sichtbarkeit nicht einschränken darf, nennt die Oberfläche sie. `PATCH /api/v1/prompts/{id}/active`
+  nimmt dafür optional `wider_versions` an (`ask`, `restrict`, `keep`); ohne die
+  Angabe bleibt das Verhalten gleich.
+
+- **Hinweis beim Speichern inaktiver Prompt-Versionen (EXAMCRAFT-396):** Der
+  Editor nennt neu auch dann alle Versionen, die mehr Personen lesen dürfen,
+  wenn die gespeicherte Version inaktiv ist, auch die aktive und neuere. Welche
+  Versionen beim Speichern eingeschränkt werden, bleibt gleich.
+
+- **Ungültige Prompt-ID (EXAMCRAFT-390):** Alle Prompt-Endpunkte antworten auf
+  eine ID, die keine UUID ist, mit 404.
+
+- **Browser-Übersetzung und Fehlerseite (EXAMCRAFT-183):** Die automatische
+  Seitenübersetzung des Browsers ist abgeschaltet, weil sie Texte im DOM ersetzt
+  und Seiten mit einem `removeChild`-Fehler abstürzen lassen kann. Die
+  Fehlerseite empfiehlt neu das Neuladen und bietet dafür einen Knopf an.
+
+- **Fortschritt springt am Ende nicht mehr auf 0 (EXAMCRAFT-105):** Endete eine
+  Generierung genau während einer Statusabfrage, zeigte die Oberfläche kurz 0 %.
+  Zustand und Fortschritt stammen jetzt aus derselben Abfrage.
+
+- **Fragengenerierung: wartende und verlorene Aufträge (EXAMCRAFT-356):** Ein
+  Auftrag, der nach langer Wartezeit fertig wird oder nach 3 Stunden als
+  verloren gilt, erscheint nach einem Neuladen wieder im Panel und lässt sich
+  im Fehlerfall wiederholen. Bisher zählte das Zeitfenster ab dem Start des
+  Auftrags statt ab dem Ende. Wartet ein Auftrag länger als 2 Minuten, zeigt das
+  Panel «Wartet auf den Start» statt eines Fehlers. «Erneut versuchen»
+  erscheint nur noch, wenn der Auftrag tatsächlich fehlgeschlagen ist, und wird
+  auch direkt nach einem Abbruch des Workers angenommen. Der wiederholte Auftrag
+  ersetzt den fehlgeschlagenen auch nach einem Neuladen. Ist der Status kurz
+  nicht lesbar, verbindet sich das Panel neu.
+
+- **Fehlermeldungen nach einer Migration beim Start (EXAMCRAFT-366):** Führt die
+  API beim Start selbst Migrationen aus, leitet sie Fehler danach weiterhin an
+  Specula weiter. Bisher entfernte Alembic den Log-Handler bis zum nächsten
+  Neustart. Scheitert eine solche Migration, steht das im Container-Log und in
+  Specula, ohne den Text der Datenbankmeldung, der Personendaten enthalten kann.
+
+- **Keine Datenbankinhalte im Log nach einer fehlgeschlagenen Migration
+  (EXAMCRAFT-393):** Bricht der Start unter `AUTO_MIGRATE=true` oder in
+  `docker-entrypoint.sh` wegen einer Migration ab, nennt das Container-Log
+  Revision, Fehlertyp, SQLSTATE und Codestelle, aber nicht mehr den Text der
+  Datenbankmeldung. Er kann Zeilenwerte wie E-Mail-Adressen enthalten. Die
+  vollständige Meldung zeigt `alembic upgrade head`, von Hand ausgeführt.
+  Verbindungsfehler bleiben im Klartext. Bricht eine Migration absichtlich mit
+  einem Hinweis ab, steht dieser an der genannten Codestelle.
+
+- **Hilfe-Widget (EXAMCRAFT-59):** Die Daumen unter einer Antwort haben jetzt
+  einen Namen für Screenreader. Der Fehler eines Hinweises bleibt nicht mehr
+  stehen, wenn die nächste Seite einen anderen Hinweis zeigt, und «Nicht mehr
+  anzeigen» ist gesperrt, solange die Anfrage läuft.
+
+- **«Nicht mehr anzeigen» im Hilfe-Widget (EXAMCRAFT-374):** Der Knopf meldet
+  nach dem Speichern keinen Fehler mehr, der Hinweis verschwindet. Trifft die
+  Antwort erst nach einem Seitenwechsel ein, bleiben der Hinweis der neuen
+  Seite und das Hilfefenster stehen.
+
+- **Versionsansicht der Prompts (EXAMCRAFT-58):** Die Versionen werden über
+  die Prompt-ID geladen statt über den Namen. SuperAdmins sehen damit nicht
+  mehr die Versionen eines gleichnamigen Prompts einer anderen Institution,
+  und Namen mit `/`, `?` oder `#` führen nicht mehr zu einem Ladefehler. Der
+  Endpunkt heisst jetzt `/api/v1/prompts/{prompt_id}/versions`.
+
+- **Knopf «Versionen anzeigen» im Prompt-Editor (EXAMCRAFT-58):** Der Knopf
+  hatte keine Funktion. Er öffnet jetzt die Versionsansicht in einem Dialog,
+  ungespeicherte Änderungen im Editor bleiben erhalten.
+
+- **Resultat-Import: keine E-Mail-Adresse mehr in alten Meldungen zu fehlenden
+  Personen (EXAMCRAFT-364):**
+  Früher gespeicherte Meldungen zu einer fehlenden Person konnten deren
+  E-Mail-Adresse enthalten und erschienen immer auf Deutsch. Die API gibt
+  dafür jetzt ebenfalls den übersetzten Satz mit dem Fehlercode
+  `submissions_import_row_student_missing` aus. Die gespeicherten Einträge
+  bleiben unverändert.
+
+- **Resultat-Import: kein roher Fehlertext mehr in alten Meldungen
+  (EXAMCRAFT-369):** Früher gespeicherte Zeilenfehler des entfernten
+  CSV-Imports und des Moodle-API-Imports konnten den technischen Fehlertext
+  samt importierten Werten enthalten. Die API gibt dafür jetzt den
+  übersetzten Satz mit dem Fehlercode `submissions_import_row_unreadable` aus
+  und lässt die Warnungen alter CSV-Importe weg.
+
+- **Portfolio-Bewertung: Note und Fehlermeldung beim Anpassen (EXAMCRAFT-64):**
+  Die Note hat jetzt dasselbe Dezimalzeichen wie die Prozentangabe daneben.
+  Lehnt die API eine Anpassung ab, nennt der Dialog die Ursache und, wo
+  möglich, das Kriterium, statt nur «Ungültige Kriterien-Überschreibung.».
+
+- **MCP-Tool `knowledge-search` findet geteilte Dokumente (EXAMCRAFT-72):**
+  Wer in `document_ids` ein geteiltes Dokument nennt, kann es jetzt
+  durchsuchen; bisher kam «not found». Private Dokumente anderer bleiben auch
+  mit `documents:read_all` gesperrt, Superuser durchsuchen weiterhin nur eigene
+  Dokumente. Ohne Auswahl werden wie bisher nur eigene Dokumente durchsucht.
+  Ungültige Werte in `document_ids` ergeben eine verständliche Fehlermeldung.
+
+- **MCP-Tool `questions-generate` prüft `document_ids` und `question_count`
+  (EXAMCRAFT-376):** Ist `document_ids` keine Liste von Ganzzahlen, kommt eine
+  verständliche Fehlermeldung.
+  Bisher kam ein technischer Fehler, oder Werte wie `false` und `0` führten
+  ohne Hinweis zu einer Generierung aus allen eigenen Dokumenten. Ohne Auswahl
+  werden wie bisher die eigenen verarbeiteten Dokumente verwendet. Ist
+  `question_count` keine Ganzzahl ab 1, kommt die Fehlermeldung jetzt vor der
+  Kontingentprüfung. `null` gilt als nicht angegeben (5 Fragen); bisher kam ein
+  technischer Fehler. Werte über 20 werden wie bisher auf 20 begrenzt.
+
+- **Nur noch eine aktive Prompt-Version (EXAMCRAFT-370):** Wer eine ältere
+  Version aktiviert oder eine Inhaltsänderung speichert, deaktiviert damit alle
+  anderen Versionen desselben Prompts. Bisher konnten mehrere aktiv bleiben,
+  und die Fragengenerierung verwendete unter Umständen die falsche. Ist eine
+  Version aktiv, die der Benutzer nicht bearbeiten darf, lehnt die API die
+  Änderung mit `prompts_active_version_not_editable` ab.
+- **Prompt-Upload prüft die Bearbeitungsrechte (EXAMCRAFT-372):** Wer beim
+  Upload einen bestehenden Prompt als neue Version aktualisiert, braucht
+  dieselben Rechte wie beim Bearbeiten im Editor. Die neue Version übernimmt
+  Name, Besitzer und Sichtbarkeit und ist danach als einzige aktiv. Bisher
+  entstand eine Version ohne Besitzer, die das Bearbeiten des Prompts
+  blockierte. Scheitert eine Datei, werden die folgenden trotzdem verarbeitet.
+
+- **Prompts aus Upload und KI-Assistent haben einen Besitzer (EXAMCRAFT-377):**
+  Wer einen Prompt hochlädt oder im KI-Assistenten speichert, ist jetzt dessen
+  Besitzer und kann ihn sehen, bearbeiten und aktivieren. Bisher konnten nur
+  Superuser einen solchen Prompt ändern. Früher so angelegte Prompts bleiben
+  unverändert. Das Löschen eines Prompts, der aus einer Sitzung des
+  KI-Assistenten stammt oder dort als Vorlage diente, endet nicht mehr mit
+  einem Fehler.
+
+- **Fragengenerierung prüft die Prompt-Vorlage (EXAMCRAFT-385):** Die
+  Generierung und die Wiederholung eines Auftrags verwenden nur noch Prompts,
+  die der Benutzer lesen darf. Ist ein Prompt nicht sichtbar oder existiert er
+  nicht, antwortet die API mit 404 `rag_prompt_unavailable`, und es entsteht
+  kein Auftrag. Bisher liess sich mit der ID ein fremder privater Prompt
+  verwenden. Das Formular ersetzt eine Vorlage, die nicht mehr verfügbar ist,
+  durch die erste verfügbare.
+
+- **System-Prompt des Dokument-Chats (EXAMCRAFT-355):** Der Prompt wird beim
+  ersten Chat-Aufruf geladen statt beim Start der API. War die Datenbank beim
+  Start nicht erreichbar, verwendete der Chat bisher bis zum Neustart den
+  eingebauten Ersatz-Prompt. Jetzt versucht er es beim nächsten Aufruf erneut.
+
+- **Portfolio-Bewertung: NUL-Zeichen beim Anpassen (EXAMCRAFT-371):** Enthält
+  die Notiz oder eine Begründung ein NUL-Zeichen, antwortet die API mit 422
+  `validation_error` statt mit 500. Der Dialog bittet dann, die Eingaben zu
+  prüfen, statt einen späteren Versuch zu empfehlen.
+
+- **Keine E-Mail-Adresse mehr im Log bei Konto-Löschung und Datenexport
+  (EXAMCRAFT-304):** Nach einer Löschung stand die E-Mail-Adresse der
+  gelöschten Person im Log und im Ergebnis des Celery-Tasks, ebenso im Log bei
+  Datenexport, Löschantrag und Widerruf. Dort steht jetzt nur noch die User-ID.
+  Bereits geschriebene Logs bleiben unverändert.
+
+- **Neue Prompt-Version behält ihren Rang (EXAMCRAFT-378):** Ohne ausdrücklich
+  gewählten Prompt entscheidet bei gleichem Vorrang die Nutzung aller Versionen
+  eines Prompts für denselben Anwendungsfall. Bisher begann eine neue Version
+  bei 0, und die Fragengenerierung wechselte nach einer Änderung im Editor oder
+  per Upload unter Umständen unbemerkt zu einem anderen Prompt. Die Zähler der
+  einzelnen Versionen bleiben unverändert. Die Standardauswahl kann sich mit dem
+  Update einmal ändern, weil Prompts, die durch eine neue Version zurückgefallen
+  waren, wieder vorrücken.
+
+- **KI-Assistent für Prompts: keine fremden privaten Vorlagen mehr
+  (EXAMCRAFT-379):** Als Beispiel oder Referenz dienen nur noch Prompts, die
+  der Benutzer lesen darf. Bisher konnte der Inhalt privater Prompts anderer
+  Benutzer, auch aus anderen Institutionen, in eine Sitzung gelangen. Eine
+  nicht verfügbare Referenz lehnt die API mit
+  `wizard_reference_prompt_unavailable` ab, auch beim Chatten und Generieren in
+  einer laufenden Sitzung. Beispiele werden bei jedem Aufruf neu ausgewählt.
+
+- **KI-Assistent für Prompts: angefangene Sitzungen werden geschlossen
+  (EXAMCRAFT-386):** Ältere Sitzungen können Inhalte fremder privater Prompts
+  enthalten. Beim Update werden deshalb alle angefangenen Sitzungen
+  abgebrochen. Sie bleiben in der Liste und ihr Verlauf bleibt lesbar;
+  Chatten, Generieren und Speichern lehnt die API mit
+  `wizard_session_not_active` ab. Wer weiterarbeiten möchte, startet eine neue
+  Sitzung. Beispiele und Referenztext werden nicht mehr in der Sitzung
+  gespeichert, bestehende Kopien werden gelöscht. Dasselbe gilt für
+  generierte Vorlagen, die in einer geschlossenen Sitzung nicht gespeichert
+  wurden.
+
+- **Erste Prompt-Version löschen (EXAMCRAFT-375):** Die übrigen Versionen
+  bleiben eine Reihe, die Version mit der tiefsten Nummer wird zur ersten.
+  Bisher zerfiel die Reihe in einzelne Prompts: Die Versionsansicht zeigte den
+  Verlauf nicht mehr, und beim Aktivieren einer Version blieben andere aktiv.
+  War die gelöschte Version die aktive, wird wie bisher keine andere aktiviert.
+  Bereits zerfallene Reihen bleiben unverändert.
+
+- **Datenschutztexte zu KI-Bearbeitung und Fragencheck (EXAMCRAFT-383):** Die
+  Datenschutzerklärung (vier Sprachen) und die Subprozessoren-Liste nennen
+  jetzt genau die Angaben, die an das KI-Modell gehen: Fragetyp und
+  Schwierigkeit kommen hinzu, bei der KI-Bearbeitung auch die Sprache der
+  Frage und die jeweilige Anweisung. Thema und Chatverlauf wurden nie
+  übermittelt und sind gestrichen. Am Datenumfang ändert sich nichts.
+
+- **Prompt-Suche zeigt nur lesbare Prompts (EXAMCRAFT-384):** Die semantische
+  Suche findet nur noch Prompts, die der Benutzer auch direkt öffnen darf.
+  Bisher prüfte sie nur die Institution, nicht die Sichtbarkeit (privat, Team).
+  Die Treffer zeigen den aktuellen Stand der Prompts, gelöschte und deaktivierte
+  erscheinen nicht mehr. Systemweite Prompts sind neu für alle auffindbar.
+
+- **Gleichzeitige Änderungen an Prompts (EXAMCRAFT-387):** Ändern zwei Personen
+  denselben Prompt praktisch gleichzeitig, prüft die API das Bearbeitungsrecht
+  erneut, sobald die erste Änderung gespeichert ist. Speichern, Aktivieren,
+  Deaktivieren und Löschen werden abgelehnt, wenn das Recht inzwischen fehlt.
+  Bisher konnte ein Prompt, der gerade auf privat gestellt wurde, durch das
+  Speichern einer anderen Person wieder für die Institution sichtbar werden.
+  Wird die bearbeitete Version während der Anfrage ersetzt oder deaktiviert,
+  meldet auch eine reine Änderung der Angaben den Versionskonflikt. Dasselbe
+  gilt, wenn zwei Personen gleichzeitig die Sichtbarkeit ändern.
+
+- **Veraltetes Formular überschreibt keinen Prompt mehr (EXAMCRAFT-387):** Hat
+  jemand den Prompt geändert, seit er im Editor geöffnet wurde, lehnt die API
+  das Speichern mit einem Versionskonflikt ab. Bisher ersetzte es die neuere
+  Version und konnte einen inzwischen privaten Prompt wieder sichtbar machen.
+  Andere API-Clients können dafür `expected_revision` und `expected_is_active`
+  mitschicken.
+
+- **Ältere Versionen eines privaten Prompts (EXAMCRAFT-387):** Wird die
+  Sichtbarkeit eines Prompts eingeschränkt, gilt das beim Speichern auch für
+  seine älteren Versionen, soweit der Benutzer sie bearbeiten darf. Bisher
+  blieben sie für alle lesbar, die sie vorher sehen durften. Wechselt ein Prompt
+  zu einem Team ohne Bezug zum bisherigen, werden die älteren Versionen privat,
+  sofern der Benutzer sie danach noch bearbeiten darf.
+  Bereits früher eingeschränkte Prompts zieht die Migration
+  `ex390_restrict_old_versions` beim Update nach.
+
+### CI
+
+- Die Workflows des internen Repositorys installieren dieselbe feste
+  uv-Version, und ein Ausfall von raw.githubusercontent.com allein bricht die
+  Installation dort nicht mehr ab (EXAMCRAFT-381).
+- GitHub Actions von Drittanbietern sind per Commit-SHA festgelegt, auch im
+  Workflow dieses Repositorys. Er installiert neu eine feste uv-Version
+  (EXAMCRAFT-392).
+- Die Workflows verwenden neue Hauptversionen von `checkout`, `cache`,
+  `setup-python`, `upload-artifact` und `setup-buildx-action`, die auf Node 24
+  laufen (EXAMCRAFT-405).
+
 ## [1.24.0] - 2026-12-26
 
 **Vor dem Update beachten:** Die Migration `ex50_display_timestamptz` sperrt

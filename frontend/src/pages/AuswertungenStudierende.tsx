@@ -8,12 +8,15 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Box,
+  Button,
   Chip,
   CircularProgress,
   FormControl,
+  IconButton,
   InputLabel,
   MenuItem,
   Paper,
@@ -28,23 +31,35 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { People as PeopleIcon } from '@mui/icons-material';
+import {
+  Add as AddIcon,
+  Delete as DeleteIcon,
+  Edit as EditIcon,
+  People as PeopleIcon,
+} from '@mui/icons-material';
 
 import { appErrorFromApiError, translateError } from '../errors';
+import { portfolioAssessmentsQueryKey } from '../hooks/usePortfolioAssessment';
 import { ApiError } from '../services/submissionsService';
 import { StudentClassesService } from '../services/studentClassesService';
 import { StudentsService } from '../services/studentsService';
 import type { StudentClassSummary } from '../types/studentClass';
-import type { StudentListItem } from '../types/student';
+import type { StudentRecord, StudentListItem } from '../types/student';
 import QuotaBanner, {
   isQuotaError,
 } from '../components/auswertungen/QuotaBanner';
+import CreateStudentDialog from '../components/students/CreateStudentDialog';
+import DeleteStudentDialog from '../components/students/DeleteStudentDialog';
+import EditStudentDialog from '../components/students/EditStudentDialog';
 
 const SEARCH_DEBOUNCE_MS = 250;
+// The list endpoint rejects longer search terms; identifiers may be longer.
+const MAX_SEARCH_LENGTH = 200;
 
 const AuswertungenStudierende: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [items, setItems] = useState<StudentListItem[]>([]);
   const [classes, setClasses] = useState<StudentClassSummary[]>([]);
@@ -53,6 +68,10 @@ const AuswertungenStudierende: React.FC = () => {
   const [errorText, setErrorText] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState<number | ''>('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState<StudentListItem | null>(null);
+  const [deleting, setDeleting] = useState<StudentListItem | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Load classes once for the filter dropdown.
   useEffect(() => {
@@ -102,7 +121,38 @@ const AuswertungenStudierende: React.FC = () => {
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [search, classFilter, t]);
+  }, [search, classFilter, reloadKey, t]);
+
+  const handleCreated = (created: StudentRecord) => {
+    setCreateOpen(false);
+    // The list stops at 200 rows, so only a search shows the new row for sure.
+    setSearch(created.external_id.slice(0, MAX_SEARCH_LENGTH));
+    setClassFilter('');
+    setReloadKey((key) => key + 1);
+  };
+
+  // The portfolio pages cache student names and identifiers.
+  const refreshPortfolioData = () => {
+    void queryClient.invalidateQueries({ queryKey: ['portfolioStudents'] });
+    void queryClient.invalidateQueries({ queryKey: portfolioAssessmentsQueryKey });
+    void queryClient.invalidateQueries({ queryKey: ['portfolioAssessment'] });
+  };
+
+  // The row is changed in place: after a reload, the current search might no
+  // longer match the corrected student, who would seem to be gone.
+  const handleUpdated = (updated: StudentRecord) => {
+    setEditing(null);
+    refreshPortfolioData();
+    setItems((prev) =>
+      prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)),
+    );
+  };
+
+  const handleDeleted = (studentId: number) => {
+    setDeleting(null);
+    refreshPortfolioData();
+    setItems((prev) => prev.filter((item) => item.id !== studentId));
+  };
 
   const onClassFilter = (e: SelectChangeEvent<number | ''>) => {
     setClassFilter(e.target.value === '' ? '' : Number(e.target.value));
@@ -116,6 +166,15 @@ const AuswertungenStudierende: React.FC = () => {
         <Typography variant="h4" component="h1">
           {t('auswertungen.studierende.title')}
         </Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={() => setCreateOpen(true)}
+          data-testid="studi-create"
+        >
+          {t('auswertungen.studierende.actionCreate')}
+        </Button>
       </Box>
 
       <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
@@ -172,7 +231,11 @@ const AuswertungenStudierende: React.FC = () => {
           <CircularProgress />
         </Box>
       ) : items.length === 0 ? (
-        <Alert severity="info">{t('auswertungen.studierende.emptyHint')}</Alert>
+        !errorText && (
+          <Alert severity="info">
+            {t('auswertungen.studierende.emptyHint')}
+          </Alert>
+        )
       ) : (
         <TableContainer component={Paper} data-testid="studi-table">
           <Table>
@@ -192,6 +255,9 @@ const AuswertungenStudierende: React.FC = () => {
                 </TableCell>
                 <TableCell align="right">
                   {t('auswertungen.studierende.colAvg')}
+                </TableCell>
+                <TableCell align="right">
+                  {t('auswertungen.studierende.colActions')}
                 </TableCell>
               </TableRow>
             </TableHead>
@@ -224,11 +290,59 @@ const AuswertungenStudierende: React.FC = () => {
                       ? `${s.avg_percentage.toFixed(1)}%`
                       : '—'}
                   </TableCell>
+                  <TableCell
+                    align="right"
+                    sx={{ whiteSpace: 'nowrap', cursor: 'default' }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <IconButton
+                      size="small"
+                      onClick={() => setEditing(s)}
+                      aria-label={t('auswertungen.studierende.actionEdit')}
+                      title={t('auswertungen.studierende.actionEdit')}
+                      data-testid={`studi-edit-${s.id}`}
+                    >
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      onClick={() => setDeleting(s)}
+                      aria-label={t('auswertungen.studierende.actionDelete')}
+                      title={t('auswertungen.studierende.actionDelete')}
+                      data-testid={`studi-delete-${s.id}`}
+                    >
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+
+      <CreateStudentDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={handleCreated}
+      />
+      {editing && (
+        <EditStudentDialog
+          student={editing}
+          onClose={() => setEditing(null)}
+          onUpdated={handleUpdated}
+          onGone={() => {
+            refreshPortfolioData();
+            setReloadKey((key) => key + 1);
+          }}
+        />
+      )}
+      {deleting && (
+        <DeleteStudentDialog
+          student={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={handleDeleted}
+        />
       )}
     </Box>
   );

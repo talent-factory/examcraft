@@ -31,7 +31,8 @@
  * it. `core/frontend/src/api/promptsApi.ts` is a stub that refuses every call
  * unless `REACT_APP_DEPLOYMENT_MODE=full`; it threw the English literal
  * "Prompts API is only available in the Premium package" from ten methods.
- * `rag_not_available_in_core` says the same thing for the RAG stub.
+ * `rag_not_available_in_core` is the RAG counterpart, but there is no RAG stub:
+ * `GenerationTasksContext` throws it when `loadRAGService()` returns `null`.
  *
  * `prompts_validation_failed` carries `{{issues}}`: `PromptEditor` used to
  * unpack a 422 into "field: message" pairs, and dropping that would have made
@@ -50,6 +51,7 @@
  */
 export const PROMPTS_ERROR_CODES = [
   'prompts_access_denied',
+  'prompts_active_version_not_editable',
   'prompts_bulk_too_many_files',
   'prompts_bulk_upload_failed',
   'prompts_create_failed',
@@ -61,7 +63,6 @@ export const PROMPTS_ERROR_CODES = [
   'prompts_list_failed',
   'prompts_load_failed',
   'prompts_name_exists',
-  'prompts_name_not_found',
   'prompts_not_available_in_core',
   'prompts_not_found',
   'prompts_render_failed',
@@ -109,4 +110,5 @@ export const PROMPTS_ERROR_CODES = [
   'prompts_version_name_too_long',
   'prompts_versions_load_failed',
   'prompts_versions_not_found',
+  'prompts_wider_versions_exist',
 ] as const;

@@ -9,6 +9,8 @@ from sqlalchemy import MetaData, create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 from dotenv import load_dotenv
 
+from config.logging_setup import describe_migration_failure, describe_without_message
+
 load_dotenv()
 
 logger = logging.getLogger(__name__)
@@ -214,10 +216,10 @@ def _seed_system_data():
         if inserted:
             logger.info(f"Seeded {inserted} system grading scheme(s)")
     except Exception as e:  # noqa: BLE001 — a seed failure must never block boot
-        logger.warning(
-            f"System-Seed übersprungen ({e}) — grading_schemes evtl. leer; "
+        logger.error(
+            "System-Seed übersprungen — grading_schemes evtl. leer; "
             "Notenauflösung kann fehlschlagen. Manuell nachholbar via "
-            "seed_system_grading_schemes()."
+            f"seed_system_grading_schemes(). {describe_without_message(e)}"
         )
 
 
@@ -298,7 +300,11 @@ def _run_migrations_or_create_all():
             # Alembic not installed — acceptable to fall back to create_all
             logger.warning("Alembic not installed, falling back to create_all")
         except Exception as e:
-            logger.exception("CRITICAL: Alembic migration failed")
+            # Without the message: for a failed data migration it contains row
+            # values, and ERROR records are forwarded (EXAMCRAFT-366)
+            logger.error(
+                f"CRITICAL: Alembic migration failed: {describe_without_message(e)}"
+            )
             # When AUTO_MIGRATE=true, the operator explicitly asked us to apply
             # migrations on boot. Falling through to Base.metadata.create_all()
             # would mask the failure: new model tables get created, but
@@ -307,11 +313,16 @@ def _run_migrations_or_create_all():
             # half-migrated schema and serve traffic. Re-raise so the deploy
             # pipeline reports the failure instead of producing an inconsistent
             # production state.
+            # uvicorn prints this exception to the container log. "from None"
+            # keeps the original one, with its message, out of that traceback
+            # (EXAMCRAFT-393).
             if auto_migrate:
                 raise RuntimeError(
-                    f"Alembic migration failed under AUTO_MIGRATE=true: {e}"
-                ) from e
-            logger.warning(
+                    "Alembic migration failed under AUTO_MIGRATE=true: "
+                    f"{describe_migration_failure(e)}"
+                ) from None
+            # ERROR: the log forwarder drops warnings (EXAMCRAFT-366)
+            logger.error(
                 "The database schema may be inconsistent. Fix migrations before proceeding."
             )
 

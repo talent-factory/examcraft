@@ -3,7 +3,7 @@
  * optional grading scheme, framework conditions and GitHub URL.
  */
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   PortfolioAssessmentCreateDialog,
@@ -11,6 +11,7 @@ import {
 } from '../PortfolioAssessmentCreateDialog';
 import { portfolioApi } from '../../../api/portfolioApi';
 import { GradingSchemesService } from '../../../services/gradingSchemesService';
+import { StudentsService } from '../../../services/studentsService';
 import { AppError } from '../../../errors';
 
 jest.mock('../../../hooks/useFeatures', () => ({
@@ -29,6 +30,11 @@ jest.mock('../../../services/gradingSchemesService', () => ({
   GradingSchemesService: { list: jest.fn() },
 }));
 
+jest.mock('../../../services/studentsService', () => ({
+  StudentsService: { create: jest.fn() },
+}));
+
+const createStudent = StudentsService.create as jest.Mock;
 const api = portfolioApi as jest.Mocked<typeof portfolioApi>;
 const listSchemes = GradingSchemesService.list as jest.Mock;
 
@@ -39,8 +45,8 @@ const template = (id: string, name: string, is_active = true) =>
 
 const mia = { id: 7, external_id: 'mia@schule.ch', display_name: 'Mia Muster', classes: [{ class_id: 1, class_name: 'INF21a' }] };
 
-function renderDialog(onCreated: (id: string) => void = jest.fn()) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderDialog(onCreated: (id: string) => void = jest.fn(), staleTime = 0) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
   return render(
     <QueryClientProvider client={client}>
       <PortfolioAssessmentCreateDialog open onClose={jest.fn()} onCreated={onCreated} />
@@ -180,6 +186,96 @@ describe('PortfolioAssessmentCreateDialog', () => {
     await pickStudent();
     fireEvent.click(screen.getByTestId('portfolio-create-submit'));
     expect(await screen.findByText('Benötigter Tarif')).toBeInTheDocument();
+  });
+});
+
+describe('PortfolioAssessmentCreateDialog – Person erfassen (EXAMCRAFT-402)', () => {
+  const lea = { id: 42, external_id: 'lea@schule.ch', display_name: null, classes: [] };
+
+  it('erfasst bei leerer Liste eine Person und legt damit die Bewertung an', async () => {
+    api.searchStudents.mockResolvedValue([]);
+    api.createAssessment.mockResolvedValue({ id: 'a-9' } as never);
+    createStudent.mockResolvedValue(lea);
+    const onCreatedSpy = jest.fn();
+    renderDialog(onCreatedSpy);
+    await pickTemplate('IPA Informatik');
+    fireEvent.change(screen.getByTestId('portfolio-create-framework-conditions'), {
+      target: { value: 'Einzelarbeit' },
+    });
+
+    fireEvent.click(await screen.findByTestId('portfolio-create-new-student'));
+    fireEvent.change(await screen.findByTestId('create-student-external-id'), {
+      target: { value: 'lea@schule.ch' },
+    });
+    fireEvent.click(screen.getByTestId('create-student-submit'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('portfolio-create-student')).toHaveValue('lea@schule.ch'),
+    );
+    expect(screen.queryByTestId('portfolio-create-new-student')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByTestId('create-student-submit')).not.toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByTestId('portfolio-create-submit'));
+
+    await waitFor(() => expect(onCreatedSpy).toHaveBeenCalledWith('a-9'));
+    expect(api.createAssessment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        template_id: 't-1',
+        student_id: 42,
+        framework_conditions: 'Einzelarbeit',
+      }),
+    );
+  });
+
+  it('sucht nach dem Erfassen neu, auch wenn das leere Ergebnis noch als frisch gilt', async () => {
+    api.searchStudents.mockResolvedValue([]);
+    createStudent.mockResolvedValue(lea);
+    // The app keeps results fresh for 5 minutes.
+    renderDialog(jest.fn(), 5 * 60 * 1000);
+    fireEvent.click(await screen.findByTestId('portfolio-create-new-student'));
+    fireEvent.change(await screen.findByTestId('create-student-external-id'), {
+      target: { value: 'lea@schule.ch' },
+    });
+    const emptySearches = () =>
+      api.searchStudents.mock.calls.filter(([search]) => search === '').length;
+    expect(emptySearches()).toBe(1);
+    fireEvent.click(screen.getByTestId('create-student-submit'));
+
+    await waitFor(() => expect(emptySearches()).toBe(2));
+  });
+
+  it('bietet das Erfassen nicht an, solange die Suche Treffer liefert', async () => {
+    renderDialog();
+    typeStudent('Mia');
+    await screen.findByText('Mia Muster', {}, { timeout: 2000 });
+    expect(screen.queryByTestId('portfolio-create-new-student')).not.toBeInTheDocument();
+  });
+
+  it('bietet das Erfassen auch an, wenn eine gewählte Person überschrieben wird', async () => {
+    api.searchStudents.mockImplementation(async (search) => (search === 'Lea' ? [] : [mia]));
+    renderDialog();
+    await pickTemplate('IPA Informatik');
+    await pickStudent();
+    expect(screen.getByTestId('portfolio-create-submit')).toBeEnabled();
+    typeStudent('Lea');
+
+    expect(
+      await screen.findByTestId('portfolio-create-new-student', {}, { timeout: 2000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('portfolio-create-submit')).toBeDisabled();
+  });
+
+  it('behält Suchtext und Aktion, wenn das Suchfeld den Fokus verliert', async () => {
+    api.searchStudents.mockImplementation(async (search) => (search === '' ? [mia] : []));
+    renderDialog();
+    typeStudent('Lea');
+    await screen.findByTestId('portfolio-create-new-student', {}, { timeout: 2000 });
+    fireEvent.blur(screen.getByTestId('portfolio-create-student'));
+    // Longer than the search debounce of 300 ms.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    expect(screen.getByTestId('portfolio-create-student')).toHaveValue('Lea');
+    expect(screen.getByTestId('portfolio-create-new-student')).toBeInTheDocument();
   });
 });
 

@@ -335,7 +335,7 @@ def callback(
         return _error_redirect("account_inactive")
 
     # Profile picture (EXAMCRAFT-168): copy the IdP picture into the account.
-    # Never fails the login; an uploaded picture is left alone.
+    # Never fails the login; an uploaded or removed picture is left alone.
     sync_idp_avatar(db, user, claims.get("picture"))
 
     # The redirect target is resolved before the session exists, so a

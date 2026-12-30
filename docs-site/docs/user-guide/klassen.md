@@ -1,7 +1,7 @@
 # Klassen und Studierende
 
 !!! note "Tier-Hinweis"
-    Klassen, Studi-Verlaufsstatistik und Cross-Exam-Auswertungen sind Enterprise-Features. Studierende werden jedoch in allen Tiers automatisch beim CSV-Import angelegt und können eingesehen werden.
+    Klassen, Studi-Verlaufsstatistik und Cross-Exam-Auswertungen sind Enterprise-Features. Studierende werden jedoch in allen Tiers beim Resultat-Import automatisch angelegt oder von Hand erfasst und können eingesehen werden.
 
 Mit Klassen gruppieren Sie Studierende und erhalten einen prüfungsübergreifenden Überblick über deren Leistungsentwicklung. Routen: `/auswertungen/klassen`, `/auswertungen/klassen/:classId`, `/auswertungen/studierende`, `/auswertungen/studierende/:studentId`.
 
@@ -19,8 +19,8 @@ Mit Klassen gruppieren Sie Studierende und erhalten einen prüfungsübergreifend
 
 Wählen Sie die Klasse in der Liste und klicken Sie auf **Studierende zuweisen**. Im Dialog können Sie einzelne Studierende per Suche hinzufügen oder alle Prüflinge einer importierten Prüfung übernehmen.
 
-!!! tip "Auto-Zuweisung beim CSV-Import"
-    Enthält die Import-CSV eine Spalte `class_hint`, werden Studierende automatisch der passenden Klasse zugewiesen — ohne manuellen Schritt. Klassen, die noch nicht existieren, werden dabei ebenfalls automatisch angelegt.
+!!! tip "Auto-Zuweisung beim Datei-Import"
+    Enthält der Moodle-JSON-Export bei den Studierenden ein Feld `klasse` oder `class`, werden sie beim Import automatisch der passenden Klasse zugewiesen — ohne manuellen Schritt. Klassen, die noch nicht existieren, werden dabei ebenfalls automatisch angelegt.
 
 ## Klassen-Detail und Verlauf
 
@@ -39,6 +39,24 @@ Im Klassen-Detail sehen Sie für alle bisher absolvierten Prüfungen:
 ![Studierende — Stammdaten-Liste](../screenshots/klassen/studierende-liste.png)
 
 Navigieren Sie zu **Auswertungen → Studierende** für eine institutionsweite Übersicht aller Prüflinge mit Name, E-Mail, Klasse(n) und letztem Prüfungsdatum.
+
+### Studierende von Hand erfassen
+
+Mit **Studierende/n erfassen** legen Sie eine Person ohne Resultat-Import an. Dieselbe Erfassung steht im Dialog «Neue Portfolio-Bewertung» bereit, wenn die Suche niemanden findet; die neue Person ist danach ausgewählt. Dort genügt die Berechtigung zum Verwalten von Portfolio-Bewertungen.
+
+- **Externe Kennung** (Pflicht): genau der Wert, den der Resultat-Import liefert, also die E-Mail-Adresse beim Datei-Import oder die Moodle-Nutzer-ID bei der direkten Moodle-Anbindung. Gross- und Kleinschreibung zählt. Stimmt der Wert überein, verwendet ein späterer Import den bestehenden Eintrag; sonst entsteht ein zweiter.
+- **Name** (optional): Fehlt er, ergänzt ihn ein späterer Import, sofern dieser einen Namen liefert.
+
+Jede Kennung ist pro Institution nur einmal möglich.
+
+### Studierende korrigieren oder löschen
+
+Mit den Symbolen **Bearbeiten** und **Löschen** in der Liste ändern oder entfernen Sie eine Person. Nötig ist die Berechtigung `students:manage`.
+
+- **Kennung oder Name korrigieren:** Resultate, Klassen und Portfolio-Bewertungen bleiben mit der Person verknüpft. Der Resultat-Import und die Noten-Rückgabe an Moodle finden die Person über die Kennung. Passen Sie sie deshalb genau dem Wert an, den Ihr Importweg liefert (siehe «Externe Kennung» oben). Frühere Kennungen und Namen bleiben bei den importierten Resultaten gespeichert, bis deren Antworten gelöscht werden. ExamCraft entfernt sie damit auch künftig aus Antworten, bevor diese an die KI gehen.
+- **Löschen:** Das geht nur, solange zur Person weder Prüfungsresultate noch Portfolio-Bewertungen vorhanden sind; andernfalls nennt die Meldung deren Anzahl. Klassenzuordnungen werden mitgelöscht. Das Löschen lässt sich nicht rückgängig machen.
+
+Läuft gerade ein Import, der die Person verwendet, sind das Löschen und das Ändern der Kennung erst danach möglich. Ergänzt der Import gerade einen fehlenden Namen, gilt das auch für das Ändern des Namens.
 
 ## Studierenden-Detail
 

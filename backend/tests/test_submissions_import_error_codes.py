@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 from models.exam import Exam
 from models.submission import ImportJob
 from services.import_drivers import ImportDriverError, MoodleApiDriver
+from services.translation_service import t as translate
 from tests.test_moodle_api_driver import (  # noqa: F401 -- _crypto_env is autouse
     _crypto_env,
     _make_institution as _api_institution,
@@ -1279,9 +1280,10 @@ def test_preview_uebersetzt_codierte_zeilenfehler() -> None:
 
 
 @pytest.mark.parametrize(
-    "legacy, code",
+    "case, legacy, code",
     [
         (
+            "internal-error",
             {
                 "row_index": 0,
                 "reason": "OperationalError: RAW-LEGACY-971 password=geheim",
@@ -1292,6 +1294,7 @@ def test_preview_uebersetzt_codierte_zeilenfehler() -> None:
             "submissions_import_internal_error",
         ),
         (
+            "interrupted",
             {
                 "row_index": 0,
                 "reason": "Worker wahrscheinlich vor Abschluss beendet RAW-LEGACY-971",
@@ -1301,6 +1304,7 @@ def test_preview_uebersetzt_codierte_zeilenfehler() -> None:
             "submissions_import_interrupted",
         ),
         (
+            "row-persist",
             {
                 "row_index": 3,
                 "reason": (
@@ -1311,35 +1315,198 @@ def test_preview_uebersetzt_codierte_zeilenfehler() -> None:
             },
             "submissions_import_row_persist_failed",
         ),
+        (
+            "student-email",
+            {
+                "row_index": 4,
+                "reason": (
+                    "Student 'RAW-LEGACY-971@example.com' "
+                    "konnte nicht angelegt/gefunden werden"
+                ),
+            },
+            "submissions_import_row_student_missing",
+        ),
+        (
+            "student-attempt",
+            {
+                "row_index": 5,
+                "reason": (
+                    "Student (Attempt #5) konnte nicht angelegt/gefunden werden"
+                ),
+                "code": None,
+            },
+            "submissions_import_row_student_missing",
+        ),
+        (
+            "api-attempt",
+            {
+                "row_index": 6,
+                "reason": (
+                    "Moodle-Attempt 7 fehlgeschlagen: ValueError: "
+                    "RAW-LEGACY-971\nzweite Zeile"
+                ),
+            },
+            "submissions_import_row_unreadable",
+        ),
+        (
+            "api-enqueue",
+            {
+                "row_index": -1,
+                "reason": (
+                    "Import konnte nicht gestartet werden — der Hintergrund-"
+                    "Dienst war nicht erreichbar. Bitte erneut versuchen."
+                ),
+            },
+            "submissions_import_enqueue_failed",
+        ),
+        (
+            "csv-enqueue",
+            {
+                "row_index": -1,
+                "reason": (
+                    "Import konnte nicht gestartet werden — der Hintergrund-"
+                    "Dienst war nicht erreichbar. Bitte erneut versuchen."
+                ),
+            },
+            "submissions_import_enqueue_failed",
+        ),
+        (
+            "csv-pydantic",
+            {
+                "row_index": 7,
+                "reason": (
+                    "Pydantic-Validierung: 1 validation error for StudentRef\n"
+                    "external_id\n  input_value='RAW-LEGACY-971'"
+                ),
+                "code": None,
+            },
+            "submissions_import_row_unreadable",
+        ),
+        (
+            "csv-bare-exception",
+            {"row_index": 8, "reason": "RAW-LEGACY-971"},
+            "submissions_import_row_unreadable",
+        ),
+        (
+            "csv-row-persist",
+            {
+                "row_index": 9,
+                "reason": (
+                    "DB-Fehler beim Persistieren des Attempts: "
+                    "ck_RAW-LEGACY-971_attempts"
+                ),
+            },
+            "submissions_import_row_persist_failed",
+        ),
     ],
 )
 def test_alte_job_eintraege_ohne_code_bekommen_einen(
-    test_db: Session, legacy, code
+    test_db: Session, case, legacy, code
 ) -> None:
-    """Rows written before TF-971 are still in production DBs; their
-    ``reason`` is log text and must not reach the poll either."""
-    client, exam = _job_owner(
-        test_db, f"job-legacy-{code[len('submissions_import_') :]}"
+    """Rows written before their error had a code (TF-971, EXAMCRAFT-68/-369) may
+    still be in production DBs; their ``reason`` is log text, names a person or
+    is German only, and must not reach the poll either. The stored entry stays
+    as it is."""
+    client, exam = _job_owner(test_db, f"job-legacy-{case}")
+    driver_name = "moodle_csv" if case.startswith("csv-") else "moodle_api"
+    job = _legacy_job(test_db, exam, [legacy], driver_name=driver_name)
+
+    response = client.get(
+        f"/api/v1/submissions/import-jobs/{job.id}",
+        headers={"Accept-Language": "fr"},
     )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    serialised = json.dumps(body, ensure_ascii=False)
+    assert "RAW-LEGACY-971" not in serialised
+    assert legacy["reason"] not in serialised
+    if "exception_type" in legacy:
+        assert legacy["exception_type"] not in serialised
+    (entry,) = body["error_log"]
+    assert entry["error_code"] == code
+    assert entry["reason"] == translate(code, "fr")
+    _assert_clean(body)
+    test_db.expire_all()
+    assert test_db.get(ImportJob, job.id).error_log == [legacy]
+
+
+def test_warnungen_alter_csv_jobs_erreichen_die_antwort_nicht(
+    test_db: Session,
+) -> None:
+    """The removed CSV driver quoted row errors and cell values in its
+    warnings (EXAMCRAFT-369). Other drivers' warnings and the remaining
+    metadata stay, in the poll and in the list."""
+    client, exam = _job_owner(test_db, "job-csv-warnings")
+    metadata = {
+        "attempts_skipped_idempotent": 2,
+        "warnings": ["Zeile 1: 'Beendet' nicht parsbar ('RAW-LEGACY-369')"],
+    }
+    csv_job = _legacy_job(
+        test_db, exam, [], driver_name="moodle_csv", source_metadata=metadata
+    )
+    json_job = _legacy_job(test_db, exam, [], source_metadata=metadata)
+
+    listed = client.get(f"/api/v1/submissions/import-jobs?exam_id={exam.id}").json()
+    by_id = {item["id"]: item["source_metadata"] for item in listed["items"]}
+    polled = client.get(f"/api/v1/submissions/import-jobs/{csv_job.id}").json()
+
+    assert polled["source_metadata"] == {"attempts_skipped_idempotent": 2}
+    assert by_id == {
+        csv_job.id: {"attempts_skipped_idempotent": 2},
+        json_job.id: metadata,
+    }
+    test_db.expire_all()
+    assert test_db.get(ImportJob, csv_job.id).source_metadata == metadata
+
+
+@pytest.mark.parametrize("driver_name", ["moodle_json", "moodle_api"])
+def test_zeilenfehler_eines_drivers_ohne_code_bleiben_unveraendert(
+    test_db: Session, driver_name
+) -> None:
+    """Counterpart to the legacy mapping: a driver's own fixed sentence passes
+    through, also when it merely starts like the old missing-student error."""
+    client, exam = _job_owner(test_db, f"job-driver-rows-{driver_name}")
+    reasons = [
+        "Zeile ohne E-Mail-Adresse (external_id) übersprungen.",
+        "Moodle-Versuch 7 konnte nicht gelesen werden und wurde übersprungen.",
+        "Student ohne Versuch übersprungen.",
+        "Moodle-Attempt 7 ohne identifizierbaren User "
+        "(weder userid noch email gesetzt).",
+    ]
+    job = _legacy_job(
+        test_db,
+        exam,
+        [{"row_index": i, "reason": r} for i, r in enumerate(reasons, start=1)],
+        driver_name=driver_name,
+    )
+
+    body = client.get(f"/api/v1/submissions/import-jobs/{job.id}").json()
+    assert [(e["reason"], e["error_code"]) for e in body["error_log"]] == [
+        (reason, None) for reason in reasons
+    ]
+
+
+def _legacy_job(
+    test_db: Session,
+    exam: Exam,
+    error_log: list[dict],
+    *,
+    driver_name: str = "moodle_json",
+    source_metadata: dict | None = None,
+) -> ImportJob:
     job = ImportJob(
         institution_id=exam.institution_id,
         exam_id=exam.id,
-        driver_name="moodle_json",
+        driver_name=driver_name,
         status="failed",
         rows_processed=0,
         rows_failed=0,
-        error_log=[legacy],
-        source_metadata={},
+        error_log=error_log,
+        source_metadata=source_metadata or {},
     )
     test_db.add(job)
     test_db.commit()
-
-    body = client.get(f"/api/v1/submissions/import-jobs/{job.id}").json()
-    serialised = json.dumps(body, ensure_ascii=False)
-    assert "RAW-LEGACY-971" not in serialised
-    assert legacy["exception_type"] not in serialised
-    assert [e["error_code"] for e in body["error_log"]] == [code]
-    _assert_clean(body)
+    return job
 
 
 # Codes whose proof lives in a dedicated test rather than in the matrix.
@@ -1366,6 +1533,9 @@ _EIGENE_TESTS = {
     ),
     "submissions_import_row_student_missing": (
         "test_fehlende_person_folgt_der_nutzersprache"
+    ),
+    "submissions_import_row_unreadable": (
+        "test_alte_job_eintraege_ohne_code_bekommen_einen"
     ),
     "submissions_import_moodle_connection_invalid": (
         "test_unlesbarer_token_loggt_interna"

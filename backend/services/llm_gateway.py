@@ -127,7 +127,7 @@ def gateway_portfolio_grading_timeout() -> float:
     """Request timeout (seconds) specifically for portfolio grading (Epic 4).
 
     Grading prompts can be up to 300'000 characters (MAX_CHARS_PER_PHASE_PROMPT)
-    plus up to 12'000 output tokens -- much larger than the short
+    plus up to 14'000 output tokens -- much larger than the short
     classification/grading calls that gateway_timeout()/
     gateway_generation_timeout() are calibrated for. Without its own,
     larger time budget a large phase could never be graded successfully: a

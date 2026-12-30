@@ -25,42 +25,54 @@ import { ArrowBack, CheckCircle, Visibility, Restore } from '@mui/icons-material
 import { promptsApi, Prompt } from '../../api/promptsApi';
 import { translateError } from '../../errors';
 import MarkdownRenderer from '../MarkdownRenderer';
+import { usePromptActivation } from './usePromptActivation';
+import { WiderVersionsAlert } from './WiderVersionsAlert';
 
 interface PromptVersionHistoryProps {
+  promptId: string;
   promptName: string;
   onBack?: () => void;
+  onActivated?: (activated: Prompt) => void;
 }
 
 export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
+  promptId,
   promptName,
-  onBack
+  onBack,
+  onActivated
 }) => {
   const { t, i18n } = useTranslation();
   const [versions, setVersions] = useState<Prompt[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [previewVersion, setPreviewVersion] = useState<Prompt | null>(null);
+  const [stillWider, setStillWider] = useState<Prompt['still_wider_versions']>();
+  const { activate, activationDialog } = usePromptActivation();
 
   const loadVersions = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await promptsApi.getVersionHistory(promptName);
+      const data = await promptsApi.getVersionHistory(promptId);
       setVersions(data.sort((a, b) => b.version - a.version));
     } catch (err) {
       setError(translateError(err, t, 'admin.promptVersionHistory.failedLoad'));
     } finally {
       setLoading(false);
     }
-  }, [promptName]);
+  }, [promptId]);
 
   useEffect(() => {
     loadVersions();
   }, [loadVersions]);
 
   const handleActivate = async (version: Prompt) => {
+    setStillWider(undefined);
     try {
-      await promptsApi.toggleActive(version.id, true);
+      const activated = await activate(version.id);
+      if (!activated) return;
+      setStillWider(activated.still_wider_versions);
+      onActivated?.(activated);
       await loadVersions();
     } catch (err) {
       setError(translateError(err, t, 'admin.promptVersionHistory.failedActivate'));
@@ -111,6 +123,8 @@ export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
           {error}
         </Alert>
       )}
+
+      <WiderVersionsAlert versions={stillWider} onClose={() => setStillWider(undefined)} />
 
       {/* Versions Table */}
       <TableContainer component={Paper} elevation={2}>
@@ -196,6 +210,8 @@ export const PromptVersionHistory: React.FC<PromptVersionHistoryProps> = ({
           </Typography>
         </Paper>
       )}
+
+      {activationDialog}
 
       {/* Preview Dialog */}
       <Dialog

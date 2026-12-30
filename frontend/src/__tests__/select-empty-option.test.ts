@@ -70,7 +70,7 @@ describe('Select mit beschrifteter Leer-Option', () => {
   ];
 
   for (const { label, dir, min } of SANITY_ROOTS) {
-    // Skip (not fail) when the tier root is absent: the public mirror ships
+    // TF-775: Skip (not fail) when the tier root is absent: the public mirror ships
     // core/ only, so a missing premium/ or enterprise/ root is a Core-only
     // checkout, not a broken scan.
     (fs.existsSync(dir) ? it : it.skip)(`scannt überhaupt Dateien (sanity check): ${label}`, () => {

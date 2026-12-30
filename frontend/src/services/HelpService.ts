@@ -69,6 +69,8 @@ class HelpService {
       throw new AppError(code, err instanceof Error ? err.message : undefined);
     }
     if (!response.ok) throw await appErrorFromResponse(response, code);
+    // No Content: there is no body to parse. Only `dismissHint` gets one.
+    if (response.status === 204) return undefined as T;
     return response.json();
   }
 

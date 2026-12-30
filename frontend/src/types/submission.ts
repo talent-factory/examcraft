@@ -186,6 +186,8 @@ export interface Attempt {
   submitted_at: string | null;
   source: AttemptSource;
   source_attempt_id: string | null;
+  /** EXAMCRAFT-301: answer contents deleted after the retention period. */
+  answers_purged?: boolean;
   answers: AttemptAnswer[];
 }
 
@@ -220,6 +222,8 @@ export interface ReviewQueueItem {
   correct_answer: string | null;
   explanation: string | null;
   given_answer: string | null;
+  /** EXAMCRAFT-301: answer contents deleted after the retention period. */
+  answers_purged?: boolean;
   points_awarded: number;
   points_max: number;
   confidence: number | null;

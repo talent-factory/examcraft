@@ -278,7 +278,9 @@ def test_generate_questions_task_returns_correct_format():
     assert result["generation_time"] == 5.0
     assert "total_questions" in result["quality_metrics"]
     assert captured_tags["user_id"] == "42"
-    assert captured_tags["topic"] == "Heapsort"
+    # EXAMCRAFT-74: the topic is the search text and must not reach the span.
+    assert captured_tags["topic_length"] == len("Heapsort")
+    assert "topic" not in captured_tags
 
 
 def test_generate_questions_task_rejects_when_rag_service_unavailable():
@@ -419,9 +421,7 @@ def test_generate_questions_task_records_failure_on_reject():
             pass
 
     # record_terminal MUST be called with FAILURE on the Reject path
-    mock_safe.assert_called_once()
-    args, _ = mock_safe.call_args
-    assert args[1] == "FAILURE"
+    mock_safe.assert_called_once_with(ANY, "FAILURE", error_code="rag_task_failed")
 
 
 def test_generate_questions_task_records_failure_on_model_unavailable():
@@ -2024,6 +2024,7 @@ def test_single_commit_links_questions_and_finishes_job(tf964_job_session):
 
     job = _tf964_job(session)
     assert job.status == "SUCCESS"
+    assert job.finished_at is not None  # EXAMCRAFT-356
     assert job.generated_question_count == 3
     assert job.redelivery_count == 0
     linked = (
@@ -2124,9 +2125,33 @@ def test_third_redelivery_without_questions_fails_job_and_rejects(tf964_job_sess
     assert excinfo.value.requeue is False
     job = _tf964_job(session)
     assert job.status == "FAILURE"
+    assert job.finished_at is not None  # EXAMCRAFT-356
+    assert job.error_code == "rag_task_failed"  # EXAMCRAFT-73
     assert job.redelivery_count == 3
     assert _tf964_review_count(session) == 0
     _assert_marked_failure(mark)
+
+
+def test_an_unfinished_row_with_linked_questions_is_repaired_at_start(
+    tf964_job_session,
+):
+    from models.question_generation_job import QuestionGenerationJob
+
+    session, bound, user, institution = tf964_job_session
+    _run_tf964(user, institution)
+    db = bound()
+    db.query(QuestionGenerationJob).filter_by(task_id=_TF964_TASK_ID).update(
+        {"status": "PENDING", "finished_at": None}
+    )
+    db.commit()
+    db.close()
+
+    _, rag = _run_tf964(user, institution, redelivered=True)
+
+    assert rag.return_value.generate_rag_exam.call_count == 0
+    job = _tf964_job(session)
+    assert job.status == "SUCCESS"
+    assert job.finished_at is not None
 
 
 def _assert_marked_failure(mark):
@@ -2454,7 +2479,7 @@ def test_failure_after_commit_on_last_retry_keeps_success(tf964_job_session):
 @pytest.fixture
 def memory_backend():
     """Celery's real result-backend code on a dict instead of Redis, for the
-    task as well as for ``AsyncResult``."""
+    task as well as for ``CeleryBackendAdapter``."""
     from celery.backends.cache import CacheBackend
 
     from celery_app import celery_app
@@ -2645,7 +2670,9 @@ def test_db_error_in_start_check_fails_the_job_on_the_last_retry(max_retries, re
     )
 
     if recorded:
-        mock_record.assert_called_once_with(ANY, "FAILURE")
+        mock_record.assert_called_once_with(
+            ANY, "FAILURE", error_code="rag_task_failed"
+        )
     else:
         mock_record.assert_not_called()
 
@@ -2663,7 +2690,7 @@ def test_invalid_request_data_fails_the_job():
     ):
         generate_questions_task.run({"topic": None}, "42")
 
-    mock_record.assert_called_once_with(ANY, "FAILURE")
+    mock_record.assert_called_once_with(ANY, "FAILURE", error_code="rag_task_failed")
 
 
 def test_parallel_revoke_is_not_overwritten_with_failure(tf964_job_session):

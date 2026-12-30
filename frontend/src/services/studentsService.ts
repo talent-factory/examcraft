@@ -2,11 +2,14 @@
  * StudentsService — API client for `/api/v1/students/*` (TF-336 B).
  */
 
-import { getJson } from './httpClient';
+import { deleteVoid, getJson, patchJson, postJson } from './httpClient';
 import {
+  StudentRecord,
+  StudentCreatePayload,
   StudentDetail,
   StudentHistoryStats,
   StudentList,
+  StudentUpdatePayload,
 } from '../types/student';
 
 const ROOT = '/api/v1/students';
@@ -25,6 +28,23 @@ export class StudentsService {
     if (params.offset !== undefined) query.set('offset', String(params.offset));
     const suffix = query.toString() ? `?${query.toString()}` : '';
     return getJson<StudentList>(`${ROOT}${suffix}`);
+  }
+
+  /** Needs `students:manage` or `portfolio_assessments:manage`. */
+  static async create(payload: StudentCreatePayload): Promise<StudentRecord> {
+    return postJson<StudentRecord>(ROOT, payload);
+  }
+
+  static async update(
+    studentId: number,
+    payload: StudentUpdatePayload,
+  ): Promise<StudentRecord> {
+    return patchJson<StudentRecord>(`${ROOT}/${studentId}`, payload);
+  }
+
+  /** 409 while results, assessments or other data are linked. */
+  static async delete(studentId: number): Promise<void> {
+    return deleteVoid(`${ROOT}/${studentId}`);
   }
 
   static async get(studentId: number): Promise<StudentDetail> {

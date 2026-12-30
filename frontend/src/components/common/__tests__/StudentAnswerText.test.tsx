@@ -27,4 +27,10 @@ describe('StudentAnswerText (EXAMCRAFT-328)', () => {
       expect(screen.getByTestId('student-answer-text').textContent).toBe('—');
     },
   );
+
+  it('shows a deleted answer as deleted, not as blank (EXAMCRAFT-301)', () => {
+    render(<StudentAnswerText answer={null} purged />);
+    expect(screen.getByTestId('student-answer-purged')).toBeInTheDocument();
+    expect(screen.queryByTestId('student-answer-text')).not.toBeInTheDocument();
+  });
 });

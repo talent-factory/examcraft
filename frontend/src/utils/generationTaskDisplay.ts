@@ -63,6 +63,8 @@ export const progressMessageOf = (task: GenerationTaskState, t: TFunction): stri
       if (current === null || total === null) break;
       return t('components.generationTasks.progress.questionGenerated', { current, total });
     }
+    case 'task_queued':
+      return t('components.generationTasks.progress.queued');
     case 'task_started':
       return t('contexts.generationTasks.started');
     case 'task_retrying':
@@ -70,6 +72,21 @@ export const progressMessageOf = (task: GenerationTaskState, t: TFunction): stri
   }
   return task.message || null;
 };
+
+const JOB_STATE_UNKNOWN_CODES = new Set([
+  'rag_task_pending_timeout',
+  'rag_task_status_unavailable',
+  'rag_task_stream_error',
+]);
+
+/**
+ * EXAMCRAFT-356: whether a FAILURE frame only says that the job's state could not
+ * be read. The job itself may still be waiting or running, so it must not be shown
+ * as failed: the backend would reject a retry. `rag_task_pending_timeout` is no
+ * longer sent for generation jobs, but a backend from before EXAMCRAFT-356 does.
+ */
+export const isJobStateUnknown = (code: string | null | undefined): boolean =>
+  JOB_STATE_UNKNOWN_CODES.has(code ?? '');
 
 /**
  * TF-967: the error line of a failed task in the user's language. Same order

@@ -1,7 +1,7 @@
 # Classes et étudiants
 
 !!! note "Note sur les niveaux"
-    Les classes, la statistique d'évolution des étudiants et les évaluations croisées entre examens sont des fonctionnalités Enterprise. Cependant, les étudiants sont automatiquement créés lors de l'import CSV dans tous les niveaux et peuvent être consultés.
+    Les classes, la statistique d'évolution des étudiants et les évaluations croisées entre examens sont des fonctionnalités Enterprise. Cependant, dans tous les niveaux, les étudiants sont créés automatiquement lors de l'import des résultats ou ajoutés à la main, et peuvent être consultés.
 
 Avec les classes, vous regroupez les étudiants et obtenez une vue d'ensemble transversale de leur évolution de performances. Routes : `/auswertungen/klassen`, `/auswertungen/klassen/:classId`, `/auswertungen/studierende`, `/auswertungen/studierende/:studentId`.
 
@@ -19,8 +19,8 @@ Avec les classes, vous regroupez les étudiants et obtenez une vue d'ensemble tr
 
 Sélectionnez la classe dans la liste et cliquez sur **Affecter des étudiants**. Dans la boîte de dialogue, vous pouvez ajouter des étudiants individuels par recherche ou reprendre tous les candidats d'un examen importé.
 
-!!! tip "Affectation automatique lors de l'import CSV"
-    Si le CSV d'import contient une colonne `class_hint`, les étudiants sont automatiquement affectés à la classe correspondante — sans étape manuelle. Les classes qui n'existent pas encore sont également créées automatiquement.
+!!! tip "Affectation automatique lors de l'import de fichier"
+    Si l'export JSON de Moodle contient un champ `klasse` ou `class` pour les étudiants, ceux-ci sont automatiquement affectés à la classe correspondante — sans étape manuelle. Les classes qui n'existent pas encore sont également créées automatiquement.
 
 ## Détail de la classe et évolution
 
@@ -39,6 +39,24 @@ Dans le détail de la classe, vous voyez pour tous les examens passés jusqu'à 
 ![Étudiants — Liste des données de base](../screenshots/klassen/studierende-liste.png)
 
 Naviguez vers **Évaluations → Étudiants** pour une vue d'ensemble institutionnelle de tous les candidats avec nom, e-mail, classe(s) et date du dernier examen.
+
+### Ajouter un·e étudiant·e à la main
+
+Avec **Ajouter un·e étudiant·e**, vous créez une personne sans import de résultats. Le même formulaire est proposé dans le dialogue de création d'une évaluation de portfolio lorsque la recherche ne trouve personne ; la nouvelle personne est ensuite sélectionnée. L'autorisation de gérer les évaluations de portfolio y suffit.
+
+- **Identifiant externe** (obligatoire) : exactement la valeur fournie par l'import des résultats, soit l'adresse e-mail pour l'import de fichier ou l'ID utilisateur Moodle pour la connexion directe à Moodle. Les majuscules et minuscules comptent. Si la valeur correspond, un import ultérieur utilise l'entrée existante ; sinon, il en crée une deuxième.
+- **Nom** (facultatif) : s'il manque, un import ultérieur le complète, à condition de fournir un nom.
+
+Chaque identifiant n'est possible qu'une seule fois par institution.
+
+### Corriger ou supprimer un·e étudiant·e
+
+Les icônes **Modifier** et **Supprimer** de la liste permettent de modifier ou de retirer une personne. L'autorisation `students:manage` est nécessaire.
+
+- **Corriger l'identifiant ou le nom :** les résultats, les classes et les évaluations de portfolio restent liés à la personne. L'import des résultats et le renvoi des notes vers Moodle retrouvent la personne grâce à l'identifiant ; indiquez donc exactement la valeur fournie par votre import (voir « Identifiant externe » ci-dessus). Les anciens identifiants et noms restent enregistrés avec les résultats importés jusqu'à la suppression des réponses ; ExamCraft peut ainsi continuer à les retirer des réponses avant leur envoi à l'IA.
+- **Supprimer :** c'est possible uniquement tant que la personne n'a ni résultat d'examen ni évaluation de portfolio ; sinon, le message en indique le nombre. Les affectations aux classes sont également supprimées. La suppression est irréversible.
+
+Pendant un import qui utilise la personne, la suppression et la modification de l'identifiant ne sont possibles qu'une fois l'import terminé. Si l'import est en train d'ajouter un nom manquant, cela vaut aussi pour la modification du nom.
 
 ## Détail d'un étudiant
 

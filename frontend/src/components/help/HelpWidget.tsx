@@ -148,10 +148,17 @@ const HelpWidget: React.FC = () => {
 
   // Both buttons land here. "Nicht mehr anzeigen" has already told the server
   // by the time it calls back; either way the hint goes away for this tab.
-  const dismissCurrentHint = useCallback(() => {
+  // That call can arrive after a page change, still carrying the old hint. The
+  // panel then belongs to another page and must stay open.
+  const currentRouteRef = useRef(route);
+  useEffect(() => {
+    currentRouteRef.current = route;
+  }, [route]);
+
+  const dismissHint = useCallback(() => {
     if (contextHint?.hint_id != null) acknowledgeHint(contextHint.hint_id);
-    if (!chatAvailable) setOpen(false);
-  }, [contextHint, chatAvailable, acknowledgeHint]);
+    if (!chatAvailable && currentRouteRef.current === route) setOpen(false);
+  }, [contextHint, route, chatAvailable, acknowledgeHint]);
 
   // Load core steps and deep dives. No longer tied to `showOnboarding` as
   // before: the deep dives are most interesting precisely once the core tour
@@ -725,10 +732,13 @@ const HelpWidget: React.FC = () => {
                 open. Dismissible, and a single short tip by construction. */}
             {!showOnboarding && hasContextHint && contextHint && (
               <Box sx={{ flexShrink: 0 }}>
+                {/* Keyed by hint: a different hint starts collapsed and does
+                    not inherit the previous one's dismiss error. */}
                 <HelpContextHint
+                  key={contextHint.hint_id ?? contextHint.i18n_key}
                   hint={contextHint}
-                  onDismiss={dismissCurrentHint}
-                  onDismissPermanently={dismissCurrentHint}
+                  onDismiss={dismissHint}
+                  onDismissPermanently={dismissHint}
                 />
               </Box>
             )}

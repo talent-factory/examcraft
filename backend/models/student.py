@@ -3,8 +3,8 @@
 ``external_id`` (Moodle user id, email, or student number) is required;
 ``display_name`` is optional. Real names are not persisted by default.
 
-Students are upserted by ``(institution_id, external_id)`` during CSV
-import.
+Students are upserted by ``(institution_id, external_id)`` during the result
+import, or created by hand via ``POST /api/v1/students``.
 """
 
 from sqlalchemy import (

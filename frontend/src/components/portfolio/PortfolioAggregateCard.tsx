@@ -11,6 +11,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Box, Chip, Paper, Stack, Typography } from '@mui/material';
 import type { PortfolioAssessmentDetail } from '../../types/portfolio';
+import { formatGrade } from './formatGrade';
 
 interface PortfolioAggregateCardProps {
   assessment: PortfolioAssessmentDetail;
@@ -70,7 +71,9 @@ export const PortfolioAggregateCard: React.FC<PortfolioAggregateCardProps> = ({ 
         {fullyReviewed ? (
           assessment.overall_grade != null ? (
             <Typography variant="h6" component="p" data-testid="portfolio-aggregate-grade">
-              {t('pages.portfolio.aggregate.grade', { grade: assessment.overall_grade })}
+              {t('pages.portfolio.aggregate.grade', {
+                grade: formatGrade(assessment.overall_grade, i18n.language),
+              })}
             </Typography>
           ) : (
             <Typography variant="body2" color="textSecondary">

@@ -1,7 +1,8 @@
 /**
  * Error codes of the premium RAG exam flow.
  *
- * Two groups share the `rag_` prefix and must not be confused.
+ * Four groups share the `rag_` prefix and must not be confused: backend
+ * codes, task failure codes, operation fallbacks and frontend-only codes.
  *
  * BACKEND CODES (TF-773 Teil D), texts verbatim from
  * `core/backend/locales/t.*.json` with `%{x}` rewritten to `{{x}}`. Raised by
@@ -21,6 +22,9 @@
  *   rag_generation_failed         500  generate-exam, retry-generation
  *   rag_no_institution            403  generate-exam, retry-generation, and
  *                                      available-documents via DocumentService
+ *   rag_prompt_unavailable        404  generate-exam, retry-generation — a
+ *                                      prompt is gone or not visible to the
+ *                                      user (EXAMCRAFT-385)
  *   rag_retry_already_succeeded   409  retry-generation — the job already saved
  *                                      its questions (TF-964); the panel still
  *                                      showed it as failed
@@ -48,11 +52,14 @@
  * step — which `translateError` deliberately never renders. They must be
  * registered here: `errorMessageOf` only translates codes that pass
  * `isAppErrorCode()`, and `AppErrorCode.i18n.test.ts` then keeps all four
- * locales complete:
+ * locales complete. The generation panel does not show the three codes that only
+ * say the state could not be read (`isJobStateUnknown`); it reconnects instead.
+ * `rag_task_status_unavailable` is also a 503 of retry-generation:
  *
  *   rag_task_failed                  any unmapped task exception (the common case)
  *   rag_task_no_context              too little searchable document material
- *   rag_task_pending_timeout {{seconds}}  WebSocket only — task never left PENDING
+ *   rag_task_pending_timeout {{seconds}}  WebSocket only — document task never left
+ *                                    PENDING (a generation job is reported as queued)
  *   rag_task_status_unavailable      WebSocket only — result backend unreachable
  *   rag_task_stream_error            WebSocket only — unexpected error in the stream
  *   rag_task_unknown_question_type   question type without a template
@@ -72,7 +79,7 @@
  *   rag_task_dismiss_failed      `dismissTask` is fire-and-forget; the panel
  *                                hides the entry either way (TF-736)
  *
- * (`rag_get_documents_failed` predates both groups and lives in
+ * (`rag_get_documents_failed` predates these groups and lives in
  * `documents.ts`, because `DocumentService` is its only consumer.)
  *
  * OPERATION FALLBACKS (TF-996). One per `RAGService` method that needs a
@@ -120,6 +127,7 @@ export const RAG_ERROR_CODES = [
   'rag_health_check_failed',
   'rag_no_institution',
   'rag_not_available_in_core',
+  'rag_prompt_unavailable',
   'rag_question_types_failed',
   'rag_retry_already_succeeded',
   'rag_retry_documents_unavailable',

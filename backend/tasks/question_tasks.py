@@ -28,8 +28,10 @@ from services.generation_job_state import (
     CeleryKnown,
     CeleryReading,
     record_terminal,
+    set_terminal_status,
 )
 from services.question_version_service import create_question
+from services.rag_errors import TASK_FAILED, user_facing_task_error
 from services.structured_text import structured_to_markdown
 from tasks.document_tasks import ProgressTask, run_async
 
@@ -218,7 +220,7 @@ def _check_job_at_start(
                     task_id,
                     job.status,
                 )
-                job.status = "SUCCESS"
+                set_terminal_status(job, "SUCCESS")
                 db.commit()
             logger.info(
                 "Generation job for task %s already finished — not generating "
@@ -253,7 +255,7 @@ def _check_job_at_start(
         elif redelivered:
             job.redelivery_count += 1
             if job.redelivery_count >= _MAX_REDELIVERIES:
-                job.status = "FAILURE"
+                set_terminal_status(job, "FAILURE", error_code=TASK_FAILED)
                 db.commit()
                 logger.error(
                     "Generation job for task %s redelivered %d times without "
@@ -344,7 +346,7 @@ def _save_generation(
             # TF-736: the outcome survives the Celery result's expiry.
             job.generated_question_count = len(result.questions)
             job.context_limited = _is_context_limited(result.quality_metrics)
-            job.status = "SUCCESS"
+            set_terminal_status(job, "SUCCESS")
         else:
             logger.critical(
                 "No QuestionGenerationJob row for task %s — questions are "
@@ -731,6 +733,9 @@ def _persist_questions(
     bind=True,
     base=ProgressTask,
     name=_TASK_NAME,
+    # Celery logs the result of every task at INFO; this one holds the topic and the
+    # generated questions (EXAMCRAFT-74). The stored result is unaffected.
+    resultrepr_maxsize=0,
     autoretry_for=(Exception,),
     dont_autoretry_for=(
         Ignore,
@@ -787,7 +792,7 @@ def generate_questions_task(
     set_span_tag("user_id", str(user_id))
 
     if RAGService is None:
-        record_terminal(self.request.id, "FAILURE")
+        record_terminal(self.request.id, "FAILURE", error_code=TASK_FAILED)
         _reject_generation(
             self.request.id,
             "Premium RAGService nicht verfügbar (Core-Deployment). Task wird nicht wiederholt.",
@@ -818,8 +823,9 @@ def generate_questions_task(
         question_count = rag_request.question_count
 
         # Re-raised "No context available" ValueError from TF-358 is raised later in
-        # the service call below; topic is known now, so tag it here.
-        set_span_tag("topic", rag_request.topic)
+        # the service call below. The topic is the search text, so only its length
+        # goes on the span (EXAMCRAFT-74).
+        set_span_tag("topic_length", len(rag_request.topic))
         # Progress in N+2 steps, N = the service's EFFECTIVE count:
         #   Step 0:      task start (emitted by the task)
         #   Step 1:      context loaded (emitted via callback)
@@ -841,7 +847,7 @@ def generate_questions_task(
 
         logger.info(
             f"Starte Fragengenerierung für User {user_id}: "
-            f"{question_count} Fragen zum Thema '{rag_request.topic}'"
+            f"{question_count} Fragen, topic_length={len(rag_request.topic)}"
         )
 
         rag_service = RAGService()
@@ -903,8 +909,12 @@ def generate_questions_task(
         IntegrityError,
         ValueError,
         ModelUnavailableError,  # TF-438: fail fast, no endless retry like TF-437
-    ):
-        record_terminal(self.request.id, "FAILURE")
+    ) as permanent_err:
+        record_terminal(
+            self.request.id,
+            "FAILURE",
+            error_code=user_facing_task_error(permanent_err).code,
+        )
         raise
     except Exception as generation_err:
         max_retries = self.retry_kwargs.get("max_retries", 0)
@@ -919,5 +929,9 @@ def generate_questions_task(
         )
         # Only mark as FAILURE on final retry attempt — autoretry_for may still retry
         if self.request.retries >= max_retries:
-            record_terminal(self.request.id, "FAILURE")
+            record_terminal(
+                self.request.id,
+                "FAILURE",
+                error_code=user_facing_task_error(generation_err).code,
+            )
         raise

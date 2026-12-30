@@ -35,7 +35,7 @@ CONF_GUEST_PATH = "/etc/rabbitmq/rabbitmq.conf"
 # Skip-Kriterium ist fly.rabbitmq.toml, nicht die geprüfte Conf selbst: Fehlt
 # die Conf im privaten Repo (z. B. umbenannt), sollen die Tests rot werden.
 needs_infra = pytest.mark.skipif(
-    not FLY_RABBITMQ.is_file(), reason="core/-Mirror: infra/ fehlt"
+    not FLY_RABBITMQ.is_file(), reason="TF-1009: core/-Mirror ohne infra/"
 )
 
 
@@ -112,7 +112,7 @@ def test_compose_full_mounts_the_conf_file():
 
 @pytest.mark.skipif(
     not COMPOSE_CORE.is_file(),
-    reason="Compose-Container mountet nur core/backend nach /app",
+    reason="TF-1009: Compose-Container mountet nur core/backend nach /app",
 )
 def test_compose_core_sets_consumer_timeout_above_task_time_limit():
     """core/ kann infra/ nicht mounten und setzt den Wert per Erlang-Argument."""

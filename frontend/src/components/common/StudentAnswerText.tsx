@@ -1,5 +1,7 @@
 import React from 'react';
 import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import { useTranslation } from 'react-i18next';
 import { reflowMoodleAnswer } from '../../utils/moodleAnswerReflow';
 
 /**
@@ -17,6 +19,8 @@ export function prepareStudentAnswer(text: string | null | undefined): string {
 
 interface StudentAnswerTextProps {
   answer: string | null | undefined;
+  /** Deleted after the retention period: must not look like a blank answer. */
+  purged?: boolean;
 }
 
 /**
@@ -24,7 +28,20 @@ interface StudentAnswerTextProps {
  * `white-space: pre-wrap`, long lines wrap. Only for display, the DB value
  * stays unchanged.
  */
-const StudentAnswerText: React.FC<StudentAnswerTextProps> = ({ answer }) => {
+const StudentAnswerText: React.FC<StudentAnswerTextProps> = ({ answer, purged }) => {
+  const { t } = useTranslation();
+  if (purged) {
+    return (
+      <Typography
+        variant="body2"
+        color="text.secondary"
+        fontStyle="italic"
+        data-testid="student-answer-purged"
+      >
+        {t('auswertungen.exam.answerPurged')}
+      </Typography>
+    );
+  }
   const text = prepareStudentAnswer(answer);
   return (
     <Box

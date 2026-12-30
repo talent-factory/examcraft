@@ -98,6 +98,7 @@ function completed(overrides: Partial<PortfolioPhaseResultCompleted> = {}): Port
     max_points: 5,
     review_status: 'proposed',
     warnings: null,
+    used_documents: null,
     reviewer_id: null,
     reviewer_note: null,
     reviewed_at: null,
@@ -116,6 +117,7 @@ function pending(status: 'pending' | 'running' | 'failed'): PortfolioPhaseResult
     max_points: null,
     review_status: null,
     warnings: null,
+    used_documents: null,
     reviewer_id: null,
     reviewer_note: null,
     reviewed_at: null,
@@ -205,6 +207,40 @@ describe('PortfolioPhaseResultCard', () => {
     expect(screen.getByText(/keine Datei zugeordnet/)).toBeInTheDocument();
     expect(screen.getByText('Unbekannte Meldung des Hintergrund-Auftrags: Neu')).toBeInTheDocument();
     warn.mockRestore();
+  });
+
+  it('zeigt in den Details, welche Dokumente ganz und welche als Auszug verwendet wurden', () => {
+    renderCard(
+      <PortfolioPhaseResultCard
+        result={completed({
+          used_documents: [
+            { path: 'studie/bericht.pdf', excerpt: true },
+            { path: 'plan.md', excerpt: false },
+          ],
+        })}
+        phase={phase}
+      />,
+    );
+    expect(screen.queryByText('Verwendete Dokumente')).not.toBeInTheDocument();
+    expand();
+
+    const list = screen.getByRole('list', { name: 'Verwendete Dokumente' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'studie/bericht.pdf (Auszug)',
+      'plan.md (ganz)',
+    ]);
+  });
+
+  it.each([
+    [null, 'Nicht erfasst: Diese Phase wurde vor Einführung dieser Angabe bewertet.'],
+    [[], 'Kein Dokument mit lesbarem Text'],
+  ])('unterscheidet «nicht erfasst» von «keine Dokumente» (%p)', (used_documents, text) => {
+    renderCard(<PortfolioPhaseResultCard result={completed({ used_documents })} phase={phase} />);
+    expand();
+    expect(
+      within(screen.getByTestId('portfolio-used-documents')).getByText(text),
+    ).toBeInTheDocument();
   });
 
   it('kennzeichnet eine fehlgeschlagene Phase als fortsetzbar und zeigt keine Punkte', () => {
@@ -454,18 +490,45 @@ describe('PortfolioPhaseResultCard – Review (TF-992)', () => {
       expect(screen.getByLabelText('Punkte für Zeitplan')).toHaveValue(2);
     });
 
-    it('zeigt einen 422 der API im Dialog an und bleibt offen', async () => {
+    it('zeigt die konkrete Ursache eines 422 im Dialog an und bleibt offen', async () => {
+      // The template was changed after the page loaded: the maximum is 1 now.
       api.overridePhaseResult.mockRejectedValue(
-        new AppError('portfolio_assessment_phase_result_override_invalid', 'x', 422),
+        new AppError('portfolio_assessment_phase_result_override_score_out_of_range', 'roher Backend-Text', 422, {
+          criterion: 'Zeitplan',
+          max: 1,
+        }),
       );
       const { review, dialog } = openDialog();
 
       fireEvent.change(within(dialog).getByLabelText('Punkte für Zeitplan'), {
-        target: { value: '0' },
+        target: { value: '2' },
       });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Anpassung speichern' }));
 
-      expect(await within(dialog).findByText(/Ungültige Kriterien-Überschreibung/)).toBeInTheDocument();
+      expect(
+        await within(dialog).findByText('Die Punkte für «Zeitplan» müssen zwischen 0 und 1 liegen.'),
+      ).toBeInTheDocument();
+      expect(within(dialog).queryByText(/roher Backend-Text/)).not.toBeInTheDocument();
+      expect(review.onReviewed).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('zeigt die Validierungsmeldung, wenn die API ein Textfeld ablehnt', async () => {
+      // E.g. a NUL character in the note (EXAMCRAFT-371).
+      api.overridePhaseResult.mockRejectedValue(
+        new AppError('validation_error', 'roher Backend-Text', 422),
+      );
+      const { review, dialog } = openDialog();
+
+      fireEvent.change(within(dialog).getByLabelText('Punkte für Zeitplan'), {
+        target: { value: '2' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Anpassung speichern' }));
+
+      expect(
+        await within(dialog).findByText('Die Anfrage ist ungültig. Bitte prüf deine Eingaben.'),
+      ).toBeInTheDocument();
+      expect(within(dialog).queryByText(/roher Backend-Text/)).not.toBeInTheDocument();
       expect(review.onReviewed).not.toHaveBeenCalled();
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });

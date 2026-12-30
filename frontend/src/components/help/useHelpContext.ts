@@ -111,6 +111,10 @@ export function useHelpContext() {
       return;
     }
 
+    // The previous page's hint must not stay on screen, and clickable, while
+    // this page's hint loads.
+    setContextHint(null);
+
     // A stale response guard: without it, a slower response for a route the
     // user has since navigated away from can land after a faster response
     // for the new route — either overwriting the current route's hint with
@@ -148,7 +152,9 @@ export function useHelpContext() {
    */
   const acknowledgeHint = useCallback((hintId: number) => {
     recordAcknowledgedHint(hintId);
-    setContextHint(null);
+    // By id: "Nicht mehr anzeigen" calls this after its request, and the user
+    // may have moved on to a page with a different hint by then.
+    setContextHint((current) => (current?.hint_id === hintId ? null : current));
   }, []);
 
   // The three writers below deliberately never reject: the caller (the

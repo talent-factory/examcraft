@@ -12,8 +12,9 @@ from fastapi import (
     Request,
     Response,
 )
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
 import base64
 import json
 from functools import partial
@@ -24,6 +25,7 @@ from database import get_db
 from models.auth import User
 from services import session_service
 from services.audit_service import AuditService
+from services.avatar_service import visible_avatar_source
 from services.translation_service import get_request_locale
 from utils.auth_utils import get_current_user, block_during_impersonation
 from services.gdpr_deletion_service import delete_user_and_gdpr_data
@@ -36,6 +38,9 @@ from services.zitadel_user_service import (
     fetch_zitadel_profile,
 )
 from errors import api_error
+
+if TYPE_CHECKING:
+    from models.question_review import QuestionReview
 
 logger = logging.getLogger(__name__)
 
@@ -83,16 +88,17 @@ def _collect_avatar(db: Session, user_id: int) -> Dict[str, Any] | None:
     """Profile picture for the export: metadata, ``avatar_url`` and the image
     itself as Base64 (``data``). Runs in the threadpool because
     ``avatar_data`` is a deferred column (lazy load = blocking query).
-    Returns ``None`` if the user has no stored picture and no ``avatar_url``;
+    Returns ``None`` if the user has no stored picture and no ``avatar_url``,
+    also after removing the picture (the ``removed`` marker is no picture);
     ``data`` is ``None`` if only the URL exists. Failure shapes: the full dict
     with ``status``/``reason`` ``too_large`` (picture above the cap), or the
     bare ``{"status": "unavailable", "reason": "export_failed"}`` marker."""
     try:
         user = db.get(User, user_id)
-        if user is None or not (user.avatar_source or user.avatar_url):
+        if user is None or not (visible_avatar_source(user) or user.avatar_url):
             return None
         avatar: Dict[str, Any] = {
-            "source": user.avatar_source,
+            "source": visible_avatar_source(user),
             "content_type": user.avatar_content_type,
             "updated_at": user.avatar_updated_at.isoformat()
             if user.avatar_updated_at
@@ -143,6 +149,62 @@ def _missing_sections(user_data: Dict[str, Any]) -> list[str]:
     return sorted(missing)
 
 
+def _export_question(question: "QuestionReview", user_id: int) -> Dict[str, Any]:
+    """One question with the versions the user created (EXAMCRAFT-382).
+
+    Versions are attributed by ``created_by`` only: versions created by other
+    people are never exported. An own version may still contain their wording
+    (copied from an earlier version, or edited in place while open). On the
+    user's own question the number of omitted versions is stated in ``omitted_versions``; a version without
+    ``created_by`` counts as well, because the FK is only nulled when its
+    author's account is deleted, so it cannot stem from this (existing) user.
+    Of somebody else's question itself only the id is exported, not its status
+    or creation date: the status mirrors the effective version, which may be
+    another person's.
+    """
+    from services.question_content import content_of
+
+    effective = content_of(question)  # raises for a question without versions
+    own_versions = [v for v in question.versions if v.created_by == user_id]
+    is_own_question = question.created_by == user_id
+    exported: Dict[str, Any] = {
+        "id": question.id,
+        "is_own_question": is_own_question,
+        "versions": [
+            {
+                "version_number": v.version_number,
+                "is_effective": v is effective,
+                "question_text": v.question_text,
+                "question_type": v.question_type,
+                "options": v.options,
+                "correct_answer": v.correct_answer,
+                "explanation": v.explanation,
+                "difficulty": v.difficulty,
+                "topic": v.topic,
+                "status": v.review_status,
+                "created_at": v.created_at.isoformat() if v.created_at else None,
+            }
+            for v in own_versions
+        ],
+    }
+    if is_own_question:
+        exported["created_at"] = (
+            question.created_at.isoformat() if question.created_at else None
+        )
+        exported["status"] = question.review_status
+        omitted = len(question.versions) - len(own_versions)
+        exported["omitted_versions"] = (
+            {
+                "count": omitted,
+                "reason": "not_created_by_you",
+                "includes_effective_version": effective not in own_versions,
+            }
+            if omitted
+            else None
+        )
+    return exported
+
+
 def _collect_db_sections(db: Session, user_id: int) -> Dict[str, Any]:
     """Documents, questions and exams (synchronous DB work, run in a threadpool
     so it does not block the event loop)."""
@@ -168,28 +230,24 @@ def _collect_db_sections(db: Session, user_id: int) -> Dict[str, Any]:
         db.rollback()
         user_data["documents"] = {"status": "unavailable", "reason": "export_failed"}
 
-    # Export questions (if question model exists)
+    # Export questions: own questions plus own versions of others' questions
     try:
         from models.question_review import QuestionReview
-        from services.question_content import content_of
+        from models.question_version import QuestionVersion
 
         questions = (
             db.query(QuestionReview)
             .options(selectinload(QuestionReview.versions))
-            .filter(QuestionReview.created_by == user_id)
+            .filter(
+                or_(
+                    QuestionReview.created_by == user_id,
+                    QuestionReview.versions.any(QuestionVersion.created_by == user_id),
+                )
+            )
+            .order_by(QuestionReview.id)
             .all()
         )
-        user_data["questions"] = [
-            {
-                "id": q.id,
-                "question_text": content.question_text,
-                "question_type": content.question_type,
-                "difficulty": content.difficulty,
-                "created_at": q.created_at.isoformat() if q.created_at else None,
-                "status": q.review_status,
-            }
-            for q, content in ((q, content_of(q)) for q in questions)
-        ]
+        user_data["questions"] = [_export_question(q, user_id) for q in questions]
     except Exception as e:
         # Sentry's LoggingIntegration only forwards ERROR+, and a broken
         # question export should page on-call like any other partial
@@ -276,7 +334,9 @@ async def export_user_data(
         - Personal information (incl. profile picture as Base64, or an
           ``unavailable`` marker)
         - Documents
-        - Generated questions
+        - Questions with all versions the user created, including versions of
+          other people's questions; versions by others are left out and, on
+          the user's own questions, counted (``omitted_versions``)
         - Exams
         - Zitadel profile (identity data held in the IdP)
         - Activity logs
@@ -292,7 +352,7 @@ async def export_user_data(
     user_id = current_user.id
     zitadel_sub = current_user.zitadel_sub
     try:
-        logger.info(f"Data export requested by user: {current_user.email}")
+        logger.info(f"Data export requested by user: {user_id}")
 
         # Collect all user data
         user_data = {
@@ -438,7 +498,7 @@ async def request_account_deletion(
     """
     locale = get_request_locale(request, current_user)
     try:
-        logger.info(f"Account deletion requested by user: {current_user.email}")
+        logger.info(f"Account deletion requested by user: {current_user.id}")
 
         # Vor der Pending-Prüfung: auch ein Altantrag ohne ``zitadel_sub``
         # kann nicht ausgeführt werden und soll den eindeutigen Fehler sehen.
@@ -512,7 +572,7 @@ async def cancel_account_deletion(
     locale = get_request_locale(request, current_user)
     try:
         logger.info(
-            f"Account deletion cancellation requested by user: {current_user.email}"
+            f"Account deletion cancellation requested by user: {current_user.id}"
         )
 
         # Check if deletion is pending

@@ -388,7 +388,7 @@ def test_legacy_failure_row_with_linked_questions_is_repaired(
     s = weg_a_stage
     _run_until_crash_after_commit(s)
     test_db.query(QuestionGenerationJob).filter_by(task_id=s.task_id).update(
-        {"status": "FAILURE"}
+        {"status": "FAILURE", "finished_at": None}
     )
     test_db.commit()
     mocker.patch("api.rag_exams.generate_questions_task")
@@ -406,3 +406,4 @@ def test_legacy_failure_row_with_linked_questions_is_repaired(
     assert excinfo.value.status_code == 409
     test_db.expire_all()
     assert s.job.status == "SUCCESS"
+    assert s.job.finished_at is not None

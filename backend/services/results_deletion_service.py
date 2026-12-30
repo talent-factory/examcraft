@@ -23,8 +23,8 @@ Scope & semantics
   ``AttemptAnswer`` → ``Grade`` → ``GradeHistory`` (all ``ON DELETE CASCADE``).
 * Then removes the now-empty ``Submission`` rows (orphan cleanup).
 * **Keeps** ``Student`` rows (roster entities, shared across exams/classes) and
-  ``ImportJob`` rows (historical record of the import; the audit log captures
-  the deletion separately).
+  ``ImportJob`` rows (the retention sweep removes finished ones after 90 days;
+  the audit log captures the deletion separately).
 
 The service is read-only on counts (:meth:`summary`) and mutating on
 :meth:`delete_exam_results`; it never commits — the caller owns the

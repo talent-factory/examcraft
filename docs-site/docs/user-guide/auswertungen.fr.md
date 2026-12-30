@@ -67,6 +67,26 @@ Après l'import, toutes les soumissions apparaissent dans l'onglet **Soumissions
 
 Cliquez sur une ligne pour ouvrir le tiroir de détails. Il affiche toutes les réponses avec le texte de la question, le type de réponse (QCM, Vrai/Faux, Ouverte), la réponse soumise, le statut d'évaluation et les points obtenus. Pour les questions ouvertes : suggestion IA avec badge de confiance.
 
+## Conservation et suppression
+
+ExamCraft ne conserve pas les résultats indéfiniment :
+
+| Données | Délai par défaut | Ce qui se passe |
+|---|---|---|
+| Réponses, données brutes de l'importation, justifications de l'IA | 12 mois (365 jours) | Les contenus sont supprimés, les points et les remarques sont conservés. |
+| Notes, remarques et historique des notes | 24 mois (730 jours) | Le résultat est supprimé dans son ensemble. |
+
+Le délai court à partir de la date de l'examen ou de la dernière remise, la plus tardive des deux. Si aucune n'est connue, la date d'importation fait foi. Rien n'est supprimé pendant les 90 jours suivant l'importation. Les examens, les questions, les étudiants et les classes sont conservés.
+
+!!! warning "Exporter avant l'échéance"
+    La suppression est définitive, et les statistiques de l'examen sont ensuite vides. Si la loi oblige votre institution à conserver des notes plus longtemps, archivez-les vous-même : avec l'[export des notes](notenexport.md) ou le renvoi vers [Moodle](moodle-integration.md).
+
+Une fois les réponses supprimées, une réévaluation n'est plus possible. Vous pouvez toujours modifier les points manuellement.
+
+**Modifier le délai :** les administrateurs règlent les délais sous **Panneau d'administration → Conservation**, entre 90 jours et 5 ans. La page indique le nombre de résultats échus et les examens concernés dans les 60 prochains jours. Après un raccourcissement, la suppression est suspendue pendant 30 jours dans votre institution. Pendant ce temps, vous pouvez annuler la modification.
+
+**Avertissement par e-mail :** si des résultats arrivent à échéance dans les 60 prochains jours, ExamCraft en informe par e-mail, au plus une fois par mois, toutes les personnes autorisées à régler les délais. Si vous utilisez ExamCraft seul, sans institution commune, vous recevez vous-même l'e-mail. L'e-mail indique les nombres et la première date de suppression, mais ni examens ni étudiants.
+
 ## Prochaines étapes
 
 - [:octicons-arrow-right-24: Réviser les questions ouvertes](review-grading.md)

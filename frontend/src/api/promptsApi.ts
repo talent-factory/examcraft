@@ -59,7 +59,16 @@ export interface PromptWritePayload {
   // TF-641: target Org-Unit for the "team" tier. Only meaningful together
   // with visibility='team'; the editor has sent it since TF-651.
   org_unit_id?: number | null;
+  // EXAMCRAFT-387: state the update is based on (see Prompt.revision).
+  expected_revision?: string;
+  expected_is_active?: boolean;
 }
+
+/**
+ * EXAMCRAFT-390: what to do if other versions can be read by more people than
+ * the activated one. `ask` rejects with `prompts_wider_versions_exist`.
+ */
+export type WiderVersionsMode = 'ask' | 'restrict' | 'keep';
 
 /**
  * Run one prompts request, or refuse it (TF-772).
@@ -127,9 +136,9 @@ class PromptsApiService {
     });
   }
 
-  async getVersionHistory(promptName: string): Promise<Prompt[]> {
+  async getVersionHistory(promptId: string): Promise<Prompt[]> {
     return guarded('prompts_versions_load_failed', async () => {
-      const response = await apiClient.get(`/api/v1/prompts/${promptName}/versions`);
+      const response = await apiClient.get(`/api/v1/prompts/${promptId}/versions`);
       return response.data;
     });
   }
@@ -141,9 +150,16 @@ class PromptsApiService {
     });
   }
 
-  async toggleActive(id: string, isActive: boolean): Promise<Prompt> {
+  async toggleActive(
+    id: string,
+    isActive: boolean,
+    widerVersions?: WiderVersionsMode
+  ): Promise<Prompt> {
     return guarded('prompts_toggle_active_failed', async () => {
-      const response = await apiClient.patch(`/api/v1/prompts/${id}/active`, { is_active: isActive });
+      const response = await apiClient.patch(`/api/v1/prompts/${id}/active`, {
+        is_active: isActive,
+        wider_versions: widerVersions,
+      });
       return response.data;
     });
   }

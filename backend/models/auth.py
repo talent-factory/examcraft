@@ -149,6 +149,22 @@ class Institution(Base):
     # model update never requires a schema migration.
     llm_model_for_grading = Column(String(100), nullable=True)
 
+    # EXAMCRAFT-301: retention of student answers and grades in days. NULL =
+    # system default (services/result_retention_service.py). Nothing is deleted
+    # before ``retention_active_from`` (first rollout, shortened period).
+    answer_retention_days = Column(Integer, nullable=True)
+    grade_retention_days = Column(Integer, nullable=True)
+    retention_active_from = Column(DateTime(timezone=True), nullable=True)
+    # Existed when the periods were introduced: gets the one-time announcement.
+    retention_announcement = Column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+
+    @property
+    def is_personal(self) -> bool:
+        """Belongs to one person, see ``services/user_provisioning.py``."""
+        return (self.slug or "").endswith("-personal")
+
     # Timestamps
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -205,6 +221,18 @@ class Institution(Base):
             "is_system",
             unique=True,
             postgresql_where=text("is_system"),
+        ),
+        CheckConstraint(
+            "answer_retention_days BETWEEN 90 AND 1825",
+            name="ck_institutions_answer_retention_range",
+        ),
+        CheckConstraint(
+            "grade_retention_days BETWEEN 90 AND 1825",
+            name="ck_institutions_grade_retention_range",
+        ),
+        CheckConstraint(
+            "grade_retention_days >= answer_retention_days",
+            name="ck_institutions_grade_retention_not_shorter",
         ),
     )
 
@@ -284,8 +312,9 @@ class User(Base):
     # Stored profile picture (EXAMCRAFT-168): a normalised copy (square, PNG,
     # no metadata) so the avatar no longer depends on the IdP's CDN.
     # ``avatar_source`` is "idp" (synced at login from the OIDC ``picture``
-    # claim, kept in ``avatar_url`` for change detection) or "upload" (chosen
-    # by the user, never overwritten by the sync).
+    # claim, kept in ``avatar_url`` for change detection), "upload" (chosen
+    # by the user, never overwritten by the sync) or "removed" (no picture; the
+    # user removed it and the sync must not restore it, EXAMCRAFT-188).
     avatar_data = deferred(Column(LargeBinary, nullable=True))
     avatar_content_type = Column(String(50), nullable=True)
     avatar_source = Column(String(10), nullable=True)
@@ -407,9 +436,10 @@ class User(Base):
     def has_permission(self, permission: str) -> bool:
         """Check if user has specific permission"""
         # Superuser has all permissions
-        if self.is_superuser:
-            return True
+        return bool(self.is_superuser) or self.has_granted_permission(permission)
 
+    def has_granted_permission(self, permission: str) -> bool:
+        """Whether a role grants the permission, ignoring superuser status."""
         from utils.permissions import parse_role_permissions
 
         for role in self.roles:

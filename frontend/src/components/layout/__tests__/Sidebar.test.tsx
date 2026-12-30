@@ -18,6 +18,15 @@ jest.mock('../../../api/apiClient', () => ({
   apiClient: { interceptors: { request: { use: jest.fn() }, response: { use: jest.fn() } } },
 }));
 
+// AuthProvider loads the profile on mount. Unmocked, that is a real request to
+// localhost:8000: if something accepts the connection there without answering,
+// the open sockets keep the Jest process alive after the last test. The promise
+// stays pending because these tests do not depend on the signed-in user.
+jest.mock('../../../services/AuthService', () => ({
+  __esModule: true,
+  default: { getProfile: jest.fn(() => new Promise(() => {})) },
+}));
+
 // Mock useRoleBasedNavigation — overridable per test via mockReturnValue.
 const mockUseRoleBasedNavigation = jest.fn();
 jest.mock('../../../hooks/useRoleBasedNavigation', () => ({
@@ -392,6 +401,21 @@ describe('Sidebar Component — item rendering', () => {
 });
 
 describe('Sidebar Component — version footer / release notes dialog (TF-802)', () => {
+  // The dialog leaves the DOM only after MUI's exit transition. On a stalled
+  // CI runner, waitFor's real 1000 ms limit can expire before React has rendered
+  // the result. With fake timers waitFor advances the clock itself and re-checks
+  // after each step, so a stall does not use up the limit.
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    jest.useRealTimers();
+  });
+
   // Review fix: the footer button's swap from an external <a> link to a
   // stateful dialog trigger had no coverage anywhere — ReleaseNotesDialog's
   // own tests render it directly with `open` passed as a prop, never

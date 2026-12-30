@@ -97,7 +97,7 @@ test('capture documentation screenshots', async () => {
   // Run manually against the seeded stack via CAPTURE_DOCS=1 (see file header).
   test.skip(
     !process.env.CAPTURE_DOCS,
-    'Screenshot-Generator — nur manuell via CAPTURE_DOCS=1 ausführen (siehe Datei-Header).',
+    'TF-341: Screenshot-Generator — nur manuell via CAPTURE_DOCS=1 ausführen (siehe Datei-Header).',
   );
   const browser = await chromium.launch({ headless: false });
   const context = await browser.newContext({
@@ -421,8 +421,8 @@ async function capture(page: any): Promise<void> {
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(1000); // wait for ReviewQueue to load
 
-  // review-queue-overview: full overview of review queue, scroll to top
-  await snap(page, sc('review-grading', 'review-queue-overview.png'));
+  // review-grading-overview: full overview of review queue, scroll to top
+  await snap(page, sc('review-grading', 'review-grading-overview.png'));
 
   // review-queue-filter: shows filter section (confidence range, question/student filters)
   // The filter controls are at the top of the ReviewQueue component

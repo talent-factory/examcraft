@@ -5,19 +5,31 @@ Verifies:
 1. Non-terminal jobs are returned; jobs older than 2 hours are excluded
 2. Recently completed jobs are returned too, so a task that finished during a
    page reload stays reachable in the UI (TF-608)
-3. Progress/message come from Celery AsyncResult when available
+3. Progress/message come from Celery's result backend when available
 4. Defaults to progress=0, message=None when Celery is unavailable
 """
 
+import asyncio
 import pytest
 from datetime import datetime, timezone
-from unittest.mock import MagicMock, Mock, call, patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, patch
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import sessionmaker
 
+from api.rag_exams import get_active_tasks
 from main import app
-from services.generation_job_state import WriteOutcome
+from models.auth import Institution, User
+from models.question_generation_job import QuestionGenerationJob
+from services.generation_job_state import (
+    WriteOutcome,
+    set_terminal_status,
+    sync_phantom,
+)
+from tests.generation_job_fakes import InMemoryCelery, patch_celery_result
 
 
 # ---------------------------------------------------------------------------
@@ -42,8 +54,9 @@ def mock_db():
 
 
 @pytest.fixture
-def auth_client(mock_user, mock_db):
-    """Test client with auth and DB overrides applied."""
+def auth_client(mock_user, mock_db, test_engine):
+    """Test client with auth and DB overrides applied. ``test_engine``: the
+    lifespan migrates the test database, so it must exist."""
     from utils.auth_utils import get_current_active_user
     from database import get_db
 
@@ -70,6 +83,7 @@ def _make_job(
     job.topic = topic
     job.question_count = question_count
     job.user_id = user_id
+    job.error_code = None
     return job
 
 
@@ -99,7 +113,7 @@ class TestGetActiveTasks:
         """Endpoint returns empty tasks list when no active jobs exist."""
         self._setup_db_query(mock_db, [])
 
-        with patch("services.generation_job_state.AsyncResult"):
+        with patch_celery_result():
             response = auth_client.get("/api/v1/rag/active-tasks")
 
         assert response.status_code == 200
@@ -111,7 +125,7 @@ class TestGetActiveTasks:
         job = _make_job("task-abc", status="STARTED")
         self._setup_db_query(mock_db, [job])
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "STARTED"
             mock_result.info = None
@@ -137,7 +151,7 @@ class TestGetActiveTasks:
         job = _make_job("task-progress", status="PROGRESS")
         self._setup_db_query(mock_db, [job])
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "PROGRESS"
             mock_result.info = {
@@ -160,7 +174,7 @@ class TestGetActiveTasks:
         job = _make_job("task-progress-code", status="PROGRESS")
         self._setup_db_query(mock_db, [job])
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "PROGRESS"
             mock_result.info = {
@@ -181,11 +195,11 @@ class TestGetActiveTasks:
         assert task["message_params"] == {"current": 2, "total": 6}
 
     def test_progress_defaults_when_celery_unavailable(self, auth_client, mock_db):
-        """If AsyncResult raises, progress=0 and message=None are returned."""
+        """If the backend read raises, progress=0 and message=None are returned."""
         job = _make_job("task-no-broker", status="PENDING")
         self._setup_db_query(mock_db, [job])
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_ar_cls.side_effect = Exception("Broker unreachable")
 
             response = auth_client.get("/api/v1/rag/active-tasks")
@@ -204,7 +218,7 @@ class TestGetActiveTasks:
         ]
         self._setup_db_query(mock_db, jobs)
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "PENDING"
             mock_result.info = {}
@@ -221,7 +235,7 @@ class TestGetActiveTasks:
         # arguments by inspecting the call chain on mock_db.
         self._setup_db_query(mock_db, [])
 
-        with patch("services.generation_job_state.AsyncResult"):
+        with patch_celery_result():
             auth_client.get("/api/v1/rag/active-tasks")
 
         # query(QuestionGenerationJob) was called
@@ -236,7 +250,7 @@ class TestGetActiveTasks:
         # (old_job would have created_at 3 hours ago, outside the 2h cutoff)
         self._setup_db_query(mock_db, [])  # DB returns nothing (filtered out)
 
-        with patch("services.generation_job_state.AsyncResult"):
+        with patch_celery_result():
             response = auth_client.get("/api/v1/rag/active-tasks")
 
         assert response.status_code == 200
@@ -247,7 +261,7 @@ class TestGetActiveTasks:
         job = _make_job("task-full", status="PROGRESS")
         self._setup_db_query(mock_db, [job])
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "PROGRESS"
             mock_result.info = {"current": 10, "total": 10, "message": "Fast fertig"}
@@ -263,7 +277,7 @@ class TestGetActiveTasks:
         job = _make_job("task-zero-total", status="PROGRESS")
         self._setup_db_query(mock_db, [job])
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "PROGRESS"
             mock_result.info = {"current": 0, "total": 0, "message": None}
@@ -275,10 +289,11 @@ class TestGetActiveTasks:
         task = response.json()["tasks"][0]
         assert task["progress"] == 0
 
-    def test_requires_authentication(self):
+    def test_requires_authentication(self, test_engine):
         """Endpoint returns 401/403 when no auth is provided."""
-        unauthenticated_client = TestClient(app)
-        response = unauthenticated_client.get("/api/v1/rag/active-tasks")
+        # ``with``: the lifespan registers the routes, whichever test runs first.
+        with TestClient(app) as unauthenticated_client:
+            response = unauthenticated_client.get("/api/v1/rag/active-tasks")
         assert response.status_code in (401, 403)
 
     def test_optional_fields_can_be_none(self, auth_client, mock_db):
@@ -288,7 +303,7 @@ class TestGetActiveTasks:
         )
         self._setup_db_query(mock_db, [job])
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "PENDING"
             mock_result.info = {}
@@ -324,7 +339,7 @@ class TestRecentlyCompletedTasks:
         job = _make_job("task-done", status="SUCCESS")
         self._setup_db_query(mock_db, [job])
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             response = auth_client.get("/api/v1/rag/active-tasks")
 
         assert response.status_code == 200
@@ -343,7 +358,7 @@ class TestRecentlyCompletedTasks:
         job = _make_job(f"task-{status.lower()}", status=status)
         self._setup_db_query(mock_db, [job])
 
-        with patch("services.generation_job_state.AsyncResult"):
+        with patch_celery_result():
             response = auth_client.get("/api/v1/rag/active-tasks")
 
         assert response.status_code == 200
@@ -359,7 +374,7 @@ class TestRecentlyCompletedTasks:
         ]
         self._setup_db_query(mock_db, jobs)
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "PROGRESS"
             mock_result.info = {"current": 1, "total": 4, "message": "läuft"}
@@ -387,7 +402,7 @@ class TestActiveTasksSuperuser:
         return u
 
     @pytest.fixture
-    def super_client(self, super_user, mock_db):
+    def super_client(self, super_user, mock_db, test_engine):
         from utils.auth_utils import get_current_active_user
         from database import get_db
 
@@ -410,7 +425,7 @@ class TestActiveTasksSuperuser:
         mock_db.query.return_value = query_chain
 
         with (
-            patch("services.generation_job_state.AsyncResult") as mock_ar_cls,
+            patch_celery_result() as mock_ar_cls,
             patch("services.audit_service.AuditService") as mock_audit,
         ):
             mock_result = Mock()
@@ -449,7 +464,7 @@ class TestActiveTasksSuperuser:
         mock_db.query.return_value = query_chain
 
         with (
-            patch("services.generation_job_state.AsyncResult") as mock_ar_cls,
+            patch_celery_result() as mock_ar_cls,
             patch("services.audit_service.AuditService") as mock_audit,
         ):
             mock_result = Mock()
@@ -483,7 +498,7 @@ class TestActiveTasksSuperuser:
         mock_db.query.return_value = query_chain
 
         with (
-            patch("services.generation_job_state.AsyncResult") as mock_ar_cls,
+            patch_celery_result() as mock_ar_cls,
             patch("services.audit_service.AuditService") as mock_audit,
         ):
             mock_result = Mock()
@@ -501,7 +516,10 @@ class TestActiveTasksSuperuser:
 
 
 class TestPhantomJobFiltering:
-    """TF-326: jobs with terminal Celery state must be excluded and DB synced."""
+    """TF-326: jobs with terminal Celery state must be excluded and DB synced.
+
+    Injected errors only; ``TestPhantomJobsAgainstTheDatabase`` covers the sync
+    itself on real rows."""
 
     def _setup_db_query(self, mock_db, jobs: list):
         query_mock = MagicMock()
@@ -509,51 +527,6 @@ class TestPhantomJobFiltering:
         filter_mock.all.return_value = jobs
         query_mock.filter.return_value = filter_mock
         mock_db.query.return_value = query_mock
-
-    def test_phantom_failure_excluded_and_db_synced(self, auth_client, mock_db):
-        """DB status PENDING + Celery state FAILURE → omitted, record_terminal('FAILURE', retry=False) called."""
-        job = _make_job("task-phantom", status="PENDING")
-        self._setup_db_query(mock_db, [job])
-
-        with (
-            patch("services.generation_job_state.AsyncResult") as mock_ar_cls,
-            patch("services.generation_job_state.record_terminal") as mock_sync,
-        ):
-            mock_result = Mock()
-            mock_result.state = "FAILURE"
-            mock_result.info = None
-            mock_ar_cls.return_value = mock_result
-
-            response = auth_client.get("/api/v1/rag/active-tasks")
-
-        assert response.status_code == 200
-        assert response.json() == {"tasks": []}
-        mock_sync.assert_called_once_with("task-phantom", "FAILURE", retry=False)
-
-    @pytest.mark.parametrize("celery_state", ["SUCCESS", "FAILURE", "REVOKED"])
-    def test_all_terminal_celery_states_excluded(
-        self, auth_client, mock_db, celery_state
-    ):
-        """SUCCESS, FAILURE and REVOKED are all treated as terminal."""
-        job = _make_job(f"task-{celery_state.lower()}", status="PENDING")
-        self._setup_db_query(mock_db, [job])
-
-        with (
-            patch("services.generation_job_state.AsyncResult") as mock_ar_cls,
-            patch("services.generation_job_state.record_terminal") as mock_sync,
-        ):
-            mock_result = Mock()
-            mock_result.state = celery_state
-            mock_result.info = None
-            mock_ar_cls.return_value = mock_result
-
-            response = auth_client.get("/api/v1/rag/active-tasks")
-
-        assert response.status_code == 200
-        assert response.json()["tasks"] == []
-        mock_sync.assert_called_once_with(
-            f"task-{celery_state.lower()}", celery_state, retry=False
-        )
 
     def test_active_celery_states_still_returned(self, auth_client, mock_db):
         """Jobs with PROGRESS or STARTED Celery state remain in the response."""
@@ -573,7 +546,7 @@ class TestPhantomJobFiltering:
             return r
 
         with (
-            patch("services.generation_job_state.AsyncResult", side_effect=make_result),
+            patch_celery_result(side_effect=make_result),
             patch("services.generation_job_state.record_terminal") as mock_sync,
         ):
             response = auth_client.get("/api/v1/rag/active-tasks")
@@ -590,7 +563,7 @@ class TestPhantomJobFiltering:
         self._setup_db_query(mock_db, [job])
 
         with (
-            patch("services.generation_job_state.AsyncResult") as mock_ar_cls,
+            patch_celery_result() as mock_ar_cls,
             patch(
                 "services.generation_job_state.record_terminal",
                 return_value=WriteOutcome.FAILED,
@@ -613,7 +586,7 @@ class TestPhantomJobFiltering:
         self._setup_db_query(mock_db, [job])
 
         with (
-            patch("services.generation_job_state.AsyncResult") as mock_ar_cls,
+            patch_celery_result() as mock_ar_cls,
             patch(
                 "services.generation_job_state.record_terminal",
                 side_effect=RuntimeError("DB down"),
@@ -630,15 +603,12 @@ class TestPhantomJobFiltering:
         assert response.json()["tasks"] == []
 
     def test_celery_unavailable_keeps_job_in_response(self, auth_client, mock_db):
-        """If AsyncResult raises (broker down), the job stays in the response (no false phantom)."""
+        """If the backend read raises (broker down), the job stays in the response (no false phantom)."""
         job = _make_job("task-broker-down", status="PENDING")
         self._setup_db_query(mock_db, [job])
 
         with (
-            patch(
-                "services.generation_job_state.AsyncResult",
-                side_effect=Exception("Broker unreachable"),
-            ),
+            patch_celery_result(side_effect=Exception("Broker unreachable")),
             patch("services.generation_job_state.record_terminal") as mock_sync,
         ):
             response = auth_client.get("/api/v1/rag/active-tasks")
@@ -648,37 +618,6 @@ class TestPhantomJobFiltering:
         assert len(tasks) == 1
         assert tasks[0]["task_id"] == "task-broker-down"
         mock_sync.assert_not_called()
-
-    def test_phantom_and_active_jobs_mixed(self, auth_client, mock_db):
-        """A mixed list returns only the active jobs, syncs phantoms."""
-        jobs = [
-            _make_job("phantom-1", status="PENDING"),
-            _make_job("active-1", status="STARTED"),
-            _make_job("phantom-2", status="PENDING"),
-        ]
-        self._setup_db_query(mock_db, jobs)
-
-        states = iter(["FAILURE", "STARTED", "REVOKED"])
-
-        def make_result(_task_id, **_kwargs):
-            r = Mock()
-            r.state = next(states)
-            r.info = None
-            return r
-
-        with (
-            patch("services.generation_job_state.AsyncResult", side_effect=make_result),
-            patch("services.generation_job_state.record_terminal") as mock_sync,
-        ):
-            response = auth_client.get("/api/v1/rag/active-tasks")
-
-        assert response.status_code == 200
-        task_ids = [t["task_id"] for t in response.json()["tasks"]]
-        assert task_ids == ["active-1"]
-        assert mock_sync.call_args_list == [
-            call("phantom-1", "FAILURE", retry=False),
-            call("phantom-2", "REVOKED", retry=False),
-        ]
 
     def test_phantom_sync_never_blocks_on_retry_loop(self, auth_client, mock_db):
         """A failing phantom sync is a single attempt: the endpoint must NEVER
@@ -691,7 +630,7 @@ class TestPhantomJobFiltering:
         db_down = OperationalError("SELECT 1", {}, Exception("db down"))
 
         with (
-            patch("services.generation_job_state.AsyncResult") as mock_ar_cls,
+            patch_celery_result() as mock_ar_cls,
             patch("database.SessionLocal", side_effect=db_down) as session_factory,
             patch("services.generation_job_state.time.sleep") as mock_sleep,
         ):
@@ -708,6 +647,116 @@ class TestPhantomJobFiltering:
         mock_sleep.assert_not_called()
 
 
+@pytest.fixture
+def stage(test_db):
+    """An owner, a job factory and Celery's state, on real rows."""
+    sfx = uuid4().hex[:8]
+    inst = Institution(
+        name=f"Phantom-{sfx}",
+        slug=f"phantom-{sfx}",
+        subscription_tier="free",
+        max_users=10,
+        max_documents=50,
+        max_questions_per_month=100,
+    )
+    test_db.add(inst)
+    test_db.flush()
+    owner = User(
+        email=f"phantom-{sfx}@example.ch",
+        first_name="P",
+        last_name="H",
+        institution_id=inst.id,
+        status="active",
+        is_superuser=False,
+    )
+    test_db.add(owner)
+    test_db.commit()
+
+    def job(status: str = "PENDING") -> str:
+        task_id = f"phantom-{uuid4().hex}"
+        test_db.add(
+            QuestionGenerationJob(task_id=task_id, user_id=owner.id, status=status)
+        )
+        test_db.commit()
+        return task_id
+
+    def listed() -> dict[str, str]:
+        test_db.expire_all()  # every request starts with its own session
+        response = asyncio.run(
+            get_active_tasks(http_request=None, current_user=owner, db=test_db)
+        )
+        return {task.task_id: task.status.value for task in response.tasks}
+
+    celery = InMemoryCelery()
+    # Separate sessions on the test connection: another writer's commit does not
+    # expire the row the endpoint has already loaded.
+    session = sessionmaker(
+        bind=test_db.get_bind(), join_transaction_mode="create_savepoint"
+    )
+    with (
+        patch("database.SessionLocal", session),
+        patch("services.generation_job_state.CeleryBackendAdapter", lambda: celery),
+    ):
+        yield SimpleNamespace(job=job, listed=listed, celery=celery, session=session)
+
+
+def _row(stage, task_id: str) -> tuple[str, str | None]:
+    with stage.session() as db:
+        job = db.query(QuestionGenerationJob).filter_by(task_id=task_id).one()
+        return job.status, job.error_code
+
+
+class TestPhantomJobsAgainstTheDatabase:
+    """EXAMCRAFT-105: the phantom path of the endpoint on real rows."""
+
+    @pytest.mark.parametrize(
+        ("celery_state", "code"),
+        [
+            ("SUCCESS", None),
+            ("FAILURE", "rag_task_failed"),
+            ("REVOKED", "rag_task_failed"),
+        ],
+    )
+    def test_a_phantom_is_left_out_synced_and_listed_as_finished_next_time(
+        self, stage, celery_state, code
+    ):
+        phantom, running = stage.job(), stage.job("STARTED")
+        stage.celery.set(phantom, celery_state)
+        stage.celery.set(running, "STARTED")
+
+        assert stage.listed() == {running: "STARTED"}
+        assert _row(stage, phantom) == (celery_state, code)
+        assert _row(stage, running) == ("STARTED", None)
+        assert stage.listed() == {running: "STARTED", phantom: celery_state}
+
+    @pytest.mark.parametrize("celery_state", ["FAILURE", "REVOKED"])
+    def test_success_committed_after_loading_the_row_is_kept(self, stage, celery_state):
+        """TF-964 race: the endpoint loaded the row as PENDING, the task commits
+        SUCCESS, then Celery reports a failure (worker lost after the commit)."""
+        task_id = stage.job()
+        stage.celery.set(task_id, celery_state, RuntimeError("worker lost"))
+
+        def _commit_success(tid: str) -> None:
+            with stage.session() as db:
+                job = db.query(QuestionGenerationJob).filter_by(task_id=tid).one()
+                set_terminal_status(job, "SUCCESS")
+                db.commit()
+
+        stage.celery.before_read = _commit_success
+        outcomes = []
+
+        def _spy(state):
+            outcomes.append(sync_phantom(state))
+
+        with patch("api.rag_exams.sync_phantom", _spy):
+            assert stage.listed() == {}
+
+        # The endpoint did act on the stale PENDING row, and the write refused.
+        assert outcomes == [WriteOutcome.KEPT_SUCCESS]
+        assert _row(stage, task_id) == ("SUCCESS", None)
+        assert stage.listed() == {task_id: "SUCCESS"}
+
+
 class TestActiveTasksProgressFields:
     """TF-736: code/params from the Celery meta are passed on defensively."""
 
@@ -719,7 +768,7 @@ class TestActiveTasksProgressFields:
         job = _make_job("task-odd-meta", status="PROGRESS")
         self._setup_db_query(mock_db, [job])
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "PROGRESS"
             # A non-string code and non-dict params must not turn the whole
@@ -737,7 +786,7 @@ class TestActiveTasksProgressFields:
         job = _make_job("task-bad-params", status="PROGRESS")
         self._setup_db_query(mock_db, [job])
 
-        with patch("services.generation_job_state.AsyncResult") as mock_ar_cls:
+        with patch_celery_result() as mock_ar_cls:
             mock_result = Mock()
             mock_result.state = "PROGRESS"
             mock_result.info = {

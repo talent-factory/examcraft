@@ -72,7 +72,7 @@ describe.each(SEASONS)('Zeitanzeige in Ortszeit, %s (EXAMCRAFT-50)', (_label, mo
       { id: 'p1', name: 'Prompt', version: 1, is_active: true, content: 'x', created_at: moment, updated_at: moment },
     ] as never);
 
-    render(<PromptVersionHistory promptName="Prompt" />);
+    render(<PromptVersionHistory promptId="p1" promptName="Prompt" />);
 
     expect(await screen.findAllByText(local)).toHaveLength(2);
   });

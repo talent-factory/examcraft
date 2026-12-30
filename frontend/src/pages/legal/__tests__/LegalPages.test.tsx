@@ -60,7 +60,7 @@ describe('Legal pages', () => {
   });
 
   describe('LLM data flow section (TF-766)', () => {
-    it('renders the section heading, all five function entries, and the surrounding explanatory text', () => {
+    it('renders the section heading, all six function entries, and the surrounding explanatory text', () => {
       renderWithRouter(<PrivacyPage />);
       expect(
         screen.getByRole('heading', { name: /Übermittlung von Inhalten an KI-Modelle/i })
@@ -73,6 +73,7 @@ describe('Legal pages', () => {
       expect(screen.getByText(/Hilfe-Chat:/i)).toBeInTheDocument();
       expect(screen.getByText(/Automatische Bewertung:/i)).toBeInTheDocument();
       expect(screen.getByText(/Dokumentenindexierung:/i)).toBeInTheDocument();
+      expect(screen.getByText(/Prompt-Suche \(Premium\):/i)).toBeInTheDocument();
       expect(screen.getByText(/dokumentengestützte Chat-Assistent/i)).toBeInTheDocument();
       expect(screen.getByText(/Nicht übermittelt werden:/i)).toBeInTheDocument();
       expect(screen.getByText(/Ob die Daten die EU verlassen/i)).toBeInTheDocument();
@@ -82,7 +83,7 @@ describe('Legal pages', () => {
       renderWithRouter(<PrivacyPage />);
       const section = screen.getByTestId('ai-data-flows-section');
       const items = within(section).getAllByRole('listitem');
-      expect(items).toHaveLength(5);
+      expect(items).toHaveLength(6);
       expect(within(section).getByText(/KI-Bearbeitung und Fragencheck:/)).toBeInTheDocument();
     });
 
@@ -119,7 +120,7 @@ describe('Legal pages', () => {
         expect(() => renderWithRouter(<PrivacyPage />)).not.toThrow();
         const section = screen.getByTestId('ai-data-flows-section');
         const items = within(section).getAllByRole('listitem');
-        expect(items).toHaveLength(5);
+        expect(items).toHaveLength(6);
         expect(
           within(section).getByText(
             new RegExp(`^${AI_EDIT_LABELS[locale]}:`)
@@ -130,6 +131,46 @@ describe('Legal pages', () => {
         });
       }
     );
+  });
+
+  describe('AI editing entry lists the transmitted fields (EXAMCRAFT-383)', () => {
+    afterEach(async () => {
+      await i18n.changeLanguage('de');
+    });
+
+    // Must match what AI editing and the question check actually send: no topic,
+    // no chat history. compliance_content.py carries the same list for Anthropic.
+    it.each([
+      [
+        'de',
+        'Fragetyp, Schwierigkeit, Fragetext, Antwortoptionen, Musterlösung und Erklärung der Frage; bei der KI-Bearbeitung zusätzlich die Sprache der Frage und die jeweilige Anweisung der Lehrperson (Schnellaktion oder Freitext) für den gewählten Textblock, nicht aber der bisherige Chatverlauf.',
+        /Thema|Chat-Nachrichten/i,
+      ],
+      [
+        'en',
+        "question type, difficulty, question text, answer options, model answer and explanation of the question; for AI editing also the language of the question and the teacher's current instruction (quick action or free text) for the selected text block, but not the previous chat history.",
+        /topic|chat messages/i,
+      ],
+      [
+        'fr',
+        "type de question, difficulté, énoncé, options de réponse, corrigé type et explication de la question ; pour l'édition assistée par IA, également la langue de la question et l'instruction en cours de l'enseignant (action rapide ou texte libre) pour le bloc de texte sélectionné, mais pas l'historique du chat.",
+        /thème|messages du chat/i,
+      ],
+      [
+        'it',
+        'tipo di domanda, difficoltà, testo della domanda, opzioni di risposta, soluzione modello e spiegazione della domanda; per la modifica assistita da IA anche la lingua della domanda e la singola istruzione del docente (azione rapida o testo libero) per il blocco di testo selezionato, ma non la cronologia della chat.',
+        /argomento|messaggi della chat/i,
+      ],
+    ])('locale "%s" names exactly the fields that are sent', async (locale, fields, removed) => {
+      await i18n.changeLanguage(locale);
+      renderWithRouter(<PrivacyPage />);
+      const section = screen.getByTestId('ai-data-flows-section');
+      const entry = within(section)
+        .getAllByRole('listitem')
+        .find((item) => item.textContent?.includes(fields));
+      expect(entry).toBeDefined();
+      expect(entry?.textContent).not.toMatch(removed);
+    });
   });
 
   describe('Hosting/subprocessors section names Specula, not Sentry (TF-873)', () => {
@@ -176,15 +217,16 @@ describe('Legal pages', () => {
     });
 
     it.each([
-      ['de', 'Profilbild'],
-      ['en', 'Profile picture'],
-      ['fr', 'Photo de profil'],
-      ['it', 'Immagine del profilo'],
-    ])('locale "%s" renders the profile picture section', async (locale, title) => {
+      ['de', 'Profilbild', 'auch bei späteren Logins kein Bild'],
+      ['en', 'Profile picture', 'no picture is taken over from your sign-in provider at later logins'],
+      ['fr', 'Photo de profil', "n'est plus reprise, même lors de connexions ultérieures"],
+      ['it', 'Immagine del profilo', 'nemmeno ai login successivi'],
+    ])('locale "%s" renders the profile picture section', async (locale, title, removal) => {
       await i18n.changeLanguage(locale);
       renderWithRouter(<PrivacyPage />);
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
-      expect(screen.getByText(/256/)).toBeInTheDocument();
+      // EXAMCRAFT-188: a removed picture is not taken over again at login
+      expect(screen.getByText(/256/)).toHaveTextContent(removal);
     });
   });
 });

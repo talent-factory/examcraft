@@ -25,15 +25,16 @@ Only ``Generation Job`` rows are covered; document tasks have no job row.
 import enum
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol, get_args
 
-from celery.result import AsyncResult
 from sqlalchemy.exc import SQLAlchemyError
 
 from models.question_generation_job import QuestionGenerationJob
 from schemas.task import ProgressCode, progress_code_fields
 from services.rag_errors import TASK_FAILED, user_facing_task_error
+from services.translation_service import DEFAULT_LOCALE, t
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,14 @@ IN_PROGRESS_STATES = frozenset({"PROGRESS", "STARTED", "RETRY"})
 # (TF-325): the fourth attempt fires ~17 s after the first failure, comfortably past
 # typical Fly.io managed PG restart durations.
 _STATUS_WRITE_BACKOFFS: tuple[int, ...] = (2, 5, 10)
+
+# A job no worker has started yet (Celery PENDING) may legitimately wait
+# behind other long tasks (up to task_time_limit = 1 h each); only a really
+# long wait means the message was lost. Failing it earlier would discard a
+# healthy job: the task drops the message of a FAILURE job when it arrives.
+# Used by the watchdog; ``/active-tasks`` derives its window from it, so a
+# waiting job stays listed until the watchdog has decided.
+QUEUED_STUCK_THRESHOLD = timedelta(hours=3)
 
 
 class JobStatusUpdateError(Exception):
@@ -132,8 +141,8 @@ class CeleryKnown:
 
     ``info`` is the progress meta for ``PROGRESS``, the worker meta for
     ``STARTED``, the exception for ``RETRY``/``FAILURE``/``REVOKED`` and the
-    result for ``SUCCESS``. It is not read for ``PENDING``, where Celery has
-    nothing to report.
+    result for ``SUCCESS``. It is None for ``PENDING``, where Celery has nothing
+    to report.
     """
 
     state: str
@@ -167,7 +176,7 @@ class WatchdogReconciliationFailure(RuntimeError):
     """Marker exception persisted to the Celery result backend when the
     watchdog forces a stuck job to FAILURE.
 
-    Stored via ``mark_failed`` so subsequent ``AsyncResult.state`` reads return
+    Stored via ``mark_failed`` so subsequent reads of the Celery state return
     ``FAILURE``. Without this, the WebSocket progress endpoint (TF-328) would
     keep observing ``PENDING`` from Celery, even though the DB row already
     reads ``FAILURE``, and clients hang on the pending-timeout countdown.
@@ -175,7 +184,7 @@ class WatchdogReconciliationFailure(RuntimeError):
 
 
 class CeleryBackendAdapter:
-    """Production adapter: Celery's result backend via ``AsyncResult``."""
+    """Production adapter: Celery's result backend."""
 
     def read(self, task_id: str) -> CeleryReading:
         try:
@@ -183,10 +192,13 @@ class CeleryBackendAdapter:
             # callers that only need the status constants must not pay for.
             from celery_app import celery_app
 
-            result = AsyncResult(task_id, app=celery_app)
-            state = result.state
+            # One read for both values: ``AsyncResult`` asks the backend again
+            # per attribute while the task runs, so ``state`` and ``info`` could
+            # come from before and after the task finished.
+            meta = celery_app.backend.get_task_meta(task_id)
+            state = meta["status"]
             return CeleryKnown(
-                state=state, info=None if state == "PENDING" else result.info
+                state=state, info=None if state == "PENDING" else meta["result"]
             )
         except Exception as err:
             return CeleryUnknown(cause=err)
@@ -208,7 +220,33 @@ class CeleryBackendAdapter:
 # --- Write side --------------------------------------------------------------
 
 
-def _write_once(task_id: str, status: JobTerminalStatus) -> bool:
+def set_terminal_status(
+    job: QuestionGenerationJob,
+    status: JobTerminalStatus,
+    *,
+    error_code: str | None = None,
+) -> None:
+    """Set a terminal status on a loaded row, together with ``finished_at``
+    and, for a failed job, the API error code (EXAMCRAFT-73).
+
+    Every writer of a terminal status goes through here (EXAMCRAFT-356). The
+    first finishing time is kept: writing the status again must not extend the
+    time the job stays in the panel. The first specific error code is kept as
+    well; the generic ``TASK_FAILED`` gives way to a specific one, as in
+    ``read_state``. SUCCESS clears the code. The caller commits.
+    """
+    job.status = status
+    if status == "SUCCESS":
+        job.error_code = None
+    elif error_code and job.error_code in (None, TASK_FAILED):
+        job.error_code = error_code
+    if job.finished_at is None:
+        job.finished_at = datetime.now(UTC)
+
+
+def _write_once(
+    task_id: str, status: JobTerminalStatus, error_code: str | None = None
+) -> bool:
     """Single-attempt status write.
 
     Opens a fresh SessionLocal so SQLAlchemy's pool_pre_ping (configured globally
@@ -251,7 +289,7 @@ def _write_once(task_id: str, status: JobTerminalStatus) -> bool:
                 task_id,
             )
             return False
-        job.status = status
+        set_terminal_status(job, status, error_code=error_code)
         session.commit()
         return True
     except Exception:
@@ -261,7 +299,9 @@ def _write_once(task_id: str, status: JobTerminalStatus) -> bool:
         session.close()
 
 
-def _write_with_backoff(task_id: str, status: JobTerminalStatus) -> bool:
+def _write_with_backoff(
+    task_id: str, status: JobTerminalStatus, error_code: str | None = None
+) -> bool:
     """``_write_once`` with retries on transient DB errors.
 
     Calls ``_write_once`` up to ``len(_STATUS_WRITE_BACKOFFS) + 1`` times
@@ -278,7 +318,7 @@ def _write_with_backoff(task_id: str, status: JobTerminalStatus) -> bool:
     last_err: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:
-            written = _write_once(task_id, status)
+            written = _write_once(task_id, status, error_code)
             if attempt > 1:
                 logger.info(
                     "Recovered job status update for task %s on attempt %d/%d",
@@ -303,7 +343,11 @@ def _write_with_backoff(task_id: str, status: JobTerminalStatus) -> bool:
 
 
 def record_terminal(
-    task_id: str, status: JobTerminalStatus, *, retry: bool = True
+    task_id: str,
+    status: JobTerminalStatus,
+    *,
+    error_code: str | None = None,
+    retry: bool = True,
 ) -> WriteOutcome:
     """Best-effort status write for the Celery task body, the TF-329 watchdog
     and the ``/active-tasks`` phantom sync.
@@ -311,6 +355,9 @@ def record_terminal(
     Raises ``ValueError`` for a non-terminal ``status``: the callers pass
     Celery's state string, and a typo or a non-terminal value would otherwise
     land in the column as a job that stays "active" forever.
+
+    ``error_code`` is the API code of a FAILURE/REVOKED (``services.rag_errors``),
+    never the exception text.
 
     A status-write failure must never override the actual task outcome (e.g.
     losing a successful generation because the DB write failed, or the row
@@ -335,7 +382,7 @@ def record_terminal(
 
     if not retry:
         try:
-            written = _write_once(task_id, status)
+            written = _write_once(task_id, status, error_code)
         except (JobNotFoundError, SQLAlchemyError, OSError) as err:
             logger.error(
                 "Failed to sync DB status %s for job %s: %s",
@@ -348,7 +395,7 @@ def record_terminal(
         return WriteOutcome.WRITTEN if written else WriteOutcome.KEPT_SUCCESS
 
     try:
-        written = _write_with_backoff(task_id, status)
+        written = _write_with_backoff(task_id, status, error_code)
     except JobStatusUpdateError:
         logger.critical(
             "Could not persist %s status for task %s after retries — "
@@ -410,7 +457,10 @@ def reconcile_stuck(
         logger.info(
             "Watchdog: reconciling task %s — DB=PENDING celery=%s", task_id, state
         )
-        write = record_terminal(task_id, state)
+        error_code = (
+            None if state == "SUCCESS" else user_facing_task_error(reading.info).code
+        )
+        write = record_terminal(task_id, state, error_code=error_code)
         if write is WriteOutcome.WRITTEN:
             return Reconciliation.RECONCILED
         if write is WriteOutcome.KEPT_SUCCESS:
@@ -433,7 +483,7 @@ def reconcile_stuck(
             "Watchdog: task %s lost from broker (celery=PENDING) — marking FAILURE",
             task_id,
         )
-        write = record_terminal(task_id, "FAILURE")
+        write = record_terminal(task_id, "FAILURE", error_code=TASK_FAILED)
         if write is WriteOutcome.WRITTEN:
             celery.mark_failed(
                 task_id,
@@ -483,7 +533,8 @@ class Progress:
 
 @dataclass(frozen=True)
 class JobError:
-    """The safe, user-facing reason a task failed (TF-358, TF-967)."""
+    """The safe, user-facing reason a task failed (TF-358, TF-967), from Celery's
+    exception or, once that is gone, from the job row (EXAMCRAFT-73)."""
 
     code: str
     message: str
@@ -493,23 +544,58 @@ class JobError:
 class JobState:
     """One consistent reading of a Generation Job: DB row and Celery state.
 
-    ``status`` is the HTTP contract: a DB ``SUCCESS`` wins, otherwise a
-    terminal Celery state, otherwise the DB column. It is ``PENDING`` without a
-    row and whenever the DB was not consulted and Celery reports no terminal
-    state, so a running task's state lives in ``celery_status`` and
-    ``progress``.
+    The status fields are properties, so they cannot contradict the two readings
+    or each other.
     """
 
     task_id: str
-    status: str
-    db_status: str | None
+    db_status: str | None  # None: no row, not consulted, or not readable
     celery: CeleryReading
-    celery_status: str | None
-    progress: Progress | None
-    result: Any | None
-    error: JobError | None
-    db_overrode_celery: bool  # TF-964: the row says SUCCESS, Celery does not report SUCCESS (also when unreadable)
-    phantom: bool  # the row is not terminal, Celery is
+    progress: Progress | None = None
+    result: Any | None = None
+    error: JobError | None = None
+
+    def __post_init__(self) -> None:
+        # ``error`` may be missing on a failed job (row without a stored code)
+        # and ``result`` on a successful one, but neither fits any other status.
+        if self.error is not None and self.status not in ("FAILURE", "REVOKED"):
+            raise ValueError(f"JobState: error on a job with status {self.status}")
+        if self.result is not None and self.status != "SUCCESS":
+            raise ValueError(f"JobState: result on a job with status {self.status}")
+
+    @property
+    def celery_status(self) -> str | None:
+        """Celery's state, None if the result backend is unreadable."""
+        return self.celery.state if isinstance(self.celery, CeleryKnown) else None
+
+    @property
+    def db_overrode_celery(self) -> bool:
+        """TF-964: the row says SUCCESS, Celery does not (or is unreadable)."""
+        return self.db_status == "SUCCESS" and self.celery_status != "SUCCESS"
+
+    @property
+    def phantom(self) -> bool:
+        """The row is not terminal, Celery is."""
+        return (
+            self.db_status is not None
+            and self.db_status not in TERMINAL_STATUSES
+            and self.celery_status in TERMINAL_STATUSES
+        )
+
+    @property
+    def status(self) -> str:
+        """The HTTP contract: a DB ``SUCCESS`` wins, otherwise a terminal Celery
+        state, otherwise the DB column.
+
+        It is ``PENDING`` without a row and whenever the DB was not consulted
+        and Celery reports no terminal state, so a running task's state lives in
+        ``celery_status`` and ``progress``.
+        """
+        if self.db_overrode_celery:
+            return "SUCCESS"
+        if self.celery_status in TERMINAL_STATUSES:
+            return self.celery_status
+        return self.db_status or "PENDING"
 
 
 def _percent_of(info: Any) -> int:
@@ -590,14 +676,20 @@ def read_state(
 
     db_status: str | None = None
     job_result: Any = None
+    db_error_code: str | None = None
     if db is not None or consult_db or celery_status in ("FAILURE", "REVOKED"):
-        db_status, job_result = _read_db_side(
+        db_status, job_result, db_error_code = _read_db_side(
             task_id, db, job=job, wants_result=celery_status != "SUCCESS"
         )
 
-    overrode = db_status == "SUCCESS" and celery_status != "SUCCESS"
-    if overrode:
-        status = "SUCCESS"
+    state = JobState(
+        task_id=task_id,
+        db_status=db_status,
+        celery=reading,
+        progress=_progress_of(celery_status, info) if celery_status else None,
+    )
+
+    if state.db_overrode_celery:
         result = job_result
         if celery_status in ("FAILURE", "REVOKED"):
             # The user sees the saved result, but the error after the commit
@@ -610,17 +702,19 @@ def read_state(
                 info,
             )
     else:
-        status = (
-            celery_status
-            if celery_status in TERMINAL_STATUSES
-            else (db_status or "PENDING")
-        )
         result = info if celery_status == "SUCCESS" else None
 
     error = None
-    if not overrode and celery_status in ("FAILURE", "REVOKED"):
+    if not state.db_overrode_celery and celery_status in ("FAILURE", "REVOKED"):
         mapped = user_facing_task_error(info)
-        error = JobError(mapped.code, mapped.message)
+        # A redelivered message of a failed job is rejected, which replaces the
+        # original exception in Celery's backend: the row then knows more.
+        code = (
+            (db_error_code or TASK_FAILED)
+            if mapped.code == TASK_FAILED
+            else mapped.code
+        )
+        error = JobError(code, t(code, DEFAULT_LOCALE))
         if log_error:
             # Log the real error server-side (with traceback if available);
             # the user only gets the safe message (TF-358). Unmapped error
@@ -634,23 +728,12 @@ def read_state(
                 info,
                 exc_info=info if isinstance(info, BaseException) else None,
             )
+    elif state.status in ("FAILURE", "REVOKED") and db_error_code:
+        # EXAMCRAFT-73: Celery's result is expired or unreadable; the row still
+        # knows the reason. Rows without a code keep ``error=None``.
+        error = JobError(db_error_code, t(db_error_code, DEFAULT_LOCALE))
 
-    return JobState(
-        task_id=task_id,
-        status=status,
-        db_status=db_status,
-        celery=reading,
-        celery_status=celery_status,
-        progress=_progress_of(celery_status, info) if celery_status else None,
-        result=result,
-        error=error,
-        db_overrode_celery=overrode,
-        phantom=(
-            db_status is not None
-            and db_status not in TERMINAL_STATUSES
-            and celery_status in TERMINAL_STATUSES
-        ),
-    )
+    return replace(state, result=result, error=error)
 
 
 def _read_db_side(
@@ -659,8 +742,9 @@ def _read_db_side(
     *,
     job: QuestionGenerationJob | None = None,
     wants_result: bool,
-) -> tuple[str | None, Any]:
-    """The job row's status and, for a SUCCESS row, its stored result."""
+) -> tuple[str | None, Any, str | None]:
+    """The job row's status, the stored result of a SUCCESS row and the stored
+    error code of a failed one."""
     from services.generation_job_result import build_job_result
 
     own = db is None
@@ -671,13 +755,13 @@ def _read_db_side(
     try:
         job = job or _load_job(db, task_id)
         if job is None:
-            return None, None
+            return None, None, None
         result = (
             build_job_result(db, job)
             if wants_result and job.status == "SUCCESS"
             else None
         )
-        return job.status, result
+        return job.status, result, job.error_code
     except SQLAlchemyError:
         if not own:
             raise
@@ -686,7 +770,7 @@ def _read_db_side(
             task_id,
             exc_info=True,
         )
-        return None, None
+        return None, None, None
     finally:
         if own:
             db.close()
@@ -708,4 +792,9 @@ def sync_phantom(state: JobState) -> WriteOutcome:
         state.db_status,
         state.celery_status,
     )
-    return record_terminal(state.task_id, state.celery_status, retry=False)
+    return record_terminal(
+        state.task_id,
+        state.celery_status,
+        error_code=state.error.code if state.error else None,
+        retry=False,
+    )

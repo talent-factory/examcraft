@@ -1,7 +1,7 @@
 # Classi e studenti
 
 !!! note "Nota sul tier"
-    Le classi, le statistiche di andamento degli studenti e le valutazioni trasversali agli esami sono funzionalità Enterprise. Gli studenti vengono tuttavia creati automaticamente in tutti i tier durante l'importazione CSV e possono essere consultati.
+    Le classi, le statistiche di andamento degli studenti e le valutazioni trasversali agli esami sono funzionalità Enterprise. In tutti i tier, tuttavia, gli studenti vengono creati automaticamente durante l'importazione dei risultati o aggiunti a mano e possono essere consultati.
 
 Con le classi è possibile raggruppare gli studenti e ottenere una panoramica dello sviluppo delle loro prestazioni attraverso più esami. Route: `/auswertungen/klassen`, `/auswertungen/klassen/:classId`, `/auswertungen/studierende`, `/auswertungen/studierende/:studentId`.
 
@@ -19,8 +19,8 @@ Con le classi è possibile raggruppare gli studenti e ottenere una panoramica de
 
 Selezionare la classe nell'elenco e fare clic su **Assegna studenti**. Nella finestra di dialogo è possibile aggiungere singoli studenti tramite ricerca oppure importare tutti i candidati di un esame importato.
 
-!!! tip "Assegnazione automatica durante l'importazione CSV"
-    Se il CSV di importazione contiene una colonna `class_hint`, gli studenti vengono assegnati automaticamente alla classe corrispondente — senza passaggio manuale. Le classi che non esistono ancora vengono create automaticamente.
+!!! tip "Assegnazione automatica durante l'importazione da file"
+    Se l'export JSON di Moodle contiene un campo `klasse` o `class` per gli studenti, questi vengono assegnati automaticamente alla classe corrispondente — senza passaggio manuale. Le classi che non esistono ancora vengono create automaticamente.
 
 ## Dettaglio della classe e andamento
 
@@ -39,6 +39,24 @@ Nel dettaglio della classe sono visibili tutti gli esami sostenuti finora:
 ![Studenti — Elenco dati anagrafici](../screenshots/klassen/studierende-liste.png)
 
 Navigare a **Valutazioni → Studenti** per una panoramica istituzionale di tutti i candidati con nome, e-mail, classe/i e data dell'ultimo esame.
+
+### Aggiungere uno studente a mano
+
+Con **Aggiungi studente** si crea una persona senza importazione dei risultati. Lo stesso modulo è disponibile nella finestra di creazione di una valutazione di portfolio quando la ricerca non trova nessuno; la nuova persona risulta poi selezionata. Lì è sufficiente l'autorizzazione a gestire le valutazioni di portfolio.
+
+- **Identificativo esterno** (obbligatorio): esattamente il valore fornito dall'importazione dei risultati, cioè l'indirizzo e-mail per l'importazione da file o l'ID utente Moodle per il collegamento diretto a Moodle. Maiuscole e minuscole contano. Se il valore corrisponde, un'importazione successiva usa la voce esistente; altrimenti ne crea una seconda.
+- **Nome** (facoltativo): se manca, viene completato da un'importazione successiva, purché questa fornisca un nome.
+
+Ogni identificativo è possibile una sola volta per istituto.
+
+### Correggere o eliminare uno studente
+
+Con le icone **Modifica** ed **Elimina** nell'elenco si modifica o si rimuove una persona. È necessaria l'autorizzazione `students:manage`.
+
+- **Correggere l'identificativo o il nome:** risultati, classi e valutazioni di portfolio restano collegati alla persona. L'importazione dei risultati e la restituzione dei voti a Moodle trovano la persona tramite l'identificativo; inserire quindi esattamente il valore fornito dall'importazione utilizzata (vedi «Identificativo esterno» sopra). Gli identificativi e i nomi precedenti restano salvati con i risultati importati fino all'eliminazione delle risposte; ExamCraft può così continuare a rimuoverli dalle risposte prima dell'invio all'IA.
+- **Eliminare:** è possibile solo finché la persona non ha né risultati d'esame né valutazioni di portfolio; altrimenti il messaggio ne indica il numero. Vengono eliminate anche le assegnazioni alle classi. L'eliminazione non può essere annullata.
+
+Durante un'importazione che utilizza la persona, l'eliminazione e la modifica dell'identificativo sono possibili solo al termine. Se l'importazione sta aggiungendo un nome mancante, ciò vale anche per la modifica del nome.
 
 ## Dettaglio studente
 

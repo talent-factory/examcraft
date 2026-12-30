@@ -558,7 +558,10 @@ const ReviewQueue: React.FC<Props> = ({
                       {t('auswertungen.exam.review.studentAnswerLabel')}
                     </Typography>
                     <Box sx={{ mb: 1 }}>
-                      <StudentAnswerText answer={item.given_answer} />
+                      <StudentAnswerText
+                        answer={item.given_answer}
+                        purged={item.answers_purged}
+                      />
                     </Box>
 
                     <Divider sx={{ my: 1 }} />
@@ -651,7 +654,9 @@ const ReviewQueue: React.FC<Props> = ({
                   size="small"
                   variant={item.grading_failed ? 'contained' : 'text'}
                   color={item.grading_failed ? 'warning' : 'primary'}
-                  disabled={regradingId === item.grade_id}
+                  disabled={
+                    regradingId === item.grade_id || item.answers_purged === true
+                  }
                   onClick={() => handleRegrade(item)}
                   data-testid={`regrade-${item.grade_id}`}
                 >

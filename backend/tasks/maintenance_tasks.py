@@ -10,18 +10,24 @@ incident on 2026-04-28 as a third line of defense after TF-325
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import ColumnElement, and_, func, or_
 
 from celery_app import celery_app
 from config.observability import WORKER_HEARTBEAT_SIGNAL
 from database import SessionLocal
 from enums import ImportJobStatus, MoodleFeedbackPushStatus, RegradeJobStatus
-from models.auth import ImpersonationSession
+from models.auth import AuditLog, ImpersonationSession
 from models.question_generation_job import QuestionGenerationJob
 from models.git_import_job import GitImportJob
 from models.submission import ImportJob, MoodleFeedbackPushJob, RegradeJob
+from services.access_audit import ACCESS_LOG_RETENTION
+from services.audit_service import AuditService
 from services.auth_service import AuthService, IMPERSONATION_TOKEN_EXPIRE_MINUTES
-from services.generation_job_state import Reconciliation, reconcile_stuck
+from services.generation_job_state import (
+    QUEUED_STUCK_THRESHOLD,
+    Reconciliation,
+    reconcile_stuck,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +35,8 @@ logger = logging.getLogger(__name__)
 # A job still PENDING in the DB after this time is compared with Celery's
 # state: a terminal Celery state is mirrored into the row, a running or
 # retrying task is left alone, and one no worker has started yet only counts
-# as lost after _QUEUED_STUCK_THRESHOLD.
+# as lost after QUEUED_STUCK_THRESHOLD.
 _STUCK_THRESHOLD = timedelta(minutes=25)
-# A job no worker has started yet (Celery PENDING) may legitimately wait
-# behind other long tasks (up to task_time_limit = 1 h each); only a really
-# long wait means the message was lost. Failing it earlier would discard a
-# healthy job: the task drops the message of a FAILURE job when it arrives.
-_QUEUED_STUCK_THRESHOLD = timedelta(hours=3)
 
 # TF-412: ImportJob rows are pre-created in ``queued`` and flipped to
 # ``running`` by the Celery worker. If the message is lost (broker blip,
@@ -68,8 +69,22 @@ _GIT_IMPORT_QUEUED_THRESHOLD = timedelta(hours=3)
 # EXAMCRAFT-291: retention of finished Git import jobs (DPO decision 2026-12-09).
 # Measured from ``finished_at``; queued/running jobs are never touched.
 GIT_IMPORT_JOB_RETENTION = timedelta(days=90)
-_GIT_IMPORT_TERMINAL_STATUSES = ("succeeded", "partial", "failed")
 _GIT_IMPORT_PURGE_BATCH = 500
+
+# EXAMCRAFT-369: retention of finished result import jobs (decision 2026-12-27).
+# Must stay above 31 days: the ``exams_per_month`` quota counts the jobs created
+# in the current calendar month (services/auswertung_quotas.py).
+IMPORT_JOB_RETENTION = timedelta(days=90)
+_IMPORT_JOB_PURGE_BATCH = 500
+
+_ACCESS_LOG_PURGE_BATCH = 500
+
+# Same status values for ImportJob and GitImportJob.
+_IMPORT_TERMINAL_STATUSES = (
+    ImportJobStatus.SUCCEEDED.value,
+    ImportJobStatus.PARTIAL.value,
+    ImportJobStatus.FAILED.value,
+)
 
 # EXAMCRAFT-214: same age-fail watchdog for the re-grade after a re-pin. Based
 # on ``updated_at``, which every task attempt refreshes: one attempt has a
@@ -112,7 +127,7 @@ def reconcile_stuck_jobs() -> dict:
           - ``reconciled``: actual DB status updates that were persisted.
           - ``lost``: subset of ``reconciled`` for broker-lost jobs.
           - ``skipped_queued``: not started yet and younger than
-            ``_QUEUED_STUCK_THRESHOLD``; may still wait in the queue.
+            ``QUEUED_STUCK_THRESHOLD``; may still wait in the queue.
           - ``skipped_in_progress``: still running, nothing to do.
           - ``skipped_succeeded``: the task committed SUCCESS after the row
             was loaded as PENDING; the row is kept (TF-964).
@@ -128,7 +143,7 @@ def reconcile_stuck_jobs() -> dict:
     """
     now = datetime.now(timezone.utc)
     cutoff = now - _STUCK_THRESHOLD
-    queued_cutoff = now - _QUEUED_STUCK_THRESHOLD
+    queued_cutoff = now - QUEUED_STUCK_THRESHOLD
     counters: dict = {
         "reconciled": 0,
         "lost": 0,
@@ -494,6 +509,65 @@ def reap_stuck_git_import_jobs() -> dict[str, int]:
     return {"reaped": reaped}
 
 
+def _purge_finished_jobs(
+    model: type[GitImportJob] | type[ImportJob], retention: timedelta, batch: int
+) -> dict[str, int]:
+    """Delete terminal rows of ``model`` older than ``retention``.
+
+    Age is ``finished_at``, falling back to ``updated_at``; ``queued``/
+    ``running`` jobs are untouched.
+    """
+    cutoff = datetime.now(timezone.utc) - retention
+    return _purge_rows(
+        model,
+        batch,
+        model.status.in_(_IMPORT_TERMINAL_STATUSES),
+        func.coalesce(model.finished_at, model.updated_at) < cutoff,
+    )
+
+
+def _purge_rows(
+    model: type[GitImportJob] | type[ImportJob] | type[AuditLog],
+    batch: int,
+    *criteria: ColumnElement[bool],
+) -> dict[str, int]:
+    """Delete the rows of ``model`` matching ``criteria``.
+
+    Idempotent; works in batches to keep transactions short.
+    """
+    table = model.__tablename__
+    deleted = 0
+    session = SessionLocal()
+    try:
+        while True:
+            ids = [
+                row[0]
+                for row in session.query(model.id).filter(*criteria).limit(batch).all()
+            ]
+            if not ids:
+                break
+            removed = (
+                session.query(model)
+                .filter(model.id.in_(ids))
+                .delete(synchronize_session=False)
+            )
+            session.commit()
+            deleted += removed
+        if deleted:
+            logger.info("Purged %s %s rows past retention", deleted, table)
+    except Exception:
+        # Re-raise (unlike the 5-minute reapers): the sweep runs once a day, so a
+        # swallowed failure would delay the retention by 24 h unnoticed. The
+        # failure state also fires the Celery task_failure signal (cf. the
+        # GDPR sweep in tasks/gdpr_tasks.py). Batches already committed stay.
+        logger.exception("Purge of %s failed after %s deleted rows", table, deleted)
+        session.rollback()
+        raise
+    finally:
+        session.close()
+    return {"deleted": deleted}
+
+
 @celery_app.task(name="tasks.maintenance_tasks.purge_finished_git_import_jobs")
 def purge_finished_git_import_jobs() -> dict[str, int]:
     """Delete finished GitImportJob rows after the retention period (EXAMCRAFT-291).
@@ -501,51 +575,39 @@ def purge_finished_git_import_jobs() -> dict[str, int]:
     Storage limitation (Art. 5(1)(e) GDPR): repo URL, branch, commit and paths of
     a finished import are only needed for the progress display and short-term
     error analysis; the provenance of a document lives in ``documents.source_info``.
-    Only ``succeeded``/``partial``/``failed`` jobs older than
-    ``GIT_IMPORT_JOB_RETENTION`` (by ``finished_at``, falling back to
-    ``updated_at``) are removed; ``queued``/``running`` jobs are untouched.
-    Idempotent; works in batches to keep transactions short.
     """
-    cutoff = datetime.now(timezone.utc) - GIT_IMPORT_JOB_RETENTION
-    deleted = 0
-    session = SessionLocal()
-    try:
-        while True:
-            ids = [
-                row[0]
-                for row in session.query(GitImportJob.id)
-                .filter(
-                    GitImportJob.status.in_(_GIT_IMPORT_TERMINAL_STATUSES),
-                    func.coalesce(GitImportJob.finished_at, GitImportJob.updated_at)
-                    < cutoff,
-                )
-                .limit(_GIT_IMPORT_PURGE_BATCH)
-                .all()
-            ]
-            if not ids:
-                break
-            removed = (
-                session.query(GitImportJob)
-                .filter(GitImportJob.id.in_(ids))
-                .delete(synchronize_session=False)
-            )
-            session.commit()
-            deleted += removed
-        if deleted:
-            logger.info("Purged %s finished git_import_jobs past retention", deleted)
-    except Exception:
-        # Re-raise (unlike the 5-minute reapers): the sweep runs once a day, so a
-        # swallowed failure would delay the retention by 24 h unnoticed. The
-        # failure state also fires the Celery task_failure signal (cf. the
-        # GDPR sweep in tasks/gdpr_tasks.py). Batches already committed stay.
-        logger.exception(
-            "purge_finished_git_import_jobs failed after %s deleted rows", deleted
-        )
-        session.rollback()
-        raise
-    finally:
-        session.close()
-    return {"deleted": deleted}
+    return _purge_finished_jobs(
+        GitImportJob, GIT_IMPORT_JOB_RETENTION, _GIT_IMPORT_PURGE_BATCH
+    )
+
+
+@celery_app.task(name="tasks.maintenance_tasks.purge_finished_import_jobs")
+def purge_finished_import_jobs() -> dict[str, int]:
+    """Delete finished ImportJob rows after the retention period (EXAMCRAFT-369).
+
+    Storage limitation (Art. 5(1)(e) GDPR): ``error_log`` and
+    ``source_metadata`` can contain values of the import file, including student
+    data. Results and grades do not reference the job and stay. A completed import
+    also has a best-effort audit entry; for one that failed, this row is the only
+    record.
+    """
+    return _purge_finished_jobs(
+        ImportJob, IMPORT_JOB_RETENTION, _IMPORT_JOB_PURGE_BATCH
+    )
+
+
+@celery_app.task(name="tasks.maintenance_tasks.purge_expired_access_logs")
+def purge_expired_access_logs() -> dict[str, int]:
+    """Delete ``api_access`` audit rows after 12 months (EXAMCRAFT-74).
+
+    Every other audit row stays; its retention is open (EXAMCRAFT-297).
+    """
+    return _purge_rows(
+        AuditLog,
+        _ACCESS_LOG_PURGE_BATCH,
+        AuditLog.action == AuditService.ACTION_API_ACCESS,
+        AuditLog.created_at < datetime.now(timezone.utc) - ACCESS_LOG_RETENTION,
+    )
 
 
 @celery_app.task(name="tasks.maintenance_tasks.reap_stuck_regrade_jobs")

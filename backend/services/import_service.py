@@ -30,6 +30,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 from celery.exceptions import SoftTimeLimitExceeded
+from sqlalchemy import func as sa_func, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
 
@@ -322,8 +323,8 @@ class ImportService:
         against unexpected raises (e.g. during argument construction, or
         any raise from ``log_action`` itself, though its own body already
         swallows its exceptions) so a committed import is never undone by
-        an audit failure. The job itself is always recorded in
-        ``import_jobs`` regardless.
+        an audit failure. The job itself stays in ``import_jobs``
+        regardless, until the retention sweep removes it (EXAMCRAFT-369).
         """
         audit_status = (
             AuditService.STATUS_FAILURE
@@ -449,9 +450,14 @@ class ImportService:
                 Student.institution_id == institution_id,
                 Student.external_id.in_(external_ids),
             )
+            # Otherwise a student without results could be deleted or get another
+            # identifier before the first row that refers to them is inserted.
+            .populate_existing()
+            .with_for_update(read=True, key_share=True)
             .all()
         )
         result: dict[str, Student] = {s.external_id: s for s in existing}
+        missing_names: dict[int, str] = {}
 
         for ref in payload.students:
             if ref.external_id in result:
@@ -459,35 +465,59 @@ class ImportService:
                 # (preserve teacher edits — Lehrperson hat Vorrang).
                 student = result[ref.external_id]
                 if not student.display_name and ref.display_name:
-                    student.display_name = ref.display_name
+                    missing_names[student.id] = ref.display_name
                 continue
 
             # SAVEPOINT-protected insert: another concurrent import for
             # the same (institution_id, external_id) can race past our
             # SELECT above. On IntegrityError we roll back the savepoint
-            # and refetch the row the other transaction inserted.
-            try:
-                with self.db.begin_nested():
-                    student = Student(
-                        institution_id=institution_id,
-                        external_id=ref.external_id,
-                        display_name=ref.display_name,
+            # and refetch the row the other transaction inserted, locked as
+            # above. It may be gone again by then, so the insert is repeated.
+            for attempts_left in (2, 1, 0):
+                try:
+                    with self.db.begin_nested():
+                        student = Student(
+                            institution_id=institution_id,
+                            external_id=ref.external_id,
+                            display_name=ref.display_name,
+                        )
+                        self.db.add(student)
+                        self.db.flush()
+                    break
+                except IntegrityError:
+                    student = (
+                        self.db.query(Student)
+                        .filter(
+                            Student.institution_id == institution_id,
+                            Student.external_id == ref.external_id,
+                        )
+                        .populate_existing()
+                        .with_for_update(read=True, key_share=True)
+                        .one_or_none()
                     )
-                    self.db.add(student)
-                    self.db.flush()
-            except IntegrityError:
-                student = (
-                    self.db.query(Student)
-                    .filter(
-                        Student.institution_id == institution_id,
-                        Student.external_id == ref.external_id,
-                    )
-                    .one()
-                )
+                    if student is not None:
+                        break
+                    if not attempts_left:
+                        raise
             result[ref.external_id] = student
 
         self.db.flush()
+        self._fill_missing_names(missing_names, result)
         return result
+
+    def _fill_missing_names(
+        self, names: dict[int, str], students: dict[str, Student]
+    ) -> None:
+        """The database checks again that the name is blank: someone may have
+        entered it since it was read, and their value takes precedence."""
+        by_id = {s.id: s for s in students.values()}
+        # Same order in every import, so two of them cannot block each other.
+        for student_id, name in sorted(names.items()):
+            self.db.query(Student).filter(
+                Student.id == student_id,
+                or_(Student.display_name.is_(None), Student.display_name == ""),
+            ).update({Student.display_name: name}, synchronize_session=False)
+            self.db.refresh(by_id[student_id], ["display_name"])
 
     def _attach_class_memberships(
         self,
@@ -738,8 +768,6 @@ class ImportService:
             attempts_persisted += 1
 
         if touched_submissions:
-            from sqlalchemy import func as sa_func
-
             max_total = (
                 self.db.query(sa_func.coalesce(sa_func.sum(ExamQuestion.points), 0.0))
                 .filter(ExamQuestion.exam_id == exam.id)

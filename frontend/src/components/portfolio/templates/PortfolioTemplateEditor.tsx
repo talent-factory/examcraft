@@ -44,7 +44,9 @@ import type {
   PortfolioTemplate,
   PortfolioTemplateVisibility,
 } from '../../../types/portfolio';
+import PortfolioImportNotices from './PortfolioImportNotices';
 import PortfolioPhaseFields from './PortfolioPhaseFields';
+import type { ImportedTemplate } from './templateTransfer';
 import {
   criterionErrorsByName,
   DraftErrors,
@@ -57,6 +59,7 @@ import {
   moveItem,
   NAME_MAX_LENGTH,
   PhaseDraft,
+  phaseDrafts,
   phasesPayloadFromTemplate,
   samePhases,
   TemplateDraft,
@@ -74,6 +77,13 @@ export interface PortfolioTemplateEditorProps {
   open: boolean;
   /** `null` creates a new template. */
   template: PortfolioTemplate | null;
+  /**
+   * Content of an import file to prefill a new template with. Must keep its
+   * identity while the dialog is open: a new object resets the form.
+   */
+  imported?: ImportedTemplate | null;
+  /** Names of the visible templates, for the duplicate hint of an import. */
+  existingNames?: string[];
   /** Non-owners only look (the backend would reject with 403/404). */
   readOnly: boolean;
   onClose: () => void;
@@ -85,6 +95,8 @@ export interface PortfolioTemplateEditorProps {
 const PortfolioTemplateEditor: React.FC<PortfolioTemplateEditorProps> = ({
   open,
   template,
+  imported = null,
+  existingNames = [],
   readOnly,
   onClose,
   onSaved,
@@ -102,12 +114,24 @@ const PortfolioTemplateEditor: React.FC<PortfolioTemplateEditorProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setDraft(template ? draftFromTemplate(template) : emptyDraft());
-    setSubmitAttempted(false);
+    if (template) {
+      setDraft(draftFromTemplate(template));
+    } else if (imported) {
+      setDraft({
+        ...emptyDraft(),
+        name: imported.name,
+        description: imported.description ?? '',
+        phases: phaseDrafts(imported.phases),
+      });
+    } else {
+      setDraft(emptyDraft());
+    }
+    // An import can have gaps (e.g. missing rubric scores): mark them at once.
+    setSubmitAttempted(imported !== null);
     setServerErrors(NO_ERRORS);
     setGeneralError(null);
     setPhaseLock(null);
-  }, [open, template]);
+  }, [open, template, imported]);
 
   const orgUnits = useQuery({
     queryKey: ['orgUnits', 'mine'],
@@ -202,8 +226,11 @@ const PortfolioTemplateEditor: React.FC<PortfolioTemplateEditorProps> = ({
     setServerErrors(NO_ERRORS);
     if (hasErrors(validateDraft(t, draft))) return;
     const payload = draftToPayload(draft);
-    if (template && samePhases(draft.phases, draftFromTemplate(template).phases)) {
-      payload.phases = phasesPayloadFromTemplate(template);
+    // Untouched phases go out as they came in: `draftToPayload` would split
+    // a folder pattern at its comma, for example.
+    const source = template ? phasesPayloadFromTemplate(template) : imported?.phases;
+    if (source && samePhases(draft.phases, phaseDrafts(source))) {
+      payload.phases = source;
     }
     save.mutate({ payload, sent: draft });
   };
@@ -229,6 +256,8 @@ const PortfolioTemplateEditor: React.FC<PortfolioTemplateEditorProps> = ({
     : isEdit
       ? t(`${KEY}.titleEdit`)
       : t(`${KEY}.titleCreate`);
+  const nameTaken =
+    imported !== null && existingNames.some((name) => name.trim() === draft.name.trim());
   const showFieldHint = submitAttempted && hasErrors(errors) && !generalError;
 
   return (
@@ -258,6 +287,13 @@ const PortfolioTemplateEditor: React.FC<PortfolioTemplateEditorProps> = ({
           {showFieldHint && (
             <Alert severity="error" data-testid="pt-editor-field-hint">
               {t(`${KEY}.fieldErrorsHint`)}
+            </Alert>
+          )}
+
+          {imported && <PortfolioImportNotices notices={imported.notices} />}
+          {nameTaken && (
+            <Alert severity="info" data-testid="pt-import-name-taken">
+              {t('pages.portfolio.templates.import.nameTaken', { name: draft.name.trim() })}
             </Alert>
           )}
 

@@ -248,8 +248,11 @@ def _build_avv() -> ComplianceDocument:
                 "erfolgreicher Löschung. Ein gespeichertes Profilbild wird "
                 "mit der Kontolöschung zusammen mit dem Benutzerkonto "
                 "entfernt. Nutzerinnen und Nutzer können es zudem selbst "
-                "entfernen; ein vom Anmeldedienst übernommenes Bild wird "
-                "beim nächsten Login erneut übernommen.",
+                "entfernen; danach wird auch bei späteren Logins kein Bild "
+                "des Anmeldedienstes mehr übernommen.",
+                "Resultate von Lernenden werden bereits während der "
+                "Vertragslaufzeit nach den vom Auftraggeber einstellbaren "
+                "Fristen gelöscht (siehe TOM-Anlage Abschnitt 5).",
             ),
         ),
         ComplianceSection(
@@ -336,6 +339,17 @@ def _build_tom() -> ComplianceDocument:
                 "administrative Änderungen, Notenänderungen) werden "
                 "durchgängig mit Zeitstempel, IP-Adresse und User-Agent "
                 "protokolliert und sind über ein Audit-Log nachvollziehbar.",
+                "Lesezugriffe auf Dokumente, die Dokumentsuche für "
+                "KI-Funktionen in der Webanwendung sowie Exporte von "
+                "Prüfungen, Prüfungsnoten, Chats und Prompts werden mit "
+                "Zeitpunkt, "
+                "Nutzerkennung, Institution, Endpunkt, Dokument-IDs und "
+                "Trefferzahl sowie IP-Adresse und User-Agent protokolliert, "
+                "jedoch ohne Suchtext, Titel und Dateinamen. Diese "
+                "Zugriffsprotokolle sind nur für die Plattform-"
+                "Administration einsehbar; Notenexporte sind zusätzlich für "
+                "die Administration der Institution sichtbar. Der "
+                "Datenexport einer Person enthält ihre eigenen Einträge.",
                 "Menschliche Letztentscheidung bei KI-Funktionen: Ergebnisse "
                 "der KI (u. a. KI-Bearbeitung und Fragencheck in der "
                 "Review) sind Hinweise bzw. Vorschläge. Sie werden nie "
@@ -417,13 +431,54 @@ def _build_tom() -> ComplianceDocument:
                 "Die Herkunftsangabe am importierten Dokument folgt dem "
                 "Dokument. Der Audit-Protokolleintrag des Imports enthält "
                 "keinen Dateipfad; eine allgemeine Aufbewahrungsfrist für "
-                "das Audit-Protokoll ist noch nicht festgelegt und wird "
-                "separat geklärt (EXAMCRAFT-297).",
-                "Über die Kontolöschung hinausgehende, generelle "
-                "Aufbewahrungsfristen für einzelne Datenkategorien während "
-                "der laufenden Vertragslaufzeit sind derzeit nicht separat "
-                "automatisiert; dies ist Gegenstand der laufenden "
-                "Überprüfung dieser TOM-Anlage.",
+                "das übrige Audit-Protokoll (ohne Zugriffsprotokolle) ist "
+                "noch nicht festgelegt und wird separat geklärt "
+                "(EXAMCRAFT-297).",
+                "Zugriffsprotokolle werden nach 12 Monaten durch einen "
+                "täglichen, geplanten Systemlauf gelöscht. Notenexporte "
+                "und Datenexporte nach DSGVO zählen zum übrigen "
+                "Audit-Protokoll.",
+                "Resultat-Import: Beendete Importaufträge für "
+                "Prüfungsresultate (Dateiname oder Moodle-Quiz-Angaben, "
+                "auslösende Person, Zähler sowie Warnungen und "
+                "Fehlermeldungen, die importierte Werte enthalten können) "
+                "werden 90 Tage nach Abschluss durch einen "
+                "täglichen, geplanten Systemlauf gelöscht; laufende "
+                "Aufträge bleiben unberührt. Die importierten Resultate und "
+                "Bewertungen sind davon nicht betroffen.",
+                "Resultate von Lernenden: Ein täglicher, geplanter Systemlauf "
+                "löscht Antworten, Rohdaten des Imports und KI-Begründungen "
+                "standardmässig nach 12 Monaten (365 Tagen) und das ganze "
+                "Resultat samt Noten, Notizen und Notenhistorie nach 24 "
+                "Monaten (730 Tagen). Die Frist beginnt mit dem Prüfungsdatum "
+                "oder der letzten Abgabe, je nachdem, was später ist, sonst "
+                "mit dem Import; in den ersten 90 Tagen nach dem Import wird "
+                "nichts gelöscht. Der Auftraggeber kann beide Fristen "
+                "zwischen 90 Tagen und 5 Jahren festlegen; nach einer "
+                "Verkürzung ruht die Löschung 30 Tage. Für Institutionen, die "
+                "bei der Einführung dieser Fristen bereits bestanden, beginnt "
+                "die Löschung 60 Tage danach. Benutzerinnen und Benutzer der "
+                "Institution, die diese Fristen einstellen dürfen, bei "
+                "persönlichen Institutionen deren Inhaberin oder Inhaber, "
+                "werden bei der Einführung und danach höchstens einmal pro "
+                "Monat per E-Mail informiert, wenn in den nächsten 60 Tagen "
+                "Resultate ablaufen. Die E-Mail enthält den Namen der "
+                "Institution, Fristen, Anzahlen und Daten, aber keine Angaben "
+                "zu Lernenden oder einzelnen Prüfungen. Datenbank-Sicherungen (siehe "
+                "Abschnitt 3) können gelöschte Resultate bis zu ihrem Ablauf "
+                "weiterhin enthalten.",
+                "Noch keine automatische Aufbewahrungsfrist während der "
+                "Vertragslaufzeit besteht für Stammdaten der Lernenden "
+                "(Kennung, Anzeigename, Klassenzugehörigkeit) und für "
+                "Portfolio-Bewertungen. Sie bleiben bestehen, bis sie "
+                "von Hand oder nach Vertragsende gelöscht werden.",
+                "Studierende: Berechtigte Personen der Institution können "
+                "Kennung und Namen von Studierenden berichtigen und Einträge "
+                "löschen, zu denen weder Prüfungsresultate noch "
+                "Portfolio-Bewertungen vorhanden sind. Das Audit-Protokoll "
+                "hält den Vorgang ohne Kennung und Namen fest. "
+                "Datenbank-Sicherungen (siehe Abschnitt 3) können gelöschte "
+                "Einträge bis zu ihrem Ablauf weiterhin enthalten.",
             ),
         ),
         ComplianceSection(
@@ -470,9 +525,12 @@ def _build_subprocessors() -> tuple[Subprocessor, ...]:
             "Bewertungsvorschläge (inkl. Portfolio-Vorbewertung), "
             "KI-gestützte Bearbeitung von Fragen in der Review (Chat, "
             "Schnellaktionen und Fragencheck mit Hinweisen zu Konsistenz "
-            "und Plausibilität; übermittelt werden Fragetext, "
-            "Antwortoptionen, Musterlösung, Erklärung, Thema und die "
-            "Chat-Nachrichten der Sitzung), Hilfe- und Dokumenten-Chat sowie Prompt-Assistent "
+            "und Plausibilität; übermittelt werden Fragetyp, "
+            "Schwierigkeit, Fragetext, Antwortoptionen, Musterlösung und "
+            "Erklärung, bei der KI-Bearbeitung zusätzlich die Sprache der "
+            "Frage und die jeweilige Anweisung der Lehrperson (Schnellaktion "
+            "oder Freitext) für den gewählten Textblock, nicht aber der "
+            "bisherige Chatverlauf), Hilfe- und Dokumenten-Chat sowie Prompt-Assistent "
             "(Claude-Modelle)",
             location="USA; die Anthropic-API verarbeitet Anfragen "
             "standardmässig in Rechenzentren weltweit und bietet keine "
@@ -631,7 +689,10 @@ KI-Inferenz, Hosting, E-Mail-Versand).
 
 Fristen für die Löschung: Kontolöschung auf Antrag der betroffenen
 Person, automatisiert nach einer 30-tägigen Widerrufsfrist (siehe
-TOM-Anlage Abschnitt 5); vollständige Löschung/Rückgabe sämtlicher
+TOM-Anlage Abschnitt 5); Prüfungsantworten standardmässig nach 12
+Monaten, Noten nach 24 Monaten [eigene Fristen der Schule einsetzen];
+Stammdaten der Lernenden und Portfolio-Bewertungen ohne automatische
+Frist; vollständige Löschung/Rückgabe sämtlicher
 Daten nach Vertragsende.
 
 Technische und organisatorische Massnahmen: siehe TOM-Anlage der

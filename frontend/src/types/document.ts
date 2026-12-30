@@ -324,7 +324,8 @@ export type KnownProgressCode =
   | 'context_loaded'
   | 'question_generated'
   | 'task_started'
-  | 'task_retrying';
+  | 'task_retrying'
+  | 'task_queued';
 
 /** A known code, or one from a newer backend (falls back to `message`). */
 export type ProgressCode = KnownProgressCode | (string & {});

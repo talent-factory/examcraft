@@ -69,6 +69,19 @@ async function thrownBy(call: Promise<unknown>): Promise<AppError> {
   throw new Error('Der Aufruf hat gar nicht abgelehnt');
 }
 
+// EXAMCRAFT-390: without the field the backend never asks about wider versions.
+describe('promptsApi.toggleActive', () => {
+  it('sends what to do with wider versions', async () => {
+    const { promptsApi, apiClient } = load('full');
+    apiClient.patch.mockResolvedValue({ data: {} });
+    await promptsApi.toggleActive('7', true, 'ask');
+    expect(apiClient.patch).toHaveBeenCalledWith('/api/v1/prompts/7/active', {
+      is_active: true,
+      wider_versions: 'ask',
+    });
+  });
+});
+
 describe('promptsApi im Core-Modus', () => {
   it('lehnt jeden Aufruf mit prompts_not_available_in_core ab', async () => {
     const { promptsApi, apiClient } = load('core');

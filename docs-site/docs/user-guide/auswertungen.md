@@ -67,6 +67,26 @@ Nach dem Import erscheinen alle Einreichungen im Tab **Submissions**. Die Liste 
 
 Klicken Sie auf eine Zeile um den Detail-Drawer zu öffnen. Er zeigt alle Antworten mit Fragetext, Antworttyp (MC, Wahr/Falsch, Offen), abgegebene Antwort, Bewertungsstatus und erzielte Punkte. Bei offenen Fragen: KI-Vorschlag mit Konfidenz-Badge.
 
+## Aufbewahrung und Löschung
+
+ExamCraft bewahrt Resultate nicht unbegrenzt auf:
+
+| Daten | Standardfrist | Was geschieht |
+|---|---|---|
+| Antworten, Rohdaten des Imports, KI-Begründungen | 12 Monate (365 Tage) | Die Inhalte werden gelöscht, Punkte und Notizen bleiben. |
+| Noten, Notizen und Notenhistorie | 24 Monate (730 Tage) | Das ganze Resultat wird gelöscht. |
+
+Die Frist läuft ab Prüfungsdatum oder letzter Abgabe, je nachdem, was später ist. Fehlen beide, zählt das Importdatum. In den ersten 90 Tagen nach dem Import wird nichts gelöscht. Prüfungen, Fragen, Studierende und Klassen bleiben bestehen.
+
+!!! warning "Vor Ablauf exportieren"
+    Die Löschung ist endgültig, danach sind auch die Statistiken der Prüfung leer. Noten, die Ihre Institution von Gesetzes wegen länger aufbewahren muss, archivieren Sie selbst: über den [Notenexport](notenexport.md) oder den Rückexport nach [Moodle](moodle-integration.md).
+
+Sind die Antworten gelöscht, ist keine Neubewertung mehr möglich. Punkte können Sie weiterhin von Hand anpassen.
+
+**Frist ändern:** Administratorinnen und Administratoren stellen die Fristen unter **Admin-Panel → Aufbewahrung** ein, zwischen 90 Tagen und 5 Jahren. Die Seite zeigt, wie viele Resultate abgelaufen sind und welche Prüfungen in den nächsten 60 Tagen betroffen sind. Nach einer Verkürzung ruht die Löschung in Ihrer Institution 30 Tage lang. In dieser Zeit können Sie die Änderung zurücknehmen.
+
+**Vorwarnung per E-Mail:** Laufen in den nächsten 60 Tagen Resultate ab, informiert ExamCraft alle Personen, die die Fristen einstellen dürfen, höchstens einmal pro Monat per E-Mail. Nutzen Sie ExamCraft allein, ohne gemeinsame Institution, erhalten Sie die E-Mail selbst. Die E-Mail nennt Anzahlen und das früheste Löschdatum, aber keine Prüfungen und keine Studierenden.
+
 ## Nächste Schritte
 
 - [:octicons-arrow-right-24: Offene Fragen reviewen](review-grading.md)

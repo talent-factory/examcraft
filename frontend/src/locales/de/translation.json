@@ -67,7 +67,7 @@
       "tabStatistik": "Statistik",
       "tabExport": "Notenexport",
       "emptyHint": "Noch keine Resultate importiert. Lade jetzt einen Moodle-JSON-Export hoch.",
-      "colExternalId": "Identifikation",
+      "colExternalId": "Externe Kennung",
       "colDisplayName": "Name",
       "colAttempts": "Versuche",
       "colPoints": "Punkte",
@@ -138,7 +138,8 @@
         "confidenceRangeAria": "Konfidenzbereich",
         "selectGradeAria": "Bewertung auswählen",
         "notViewedYet": "Noch nicht angesehen"
-      }
+      },
+      "answerPurged": "Antwort nach Ablauf der Aufbewahrungsfrist gelöscht"
     },
     "deleteImportDialog": {
       "title": "Import löschen — {{examTitle}}",
@@ -189,7 +190,7 @@
       "rowError": "Zeile {{row}}: {{reason}}",
       "fileTooLarge": "Datei zu gross ({{actualMb}} MB). Maximum: {{maxMb}} MB.",
       "truncatedTag": "Vorschau gekürzt — vollständige Liste nach Import",
-      "colExternalId": "Identifikation",
+      "colExternalId": "Externe Kennung",
       "colDisplayName": "Name",
       "confirm": "Importieren",
       "submitting": "Import läuft…",
@@ -336,16 +337,37 @@
       "title": "Studierende",
       "subtitle": "Stammdaten und Cross-Exam-Verlauf einzelner Studierender.",
       "loadError": "Studierende konnten nicht geladen werden.",
-      "emptyHint": "Noch keine Studierenden vorhanden. Studierende entstehen automatisch, sobald du unter «Auswertungen» Prüfungsresultate importierst.",
+      "emptyHint": "Keine Studierenden gefunden. Du kannst sie hier von Hand erfassen; beim Import von Prüfungsresultaten unter «Auswertungen» entstehen sie automatisch.",
       "searchLabel": "Suche nach E-Mail / Name",
       "filterClass": "Klassenfilter",
       "filterAllClasses": "Alle Klassen",
-      "colExternalId": "Identifikation",
+      "colExternalId": "Externe Kennung",
       "colDisplayName": "Name",
       "colClasses": "Klassen",
       "colSubmissions": "Prüfungen",
       "colAvg": "Durchschnitt",
       "noClasses": "—",
+      "actionCreate": "Studierende/n erfassen",
+      "createDialog": {
+        "title": "Studierende/n erfassen",
+        "externalIdLabel": "Externe Kennung",
+        "externalIdHelper": "So eintragen, wie die Kennung beim Import der Prüfungsresultate geliefert wird: beim Datei-Import die E-Mail-Adresse, bei der direkten Moodle-Anbindung die Moodle-Nutzer-ID. Gross- und Kleinschreibung zählt. Weicht sie ab, entsteht beim Import ein zweiter Eintrag.",
+        "displayNameLabel": "Name (optional)",
+        "submit": "Erfassen"
+      },
+      "colActions": "Aktionen",
+      "actionEdit": "Bearbeiten",
+      "actionDelete": "Löschen",
+      "editDialog": {
+        "title": "Studierende/n bearbeiten",
+        "externalIdWarning": "Der Import von Prüfungsresultaten und die Noten-Rückgabe an Moodle finden die Person über diese Kennung. Stimmt sie nicht genau mit dem Wert aus Moodle überein, entsteht beim Import ein zweiter Eintrag, und die Rückgabe findet die Person nicht.",
+        "submit": "Speichern"
+      },
+      "deleteDialog": {
+        "title": "Studierende/n löschen?",
+        "text": "«{{name}}» wird endgültig gelöscht, samt Klassenzuordnungen. Das geht nur, wenn weder Prüfungsresultate noch Portfolio-Bewertungen vorhanden sind.",
+        "submit": "Löschen"
+      },
       "detail": {
         "loadError": "Studi-Detail konnte nicht geladen werden.",
         "submissionsTitle": "Submissions chronologisch",
@@ -475,7 +497,7 @@
       },
       "avatar": {
         "title": "Profilbild",
-        "text": "Optional können Sie ein Profilbild verwenden. Das Bild stammt entweder von Ihrem Anmeldedienst (derzeit Google; die Übernahme erfolgt beim Login) oder wird von Ihnen selbst hochgeladen. Bei der Übernahme lädt der ExamCraft-Server das Bild von der vom Anbieter gelieferten URL herunter; dabei wird dem Anbieter die IP-Adresse des Servers bekannt, nicht Ihre. Das Bild wird auf ein quadratisches PNG (256 × 256 Pixel) umgerechnet, wobei Metadaten wie EXIF- oder GPS-Angaben entfallen, und in Ihrem Benutzerkonto in ExamCraft AI gespeichert. Es ist für Sie selbst, für angemeldete Nutzerinnen und Nutzer Ihrer Institution sowie für die Plattform-Administration sichtbar. Ein selbst hochgeladenes Bild wird beim Login nicht durch das Bild des Anmeldedienstes ersetzt. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung: Darstellung Ihres Kontos) bzw. bei einem selbst hochgeladenen Bild Ihre Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO, die Sie durch das Hochladen erteilen und durch das Entfernen des Bildes in Ihrem Profil widerrufen können. Ein vom Anmeldedienst übernommenes Bild wird nach dem Entfernen beim nächsten Login erneut übernommen; dauerhaft verhindern lässt sich das nur durch das Entfernen des Bildes beim Anbieter. Bei einer Kontolöschung wird das Bild zusammen mit Ihrem Benutzerkonto gelöscht."
+        "text": "Optional können Sie ein Profilbild verwenden. Das Bild stammt entweder von Ihrem Anmeldedienst (derzeit Google; die Übernahme erfolgt beim Login) oder wird von Ihnen selbst hochgeladen. Bei der Übernahme lädt der ExamCraft-Server das Bild von der vom Anbieter gelieferten URL herunter; dabei wird dem Anbieter die IP-Adresse des Servers bekannt, nicht Ihre. Das Bild wird auf ein quadratisches PNG (256 × 256 Pixel) umgerechnet, wobei Metadaten wie EXIF- oder GPS-Angaben entfallen, und in Ihrem Benutzerkonto in ExamCraft AI gespeichert. Es ist für Sie selbst, für angemeldete Nutzerinnen und Nutzer Ihrer Institution sowie für die Plattform-Administration sichtbar. Ein selbst hochgeladenes Bild wird beim Login nicht durch das Bild des Anmeldedienstes ersetzt. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung: Darstellung Ihres Kontos) bzw. bei einem selbst hochgeladenen Bild Ihre Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO, die Sie durch das Hochladen erteilen und durch das Entfernen des Bildes in Ihrem Profil widerrufen können. Sie können das Bild jederzeit in Ihrem Profil entfernen; danach wird auch bei späteren Logins kein Bild Ihres Anmeldedienstes mehr übernommen. Bei einer Kontolöschung wird das Bild zusammen mit Ihrem Benutzerkonto gelöscht."
       },
       "hosting": {
         "title": "Hosting und Speicherort",
@@ -484,6 +506,14 @@
       "gitImport": {
         "title": "Git-Import",
         "text": "Lehrpersonen können ein öffentliches GitHub-Repository mit Kursunterlagen auswählen und dessen Dateien als Dokumente importieren. Das Repository stellt die Lehrperson zur Verfügung; ExamCraft AI greift ausschliesslich lesend darauf zu. Beim Abruf werden GitHub die IP-Adresse unseres Servers und der Repository-Pfad bekannt (dieser kann einen GitHub-Benutzernamen enthalten); es werden keine Zugangsdaten und keine weiteren Nutzerdaten übermittelt. GitHub ist dabei nicht unser Auftragsverarbeiter, sondern die Quelle der Unterlagen. Wir speichern als Herkunftsangabe Repository-URL, Branch, Commit und Dateipfad am importierten Dokument sowie den Importauftrag mit Ihrer Benutzerkennung. Die Herkunftsangabe wird mit dem Dokument, spätestens mit Ihrem Benutzerkonto gelöscht. Beendete Importaufträge werden 90 Tage nach Abschluss automatisch gelöscht; laufende Aufträge bleiben bis zum Abschluss bestehen. Ausgenommen ist das Audit-Protokoll: Es hält den Importvorgang (Repository-URL, Commit, Auftragsnummer, nicht den Dateipfad) fest, wird bei der Kontolöschung nur von Ihrer Benutzerkennung getrennt und nicht mit dem Konto gelöscht. Eine allgemeine Aufbewahrungsfrist für das Audit-Protokoll ist noch nicht festgelegt. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung). Für Inhalte Dritter in importierten Dateien gelten dieselben Regeln wie beim Hochladen."
+      },
+      "accessLogs": {
+        "title": "Zugriffsprotokolle",
+        "text": "Wenn Sie Dokumente öffnen, Fragen generieren, den Dokumenten-Chat oder die Dokumentsuche nutzen oder Prüfungen, Noten, Chats oder Prompts exportieren, protokollieren wir Zeitpunkt, Benutzerkennung, Institution, Funktion, Dokument-IDs, Trefferzahl, IP-Adresse und User-Agent, nicht aber Suchtext, Titel oder Dateinamen. Zweck ist die Aufklärung unberechtigter Zugriffe (Art. 6 Abs. 1 lit. f DSGVO). Die Einträge werden nach 12 Monaten gelöscht; Einträge zu Notenexporten und zum Export Ihrer eigenen Daten gehören zum allgemeinen Audit-Protokoll, für das noch keine Frist festgelegt ist. Dasselbe gilt für einen zusätzlichen Eintrag bei jeder Fragengenerierung, der auch das eingegebene Thema enthält."
+      },
+      "studentResults": {
+        "title": "Prüfungsresultate von Studierenden",
+        "text": "Antworten von Studierenden, Rohdaten des Imports und KI-Begründungen werden standardmässig nach 12 Monaten gelöscht, das ganze Resultat samt Noten und Notenhistorie nach 24 Monaten. Die Frist beginnt mit dem Prüfungsdatum oder der letzten Abgabe, je nachdem, was später ist, sonst mit dem Import; in den ersten 90 Tagen nach dem Import wird nichts gelöscht. Ihre Bildungsinstitution kann die Fristen zwischen 90 Tagen und 5 Jahren festlegen und ist für die Archivierung der Noten verantwortlich. Für Institutionen, die bei der Einführung dieser Fristen bereits bestanden, beginnt die Löschung 60 Tage danach. Stammdaten von Studierenden (Kennung, Name, Klasse) und Portfolio-Bewertungen haben noch keine automatische Frist. Datenbank-Sicherungen können gelöschte Daten bis zu ihrem Ablauf enthalten."
       },
       "subprocessors": {
         "title": "Auftragsverarbeiter und Subprozessoren",
@@ -538,7 +568,7 @@
         "items": [
           {
             "name": "GitHub",
-            "description": "Bei der optionalen Portfolio-Bewertung können Lehrpersonen ein GitHub-Repository mit einer Portfolio-Bewertung verknüpfen, um den Code-Anteil einer studentischen Arbeit direkt abzurufen, statt ihn als ZIP-Datei hochzuladen. Das Repository gehört der/dem Studierenden; die Lehrperson benötigt dafür einen eigenen, persönlichen GitHub-Zugriffstoken, den sie selbst bei GitHub erzeugt und in ihrem ExamCraft-Benutzerkonto hinterlegt (dort verschlüsselt gespeichert). Beim Verknüpfen ruft ExamCraft AI lesend Repository-Metadaten und den Repository-Inhalt über die GitHub-API ab. Anbieter: GitHub, Inc. (Microsoft Corporation), USA. Da wir diesen Dienst nicht selbst auswählen oder beauftragen, besteht kein Auftragsverarbeitungsvertrag mit GitHub; die Datenübermittlung in die USA erfolgt auf Veranlassung der Lehrperson im Rahmen der von GitHub selbst angebotenen Datenschutz- und Transfermechanismen. Enthält der Repository-Inhalt personenbezogene Daten (z. B. in Commit-Nachrichten oder Dateinamen), werden diese nicht herausgefiltert. Der Zugriffstoken kann jederzeit direkt im eigenen GitHub-Konto widerrufen werden, wodurch der Zugriff für ExamCraft sofort erlischt."
+            "description": "Bei der optionalen Portfolio-Bewertung können Lehrpersonen ein GitHub-Repository mit einer Portfolio-Bewertung verknüpfen, um den Code-Anteil einer studentischen Arbeit direkt abzurufen, statt ihn als ZIP-Datei hochzuladen. Das Repository gehört der/dem Studierenden; die Lehrperson benötigt dafür einen eigenen, persönlichen GitHub-Zugriffstoken, den sie selbst bei GitHub erzeugt und in ihrem ExamCraft-Benutzerkonto hinterlegt (dort verschlüsselt gespeichert). Beim Verknüpfen ruft ExamCraft AI lesend Repository-Metadaten und den Repository-Inhalt über die GitHub-API ab. Anbieter: GitHub, Inc. (Microsoft Corporation), USA. Da wir diesen Dienst nicht selbst auswählen oder beauftragen, besteht kein Auftragsverarbeitungsvertrag mit GitHub; die Datenübermittlung in die USA erfolgt auf Veranlassung der Lehrperson im Rahmen der von GitHub selbst angebotenen Datenschutz- und Transfermechanismen. Enthält der Repository-Inhalt personenbezogene Daten (z. B. in Commit-Nachrichten oder Dateinamen), werden diese nicht herausgefiltert. Der Zugriffstoken kann jederzeit direkt im eigenen GitHub-Konto widerrufen werden, wodurch der Zugriff für ExamCraft sofort erlischt. Den in ExamCraft gespeicherten Token können Sie im Profil jederzeit löschen; mit der Löschung des Benutzerkontos wird er ebenfalls gelöscht. Datenbank-Sicherungen können ihn bis zu ihrem Ablauf weiterhin verschlüsselt enthalten."
           }
         ]
       },
@@ -561,11 +591,15 @@
           },
           {
             "label": "KI-Bearbeitung und Fragencheck",
-            "description": "In der Fragen-Review: Fragetext, Antwortoptionen, Musterlösung, Erklärung und Thema der Frage sowie die Chat-Nachrichten der Sitzung. Nicht übermittelt werden Quellenauszüge, Generierungs-Metadaten und Angaben zu Autorin oder Prüfer. Der Chatverlauf und die Hinweise des Fragenchecks werden von ExamCraft nicht auf dem Server gespeichert, sondern nur im Browser gehalten; bei Anthropic gelten dessen Aufbewahrungsregeln. Die Ergebnisse sind Vorschläge und Hinweise; sie warnen nur, sperren nie und ersetzen die Genehmigung durch eine Lehrkraft nicht. Bitte geben Sie keine Personendaten ein."
+            "description": "In der Fragen-Review: Fragetyp, Schwierigkeit, Fragetext, Antwortoptionen, Musterlösung und Erklärung der Frage; bei der KI-Bearbeitung zusätzlich die Sprache der Frage und die jeweilige Anweisung der Lehrperson (Schnellaktion oder Freitext) für den gewählten Textblock, nicht aber der bisherige Chatverlauf. Nicht übermittelt werden Quellenauszüge, Generierungs-Metadaten und Angaben zu Autorin oder Prüfer. Der Chatverlauf und die Hinweise des Fragenchecks werden von ExamCraft nicht auf dem Server gespeichert, sondern nur im Browser gehalten; bei Anthropic gelten dessen Aufbewahrungsregeln. Die Ergebnisse sind Vorschläge und Hinweise; sie warnen nur, sperren nie und ersetzen die Genehmigung durch eine Lehrkraft nicht. Bitte geben Sie keine Personendaten ein."
           },
           {
             "label": "Dokumentenindexierung",
             "description": "Beim Hochladen eines Dokuments wird dessen Inhalt in Textabschnitte zerlegt und zur Volltextsuche (RAG) an ein Embedding-Modell gesendet — unabhängig davon, ob später eine Frage dazu generiert wird."
+          },
+          {
+            "label": "Prompt-Suche (Premium)",
+            "description": "Name, Beschreibung, Kategorie, Anwendungsfall, Tags und Inhalt aktiver Prompts werden an ein Embedding-Modell gesendet, auch bei privaten Prompts. Das geschieht beim Speichern, beim Aktivieren und beim Abgleich des Suchindex. Bei einer Suche wird Ihre Suchanfrage gesendet. Im Suchindex liegen nur der berechnete Vektor und technische Metadaten, kein Text. Der Eintrag wird entfernt, wenn der Prompt deaktiviert oder gelöscht wird, bei privaten Prompts auch bei der Löschung des Benutzerkontos. Bitte geben Sie keine Personendaten ein."
           }
         ],
         "premiumNote": "Bei Institutionen mit Premium-Funktionen kommen ausserdem der dokumentengestützte Chat-Assistent und der Prompt-Assistent hinzu, die nach demselben Prinzip Inhalte an das LLM-Gateway übermitteln.",
@@ -762,6 +796,7 @@
       "tabInstitutions": "Institutionen",
       "tabRoles": "Rollen & Berechtigungen",
       "tabAudit": "Audit Logs",
+      "tabResultRetention": "Aufbewahrung",
       "tabSubscription": "Abonnement",
       "tabGradingSchemes": "Bewertungsschemata",
       "tabOrgUnits": "Organisationseinheiten",
@@ -884,6 +919,30 @@
           "failure": "Fehlgeschlagen",
           "error": "Fehler"
         }
+      },
+      "resultRetention": {
+        "title": "Aufbewahrung von Antworten und Noten",
+        "intro": "Nach Ablauf der Frist löscht ExamCraft die Antworten und später die ganzen Resultate der Studierenden endgültig. Die Frist läuft ab Prüfungsdatum oder letzter Abgabe, je nachdem, was später ist. In den ersten {{days}} Tagen nach dem Import wird nichts gelöscht. Prüfungen und Fragen bleiben bestehen.",
+        "startsOn": "Die Löschung beginnt am {{date}}. Bis dahin wird nichts gelöscht.",
+        "due": "Derzeit abgelaufen: Antworten von {{answers}} Resultaten, ganze Resultate: {{results}}.",
+        "exportHint": "Exportiere Noten, die du länger aufbewahren musst, vor Ablauf der Frist.",
+        "upcomingTitle": "Löschung in den nächsten {{days}} Tagen",
+        "upcomingNone": "In den nächsten {{days}} Tagen wird nichts gelöscht.",
+        "upcomingSummary": "Nur Antworten: {{answers}} Resultate, ganze Resultate: {{results}}. Bereits abgelaufene sind mitgezählt.",
+        "upcomingExam": "Prüfung",
+        "upcomingFrom": "Löschung ab",
+        "upcomingAnswers": "Nur Antworten",
+        "upcomingResults": "Ganze Resultate",
+        "upcomingHidden": "Weitere betroffene Prüfungen, die du nicht einsehen darfst: {{exams}}.",
+        "answersLabel": "Antworten der Studierenden (Tage)",
+        "gradesLabel": "Noten und Notenhistorie (Tage)",
+        "rangeHint": "{{min}} bis {{max}} Tage, Standard {{default}}",
+        "save": "Speichern",
+        "saved": "Die Aufbewahrungsfristen sind gespeichert.",
+        "confirmTitle": "Frist verkürzen?",
+        "confirmText": "Mit der neuen Frist sind Antworten von {{answers}} Resultaten und {{results}} ganze Resultate abgelaufen. Sie werden frühestens in {{days}} Tagen endgültig gelöscht. Bis dahin kannst du die Frist wieder verlängern.",
+        "confirm": "Frist verkürzen",
+        "cancel": "Abbrechen"
       }
     },
     "promptLibrary": {
@@ -1047,6 +1106,30 @@
           "typeTagHelper": "Optional, z. B. [T] oder [P]",
           "visibility": "Sichtbarkeit"
         },
+        "export": "Exportieren",
+        "exportNotImportable": "Die Datei zu «{{name}}» wurde heruntergeladen, lässt sich so aber nicht wieder importieren.",
+        "import": {
+          "button": "Importieren",
+          "errorInvalid": "Import nicht möglich ({{location}}): «{{field}}» hat einen ungültigen Wert.",
+          "errorInvalidJson": "Import nicht möglich: Die Datei enthält kein gültiges JSON.",
+          "errorMaxPoints": "Import nicht möglich ({{location}}): «{{field}}» muss eine ganze Zahl von 1 bis {{max}} sein.",
+          "errorMissing": "Import nicht möglich ({{location}}): «{{field}}» fehlt oder ist leer.",
+          "errorNewerVersion": "Import nicht möglich: Die Datei hat die neuere Formatversion {{version}}. Sie stammt aus einer neueren Version von ExamCraft.",
+          "errorTooLarge": "Import nicht möglich: Die Datei ist grösser als {{max}} MB.",
+          "errorTooMany": "Import nicht möglich: Erlaubt sind höchstens {{phases}} Phasen, insgesamt {{criteria}} Kriterien und {{scores}} Rubrik-Stufen.",
+          "errorUnreadable": "Die Datei konnte nicht gelesen werden. Bitte erneut auswählen.",
+          "errorWrongFormat": "Import nicht möglich: Die Datei ist kein exportiertes Portfolio-Template.",
+          "nameTaken": "Ein Template mit dem Namen «{{name}}» gibt es bereits. Beim Speichern entsteht ein weiteres, das bestehende bleibt unverändert.",
+          "noticeBlankItems": "{{location}}: leere Einträge in {{values}}",
+          "noticeChecklist": "{{location}}: Punkte der Checkliste mit Zeilenumbruch: {{values}}",
+          "noticeEncoding": "Die Datei enthält Zeichen, die sich nicht lesen liessen (�). Bitte die Texte prüfen oder die Datei als UTF-8 speichern und erneut importieren.",
+          "noticeFolderPatterns": "{{location}}: Ordner mit Komma oder Zeilenumbruch: {{values}}",
+          "noticeSurplusRubric": "{{location}}: Rubrik-Stufen über den maximalen Punkten: {{values}}",
+          "noticeUnknownFields": "{{location}}: unbekannte Felder: {{values}}",
+          "noticesIntro": "Einige Werte kann dieses Formular nicht genau darstellen. Sie bleiben nur erhalten, wenn Phasen und Kriterien vor dem Speichern unverändert bleiben; sonst werden sie aufgeteilt.",
+          "omittedIntro": "Diese Angaben aus der Datei wurden nicht übernommen:",
+          "wholeFile": "Template"
+        },
         "inactive": "Inaktiv",
         "own": "Eigenes",
         "validation": {
@@ -1095,6 +1178,7 @@
         "fully_reviewed": "Überprüft"
       },
       "job": {
+        "tokenProfileLink": "Zum Profil",
         "title": "Hintergrund-Auftrag",
         "status": {
           "queued": "In Warteschlange",
@@ -1151,6 +1235,7 @@
         "portfolio_grading_no_phases": "Das Template wurde nicht gefunden oder enthält keine Phasen. Eine Bewertung ist nicht möglich.",
         "portfolio_grading_output_truncated": "Die Antwort der KI war zu lang und wurde abgeschnitten. Die Phase wurde nicht erneut versucht; bitte wende dich an den Betrieb.",
         "portfolio_grading_phase_failed": "Die Bewertung einer Phase ist auch nach einem erneuten Versuch fehlgeschlagen. Du kannst die Bewertung fortsetzen.",
+        "portfolio_grading_phase_only_other_documents": "Dieser Phase ist keine Datei zugeordnet; sie wurde mit Dateien anderer Phasen bewertet.",
         "portfolio_grading_phase_without_documents": "Dieser Phase ist keine Datei zugeordnet; sie wurde ohne Unterlagen bewertet.",
         "portfolio_grading_queue_unavailable": "Die Bewertung konnte nicht gestartet werden, weil der Hintergrund-Dienst nicht erreichbar war.",
         "portfolio_grading_time_budget_exceeded": "Das Zeitbudget der Bewertung war erschöpft, bevor alle Phasen bewertet waren. Du kannst die Bewertung fortsetzen.",
@@ -1192,7 +1277,12 @@
         "strengths": "Stärken",
         "improvements": "Verbesserungsmöglichkeiten",
         "phaseFailed": "Die Bewertung dieser Phase ist fehlgeschlagen. Setze die Bewertung fort, um sie erneut zu versuchen.",
-        "phaseRunning": "Diese Phase wird gerade bewertet …"
+        "phaseRunning": "Diese Phase wird gerade bewertet …",
+        "usedDocuments": "Verwendete Dokumente",
+        "usedDocumentWhole": "(ganz)",
+        "usedDocumentExcerpt": "(Auszug)",
+        "usedDocumentsNone": "Kein Dokument mit lesbarem Text",
+        "usedDocumentsNotRecorded": "Nicht erfasst: Diese Phase wurde vor Einführung dieser Angabe bewertet."
       },
       "phaseStatus": {
         "pending": "Ausstehend",
@@ -1249,7 +1339,7 @@
         "template": "Template",
         "noTemplates": "Es gibt noch kein aktives Template. Lege zuerst eines unter «Templates» an.",
         "student": "Studierende/r",
-        "studentHelp": "Nach Name oder externer ID suchen",
+        "studentHelp": "Nach Name oder externer Kennung suchen",
         "noStudents": "Keine Studierenden gefunden",
         "gradingScheme": "Notenschema (optional)",
         "gradingSchemeNone": "Kein Notenschema",
@@ -1267,10 +1357,11 @@
         "repository": "Repository:",
         "repositoryAlwaysFetched": "Das Repository wird bei jedem Import geladen, auch zusammen mit einem ZIP-Archiv.",
         "tokenMissing": "Für den Import aus GitHub ist ein persönlicher GitHub-Token nötig. Hinterlege ihn hier, bevor du den Import startest.",
-        "tokenReplace": "Der gespeicherte GitHub-Token hat nicht funktioniert. Hinterlege einen neuen Token und starte den Import erneut.",
+        "tokenReplace": "Der letzte Import ist am GitHub-Token gescheitert. Hinterlege einen neuen Token, falls du ihn seither nicht ersetzt hast, und starte den Import erneut.",
         "tokenLabel": "GitHub-Token",
         "tokenSave": "Token speichern",
         "tokenDelete": "Token löschen",
+        "tokenProfileLink": "GitHub-Token im Profil verwalten",
         "transfer": {"button": "An Stellvertretung übertragen", "title": "Portfolio-Bewertung übertragen", "body": "Die gewählte Lehrperson erhält alle Rechte an dieser Bewertung, du verlierst sie. Das kannst du nicht selbst rückgängig machen.", "label": "Lehrperson", "none": "Keine Lehrperson mit Bewertungsrecht verfügbar.", "confirm": "Übertragen", "cancel": "Abbrechen"},
         "tokenHelp": "Ein Token mit Lesezugriff auf das Repository genügt. Er wird verschlüsselt gespeichert und nie wieder angezeigt.",
         "zipTitle": "ZIP-Archiv",
@@ -1686,6 +1777,16 @@
       "successCreated": "Prompt erfolgreich erstellt",
       "failedLoad": "Fehler beim Laden des Prompts",
       "failedSave": "Fehler beim Speichern"
+    },
+    "promptActivation": {
+      "running": "Version wird aktiviert",
+      "title": "Übrige Versionen auch einschränken?",
+      "text": "Andere Versionen dieses Prompts können mehr Personen lesen als die Version, die du aktivierst. Sollen sie höchstens für dieselben Personen lesbar sein? Das betrifft nur Versionen, die du bearbeiten darfst.",
+      "btnCancel": "Abbrechen",
+      "btnKeep": "Nur aktivieren",
+      "btnRestrict": "Aktivieren und einschränken",
+      "stillWider": "Diese Versionen können weiterhin mehr Personen lesen. Ihre Sichtbarkeit wurde nicht geändert: {{versions}}",
+      "btnClose": "Schliessen"
     },
     "promptVersionHistory": {
       "btnBack": "Zurück",
@@ -2378,6 +2479,7 @@
       "contextLimitedBody": "Es konnten nur {{generated}} von {{requested}} angeforderten Fragen erstellt werden, weil die ausgewählten Dokumente zu wenig durchsuchbaren Inhalt enthalten.",
       "contextLimitedAction": "Wähle für mehr Fragen zusätzliche oder umfangreichere Dokumente aus.",
       "progress": {
+        "queued": "Wartet auf den Start. Andere Aufträge sind noch in Arbeit...",
         "generationStarted": "Fragengenerierung wird gestartet...",
         "contextLoaded": "Kontext geladen...",
         "questionGenerated": "Frage {{current}} von {{total}} erstellt..."
@@ -2415,6 +2517,8 @@
     "errorBoundary": {
       "title": "Ein Fehler ist aufgetreten",
       "message": "Entschuldigung, es ist ein unerwarteter Fehler aufgetreten. Wir wurden automatisch benachrichtigt und werden das Problem beheben.",
+      "reloadHint": "Meist hilft es, die Seite neu zu laden. Nicht gespeicherte Eingaben gehen dabei verloren.",
+      "reload": "Seite neu laden",
       "retry": "Erneut versuchen",
       "home": "Zur Startseite",
       "support": "Wenn das Problem weiterhin besteht, kontaktiere bitte den Support."
@@ -2917,6 +3021,20 @@
       "avatarUpload": "Bild hochladen",
       "avatarRemove": "Bild entfernen",
       "avatarHint": "Erlaubt sind Bilder bis 2 MB. Ein hochgeladenes Bild ersetzt das Bild deines Anmeldedienstes."
+    },
+    "githubToken": {
+      "title": "GitHub-Token",
+      "description": "Für Portfolio-Bewertungen mit GitHub-Repository lädt ExamCraft das Repository mit deinem persönlichen GitHub-Token.",
+      "configured": "Hinterlegt",
+      "notConfigured": "Nicht hinterlegt",
+      "saved": "Der Token ist gespeichert.",
+      "addHint": "Hinterlege einen Token, um Portfolios aus GitHub zu importieren.",
+      "replaceHint": "Ein neuer Token ersetzt den gespeicherten.",
+      "unknownHint": "Ein neuer Token ersetzt einen allfällig gespeicherten.",
+      "loading": "Status wird geladen",
+      "deleteTitle": "GitHub-Token löschen?",
+      "deleteBody": "Importe aus GitHub schlagen danach fehl, bis du einen neuen Token hinterlegst. Bei GitHub bleibt der Token gültig; widerrufe ihn dort, wenn du ihn nicht mehr brauchst.",
+      "cancel": "Abbrechen"
     },
     "profileEdit": {
       "header": "Profil bearbeiten",
@@ -3566,6 +3684,7 @@
     "exams_question_remove_failed": "Frage konnte nicht entfernt werden.",
     "exams_questions_not_approved": "Nicht alle Fragen sind genehmigt",
     "exams_questions_reorder_failed": "Reihenfolge konnte nicht gespeichert werden.",
+    "exams_regrade_answers_purged": "Eine Neubewertung ist nicht mehr möglich: Die Antworten wurden nach Ablauf der Aufbewahrungsfrist gelöscht.",
     "exams_tag_ids_invalid": "tag_ids enthält keine gültigen ganzzahligen Werte.",
     "exams_unfinalize_failed": "Zurücksetzen fehlgeschlagen. Bitte versuche es erneut.",
     "exams_unfinalize_has_submissions": "Die Prüfung kann nicht auf Entwurf zurückgesetzt werden, weil bereits Abgaben vorliegen",
@@ -3700,7 +3819,10 @@
     "portfolio_assessment_not_found": "Portfolio-Bewertung nicht gefunden.",
     "portfolio_assessment_phase_result_not_found": "Das Phasenergebnis wurde in dieser Portfolio-Bewertung nicht gefunden.",
     "portfolio_assessment_phase_result_not_reviewable": "Diese Phase ist noch nicht abgeschlossen und kann daher noch nicht geprüft werden.",
-    "portfolio_assessment_phase_result_override_invalid": "Ungültige Kriterien-Überschreibung.",
+    "portfolio_assessment_phase_result_override_criterion_duplicate": "Das Kriterium «{{criterion}}» ist in der Anpassung mehrfach enthalten.",
+    "portfolio_assessment_phase_result_override_criterion_not_graded": "Für das Kriterium «{{criterion}}» gibt es in dieser Phase keine gespeicherte Bewertung.",
+    "portfolio_assessment_phase_result_override_criterion_unknown": "Ein angepasstes Kriterium gehört nicht zu dieser Phase. Bitte die Seite neu laden.",
+    "portfolio_assessment_phase_result_override_score_out_of_range": "Die Punkte für «{{criterion}}» müssen zwischen 0 und {{max}} liegen.",
     "portfolio_assessment_repository_missing": "Für diese Portfolio-Bewertung ist kein GitHub-Repository hinterlegt. Lade stattdessen ein ZIP-Archiv hoch.",
     "portfolio_assessment_review_failed": "Die Überprüfung konnte nicht gespeichert werden.",
     "portfolio_assessment_student_not_found": "Die lernende Person wurde in deiner Institution nicht gefunden.",
@@ -3728,6 +3850,7 @@
     "portfolio_template_visibility_system_forbidden": "Nur Superuser dürfen system-weite Templates anlegen.",
     "portfolio_template_visibility_team_forbidden": "Du bist kein Mitglied dieser Organisationseinheit.",
     "prompts_access_denied": "Kein Zugriff auf diesen Prompt.",
+    "prompts_active_version_not_editable": "Eine andere Version dieses Prompts ist aktiv, und du darfst sie nicht bearbeiten. Es wurde nichts geändert.",
     "prompts_bulk_too_many_files": "Zu viele Dateien: {{count}}. Erlaubt sind höchstens {{max}}.",
     "prompts_bulk_upload_failed": "Prompts konnten nicht hochgeladen werden",
     "prompts_create_failed": "Prompt konnte nicht erstellt werden",
@@ -3739,7 +3862,6 @@
     "prompts_list_failed": "Prompts konnten nicht geladen werden",
     "prompts_load_failed": "Prompt konnte nicht geladen werden",
     "prompts_name_exists": "Ein Prompt mit dem Namen '{{name}}' existiert in dieser Institution bereits.",
-    "prompts_name_not_found": "Prompt '{{name}}' nicht gefunden.",
     "prompts_not_available_in_core": "Die Prompt-Verwaltung ist nur im Premium-Paket verfügbar",
     "prompts_not_found": "Prompt nicht gefunden.",
     "prompts_render_failed": "Vorschau konnte nicht erzeugt werden",
@@ -3782,11 +3904,12 @@
     "prompts_use_case_invalid": "Bitte wähle einen Fragetyp (Use Case) aus.",
     "prompts_validation_failed": "Bitte prüfe deine Eingaben: {{issues}}",
     "prompts_variables_load_failed": "Template-Variablen konnten nicht geladen werden",
-    "prompts_version_conflict": "Versionskonflikt: Ein anderes Update ist bereits in Bearbeitung.",
+    "prompts_version_conflict": "Der Prompt wurde inzwischen geändert. Es wurde nichts gespeichert. Öffne ihn neu und versuche es nochmals.",
     "prompts_version_create_failed": "Neue Version konnte nicht erstellt werden",
     "prompts_version_name_too_long": "Der Prompt-Name ist zu lang für die Versionierung ({{length}} Zeichen, höchstens {{max}}).",
     "prompts_versions_load_failed": "Versionsverlauf konnte nicht geladen werden",
     "prompts_versions_not_found": "Keine Versionen für Prompt '{{name}}' gefunden.",
+    "prompts_wider_versions_exist": "Andere Versionen dieses Prompts können mehr Personen lesen als diese. Es wurde nichts geändert.",
     "questions_document_ids_invalid": "Ungültige document_ids: keine gültigen ganzzahligen Werte.",
     "questions_has_approved_version_invalid": "Ungültiger Wert für has_approved_version. Erlaubt: true, false.",
     "questions_has_open_version_invalid": "Ungültiger Wert für has_open_version. Erlaubt: true, false.",
@@ -3803,6 +3926,7 @@
     "rag_health_check_failed": "Der RAG-Dienst ist derzeit nicht verfügbar.",
     "rag_no_institution": "Benutzer ist keiner Institution zugeordnet",
     "rag_not_available_in_core": "Diese Funktion ist in der Core-Version nicht verfügbar.",
+    "rag_prompt_unavailable": "Die gewählte Prompt-Vorlage ist nicht verfügbar. Bitte starte eine neue Generierung mit einer anderen Vorlage.",
     "rag_question_types_failed": "Die Fragetypen konnten nicht geladen werden.",
     "rag_retry_already_succeeded": "Diese Generierung war bereits erfolgreich. Die Fragen liegen in der Review-Queue.",
     "rag_retry_documents_unavailable": "Wiederholung nicht möglich: Die Dokumente dieses Auftrags fehlen oder sind nicht mehr verfügbar. Bitte die Generierung mit einer neuen Dokumentauswahl starten.",
@@ -3841,6 +3965,10 @@
     "rbac_tier_quotas_load_failed": "Kontingente des Abonnementtarifs konnten nicht geladen werden",
     "rbac_tiers_load_failed": "Abonnementtarife konnten nicht geladen werden",
     "restore_failed": "Wiederherstellen fehlgeschlagen",
+    "result_retention_confirmation_required": "Eine kürzere Frist löscht zusätzliche Daten. Bitte bestätige die Änderung.",
+    "result_retention_grade_shorter": "Die Frist für Noten darf nicht kürzer sein als die Frist für Antworten.",
+    "result_retention_load_failed": "Die Aufbewahrungsfristen konnten nicht geladen werden.",
+    "result_retention_save_failed": "Die Aufbewahrungsfrist konnte nicht gespeichert werden. Bitte versuche es später erneut.",
     "review_add_comment_failed": "Kommentar konnte nicht hinzugefügt werden",
     "review_approve_failed": "Frage konnte nicht genehmigt werden",
     "review_bulk_item_failed": "Die Aktion konnte für diese Frage nicht ausgeführt werden",
@@ -3878,9 +4006,17 @@
     "student_classes_remove_member_failed": "Studi konnte nicht aus der Klasse entfernt werden.",
     "student_classes_rename_failed": "Klasse konnte nicht umbenannt werden.",
     "student_classes_student_not_found": "Studi nicht gefunden",
+    "students_busy": "Diese Person oder Kennung wird gerade durch einen anderen Vorgang verwendet, zum Beispiel einen laufenden Import. Bitte versuche es später erneut.",
+    "students_create_failed": "Studierende/r konnte nicht erfasst werden.",
+    "students_delete_blocked": "Löschen nicht möglich, weil noch Daten an dieser Person hängen. Prüfungsresultate: {{results}}, Portfolio-Bewertungen: {{assessments}}.",
+    "students_delete_blocked_other": "Löschen nicht möglich, weil noch andere Daten an dieser Person hängen.",
+    "students_delete_failed": "Studierende/r konnte nicht gelöscht werden.",
+    "students_external_id_busy": "Diese Kennung wird gerade durch einen anderen Vorgang erfasst, zum Beispiel einen laufenden Import. Bitte versuche es später erneut.",
+    "students_external_id_exists": "Diese Kennung ist in deiner Institution bereits erfasst.",
     "students_history_load_failed": "Studi-Detail konnte nicht geladen werden.",
     "students_list_failed": "Studierende konnten nicht geladen werden.",
     "students_not_found": "Studi nicht gefunden",
+    "students_update_failed": "Die Änderungen konnten nicht gespeichert werden.",
     "submissions_delete_audit_unavailable": "Die Ergebnisse wurden nicht gelöscht, weil das Audit-Log gerade nicht verfügbar ist. Bitte versuche es später erneut.",
     "submissions_detail_load_failed": "Submission-Detail konnte nicht geladen werden.",
     "submissions_grade_export_blocked_draft": "Notenexport gesperrt: Die Prüfung ist noch im Entwurf-Status. Bitte zuerst finalisieren.",
@@ -3918,6 +4054,7 @@
     "submissions_import_quiz_not_found": "Das Moodle-Quiz {{quiz_id}} wurde nicht gefunden. Bitte prüfe die Quiz-ID und ob der hinterlegte Zugang dieses Quiz sehen darf.",
     "submissions_import_row_persist_failed": "Dieser Versuch konnte nicht gespeichert werden und wurde übersprungen.",
     "submissions_import_row_student_missing": "Zu diesem Versuch konnte die Person nicht angelegt oder gefunden werden. Er wurde übersprungen.",
+    "submissions_import_row_unreadable": "Diese Zeile konnte nicht gelesen werden und wurde übersprungen.",
     "submissions_import_summary_load_failed": "Zusammenfassung konnte nicht geladen werden.",
     "submissions_import_timeout": "Der Import hat das Zeitlimit überschritten und wurde abgebrochen. Bitte importiere die Ergebnisse in mehreren Teilen.",
     "submissions_list_failed": "Submissions konnten nicht geladen werden.",
@@ -3950,6 +4087,7 @@
     "wizard_generate_failed": "Vorlage konnte nicht generiert werden",
     "wizard_no_institution": "Zum Speichern musst du einer Institution zugeordnet sein.",
     "wizard_reference_prompt_invalid": "Der Referenz-Prompt ist ungültig.",
+    "wizard_reference_prompt_unavailable": "Die gewählte Vorlage ist für dich nicht verfügbar. Bitte starte eine neue Sitzung mit einer anderen Vorlage.",
     "wizard_save_template_failed": "Vorlage konnte nicht gespeichert werden",
     "wizard_send_message_failed": "Nachricht konnte nicht gesendet werden",
     "wizard_session_load_failed": "Sitzung konnte nicht geladen werden",
@@ -4007,6 +4145,8 @@
     },
     "feedback": {
       "helpful": "War das hilfreich?",
+      "rateDown": "Nein, nicht hilfreich",
+      "rateUp": "Ja, hilfreich",
       "thanks": "Danke für dein Feedback!"
     },
     "tour": {
@@ -4060,7 +4200,7 @@
               },
               "2": {
                 "title": "Studierende",
-                "description": "Die Einzelansicht pro Studierende: alle Prüfungsresultate, Stärken und Lücken auf einen Blick. Studierende werden automatisch angelegt, sobald du Prüfungsresultate importierst — du musst sie nicht von Hand erfassen."
+                "description": "Die Einzelansicht pro Studierende: alle Prüfungsresultate, Stärken und Lücken auf einen Blick. Studierende werden beim Import von Prüfungsresultaten automatisch angelegt; du kannst sie hier auch von Hand erfassen."
               }
             }
           },
@@ -4154,7 +4294,7 @@
               },
               "2": {
                 "title": "Studierende",
-                "description": "Die Einzelansicht pro Studierende: alle Prüfungsresultate, Stärken und Lücken auf einen Blick. Studierende werden automatisch angelegt, sobald du Prüfungsresultate importierst — du musst sie nicht von Hand erfassen."
+                "description": "Die Einzelansicht pro Studierende: alle Prüfungsresultate, Stärken und Lücken auf einen Blick. Studierende werden beim Import von Prüfungsresultaten automatisch angelegt; du kannst sie hier auch von Hand erfassen."
               }
             }
           },
@@ -4305,6 +4445,18 @@
       "security": "Sicherheit & Zuverlässigkeit"
     },
     "entries": {
+      "v1_25_0_retention": "Aufbewahrungsfristen: Antworten von Studierenden werden standardmässig 12 Monate nach der Prüfung oder der letzten Abgabe gelöscht, das ganze Resultat samt Noten nach 24 Monaten. Für bestehende Institutionen beginnt die Löschung 60 Tage nach diesem Update. Administratorinnen und Administratoren stellen die Fristen im Admin-Panel unter «Aufbewahrung» zwischen 90 Tagen und 5 Jahren ein und erhalten höchstens einmal pro Monat eine E-Mail, wenn in den nächsten 60 Tagen Resultate gelöscht werden. Noten, die Sie länger brauchen, exportieren Sie bitte vorher.",
+      "v1_25_0_students": "Studierende: Studierende lassen sich von Hand erfassen, auch direkt beim Anlegen einer Portfolio-Bewertung. Kennung und Name können Sie korrigieren. Löschen lässt sich eine Person, solange keine Resultate oder Bewertungen an ihr hängen.",
+      "v1_25_0_portfolio_templates": "Portfolio-Templates: Templates lassen sich als JSON-Datei herunterladen und wieder importieren. Ein Import öffnet den Editor mit dem Inhalt der Datei. Erst beim Speichern entsteht ein neues Template, standardmässig privat; bestehende bleiben unverändert.",
+      "v1_25_0_github_token": "GitHub-Token: Wer Portfolio-Bewertungen verwaltet, sieht im Profil, ob ein GitHub-Token hinterlegt ist, und kann ihn dort ersetzen oder löschen.",
+      "v1_25_0_portfolio_grading": "Portfolio-Bewertung: Die KI berücksichtigt für jede Phase die Dokumente der ganzen Abgabe, bei grossen Abgaben eine Auswahl, und meldet vorhandene Unterlagen nicht mehr als fehlend. Sie schreibt die Begründung, bevor sie die Punktzahl festlegt. Bei neuen Bewertungen zeigen die Details jeder Phase, welche Dokumente die KI erhalten hat. Bestehende Bewertungen bleiben unverändert.",
+      "v1_25_0_prompts": "Prompts: Wer eine Version aktiviert oder den Inhalt ändert, deaktiviert damit alle anderen Versionen dieses Prompts. «Versionen anzeigen» im Editor öffnet den Verlauf. Die semantische Suche findet auch selbst geschriebene Prompts, sobald sie neu gespeichert oder nachträglich in den Suchindex aufgenommen sind. Ist kein Prompt ausdrücklich gewählt, kann die Fragengenerierung seit diesem Update einen anderen Prompt verwenden als bisher.",
+      "v1_25_0_portfolio_long_context": "Portfolio-Bewertung: Die Bewertung bricht bei ausführlichen Rahmenbedingungen nicht mehr mit der Meldung ab, die Antwort der KI sei zu lang.",
+      "v1_25_0_generation": "Fragengenerierung: Aufträge, die lange warten oder verloren gehen, erscheinen nach dem Neuladen wieder im Panel und lassen sich im Fehlerfall wiederholen. Der Fortschritt springt am Ende nicht mehr auf 0.",
+      "v1_25_0_profile_picture": "Profilbild: Ein entferntes Profilbild bleibt auch nach der nächsten Anmeldung entfernt. Wer sein Bild vor diesem Update entfernt hat, muss es allenfalls einmal erneut entfernen.",
+      "v1_25_0_browser_translation": "Browser-Übersetzung: Die automatische Seitenübersetzung des Browsers ist abgeschaltet, weil sie Seiten zum Absturz bringen kann. Die Sprache wählen Sie in ExamCraft AI.",
+      "v1_25_0_assistant_sessions": "KI-Assistent für Prompts: Alle angefangenen Sitzungen wurden mit diesem Update geschlossen, weil ältere Sitzungen Inhalte privater Prompts anderer Personen enthalten konnten. Der Verlauf bleibt lesbar. Generierte, nicht gespeicherte Templates sind gelöscht. Zum Weiterarbeiten starten Sie eine neue Sitzung.",
+      "v1_25_0_prompt_visibility": "Private Prompts: Prompt-Suche, Fragengenerierung und KI-Assistent verwenden nur noch Prompts, die Sie lesen dürfen. Andere Versionen eines Prompts, die mehr Personen sehen konnten als die aktive Version, wurden mit diesem Update eingeschränkt.",
       "v1_24_0_access_denied": "Fehlende Berechtigung: Wer eine Seite ohne Berechtigung öffnet, sieht den Hinweis «Zugriff verweigert». Bisher erschien ohne Erklärung das Dashboard.",
       "v1_24_0_user_admin": "Benutzerverwaltung: Das Aktionsmenü lässt sich mit der Tastatur bedienen und bleibt nach einer Suche offen. Nach einem Institutionswechsel zeigt der Dialog sofort die neue Institution. Beim Anlegen einer Rolle nennt der Dialog die erlaubten Zeichen für den Namen.",
       "v1_24_0_local_time": "Zeitangaben: Zeiten im Review, bei Prompts, in Chats und in Wizard-Sitzungen erscheinen in der richtigen Ortszeit. Bisher lagen sie in der Schweiz im Winter eine und im Sommer zwei Stunden zu früh.",

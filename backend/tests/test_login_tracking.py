@@ -106,7 +106,7 @@ class TestProfileResponse:
         """
         path = _fixture_path()
         if path is None:
-            pytest.skip("core/frontend/src not available (api container)")
+            pytest.skip("TF-1060: core/frontend/src not available (api container)")
         payload = json.loads(path.read_text(encoding="utf-8"))
 
         UserProfileResponse.model_validate(payload)

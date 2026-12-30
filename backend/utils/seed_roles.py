@@ -283,10 +283,9 @@ if __name__ == "__main__":
 
     db = SessionLocal()
     try:
-        created, updated = seed_default_roles(db)
-        print(f"✅ Roles seeded successfully: {created} created, {updated} updated")
+        seed_default_roles(db)
     except Exception as e:
-        print(f"❌ Error seeding roles: {e}")
+        logger.exception(f"Error seeding roles: {e}")
         db.rollback()
     finally:
         db.close()

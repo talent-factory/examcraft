@@ -53,6 +53,7 @@ from models.email_event import (
     EmailType,
 )
 from models.exam import Exam, ExamQuestion, ExamStatus
+from models.retention_notice import RetentionNotice
 from models.tag import Tag, QuestionTag
 from models.tag_merge_log import TagMergeLog
 from models.competency import CompetencyFramework, Competency
@@ -137,4 +138,5 @@ __all__ = [
     "RegradeJob",
     "GitImportJob",
     "MoodleConnection",
+    "RetentionNotice",
 ]

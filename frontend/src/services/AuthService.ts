@@ -101,7 +101,7 @@ class AuthService {
   }
 
   /**
-   * Remove the uploaded profile picture
+   * Remove the profile picture (uploaded or from the IdP)
    */
   async deleteAvatar(): Promise<UserResponse> {
     const response = await fetch(`${API_BASE_URL}/api/auth/me/avatar`, {

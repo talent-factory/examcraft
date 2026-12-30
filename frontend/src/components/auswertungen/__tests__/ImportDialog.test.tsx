@@ -4,6 +4,7 @@
 
 import React from 'react';
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -113,8 +114,20 @@ const jsonFile = new File(['[[]]'], 'klasse.json', {
 });
 
 describe('ImportDialog', () => {
+  // On a stalled CI runner, the real 1000 ms limit of waitFor and findBy can
+  // expire before React has rendered the preview or the result. With fake timers
+  // they advance the clock themselves and re-check after each step, so a stall
+  // does not use up the limit.
   beforeEach(() => {
+    jest.useFakeTimers();
     jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    jest.useRealTimers();
   });
 
   test('renders title and source step', () => {
@@ -169,7 +182,8 @@ describe('ImportDialog', () => {
     await waitFor(() => {
       expect(onImported).toHaveBeenCalledWith(sampleJob);
     });
-    expect(screen.getByTestId('import-result')).toBeInTheDocument();
+    // onImported fires before the result view renders, so wait for the view.
+    expect(await screen.findByTestId('import-result')).toBeInTheDocument();
   });
 
   test('polls the queued job until it succeeds, then fires onImported (TF-412)', async () => {
@@ -202,8 +216,7 @@ describe('ImportDialog', () => {
     await waitFor(() => {
       expect(onImported).toHaveBeenCalledWith(sampleJob);
     });
-    // onImported fires before the result view renders; wait for it instead of
-    // asserting synchronously (flaked under CI load).
+    // onImported fires before the result view renders, so wait for the view.
     expect(await screen.findByTestId('import-result')).toBeInTheDocument();
   });
 
@@ -462,7 +475,7 @@ describe('ImportDialog', () => {
       status: 'queued',
       rows_processed: 0,
     });
-    // Never terminal → the loop only stops when aborted on unmount.
+    // Not terminal while mounted → the loop only stops when aborted on unmount.
     mockSubmissionsService.getImportJob.mockResolvedValue({
       ...sampleJob,
       status: 'running',
@@ -497,8 +510,14 @@ describe('ImportDialog', () => {
 
     unmount(); // triggers the abort in the cleanup effect
 
-    // Give any in-flight poll promise a chance to (incorrectly) resolve.
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // From here on the job is finished: a loop that is still running would
+    // report it within the next polls.
+    mockSubmissionsService.getImportJob.mockResolvedValue(sampleJob);
+    for (let poll = 0; poll < 6; poll += 1) {
+      await act(async () => {
+        jest.advanceTimersByTime(5);
+      });
+    }
     expect(onImported).not.toHaveBeenCalled();
   });
 

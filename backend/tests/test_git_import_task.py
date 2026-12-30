@@ -378,7 +378,7 @@ def test_endpoint_permission_is_create_documents(path):
     assert "create_documents" in perms
 
 
-@pytest.mark.skipif(not shutil.which("git"), reason="git not installed")
+@pytest.mark.skipif(not shutil.which("git"), reason="EXAMCRAFT-275: git not installed")
 def test_head_info_and_read_file_on_real_repo(tmp_path):
     from services import git_import_service as svc
     from tests.test_git_import import _make_repo

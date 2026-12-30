@@ -193,7 +193,7 @@ const REAL_REPO_URL = 'https://github.com/octocat/Spoon-Knife';
 const REAL_FILE = 'README.md';
 
 test.describe('Git import against a real public repository (EXAMCRAFT-293)', () => {
-  test.skip(process.env.E2E_GIT_REAL_IMPORT !== '1', 'set E2E_GIT_REAL_IMPORT=1 (needs network access to github.com)');
+  test.skip(process.env.E2E_GIT_REAL_IMPORT !== '1', 'EXAMCRAFT-293: set E2E_GIT_REAL_IMPORT=1 (needs network access to github.com)');
 
   // Clone and Celery run for real: more than the default 30 s per test.
   test.setTimeout(150_000);

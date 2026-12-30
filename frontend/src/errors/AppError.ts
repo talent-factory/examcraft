@@ -24,6 +24,7 @@ import { PROMPTS_ERROR_CODES } from './codes/prompts';
 import { RAG_ERROR_CODES } from './codes/rag';
 import { RBAC_ERROR_CODES } from './codes/rbac';
 import { RESERVED_ERROR_CODES } from './codes/reserved';
+import { RESULT_RETENTION_ERROR_CODES } from './codes/resultRetention';
 import { REVIEW_ERROR_CODES } from './codes/review';
 import { STATS_ERROR_CODES } from './codes/stats';
 import { STUDENT_CLASSES_ERROR_CODES } from './codes/studentClasses';
@@ -85,6 +86,7 @@ export const APP_ERROR_CODES = [
   ...PROMPTS_ERROR_CODES,
   ...RAG_ERROR_CODES,
   ...RBAC_ERROR_CODES,
+  ...RESULT_RETENTION_ERROR_CODES,
   ...REVIEW_ERROR_CODES,
   ...STATS_ERROR_CODES,
   ...STUDENT_CLASSES_ERROR_CODES,

@@ -9,6 +9,10 @@ from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
 from dataclasses import dataclass
 
+from sqlalchemy.orm import Session
+
+from models.auth import User
+
 
 @dataclass
 class PromptConfig:
@@ -74,6 +78,18 @@ class RAGServicePlaceholder:
     question_templates: Dict[str, str] = {}
     # Templates loaded so far, readable without any database access.
     cached_question_templates: Dict[str, str] = {}
+
+    @staticmethod
+    def prompts_usable_by(prompt_ids: List[str], user: User, db: Session) -> bool:
+        """True if every prompt in ``prompt_ids`` exists and ``user`` may read it.
+
+        Raises when the check is not possible, so that an edition without a
+        working prompt library never lets an unchecked ID through
+        (EXAMCRAFT-385).
+        """
+        raise NotImplementedError(
+            "Prompt visibility can only be checked in the Premium package."
+        )
 
     async def generate_exam(
         self, request: RAGExamRequest, user_id: Optional[str] = None

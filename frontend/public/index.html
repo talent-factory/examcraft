@@ -1,9 +1,12 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" translate="no">
   <head>
     <meta charset="utf-8" />
     <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Browser translation rewrites text nodes that React still holds and
+         breaks its DOM updates ("removeChild"). The UI has its own languages. -->
+    <meta name="google" content="notranslate" />
     <meta name="theme-color" content="#000000" />
     <meta
       name="description"

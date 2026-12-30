@@ -9,17 +9,19 @@ from fastapi import FastAPI
 from starlette.websockets import WebSocketDisconnect
 
 from services.rag_errors import TASK_FAILED, user_facing_task_error
+from tests.generation_job_fakes import patch_celery_result
 
 
 @pytest.fixture(autouse=True)
 def no_generation_job_row():
-    """``read_state`` opens its own session for a failed task. Keep it off the
+    """``read_state`` looks up the job row of a failed task. Keep it off the
     real database: these tests are about the frames, and a task without a job
     row (document task) is the plain Celery case."""
-    db = MagicMock()
-    db.query.return_value.filter.return_value.first.return_value = None
-    with patch("database.SessionLocal", return_value=db):
-        yield db
+    with (
+        patch("database.SessionLocal"),
+        patch("services.generation_job_state._load_job", return_value=None),
+    ):
+        yield
 
 
 def _error():
@@ -98,7 +100,7 @@ class TestWebSocketConnection:
         with (
             patch("api.v1.websocket.session_service") as mock_auth,
             patch("api.v1.websocket.SessionLocal") as mock_session,
-            patch("services.generation_job_state.AsyncResult") as mock_result,
+            patch_celery_result() as mock_result,
         ):
             _session_found(mock_auth, True)
 
@@ -249,7 +251,7 @@ class TestWebSocketProgressUpdates:
         with (
             patch("api.v1.websocket.session_service") as mock_auth,
             patch("api.v1.websocket.SessionLocal") as mock_session,
-            patch("services.generation_job_state.AsyncResult", side_effect=make_result),
+            patch_celery_result(side_effect=make_result),
         ):
             _session_found(mock_auth, True)
 
@@ -321,7 +323,7 @@ class TestWebSocketProgressUpdates:
         with (
             patch("api.v1.websocket.session_service") as mock_auth,
             patch("api.v1.websocket.SessionLocal") as mock_session,
-            patch("services.generation_job_state.AsyncResult", side_effect=make_result),
+            patch_celery_result(side_effect=make_result),
         ):
             _session_found(mock_auth, True)
 
@@ -349,7 +351,7 @@ class TestWebSocketProgressUpdates:
         with (
             patch("api.v1.websocket.session_service") as mock_auth,
             patch("api.v1.websocket.SessionLocal") as mock_session,
-            patch("services.generation_job_state.AsyncResult") as mock_result,
+            patch_celery_result() as mock_result,
         ):
             _session_found(mock_auth, True)
 
@@ -381,7 +383,7 @@ class TestWebSocketProgressUpdates:
         with (
             patch("api.v1.websocket.session_service") as mock_auth,
             patch("api.v1.websocket.SessionLocal") as mock_session,
-            patch("services.generation_job_state.AsyncResult") as mock_result,
+            patch_celery_result() as mock_result,
         ):
             _session_found(mock_auth, True)
 
@@ -419,7 +421,7 @@ class TestWebSocketProgressUpdates:
         with (
             patch("api.v1.websocket.session_service") as mock_auth,
             patch("api.v1.websocket.SessionLocal") as mock_session,
-            patch("services.generation_job_state.AsyncResult") as mock_result,
+            patch_celery_result() as mock_result,
         ):
             _session_found(mock_auth, True)
 
@@ -456,7 +458,7 @@ class TestWebSocketDisconnect:
         with (
             patch("api.v1.websocket.session_service") as mock_auth,
             patch("api.v1.websocket.SessionLocal") as mock_session,
-            patch("services.generation_job_state.AsyncResult") as mock_result,
+            patch_celery_result() as mock_result,
         ):
             _session_found(mock_auth, True)
 
@@ -623,7 +625,7 @@ class TestFailureMessageMapping:
         with (
             patch("api.v1.websocket.session_service") as mock_auth,
             patch("api.v1.websocket.SessionLocal") as mock_session,
-            patch("services.generation_job_state.AsyncResult") as mock_result,
+            patch_celery_result() as mock_result,
         ):
             _session_found(mock_auth, True)
 
@@ -701,7 +703,7 @@ class TestFailureFramesCarryErrorCode:
         return task
 
     def test_case_1_unmapped_error(self, connect):
-        with patch("services.generation_job_state.AsyncResult") as mock_result:
+        with patch_celery_result() as mock_result:
             mock_result.return_value = self._failed_task(RuntimeError("boom"))
             data = connect()
         self._assert_frame(data, "rag_task_failed")
@@ -709,7 +711,7 @@ class TestFailureFramesCarryErrorCode:
     def test_case_2_no_context(self, connect):
         from services.rag_errors import NoContextError
 
-        with patch("services.generation_job_state.AsyncResult") as mock_result:
+        with patch_celery_result() as mock_result:
             mock_result.return_value = self._failed_task(NoContextError("x"))
             data = connect()
         self._assert_frame(data, "rag_task_no_context")
@@ -717,17 +719,14 @@ class TestFailureFramesCarryErrorCode:
     def test_case_3_unknown_question_type(self, connect):
         from services.rag_errors import UnknownQuestionTypeError
 
-        with patch("services.generation_job_state.AsyncResult") as mock_result:
+        with patch_celery_result() as mock_result:
             mock_result.return_value = self._failed_task(UnknownQuestionTypeError("x"))
             data = connect()
         self._assert_frame(data, "rag_task_unknown_question_type")
 
     def test_case_4_redis_unreachable(self, connect):
         with (
-            patch(
-                "services.generation_job_state.AsyncResult",
-                side_effect=ConnectionError("down"),
-            ),
+            patch_celery_result(side_effect=ConnectionError("down")),
             patch("api.v1.websocket.POLL_INTERVAL_SECONDS", 0),
         ):
             data = connect()
@@ -741,7 +740,7 @@ class TestFailureFramesCarryErrorCode:
         pending.info = None
         ws_logger = logging.getLogger("api.v1.websocket")
         with (
-            patch("services.generation_job_state.AsyncResult", return_value=pending),
+            patch_celery_result(return_value=pending),
             patch("api.v1.websocket.POLL_INTERVAL_SECONDS", 0),
             patch("api.v1.websocket.PENDING_TIMEOUT_SECONDS", 0),
             patch.object(ws_logger, "error") as mock_error,
@@ -780,7 +779,6 @@ class TestFailureFramesCarryErrorCode:
         unknown = dataclasses.replace(
             job_state("PENDING"),
             celery=CeleryUnknown(ConnectionError("redis")),
-            celery_status=None,
         )
         reads = [job_state("PENDING"), unknown, unknown, unknown]
         with (
@@ -822,7 +820,7 @@ class TestFailureFramesCarryErrorCode:
     def test_revoked_frame_carries_the_code_too(self, connect):
         task = self._failed_task(RuntimeError("revoked"))
         task.state = "REVOKED"
-        with patch("services.generation_job_state.AsyncResult", return_value=task):
+        with patch_celery_result(return_value=task):
             data = connect()
         assert data["status"] == "REVOKED"
         assert data["error_code"] == "rag_task_failed"
@@ -841,7 +839,7 @@ class TestFailureFramesCarryErrorCode:
             (NoContextError("x"), "mapped error"),
         ):
             with (
-                patch("services.generation_job_state.AsyncResult") as mock_result,
+                patch_celery_result() as mock_result,
                 patch.object(ws_logger, "error") as mock_error,
             ):
                 mock_result.return_value = self._failed_task(info)

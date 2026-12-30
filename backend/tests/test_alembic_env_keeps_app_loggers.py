@@ -1,9 +1,9 @@
-"""Regression guard: running Alembic in-process must not silence app loggers.
+"""Regression guard: `alembic/env.py` must not silence existing loggers.
 
-`database._run_migrations_or_create_all()` calls `command.upgrade` (fresh
-database, or AUTO_MIGRATE=true) inside the running API process; the test
-below uses an offline `command.stamp`. Both execute `alembic/env.py`, which applies `alembic.ini` via
-`logging.config.fileConfig`. With the default `disable_existing_loggers=True`
+For the alembic command line, `env.py` applies `alembic.ini` via
+`logging.config.fileConfig`. Migrations inside the API process skip that call
+(EXAMCRAFT-366, covered in `test_startup_logging.py`), so the test sets
+`cmd_opts` like the command line does. With the default `disable_existing_loggers=True`
 that call disables every logger already created at that point — i.e. the
 module loggers of all routers and services imported before startup. From then
 on their warnings and errors vanish for the lifetime of the process.
@@ -12,10 +12,10 @@ Found via CI (TF-773 PR 2a): on the fresh CI database the first app startup
 stamps head, after which `caplog` saw nothing from `api.v1.help`,
 `api.org_units` or `api.v1.webhooks`.
 
-The stamp runs in offline mode (`sql=True`), so no database is needed; env.py
-is executed exactly as on startup.
+The stamp runs in offline mode (`sql=True`), so no database is needed.
 """
 
+import argparse
 import io
 import logging
 from pathlib import Path
@@ -38,10 +38,16 @@ def test_alembic_env_does_not_disable_existing_loggers():
     root_handlers = list(root.handlers)
     root_level = root.level
     try:
-        cfg = Config(str(_BACKEND_DIR / "alembic.ini"), output_buffer=io.StringIO())
+        cfg = Config(
+            str(_BACKEND_DIR / "alembic.ini"),
+            output_buffer=io.StringIO(),
+            cmd_opts=argparse.Namespace(),
+        )
         cfg.set_main_option("script_location", str(_BACKEND_DIR / "alembic"))
         command.stamp(cfg, "head", sql=True)
 
+        # proves that fileConfig() ran; otherwise the check below is void
+        assert root.handlers != root_handlers
         assert probe.disabled is False
     finally:
         root.handlers = root_handlers

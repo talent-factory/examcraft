@@ -32,6 +32,7 @@ const HelpContextHint: React.FC<HelpContextHintProps> = ({
   const { t } = useTranslation();
   const { isAuthenticated } = useAuth();
   const [expanded, setExpanded] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
   const [dismissError, setDismissError] = useState<string | null>(null);
 
   if (!hint.i18n_key) return null;
@@ -48,6 +49,7 @@ const HelpContextHint: React.FC<HelpContextHintProps> = ({
   const handleDismissPermanently = async () => {
     if (isAuthenticated && hint.hint_id) {
       setDismissError(null);
+      setDismissing(true);
       try {
         await helpService.dismissHint(hint.hint_id);
       } catch (err) {
@@ -59,6 +61,8 @@ const HelpContextHint: React.FC<HelpContextHintProps> = ({
         console.warn('Failed to permanently dismiss hint:', err);
         setDismissError(translateError(err, t, 'errors.help_hint_dismiss_failed'));
         return;
+      } finally {
+        setDismissing(false);
       }
     }
     onDismissPermanently();
@@ -142,7 +146,12 @@ const HelpContextHint: React.FC<HelpContextHintProps> = ({
           <Button size="small" variant="outlined" onClick={onDismiss}>
             {t('help.context.understood', 'Verstanden')}
           </Button>
-          <Button size="small" color="inherit" onClick={handleDismissPermanently}>
+          <Button
+            size="small"
+            color="inherit"
+            onClick={handleDismissPermanently}
+            disabled={dismissing}
+          >
             {t('help.context.dontShowAgain', 'Nicht mehr anzeigen')}
           </Button>
         </Box>

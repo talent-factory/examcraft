@@ -97,6 +97,20 @@ export const PrivacyPage: React.FC = () => {
 
       <section className="mb-8">
         <h2 className="text-xl font-semibold text-gray-900 mb-3">
+          {t('legal.privacy.accessLogs.title')}
+        </h2>
+        <p>{t('legal.privacy.accessLogs.text')}</p>
+      </section>
+
+      <section className="mb-8">
+        <h2 className="text-xl font-semibold text-gray-900 mb-3">
+          {t('legal.privacy.studentResults.title')}
+        </h2>
+        <p>{t('legal.privacy.studentResults.text')}</p>
+      </section>
+
+      <section className="mb-8">
+        <h2 className="text-xl font-semibold text-gray-900 mb-3">
           {t('legal.privacy.subprocessors.title')}
         </h2>
         <p className="mb-4">{t('legal.privacy.subprocessors.intro')}</p>

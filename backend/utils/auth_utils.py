@@ -270,6 +270,7 @@ def require_permission(required_permission: str):
                 db,
                 current_user.id,
                 action="access_endpoint",
+                request=request,
                 required_permission=required_permission,
             )
 
@@ -282,6 +283,50 @@ def require_permission(required_permission: str):
         return current_user
 
     return permission_checker
+
+
+def require_any_permission(*accepted_permissions: str):
+    """
+    FastAPI Dependency Factory: Require at least one of several permissions
+
+    For a single endpoint that serves two roles. A denial is audited and
+    answered like in ``require_permission``, naming every accepted permission.
+
+    Args:
+        accepted_permissions: Permission names, one of which is sufficient
+
+    Returns:
+        Dependency function
+    """
+    if not accepted_permissions:
+        raise ValueError("require_any_permission needs at least one permission")
+
+    async def any_permission_checker(
+        current_user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        request: Request = None,
+    ) -> User:
+        if any(current_user.has_permission(p) for p in accepted_permissions):
+            return current_user
+
+        from services.audit_service import AuditService
+
+        accepted = " / ".join(accepted_permissions)
+        AuditService.log_permission_denied(
+            db,
+            current_user.id,
+            action="access_endpoint",
+            request=request,
+            required_permission=accepted,
+        )
+        raise api_error(
+            status.HTTP_403_FORBIDDEN,
+            "auth_permission_required",
+            get_request_locale(request, current_user),
+            permission=accepted,
+        )
+
+    return any_permission_checker
 
 
 def enforce_resource_access(

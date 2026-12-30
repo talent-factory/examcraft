@@ -238,6 +238,20 @@ describe('AuswertungenExam', () => {
     ]);
   });
 
+  test('marks answers deleted after the retention period (EXAMCRAFT-301)', async () => {
+    mockSubs.listForExam.mockResolvedValue(oneSubmission);
+    mockSubs.getDetail.mockResolvedValue({
+      ...sampleDetail,
+      attempts: sampleDetail.attempts.map((a) => ({ ...a, answers_purged: true })),
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByTestId('submission-row-42'));
+
+    expect(await screen.findAllByTestId('student-answer-purged')).toHaveLength(2);
+    expect(screen.queryByTestId('student-answer-text')).not.toBeInTheDocument();
+  });
+
   test('shows empty-state hint and import button when there are no submissions', async () => {
     mockSubs.listForExam.mockResolvedValue({ items: [], total: 0 });
 

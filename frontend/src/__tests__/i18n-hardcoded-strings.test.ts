@@ -50,16 +50,16 @@
  * 1. Add new keys to the matching domain block of all four locales, without
  *    re-sorting anything: the locale files are grouped by domain, and a
  *    re-sort turns a one-line change into a diff nobody can review. In the
- *    flat part of the `errors` block, codes sharing a backend prefix (`auth_`,
- *    `documents_`, `rbac_`, …) sit next to each other anyway, so work split
- *    across branches still lands in disjoint line ranges.
+ *    `errors` block, codes sharing a backend prefix (`auth_`, `documents_`,
+ *    `rbac_`, …) sit next to each other anyway, so work split across branches
+ *    still lands in disjoint line ranges.
  * 2. Every key exists in de, en, fr AND it. Not optional.
  * 3. Interpolation differs between the two systems: the backend writes
  *    `%{name}`, i18next writes `{{name}}`. Rewrite when copying a text over.
- * 4. No new NESTED keys under `errors`. TF-996 flattened the TF-671
- *    dot-notation codes (`errors.rag.*`, `errors.help.*`, …); the one nested
- *    block left is `errors.oauth.*`, plain fallback keys outside the registry.
- *    Do not add to it.
+ * 4. No NESTED keys under `errors`, and every code is flat snake_case. TF-996
+ *    flattened the TF-671 dot-notation codes (`errors.rag.*`,
+ *    `errors.help.*`, …). Enforced by
+ *    `errors/__tests__/AppErrorCode.i18n.test.ts`.
  *
  * ---------------------------------------------------------------------------
  * Reach of this scan — what it does not see, and why
@@ -153,7 +153,7 @@ describe('i18n hardcoded-string ratchet', () => {
   ];
 
   for (const { label, root, min } of SANITY_ROOTS) {
-    // Skip (not fail) when the tier root is absent: the public mirror ships
+    // TF-671: Skip (not fail) when the tier root is absent: the public mirror ships
     // core/ only (git subtree split --prefix=core), so a missing premium/ or
     // enterprise/ root is a Core-only checkout, not a broken scan.
     (fs.existsSync(root) ? it : it.skip)(`scannt überhaupt Dateien (sanity check): ${label}`, () => {

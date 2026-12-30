@@ -326,9 +326,9 @@ export function reportUnexpectedError(
 export function initErrorReporting(): void {
   const environment = process.env.REACT_APP_ENVIRONMENT || 'development';
   if (!isReportingEnabled()) {
-    console.log('[errorReporting] Disabled in', environment);
+    console.debug('[errorReporting] Disabled in', environment);
     return;
   }
   defaultReporter.attachGlobalHandlers();
-  console.log('[errorReporting] Initialized for', environment);
+  console.debug('[errorReporting] Initialized for', environment);
 }

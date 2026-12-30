@@ -106,6 +106,7 @@ PRE_EXISTING: dict[str, str] = {
     "rag_task_dismiss_failed": "tests/test_active_tasks.py",
     "rag_task_not_found": "tests/test_rag_api.py",
     "rag_task_queue_unavailable": "tests/test_rag_api.py",
+    "rag_task_status_unavailable": "tests/test_ex356_waiting_lost_jobs.py",
     "submissions_grade_export_blocked_draft": "tests/test_grade_export_api.py",
     "submissions_grade_export_blocked_pending_review": "tests/test_grade_export_api.py",
     "submissions_grade_export_internal_error": "tests/test_grade_export_api.py",
@@ -175,6 +176,33 @@ COVERED: dict[str, str] = {
     "moodle_feedback_push_job_not_found": "test_push_job_not_found",
     # -- students.py
     "students_not_found": "test_students_not_found",
+    "students_external_id_exists": (
+        "tests/test_students_create_api.py::test_duplicate_identifier_is_a_conflict"
+    ),
+    "students_external_id_busy": (
+        "tests/test_students_create_api.py::"
+        "test_running_import_with_the_same_identifier_is_reported"
+    ),
+    "students_create_failed": (
+        "tests/test_students_create_api.py::test_no_student_without_audit_entry"
+    ),
+    "students_busy": (
+        "tests/test_students_update_delete_api.py::"
+        "test_running_import_blocks_identifier_and_delete_but_not_the_name"
+    ),
+    "students_delete_blocked": (
+        "tests/test_students_update_delete_api.py::test_delete_is_refused_with_results"
+    ),
+    "students_delete_blocked_other": (
+        "tests/test_students_update_delete_api.py::"
+        "test_unknown_foreign_key_blocks_the_deletion"
+    ),
+    "students_delete_failed": (
+        "tests/test_students_update_delete_api.py::test_no_change_without_audit_entry"
+    ),
+    "students_update_failed": (
+        "tests/test_students_update_delete_api.py::test_no_change_without_audit_entry"
+    ),
     # -- stats.py
     "stats_submission_not_found": "test_stats_submission_not_found",
     # -- activity.py
@@ -191,6 +219,7 @@ COVERED: dict[str, str] = {
     # -- rag_exams.py
     "rag_tag_ids_invalid": "tests/test_rag_api.py::test_generate_rag_exam_with_missing_tag_id_returns_422",
     "rag_tag_archived": "tests/test_rag_api.py::test_generate_rag_exam_with_archived_tag_returns_422",
+    "rag_prompt_unavailable": "tests/test_ex385_generation_prompt_visibility.py",
     "rag_service_unhealthy": "test_rag_service_unhealthy",
     "rag_retry_already_succeeded": "test_rag_retry_already_succeeded",
     # -- specula_test.py
@@ -1452,7 +1481,7 @@ def test_backend_codes_sind_im_frontend_registriert() -> None:
 
     root = _frontend_root()
     if root is None:
-        pytest.skip("Kein Frontend im Baum (core/-Mirror) — nichts zu prüfen.")
+        pytest.skip("TF-773: Kein Frontend im Baum (core/-Mirror) — nichts zu prüfen.")
     registriert = _frontend_accept_list(root)
     assert len(registriert) > 200, (
         f"Nur {len(registriert)} Frontend-Codes gefunden — der Scan greift "
@@ -1494,7 +1523,7 @@ def test_registrierte_codes_haben_einen_frontend_text() -> None:
 
     root = _frontend_root()
     if root is None:
-        pytest.skip("Kein Frontend im Baum (core/-Mirror) — nichts zu prüfen.")
+        pytest.skip("TF-773: Kein Frontend im Baum (core/-Mirror) — nichts zu prüfen.")
     for lang in ("de", "en", "fr", "it"):
         doc = json.loads(
             (root / "locales" / lang / "translation.json").read_text(encoding="utf-8")

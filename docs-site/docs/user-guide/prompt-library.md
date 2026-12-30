@@ -87,6 +87,10 @@ Die Prompt-Bibliothek verwaltet automatisch alle Versionen Ihrer Prompts.
 - Automatische Versionsnummern (v1, v2, v3...)
 - Nur eine Version kann gleichzeitig aktiv sein
 - Alte Versionen bleiben erhalten (unbegrenzt)
+- Schränken Sie die Sichtbarkeit ein, gilt das beim Speichern auch für die übrigen Versionen, die Sie bearbeiten dürfen. Wechseln Sie zu einem anderen Team, erhält dieses dadurch keinen Zugriff auf die übrigen Versionen. Eine erweiterte Sichtbarkeit gilt nur für die gespeicherte Version
+- Speichern Sie eine inaktive Version, ohne Inhalt oder Beschreibung zu ändern, bleiben die übrigen Versionen unverändert, solange eine andere Version aktiv ist. Ist keine Version aktiv, werden nur Versionen mit tieferer Nummer eingeschränkt
+- Können nach dem Speichern noch mehr Personen eine andere Version lesen, nennt der Editor diese Versionen, auch die aktive und neuere
+- Hat jemand den Prompt geändert, seit Sie ihn geöffnet haben, wird Ihr Speichern abgelehnt. Öffnen Sie den Prompt dann neu
 
 ### Auf frühere Version zurückwechseln
 
@@ -96,6 +100,8 @@ Die Prompt-Bibliothek verwaltet automatisch alle Versionen Ihrer Prompts.
 4. Bestätigen Sie den Rollback
 
 Die ältere Version ist danach wieder aktiv für neue Fragengenerierungen.
+
+Können andere Versionen mehr Personen lesen als die Version, die Sie aktivieren, fragt ein Dialog nach: **Aktivieren und einschränken** schränkt auch die übrigen Versionen ein, soweit Sie diese bearbeiten dürfen. **Nur aktivieren** lässt deren Sichtbarkeit unverändert. Können nach **Aktivieren und einschränken** noch mehr Personen eine Version lesen, weil Sie diese nicht einschränken dürfen, nennt ein Hinweis sie.
 
 ## Semantische Suche
 

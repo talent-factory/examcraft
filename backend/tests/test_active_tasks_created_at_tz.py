@@ -25,7 +25,7 @@ import importlib.util
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -38,6 +38,7 @@ from api.rag_exams import COMPLETED_TASK_MAX_AGE, get_active_tasks
 from models.auth import Institution, User, UserStatus
 from models.question_generation_job import QuestionGenerationJob
 from schemas.active_tasks import ActiveTaskInfo
+from tests.generation_job_fakes import patch_celery_result
 
 ZURICH = ZoneInfo("Europe/Zurich")
 
@@ -160,7 +161,7 @@ class TestActiveTasksEndpoint:
         )
         job = _stored_job(test_db, owner, created_at, status="PENDING")
 
-        with patch("services.generation_job_state.AsyncResult") as async_result:
+        with patch_celery_result() as async_result:
             async_result.return_value = Mock(state="PENDING", info=None)
             listed = (await _listed_tasks(owner, test_db))[job.task_id]
 

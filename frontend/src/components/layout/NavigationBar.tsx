@@ -13,7 +13,8 @@ export const NavigationBar: React.FC = () => {
   const { user, logout, isImpersonating } = useAuth();
   const navigate = useNavigate();
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [avatarError, setAvatarError] = useState(false);
+  // The URL that failed, not a flag: a new picture has a new URL and is tried again.
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const { t, i18n } = useTranslation();
 
   const handleLogout = async () => {
@@ -25,7 +26,7 @@ export const NavigationBar: React.FC = () => {
   };
 
   // Get proxied avatar URL to avoid Google rate limiting (429 errors)
-  const getAvatarUrl = (userId: number): string => {
+  const getAvatarUrl = (userId: number, version?: string | null): string => {
     const API_BASE_URL = process.env.REACT_APP_API_URL;
 
     if (!API_BASE_URL) {
@@ -33,8 +34,11 @@ export const NavigationBar: React.FC = () => {
       return ''; // Return empty string to trigger onError fallback
     }
 
-    return `${API_BASE_URL}/api/auth/avatar/${userId}`;
+    // The version changes on upload and removal, so the browser asks again.
+    const v = version ? `?v=${encodeURIComponent(version)}` : '';
+    return `${API_BASE_URL}/api/auth/avatar/${userId}${v}`;
   };
+  const avatarUrl = user?.id ? getAvatarUrl(user.id, user.avatar_updated_at) : null;
 
   const LANGUAGE_LABELS: Record<string, string> = {
     de: 'Deutsch', en: 'English', fr: 'Français', it: 'Italiano',
@@ -73,12 +77,12 @@ export const NavigationBar: React.FC = () => {
                 data-testid="user-menu"
               >
                 {/* Avatar Image or Initials */}
-                {user?.id && !avatarError ? (
+                {user && avatarUrl !== null && avatarUrl !== failedAvatarUrl ? (
                   <img
-                    src={getAvatarUrl(user.id)}
+                    src={avatarUrl}
                     alt={`${user.first_name} ${user.last_name}`}
                     className="w-8 h-8 rounded-full object-cover"
-                    onError={() => setAvatarError(true)}
+                    onError={() => setFailedAvatarUrl(avatarUrl)}
                   />
                 ) : (
                   <div className="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center text-white font-medium">
