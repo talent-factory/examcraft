@@ -111,13 +111,17 @@ def _get_tag_for_write(
 
 
 def _document_counts(
-    db: Session, tag_ids: List[int], owner: Optional[User] = None
+    db: Session,
+    tag_ids: List[int],
+    owner: Optional[User] = None,
+    institution_id: Optional[int] = None,
 ) -> dict[int, int]:
     """Number of documents per tag; tags without documents are missing.
 
     Args:
         owner: count personal tags only on documents that this person can see.
             They could not remove the others, so those must not block deleting.
+        institution_id: count documents of this institution only
     """
     counts: dict[int, int] = {}
     for link in (DocumentTag, DocumentPersonalTag):
@@ -137,6 +141,8 @@ def _document_counts(
             query = query.filter(
                 or_(Tag.scope != "user", link.document_id.in_(visible))
             )
+        if institution_id is not None:
+            query = query.filter(Document.institution_id == institution_id)
         for tag_id, number in query.group_by(link.tag_id):
             counts[tag_id] = counts.get(tag_id, 0) + number
     return counts
@@ -212,7 +218,15 @@ async def list_tags(
     # Compute the counts live from the links (more reliable than a denormalized counter)
     tag_ids = [t.id for t in tags]
     questions = live_tag_counts(db, tag_ids)
-    documents = _document_counts(db, tag_ids)
+    # Superusers manage the global tags and need the number that blocks deleting.
+    # Everyone else must not see how much other institutions use them.
+    documents = _document_counts(
+        db,
+        tag_ids,
+        institution_id=None
+        if current_user.is_superuser
+        else current_user.institution_id,
+    )
 
     return [
         TagOut(
@@ -434,7 +448,8 @@ async def merge_tags(
 ) -> List[Tag]:
     """Merge multiple source tags into one target tag.
 
-    - Source tags are archived
+    - Source tags are archived, except a global tag that content of others still
+      uses: an archived tag would block saving there
     - Question and document assignments are migrated to the target tag, except
       where the target is not allowed (see ``_move_links``)
     - A TagMergeLog entry is created per source tag
@@ -476,7 +491,9 @@ async def merge_tags(
             db, DocumentTag, Document, "document_id", source, target
         )
 
-        source.is_archived = True
+        source.is_archived = source.scope != "global" or not (
+            live_tag_counts(db, [source.id]) or _document_counts(db, [source.id])
+        )
 
         db.add(
             TagMergeLog(

@@ -28,7 +28,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 
 from models.auth import Institution, User
 from models.document import Document
@@ -52,8 +52,7 @@ def _repoint_tag_links(
     other_column_name: str,
     old_tag_id: int,
     new_tag_id: int,
-    content: type | None = None,
-    institution_id: int | None = None,
+    only: list[int] | None = None,
 ) -> None:
     """Move a tag's link rows (QuestionTag / DocumentTag) from one tag to another.
 
@@ -63,8 +62,7 @@ def _repoint_tag_links(
     or — if the target already carries that exact link — drop it, so we never
     violate the composite primary key.
 
-    With ``content`` (the linked model) only links on content of
-    ``institution_id`` are moved.
+    With ``only`` just the links of these questions or documents are moved.
     """
     other_column = getattr(link_model, other_column_name)
     existing_targets = {
@@ -72,10 +70,8 @@ def _repoint_tag_links(
         for row in db.query(other_column).filter(link_model.tag_id == new_tag_id).all()
     }
     query = db.query(link_model).filter(link_model.tag_id == old_tag_id)
-    if content is not None:
-        query = query.join(content, content.id == other_column).filter(
-            content.institution_id == institution_id
-        )
+    if only is not None:
+        query = query.filter(other_column.in_(only))
     links = query.all()
     for link in links:
         other_value = getattr(link, other_column_name)
@@ -112,6 +108,8 @@ def _transfer_tags_with_dedup(
     user_id: int,
     source_institution_id: int,
     target_institution_id: int,
+    question_ids: list[int],
+    document_ids: list[int],
 ) -> int:
     """Move the user's institution-scoped tags to the target, deduplicating.
 
@@ -126,20 +124,38 @@ def _transfer_tags_with_dedup(
     * **No collision** → move the tag (set ``institution_id = target``).
     * **Collision** → re-point the source tag's Question/Document links onto the
       existing target tag and delete the now-redundant source tag.
-    * **Still used by content that stays in the source institution** → the tag
-      stays there, because people only see tags of their own institution
-      (EXAMCRAFT-425). The target gets a tag of the same name (existing or new)
-      and only the links of content in the target move to it.
+    * **Still used by content that stays in the source institution, or created
+      by somebody else** → the tag stays there, because people only see tags of
+      their own institution (EXAMCRAFT-425). The target gets a tag of the same
+      name (existing or new) and only the links of the moved content go to it.
+
+    Prompt tags stay as well: prompts are not transferred.
 
     Call this after documents and questions were moved.
 
-    Returns the number of source tags handled (moved + merged), preserving the
-    pre-existing ``stats.tags`` semantics of "institution tags processed".
+    Args:
+        question_ids: the moved questions
+        document_ids: the moved documents
+
+    Returns the number of the user's own tags handled (moved + merged),
+    preserving the pre-existing ``stats.tags`` semantics.
     """
+    moved = {QuestionTag: question_ids, DocumentTag: document_ids}
     source_tags = (
         db.query(Tag)
         .filter(
-            Tag.created_by == user_id,
+            or_(
+                Tag.created_by == user_id,
+                *(
+                    Tag.id.in_(
+                        db.query(link.tag_id).filter(
+                            getattr(link, key).in_(moved[link])
+                        )
+                    )
+                    for link, key, _ in _TAG_LINKS
+                ),
+            ),
+            Tag.kind == "content",
             Tag.institution_id == source_institution_id,
             Tag.institution_id.isnot(None),
         )
@@ -153,12 +169,14 @@ def _transfer_tags_with_dedup(
             db.query(Tag)
             .filter(
                 Tag.institution_id == target_institution_id,
+                Tag.kind == tag.kind,
                 func.lower(Tag.name) == tag.name.lower(),
                 Tag.id != tag.id,
             )
             .first()
         )
-        if _is_used_in(db, tag.id, source_institution_id):
+        is_own = tag.created_by == user_id
+        if not is_own or _is_used_in(db, tag.id, source_institution_id):
             if existing is None:
                 existing = Tag(
                     name=tag.name,
@@ -170,15 +188,14 @@ def _transfer_tags_with_dedup(
                 )
                 db.add(existing)
                 db.flush()
-            for link, key, content in _TAG_LINKS:
+            for link, key, _ in _TAG_LINKS:
                 _repoint_tag_links(
                     db,
                     link,
                     key,
                     tag.id,
                     existing.id,
-                    content=content,
-                    institution_id=target_institution_id,
+                    only=moved[link],
                 )
         elif existing is None:
             # No name collision in the target — a plain move is safe.
@@ -188,7 +205,7 @@ def _transfer_tags_with_dedup(
             _repoint_tag_links(db, QuestionTag, "question_id", tag.id, existing.id)
             _repoint_tag_links(db, DocumentTag, "document_id", tag.id, existing.id)
             db.delete(tag)
-        handled += 1
+        handled += is_own
 
     db.flush()
     return handled
@@ -316,6 +333,7 @@ def preview_transfer(
         .filter(
             Tag.created_by == user_id,
             Tag.institution_id == source_iid,
+            Tag.kind == "content",
             Tag.institution_id.isnot(None),
         )
         .scalar()
@@ -464,7 +482,12 @@ def transfer_user(
         tags_moved = 0
         if flags.tags:
             tags_moved = _transfer_tags_with_dedup(
-                db, user_id, old_iid, target_institution_id
+                db,
+                user_id,
+                old_iid,
+                target_institution_id,
+                question_ids,
+                document_ids,
             )
 
         # Org-unit memberships — always cleared, unconditionally (no flag,

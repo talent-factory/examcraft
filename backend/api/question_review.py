@@ -2450,6 +2450,8 @@ async def set_question_tags(
     question = _get_scoped_question(db, question_id, current_user)
     if not question:
         raise api_error(404, "question_review_question_not_found", locale)
+    versions_svc.lock_question(db, question)  # before its tags are read
+    db.expire(question, ["tags"])
 
     change = _assign_tags_to_question(
         db, question, body.tag_ids, current_user, locale=locale
@@ -2478,6 +2480,8 @@ async def remove_question_tag(
     question = _get_scoped_question(db, question_id, current_user)
     if not question:
         raise api_error(404, "question_review_question_not_found", locale)
+    versions_svc.lock_question(db, question)  # before its tags are read
+    db.expire(question, ["tags"])
 
     # A linked tag the user cannot see stays; the answer is the same as for one
     # that is not linked.

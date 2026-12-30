@@ -21,7 +21,11 @@ from models.question_review import QuestionReview, ReviewStatus
 from models.tag import DocumentPersonalTag, DocumentTag, QuestionTag, Tag
 from models.tag_merge_log import TagMergeLog
 from services import session_service
-from services.question_version_service import create_question, record_metadata_change
+from services.question_version_service import (
+    lock_question,
+    create_question,
+    record_metadata_change,
+)
 from services.user_institution_transfer_service import TransferFlags, transfer_user
 from tasks.question_tasks import _persist_questions
 from utils.auth_utils import get_current_user
@@ -433,6 +437,27 @@ def test_merge_into_institution_tag_keeps_links_it_is_not_allowed_on(world, call
     assert _linked(world, QuestionTag, target) == {question}
     assert _linked(world, QuestionTag, source) == {question_elsewhere}
 
+    # Others still use the global tag: archived, it would block saving there.
+    assert not _state(world.db, source)[1]
+    response = call(
+        "owner",
+        "POST",
+        f"/api/v1/questions/{question_elsewhere}/tags",
+        json={"tag_ids": [source]},
+    )
+    assert response.status_code == 200
+
+
+def test_merge_archives_a_global_tag_without_remaining_links(world, call):
+    source = world.tag("global", scope="global", owner=None).id
+    target = world.tag("t", owner="superuser", inst=world.foreign).id
+    question = world.question("foreign_editor", inst=world.foreign).id
+    world.db.add(QuestionTag(question_id=question, tag_id=source))
+    world.db.commit()
+
+    assert _merge(call, "superuser", source, target).status_code == 200
+    assert _state(world.db, source)[1]
+
 
 # --- Delete -----------------------------------------------------------------
 
@@ -554,7 +579,93 @@ def test_transfer_leaves_tags_that_colleagues_still_use(world, exists):
     assert _linked(world, DocumentTag, new.id) == {moved_document}
 
 
+def _transfer_owner(world, tags=True):
+    stats = transfer_user(
+        world.db,
+        world.users["owner"].id,
+        world.foreign.id,
+        TransferFlags(documents=True, exams=False, questions=True, tags=tags),
+        world.users["superuser"],
+    )
+    world.db.expire_all()
+    return stats
+
+
+@pytest.mark.parametrize("tags", [True, False])
+def test_transferred_content_keeps_tags_that_colleagues_created(world, tags):
+    tag = world.tag("network", owner="colleague")
+    tag_id, name = tag.id, tag.name
+    question_id, document_id = world.question().id, world.document().id
+    world.db.add_all(
+        [
+            QuestionTag(question_id=question_id, tag_id=tag_id),
+            DocumentTag(document_id=document_id, tag_id=tag_id),
+        ]
+    )
+    world.db.commit()
+
+    stats = _transfer_owner(world, tags=tags)
+
+    # The tag itself belongs to the colleague and is not counted as transferred.
+    assert stats.tags == 0
+    assert world.db.get(Tag, tag_id).institution_id == world.home.id
+    copies = world.db.query(Tag).filter_by(name=name, institution_id=world.foreign.id)
+    if tags:
+        (copy,) = copies
+        assert _linked(world, QuestionTag, copy.id) == {question_id}
+        assert _linked(world, DocumentTag, copy.id) == {document_id}
+        assert _linked(world, QuestionTag, tag_id) == set()
+    else:
+        assert copies.count() == 0
+        assert _linked(world, QuestionTag, tag_id) == {question_id}
+
+
+@pytest.mark.parametrize("used", [True, False])
+def test_transfer_leaves_prompt_tags_alone(world, used):
+    """Prompts are not transferred, and the names are separate per kind."""
+    content_id = world.tag("default").id
+    prompt_tag = world.tag("default", kind="prompt")
+    prompt_id, name = prompt_tag.id, prompt_tag.name
+    foreign_prompt_id = world.tag(
+        "default", kind="prompt", owner="foreign_admin", inst=world.foreign
+    ).id
+    question_id = world.question().id
+    world.db.add(QuestionTag(question_id=question_id, tag_id=content_id))
+    if used:
+        staying = world.question("colleague").id
+        world.db.add(QuestionTag(question_id=staying, tag_id=content_id))
+    world.db.commit()
+
+    assert _transfer_owner(world).tags == 1
+
+    assert world.db.get(Tag, prompt_id).institution_id == world.home.id
+    (moved,) = world.db.query(Tag).filter_by(
+        name=name, institution_id=world.foreign.id, kind="content"
+    )
+    assert _linked(world, QuestionTag, moved.id) == {question_id}
+    assert _linked(world, QuestionTag, foreign_prompt_id) == set()
+
+
 # --- Lists ------------------------------------------------------------------
+
+
+def test_document_count_of_a_global_tag_is_limited_to_the_own_institution(world, call):
+    tag_id = world.tag("global", scope="global", owner=None).id
+    documents = [
+        world.document(),
+        world.document("foreign_editor", inst=world.foreign),
+        world.document("foreign_admin", inst=world.foreign),
+    ]
+    world.db.add_all([DocumentTag(document_id=d.id, tag_id=tag_id) for d in documents])
+    world.db.commit()
+
+    def count(who):
+        listed = call(who, "GET", "/api/v1/tags").json()
+        return next(t["document_count"] for t in listed if t["id"] == tag_id)
+
+    assert (count("owner"), count("foreign_editor")) == (1, 2)
+    # Superusers manage global tags and see what blocks deleting.
+    assert count("superuser") == 3
 
 
 def test_lists_contain_visible_tags_only(world, call):
@@ -732,6 +843,36 @@ def test_changing_question_tags_keeps_the_hidden_one(
     history = call("owner", "GET", f"{base}/review").json()["history"]
     changes = [h["changed_fields"]["tags"] for h in history if h["changed_fields"]]
     assert changes == [{"old": [ids.shown], "new": [ids.other]}]
+
+
+@pytest.mark.parametrize("method", ["POST", "DELETE"])
+def test_question_is_locked_before_its_tags_are_read(
+    world, call, question_with_hidden_tag, method
+):
+    """Otherwise a change made at the same moment could undo this one."""
+    ids = question_with_hidden_tag
+    path = f"/api/v1/questions/{ids.question}/tags"
+
+    def lock(db, question):
+        # What another request committed while this one waited for the lock.
+        db.query(QuestionTag).filter_by(tag_id=ids.shown).delete()
+        db.add(QuestionTag(question_id=question.id, tag_id=ids.other))
+        db.flush()
+        lock_question(db, question)
+
+    with patch(
+        "api.question_review.versions_svc.lock_question", side_effect=lock
+    ) as locked:
+        if method == "POST":
+            body = {"tag_ids": [ids.shown, ids.other]}
+            response = call("owner", "POST", path, json=body)
+        else:
+            response = call("owner", "DELETE", f"{path}/{ids.other}")
+
+    assert response.status_code == 200
+    locked.assert_called_once()
+    kept = {ids.shown, ids.other} if method == "POST" else set()
+    assert ids.links() == {ids.hidden} | kept
 
 
 def test_history_does_not_show_ids_of_hidden_tags(

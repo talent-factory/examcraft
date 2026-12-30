@@ -31,7 +31,8 @@ and this project adheres to
   verwaltet (`manage_settings`), kann sie auch von Dokumenten anderer Personen lösen.
 - **Institutionswechsel (EXAMCRAFT-425):** Tags einer wechselnden Person bleiben in der
   bisherigen Institution, soweit Inhalte sie dort noch verwenden. Die neue Institution
-  erhält ein gleichnamiges Tag.
+  erhält ein gleichnamiges Tag. Auch Tags anderer Personen bleiben so an den
+  mitgenommenen Fragen und Dokumenten.
 - **Tags zusammenführen (EXAMCRAFT-425):** Auch die Zuordnungen zu Dokumenten gehen auf
   das Ziel-Tag über. Bisher blieben sie beim archivierten Tag.
 
