@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -27,6 +28,7 @@ from services.generation_job_state import (
     set_terminal_status,
     sync_phantom,
 )
+from services.question_quota import reserve_questions
 from models.auth import User
 from models.competency import CompetencyFramework
 from models.document import Document, DocumentStatus
@@ -362,19 +364,8 @@ async def generate_rag_exam(
                     "variables": config.variables,
                 }
 
-        # Quota check before generation (avoids unnecessary Claude API costs)
-        from utils.tenant_utils import SubscriptionLimits
-
         if not current_user.institution:
             raise api_error(403, "rag_no_institution", locale)
-        SubscriptionLimits.check_question_limit(
-            current_user.institution,
-            db,
-            additional_count=request.question_count,
-            user=current_user,
-            request=http_request,
-            locale=locale,
-        )
 
         competencies_text = resolve_competencies_text(
             db,
@@ -418,8 +409,22 @@ async def generate_rag_exam(
             question_count=request.question_count,
             request_data=request_data,
         )
-        db.add(job)
-        db.commit()
+
+        # The pending job holds its questions in the monthly quota. In a thread,
+        # because it waits for other requests of the institution (EXAMCRAFT-444).
+        def store_job() -> None:
+            reserve_questions(
+                db,
+                current_user.institution,
+                request.question_count,
+                user=current_user,
+                request=http_request,
+                locale=locale,
+            )
+            db.add(job)
+            db.commit()
+
+        await run_in_threadpool(store_job)
 
         # Dispatch the Celery task — clean up the job on failure
         try:
@@ -563,8 +568,6 @@ async def retry_generation(
         ):
             raise api_error(400, "rag_retry_no_request_data", locale)
 
-        from utils.tenant_utils import SubscriptionLimits
-
         # Preserve original ownership across retries. For owner-driven retries
         # this is a no-op (original_user is current_user). For superuser-bypass
         # retries this is critical: the original job's request_data is scoped
@@ -622,16 +625,6 @@ async def retry_generation(
             )
             raise api_error(404, "rag_prompt_unavailable", locale)
 
-        question_count = original_job.request_data.get("question_count", 5)
-        SubscriptionLimits.check_question_limit(
-            owner_user.institution,
-            db,
-            additional_count=question_count,
-            user=owner_user,
-            request=http_request,
-            locale=locale,
-        )
-
         new_task_id = str(uuid.uuid4())
         new_job = QuestionGenerationJob(
             task_id=new_task_id,
@@ -640,13 +633,26 @@ async def retry_generation(
             question_count=original_job.question_count,
             request_data=request_data,
         )
-        db.add(new_job)
-        # The new job replaces the failed one in the panel. Otherwise the old
-        # entry would be back after a reload, offering another paid retry.
         previously_dismissed_at = original_job.dismissed_at
-        if previously_dismissed_at is None:
-            original_job.dismissed_at = datetime.now(timezone.utc)
-        db.commit()
+
+        # Like in generate_rag_exam.
+        def store_job() -> None:
+            reserve_questions(
+                db,
+                owner_user.institution,
+                request_data.get("question_count", 5),
+                user=owner_user,
+                request=http_request,
+                locale=locale,
+            )
+            db.add(new_job)
+            # The new job replaces the failed one in the panel. Otherwise the old
+            # entry would be back after a reload, offering another paid retry.
+            if previously_dismissed_at is None:
+                original_job.dismissed_at = datetime.now(timezone.utc)
+            db.commit()
+
+        await run_in_threadpool(store_job)
 
         try:
             generate_questions_task.apply_async(

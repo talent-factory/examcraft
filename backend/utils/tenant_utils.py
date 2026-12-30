@@ -314,7 +314,7 @@ class SubscriptionLimits:
             Dict with usage stats
         """
         from models.auth import User, UserStatus
-        from datetime import datetime, timezone
+        from services.question_quota import questions_used
 
         # Active users
         active_users = (
@@ -340,20 +340,7 @@ class SubscriptionLimits:
             .count()
         )
 
-        # Questions this month
-        month_start = datetime.now(timezone.utc).replace(
-            day=1, hour=0, minute=0, second=0, microsecond=0
-        )
-        questions_this_month = (
-            db.query(QuestionReview)
-            .filter(
-                and_(
-                    QuestionReview.institution_id == institution.id,
-                    QuestionReview.created_at >= month_start,
-                )
-            )
-            .count()
-        )
+        questions_this_month = questions_used(db, institution.id)
 
         return {
             "subscription_tier": institution.subscription_tier,

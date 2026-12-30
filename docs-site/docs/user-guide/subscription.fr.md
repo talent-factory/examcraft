@@ -154,7 +154,7 @@ Chaque plan a des limites spécifiques pour le stockage, les requêtes et les fo
 Lorsque vous atteignez vos limites:
 
 1. **Limite de documents** – Vous ne pouvez plus télécharger de nouveaux documents
-2. **Limite de questions** – La génération de questions est désactivée jusqu'à la facturation suivante
+2. **Limite de questions** – Il n'est plus possible de générer ou de créer des questions jusqu'au début du mois civil suivant. Toutes les questions créées pendant le mois comptent, générées ou rédigées à la main, même si elles sont supprimées par la suite. Les générations en cours comptent, celles qui ont échoué ne comptent pas
 3. **Limite RAG** – La recherche sémantique ne fonctionne plus
 
 Vous pouvez mettre à niveau immédiatement pour augmenter les limites.

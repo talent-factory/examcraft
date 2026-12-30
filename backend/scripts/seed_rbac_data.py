@@ -19,6 +19,7 @@ from models.rbac import (
     TierQuota,
     TierFeature,
 )
+from services.question_quota import ensure_counting_start
 
 logger = logging.getLogger(__name__)
 
@@ -457,6 +458,8 @@ def main():
         seed_subscription_tiers(db)
         seed_tier_quotas(db)
         seed_tier_features(db)
+        ensure_counting_start(db)
+        db.commit()
 
         logger.info("RBAC Seed-Prozess erfolgreich abgeschlossen!")
     except Exception:

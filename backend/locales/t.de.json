@@ -362,7 +362,7 @@
     "tenant_access_denied": "Zugriff verweigert: Die Ressource gehört zu einer anderen Institution",
     "tenant_user_limit_reached": "Benutzerlimit erreicht (%{limit} Benutzer). Bitte erweitere dein Abonnement.",
     "tenant_document_limit_reached": "Dokumentlimit erreicht (%{limit} Dokumente). Bitte erweitere dein Abonnement.",
-    "tenant_question_limit_reached": "Das monatliche Fragenlimit würde überschritten (%{existing} vorhanden + %{requested} angefragt > %{limit} erlaubt). Bitte erweitere dein Abonnement.",
+    "tenant_question_limit_reached": "Das monatliche Fragenlimit würde überschritten (%{existing} gezählt + %{requested} angefragt > %{limit} erlaubt). Bitte erweitere dein Abonnement.",
     "tenant_storage_limit_reached": "Speicherlimit überschritten (%{used} MB von %{limit} MB belegt). Bitte erweitere dein Abonnement.",
     "activity_unknown_type": "Unbekannter Activity-Type: %{unknown_types}",
     "moodle_connections_already_exists": "Es existiert bereits eine Moodle-Verbindung für diese Institution.",

@@ -154,7 +154,7 @@ Ogni piano ha limiti specifici per lo spazio di archiviazione, le richieste e le
 Se raggiungete i vostri limiti:
 
 1. **Limite documenti** – Non potete caricare più documenti
-2. **Limite domande** – La generazione di domande è disabilitata fino alla prossima fatturazione
+2. **Limite domande** – Fino all'inizio del mese civile successivo non è più possibile generare o creare domande. Contano tutte le domande create nel mese, generate o scritte a mano, anche se vengono eliminate in seguito. Le generazioni in corso contano, quelle non riuscite no
 3. **Limite RAG** – La ricerca semantica non funziona più
 
 Potete eseguire immediatamente un upgrade per aumentare i limiti.

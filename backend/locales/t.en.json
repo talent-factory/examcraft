@@ -362,7 +362,7 @@
     "tenant_access_denied": "Access denied: the resource belongs to a different institution",
     "tenant_user_limit_reached": "User limit reached (%{limit} users). Please upgrade your subscription.",
     "tenant_document_limit_reached": "Document limit reached (%{limit} documents). Please upgrade your subscription.",
-    "tenant_question_limit_reached": "The monthly question limit would be exceeded (%{existing} existing + %{requested} requested > %{limit} allowed). Please upgrade your subscription.",
+    "tenant_question_limit_reached": "The monthly question limit would be exceeded (%{existing} counted + %{requested} requested > %{limit} allowed). Please upgrade your subscription.",
     "tenant_storage_limit_reached": "Storage limit exceeded (%{used} MB used of %{limit} MB). Please upgrade your subscription.",
     "activity_unknown_type": "Unknown activity type: %{unknown_types}",
     "moodle_connections_already_exists": "A Moodle connection already exists for this institution.",

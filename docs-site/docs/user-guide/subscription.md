@@ -154,7 +154,7 @@ Jeder Plan hat spezifische Limits für Speicher, Anfragen und Funktionen.
 Wenn Sie Ihre Limits erreichen:
 
 1. **Dokumenten-Limit** – Sie können keine neuen Dokumente mehr hochladen
-2. **Frage-Limit** – Fragengenerierung ist bis zum nächsten Abrechnung deaktiviert
+2. **Frage-Limit** – Bis zum Beginn des nächsten Kalendermonats lassen sich keine Fragen mehr generieren oder anlegen. Gezählt werden alle Fragen, die im Monat entstanden sind, generierte und selbst geschriebene, auch wenn sie später gelöscht werden. Laufende Generierungen zählen mit, fehlgeschlagene nicht
 3. **RAG-Limit** – Semantic Search funktioniert nicht mehr
 
 Sie können sofort upgraden, um die Limits zu erhöhen.
