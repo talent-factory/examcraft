@@ -33,15 +33,16 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
   dieser Person verweigert; auch hier öffnet zuerst «Aufbewahrung», und die
   geführte Tour ist jene für Lehrpersonen.
 - **Organisationseinheiten ohne die Rolle Admin bearbeiten (EXAMCRAFT-419):** Wer
-  nur `manage_org_units` hat, kann auch Einheiten mit verliehener Rolle ändern.
-  Die Rolle ist im Dialog sichtbar, verleihen können sie weiterhin nur Admins.
+  `manage_org_units`, aber nicht die direkt zugewiesene Rolle Admin hat, kann auch
+  Einheiten mit verliehener Rolle ändern. Die Rolle ist im Dialog sichtbar,
+  verleihen können sie weiterhin nur Admins. Der Dialog liegt im Admin-Panel, das
+  sich mit `manage_org_units` allein nicht öffnet.
 - **Organisationseinheiten mit einer Superuser-Rolle ändern (EXAMCRAFT-419):** Admins
   können auch Einheiten umbenennen und verschieben, deren Rolle nur ein Superuser
   verleihen darf, etwa «MCP-Zugang». Bisher lehnte die API das Speichern ab.
 - **Adresse der Person im Audit-Log (EXAMCRAFT-407):** Hinter dem Fly-Proxy
   speichert das Audit-Log die Adresse der Person statt die des Proxys, ebenso die
-  Adresse der letzten Anmeldung. Das IP-Limit zählt nach derselben Adresse. Ein vom
-  Client gesetzter Header verfälscht sie nicht mehr und umgeht das Limit nicht.
+  Adresse der letzten Anmeldung. Das IP-Limit zählt nach derselben Adresse.
   IPv6-Adressen zählen beim Limit pro /64-Netz. Bestehende Einträge bleiben
   unverändert.
 - **Datenexport ohne Adresse des Supports (EXAMCRAFT-407):** Handelt der Support
@@ -49,16 +50,18 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
   nicht mehr. Solche Einträge sind mit `support_access` gekennzeichnet.
   Wiederholt ein Superuser die Fragengenerierung einer anderen Person, steht seine
   Adresse nur noch in seinem eigenen Eintrag.
-- **nginx prüft das Zertifikat der API (EXAMCRAFT-407):** Bisher nahm das Frontend
-  jedes Zertifikat an. Schlägt die Prüfung fehl, antwortet es mit `502`.
+- **nginx prüft das Zertifikat der API (EXAMCRAFT-407):** Schlägt die Prüfung
+  fehl, antwortet das Frontend mit `502`.
 
 ### Security
 
 - **Mitglieder in Organisationseinheiten mit verliehener Rolle (EXAMCRAFT-419):**
   Verleiht eine Einheit eine Rolle, nehmen nur noch Personen mit direkt
   zugewiesener Rolle Admin und Superuser Mitglieder auf. Das gilt auch für
-  Aufrufe über die API. Einheiten ohne Rolle und das Entfernen von Mitgliedern
-  bleiben unverändert, bestehende Mitgliedschaften bleiben gültig.
+  Aufrufe über die API. Verleiht sie eine Rolle, die nur ein Superuser vergeben
+  darf, bleibt das wie bisher Superusern vorbehalten. Einheiten ohne Rolle und das
+  Entfernen von Mitgliedern bleiben unverändert, bestehende Mitgliedschaften
+  bleiben gültig.
 
 ## [1.25.0] - 2026-12-30
 
