@@ -199,14 +199,16 @@ def make_openai_client():
     they leave ExamCraft. ``AlertingTransport`` below it reports outages
     (EXAMCRAFT-428).
     """
-    from openai import DefaultHttpxClient, OpenAI
+    from openai import DEFAULT_MAX_RETRIES, DefaultHttpxClient, OpenAI
 
     return OpenAI(
         base_url=gateway_base_url(),
         api_key=_require_gateway_key(),
         timeout=gateway_timeout(),
         http_client=DefaultHttpxClient(
-            transport=RedactingTransport(AlertingTransport(_network_transport()))
+            transport=RedactingTransport(
+                AlertingTransport(_network_transport(), max_retries=DEFAULT_MAX_RETRIES)
+            )
         ),
     )
 
@@ -248,23 +250,25 @@ def make_pydantic_model(
     Requests pass ``AsyncRedactingTransport`` (TF-749) and
     ``AsyncAlertingTransport`` (EXAMCRAFT-428), as in ``make_openai_client``.
     """
-    from openai import AsyncOpenAI, DefaultAsyncHttpxClient
+    from openai import DEFAULT_MAX_RETRIES, AsyncOpenAI, DefaultAsyncHttpxClient
     from pydantic_ai.models.openai import OpenAIChatModel
     from pydantic_ai.providers.openai import OpenAIProvider
 
-    client_kwargs = {
-        "base_url": gateway_base_url(),
-        "api_key": _require_gateway_key(),
-        "timeout": timeout if timeout is not None else gateway_timeout(),
-        "http_client": DefaultAsyncHttpxClient(
+    if max_retries is None:
+        max_retries = DEFAULT_MAX_RETRIES
+    client = AsyncOpenAI(
+        base_url=gateway_base_url(),
+        api_key=_require_gateway_key(),
+        timeout=timeout if timeout is not None else gateway_timeout(),
+        max_retries=max_retries,
+        http_client=DefaultAsyncHttpxClient(
             transport=AsyncRedactingTransport(
-                AsyncAlertingTransport(_async_network_transport())
+                AsyncAlertingTransport(
+                    _async_network_transport(), max_retries=max_retries
+                )
             )
         ),
-    }
-    if max_retries is not None:
-        client_kwargs["max_retries"] = max_retries
-    client = AsyncOpenAI(**client_kwargs)
+    )
     return OpenAIChatModel(alias, provider=OpenAIProvider(openai_client=client))
 
 

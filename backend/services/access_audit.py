@@ -160,13 +160,19 @@ def _build_data(
         data["error_code"] = getattr(error, "error_code", None)
 
     # A refused call has no results: report the documents it asked for, so that
-    # probing foreign ids shows up.
-    if record.result_document_ids is not None and error is None:
+    # probing foreign ids shows up. A call that failed after reading documents
+    # (chat without an answer, EXAMCRAFT-428) counts what it read.
+    has_results = record.result_document_ids is not None
+    if has_results:
         documents = record.result_document_ids
     else:
         documents = set(requested or ())
     try:
-        data.update(_document_stats(db, user, documents, include_bypass=error is None))
+        data.update(
+            _document_stats(
+                db, user, documents, include_bypass=has_results or error is None
+            )
+        )
     except Exception:
         # The count is an extra; the row itself must still be written.
         logger.error(

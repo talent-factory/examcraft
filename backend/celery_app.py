@@ -157,7 +157,7 @@ def _log_task_failure_for_observability(
         "specula_task_name": task_name,
         "specula_task_id": str(task_id) if task_id else "",
     }
-    if llm_error and not claim_alert(f"task:{task_name}", llm_error):
+    if llm_error and not claim_alert(f"task:{task_name}", exception):
         del extra["specula_signal_type"]
     logger.error(
         "Celery task failed: %s (task_id=%s): %s",

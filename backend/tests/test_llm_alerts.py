@@ -73,10 +73,6 @@ class _FakeRedis:
     def exists(self, *keys):
         return sum(key in self.values for key in keys)
 
-    def delete(self, *keys):
-        for key in keys:
-            self.values.pop(key, None)
-
 
 @pytest.fixture
 def alerts(monkeypatch):
@@ -150,10 +146,10 @@ def _chat():
         (400, _error("Invalid model name passed in model=x"), Cause.MODEL),
         (404, _error("model not found"), Cause.MODEL),
         (408, None, Cause.TIMEOUT),
+        (429, _error("Rate limit reached", "rate_limit_error"), Cause.RATE_LIMIT),
         # Normal control flow or a caller's mistake, not an outage.
         (400, TOO_LARGE_BODY, None),
         (422, None, None),
-        (429, _error("Rate limit reached", "rate_limit_error"), None),
         (400, ["unexpected"], None),
     ],
 )
@@ -255,15 +251,127 @@ def test_single_outage_blip_with_sdk_retries_is_not_reported(alerts, gateway):
     assert not alerts
 
 
-def test_calls_that_recover_by_themselves_never_alert(alerts, gateway):
-    body = {"object": "list", "model": "m", "data": []}
-    body["data"] = [{"object": "embedding", "index": 0, "embedding": [0.0]}]
-    body["usage"] = {"prompt_tokens": 1, "total_tokens": 1}
-    answers = [httpx.Response(503), httpx.Response(200, json=body)] * 5
-    gateway(lambda request: answers.pop(0))
-    for _ in range(5):
-        _embed()
+EMBEDDING = {
+    "object": "list",
+    "model": "m",
+    "data": [{"object": "embedding", "index": 0, "embedding": [0.0]}],
+    "usage": {"prompt_tokens": 1, "total_tokens": 1},
+}
+
+
+def _attempt(request):
+    return int(request.headers["x-stainless-retry-count"])
+
+
+def test_parallel_calls_that_recover_never_alert(alerts, gateway):
+    """A gateway restart: every first attempt fails before any retry succeeds."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    together = Barrier(4, timeout=10)
+
+    def answer(request):
+        if _attempt(request) == 0:
+            together.wait()
+            return httpx.Response(503)
+        return httpx.Response(200, json=EMBEDDING)
+
+    gateway(answer)
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda _: _embed(), range(4)))
     assert not alerts
+
+
+def test_recovered_calls_do_not_hide_a_partial_outage(alerts, gateway):
+    recover = [False, False, True, False]
+
+    def answer(request):
+        ok = recover[0] and _attempt(request) == 1
+        return httpx.Response(200, json=EMBEDDING) if ok else httpx.Response(503)
+
+    gateway(answer)
+    while recover:
+        if recover[0]:
+            _embed()
+        else:
+            with pytest.raises(openai.InternalServerError):
+                _embed()
+        recover.pop(0)
+    assert [r.specula_alert_cause for r in alerts] == ["unavailable"]
+
+
+def test_limit_that_only_shows_on_a_retry_is_reported(alerts, gateway):
+    def answer(request):
+        if _attempt(request) == 0:
+            return httpx.Response(429, json=_error("Rate limit reached"))
+        return httpx.Response(400, json=LIMIT_BODY)
+
+    gateway(answer)
+    with pytest.raises(openai.BadRequestError):
+        _embed()
+    assert [r.specula_alert_cause for r in alerts] == ["provider_limit"]
+
+
+@pytest.mark.parametrize(
+    "headers, attempts",
+    [({}, 3), ({"retry-after": "3600"}, 1), ({"x-should-retry": "false"}, 1)],
+)
+def test_lasting_rate_limit_is_reported(alerts, gateway, headers, attempts):
+    """Also if the SDK gives up before its last attempt."""
+    seen = gateway(lambda request: httpx.Response(429, headers=headers))
+    for count in (1, 2, 3):
+        with pytest.raises(openai.RateLimitError):
+            _embed()
+        assert len(seen) == count * attempts
+        assert len(alerts) == (count == 3)
+    assert alerts[0].specula_alert_cause == "rate_limit"
+
+
+def test_failures_that_the_caller_repeats_do_not_count(alerts, gateway):
+    gateway(lambda request: httpx.Response(503))
+    for _ in range(4):
+        with llm_alerts.caller_retries(), pytest.raises(ModelHTTPError):
+            _chat()
+    assert not alerts
+    for _ in range(3):
+        with pytest.raises(ModelHTTPError):
+            _chat()
+    assert len(alerts) == 1
+
+
+def test_an_older_outage_does_not_hide_another_task_failure(alerts):
+    """The key was rejected, was replaced, and then tasks fail differently."""
+
+    def error(status):
+        return ModelHTTPError(status, "alias", {"message": "x"})
+
+    llm_alerts.report_failure(Cause.AUTH)
+    assert not llm_alerts.claim_alert("task:a", error(401))
+    for status in (422, 503):
+        assert llm_alerts.claim_alert("task:a", error(status))
+        assert not llm_alerts.claim_alert("task:a", error(status))
+    # Celery's substitute has lost its status: the reported outage covers it.
+    assert not llm_alerts.claim_alert("task:a", openai.OpenAIError("x"))
+
+
+@pytest.mark.parametrize(
+    "error, cause",
+    [
+        (httpx.ReadTimeout("x"), Cause.TIMEOUT),
+        (httpx.ConnectError("x"), Cause.UNAVAILABLE),
+    ],
+)
+@pytest.mark.parametrize("call", ["_embed", "_chat"])
+def test_connection_errors_have_the_cause_of_the_transport(
+    alerts, gateway, error, cause, call
+):
+    def fail(request):
+        raise error
+
+    gateway(fail)
+    with pytest.raises((openai.APIConnectionError, ModelAPIError)) as exc:
+        globals()[call]()
+    assert llm_alerts._find_llm_error(exc.value).cause is cause
 
 
 @pytest.mark.parametrize("setting, seconds", [(None, 1800), ("600", 600)])
@@ -347,14 +455,8 @@ def test_bad_cooldown_setting_does_not_cost_the_alert(alerts, monkeypatch, value
 
 
 def test_repeated_use_of_the_fallback_model_is_reported(alerts, gateway):
-    body = {
-        "object": "list",
-        "model": "m",
-        "data": [{"object": "embedding", "index": 0, "embedding": [0.0]}],
-        "usage": {"prompt_tokens": 1, "total_tokens": 1},
-    }
     headers = {"x-litellm-attempted-fallbacks": "0"}
-    gateway(lambda request: httpx.Response(200, json=body, headers=headers))
+    gateway(lambda request: httpx.Response(200, json=EMBEDDING, headers=headers))
     for _ in range(4):
         _embed()
     assert not alerts

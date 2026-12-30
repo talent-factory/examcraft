@@ -977,7 +977,7 @@ async def app_unhandled_exception_handler(request: Request, exc: Exception):
     llm_error = describe_exception(exc)
     if llm_error:
         logger.error("Trace of the following LLM error", exc_info=exc)
-        if not await asyncio.to_thread(claim_alert, "unhandled", llm_error):
+        if not await asyncio.to_thread(claim_alert, "unhandled", exc):
             del extra["specula_signal_type"]
     logger.error(
         "Unhandled exception on %s %s%s",
