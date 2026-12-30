@@ -64,6 +64,16 @@ nach der Migration, bis dahin wird nur gezählt. Noten, die länger aufbewahrt
 werden müssen, sind vorher zu exportieren, oder die Frist ist unter
 «Admin-Panel → Aufbewahrung» zu verlängern (höchstens 5 Jahre).
 
+**Adresse der Clients (EXAMCRAFT-407):** Das IP-Limit wertet `X-Forwarded-For` und
+`X-Real-IP` nicht mehr selbst aus. Wer die API hinter einem eigenen Reverse-Proxy
+betreibt, trägt dessen Adresse in `FORWARDED_ALLOW_IPS` ein (nicht `*`). Sonst zählen
+alle Personen gemeinsam auf ein Limit, und im Audit-Log steht die Adresse des Proxys.
+Läuft die API in einem Container, ist das meist die Adresse des Docker-Gateways, auch
+wenn der Proxy auf demselben Host läuft; der Port der API darf dann nur lokal erreichbar
+sein (`127.0.0.1:8000:8000`). Ohne Container braucht ein Proxy auf demselben Host keine
+Einstellung. Auf Fly.io wirkt die Änderung erst mit dem Secret `CLIENT_IP_PROXY_SECRET`,
+das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
+
 ### Added
 
 - **Verwendete Dokumente einer Portfolio-Phase anzeigen (EXAMCRAFT-404):** In
@@ -188,6 +198,19 @@ werden müssen, sind vorher zu exportieren, oder die Frist ist unter
 
 ### Fixed
 
+- **Adresse der Person im Audit-Log (EXAMCRAFT-407):** Hinter dem Fly-Proxy
+  speichert das Audit-Log die Adresse der Person statt die des Proxys, ebenso die
+  Adresse der letzten Anmeldung. Das IP-Limit zählt nach derselben Adresse. Ein vom
+  Client gesetzter Header verfälscht sie nicht mehr und umgeht das Limit nicht.
+  IPv6-Adressen zählen beim Limit pro /64-Netz. Bestehende Einträge bleiben
+  unverändert.
+- **Datenexport ohne Adresse des Supports (EXAMCRAFT-407):** Handelt der Support
+  im Namen einer Person, enthält ihr Datenexport dessen IP-Adresse und Browser
+  nicht mehr. Solche Einträge sind mit `support_access` gekennzeichnet.
+  Wiederholt ein Superuser die Fragengenerierung einer anderen Person, steht seine
+  Adresse nur noch in seinem eigenen Eintrag.
+- **nginx prüft das Zertifikat der API (EXAMCRAFT-407):** Bisher nahm das Frontend
+  jedes Zertifikat an. Schlägt die Prüfung fehl, antwortet es mit `502`.
 - **Portfolio-Bewertung meldet vorhandene Unterlagen nicht mehr als fehlend
   (EXAMCRAFT-404):** Jede Phase kennt neu die Namen aller Dateien der Abgabe,
   auch jener, deren Inhalt sie nicht sieht. Keine Migration.

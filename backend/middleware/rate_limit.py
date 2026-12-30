@@ -6,13 +6,33 @@ IP-based und User-based Rate Limiting mit Redis
 from fastapi import Request, HTTPException, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+from ipaddress import IPv6Address, ip_address, ip_network
 from typing import Callable
 import time
 import logging
 
 from services.redis_service import RedisService
+from utils.client_address import (
+    PROXY_SECRET_ENV,
+    get_client_address,
+    proxy_secret_missing,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def _limit_key(address: str) -> str:
+    """One IPv6 connection usually gets a whole /64 and can change its address
+    within it at will, so the network counts, not the single address."""
+    try:
+        parsed = ip_address(address)
+    except ValueError:
+        return address
+    if not isinstance(parsed, IPv6Address):
+        return address
+    if parsed.ipv4_mapped:
+        return str(parsed.ipv4_mapped)
+    return str(ip_network((int(parsed), 64), strict=False))
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
@@ -35,6 +55,13 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.requests_per_hour = requests_per_hour
         self.enabled = enabled
         self.redis_client = RedisService.get_ratelimit_client()
+        if proxy_secret_missing():
+            logger.warning(
+                "%s is not set: the IP rate limit counts by X-Forwarded-For, which "
+                "clients can forge, and the audit log stores the address of the "
+                "web proxy.",
+                PROXY_SECRET_ENV,
+            )
 
     async def dispatch(self, request: Request, call_next: Callable):
         """Process request with rate limiting"""
@@ -57,8 +84,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         # Skip rate limiting for test clients (pytest TestClient)
-        client_ip = self._get_client_ip(request)
-        if client_ip == "testclient":
+        if request.client and request.client.host == "testclient":
             return await call_next(request)
 
         # Skip rate limiting for CORS preflight requests (OPTIONS)
@@ -102,22 +128,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         return response
 
     def _get_client_ip(self, request: Request) -> str:
-        """Get client IP address from request"""
-        # Check X-Forwarded-For header (for proxies)
-        forwarded_for = request.headers.get("X-Forwarded-For")
-        if forwarded_for:
-            return forwarded_for.split(",")[0].strip()
+        """Address the limit is counted by"""
+        if proxy_secret_missing():
+            # Until the secret is set, every browser request has the address of
+            # the web proxy. Counting by it would lock out all users together, so
+            # the forgeable header stays in use for this case only.
+            forwarded_for = request.headers.get("X-Forwarded-For")
+            if forwarded_for:
+                return _limit_key(forwarded_for.split(",")[0].strip())
 
-        # Check X-Real-IP header
-        real_ip = request.headers.get("X-Real-IP")
-        if real_ip:
-            return real_ip
-
-        # Fallback to direct client IP
-        if request.client:
-            return request.client.host
-
-        return "unknown"
+        return _limit_key(get_client_address(request) or "unknown")
 
     def _check_rate_limit(self, client_ip: str) -> tuple[bool, int]:
         """

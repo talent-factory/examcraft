@@ -11,6 +11,9 @@ from fastapi.testclient import TestClient
 
 from middleware.rate_limit import RateLimitMiddleware
 
+# The default peer "testclient" is exempt from the limit.
+CLIENT = ("203.0.113.5", 50000)
+
 
 def _make_app() -> FastAPI:
     app = FastAPI()
@@ -47,12 +50,9 @@ class TestHeartbeatSkipsIpRateLimiting:
             "middleware.rate_limit.RedisService.get_ratelimit_client",
             return_value=_over_limit_redis(),
         ):
-            client = TestClient(app)
+            client = TestClient(app, client=CLIENT)
             for _ in range(3):
-                response = client.post(
-                    "/api/v1/activity/heartbeat",
-                    headers={"X-Forwarded-For": "203.0.113.5"},
-                )
+                response = client.post("/api/v1/activity/heartbeat")
                 assert response.status_code == 200
 
     def test_other_endpoints_are_still_rate_limited(self):
@@ -70,9 +70,7 @@ class TestHeartbeatSkipsIpRateLimiting:
             ),
             patch("services.audit_service.AuditService.log_rate_limit_exceeded"),
         ):
-            client = TestClient(app)
-            response = client.get(
-                "/some-other-endpoint", headers={"X-Forwarded-For": "203.0.113.5"}
-            )
+            client = TestClient(app, client=CLIENT)
+            response = client.get("/some-other-endpoint")
 
         assert response.status_code == 429

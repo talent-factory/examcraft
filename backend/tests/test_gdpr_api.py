@@ -1310,9 +1310,125 @@ def test_export_data_activity_logs_ordered_and_fields_mapped(
     assert probes[0] == {
         "action": "ord-0000",
         "timestamp": base.isoformat(),
+        "support_access": False,
         "ip_address": "203.0.113.7",
         "user_agent": "pytest-agent",
     }
+
+
+@pytest.mark.parametrize("ended", [True, False])
+@pytest.mark.parametrize("admin_deleted", [False, True])
+def test_export_data_hides_address_of_impersonating_admin(
+    test_client, gdpr_test_user, db, admin_deleted, ended
+):
+    """EXAMCRAFT-407: address and browser belong to the admin. That also holds
+    after the admin account is deleted, which clears impersonator_user_id."""
+    from datetime import datetime, timedelta, timezone
+
+    from models.auth import ImpersonationSession
+
+    admin = User(
+        email="gdpr-support@gdpr-api-test-institution.ch",
+        first_name="Support",
+        last_name="Admin",
+        institution_id=gdpr_test_user.institution_id,
+        status=UserStatus.ACTIVE.value,
+    )
+    db.add(admin)
+    db.commit()
+    start = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    db.add(
+        ImpersonationSession(
+            admin_user_id=admin.id,
+            target_user_id=gdpr_test_user.id,
+            reason="EXAMCRAFT-407",
+            started_at=start,
+            ended_at=start + timedelta(minutes=10) if ended else None,
+            end_reason="manual" if ended else None,
+        )
+    )
+    for action, minutes, by_admin in [
+        ("own-before", -1, False),
+        ("support", 5, True),
+        ("late", 12, True),
+        ("impersonation.end", 11, True),
+        ("own-after", 120, False),
+    ]:
+        db.add(
+            AuditLog(
+                user_id=gdpr_test_user.id,
+                impersonator_user_id=admin.id if by_admin else None,
+                action=action,
+                status="success",
+                created_at=start + timedelta(minutes=minutes),
+                ip_address="198.51.100.9" if by_admin else "203.0.113.7",
+                user_agent="admin-agent" if by_admin else "own-agent",
+            )
+        )
+    db.commit()
+    if admin_deleted:
+        db.delete(admin)
+        db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    response = test_client.get("/api/v1/gdpr/export-data", headers=headers)
+
+    assert "198.51.100.9" not in response.text
+    assert "admin-agent" not in response.text
+    logs = {log["action"]: log for log in response.json()["data"]["activity_logs"]}
+    for action in ("support", "late", "impersonation.end"):
+        assert logs[action]["support_access"] is True
+        assert logs[action]["ip_address"] is None
+        assert logs[action]["user_agent"] is None
+    for action in ("own-before", "own-after"):
+        assert logs[action]["support_access"] is False
+        assert logs[action]["ip_address"] == "203.0.113.7"
+
+
+def test_export_data_keeps_own_address_outside_support_access(
+    test_client, gdpr_test_user, db
+):
+    """EXAMCRAFT-407: a refused impersonation start belongs to the admin who
+    exports, and a late cleanup job must not stretch the period of a session."""
+    from datetime import datetime, timedelta, timezone
+
+    from models.auth import ImpersonationSession
+
+    start = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    db.add(
+        ImpersonationSession(
+            admin_user_id=None,
+            target_user_id=gdpr_test_user.id,
+            reason="EXAMCRAFT-407",
+            started_at=start,
+            ended_at=start + timedelta(days=1),
+            end_reason="timeout",
+        )
+    )
+    for action, status, hours in [
+        ("impersonation.start", "failure", -1),
+        ("own-hours-later", "success", 10),
+    ]:
+        db.add(
+            AuditLog(
+                user_id=gdpr_test_user.id,
+                action=action,
+                status=status,
+                created_at=start + timedelta(hours=hours),
+                ip_address="203.0.113.7",
+                user_agent="own-agent",
+            )
+        )
+    db.commit()
+    headers = _login_headers(test_client, gdpr_test_user.email, "testpassword123")
+
+    data = test_client.get("/api/v1/gdpr/export-data", headers=headers).json()["data"]
+
+    logs = {log["action"]: log for log in data["activity_logs"]}
+    for action in ("impersonation.start", "own-hours-later"):
+        assert logs[action]["support_access"] is False
+        assert logs[action]["ip_address"] == "203.0.113.7"
+        assert logs[action]["user_agent"] == "own-agent"
 
 
 def test_export_data_audit_entry_records_export_size(

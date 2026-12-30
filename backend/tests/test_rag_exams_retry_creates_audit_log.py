@@ -13,6 +13,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from starlette.requests import Request
 
 from api.rag_exams import retry_generation
 from models.auth import AuditLog, Institution, User, UserStatus
@@ -149,6 +150,66 @@ def test_retry_writes_create_question_audit_log(stage, test_db, mocker):
     assert extra["topic"] == "Audit-Coverage"
     assert extra["question_count"] == 7
     assert extra["retry_of_task_id"] == s.job.task_id
+
+
+@pytest.mark.parametrize("by_superuser", [False, True])
+def test_retry_row_never_holds_the_address_of_a_superuser(
+    stage, test_db, mocker, by_superuser
+):
+    """EXAMCRAFT-407: the row belongs to the owner and is part of their data
+    export; the superuser's address stays in the superuser_bypass row."""
+    s = stage
+    actor = s.owner
+    if by_superuser:
+        actor = User(
+            email="superuser@retry.ch",
+            first_name="S",
+            last_name="U",
+            institution_id=s.owner.institution_id,
+            status=UserStatus.ACTIVE.value,
+            is_superuser=True,
+        )
+        test_db.add(actor)
+        test_db.commit()
+    mocker.patch("api.rag_exams.generate_questions_task")
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/",
+            "headers": [(b"user-agent", b"actor-agent")],
+            "client": ("203.0.113.9", 1),
+        }
+    )
+
+    response = _run(
+        retry_generation(
+            task_id=s.job.task_id,
+            http_request=request,
+            current_user=actor,
+            db=test_db,
+        )
+    )
+
+    row = (
+        test_db.query(AuditLog)
+        .filter(
+            AuditLog.action == "create_question",
+            AuditLog.resource_id == response.task_id,
+        )
+        .one()
+    )
+    assert row.user_id == s.owner.id
+    if not by_superuser:
+        assert (row.ip_address, row.user_agent) == ("203.0.113.9", "actor-agent")
+        return
+    assert (row.ip_address, row.user_agent) == (None, None)
+    bypass = (
+        test_db.query(AuditLog)
+        .filter(AuditLog.action == "superuser_bypass", AuditLog.user_id == actor.id)
+        .all()
+    )
+    assert "203.0.113.9" in {log.ip_address for log in bypass}
 
 
 def test_retry_succeeds_when_audit_write_fails(stage, test_db, mocker):

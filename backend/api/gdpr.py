@@ -14,17 +14,18 @@ from fastapi import (
 )
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Callable, Dict, Optional
 import base64
 import json
 from functools import partial
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 
 from database import get_db
-from models.auth import User
+from models.auth import ImpersonationSession, User
 from services import session_service
 from services.audit_service import AuditService
+from services.auth_service import IMPERSONATION_TOKEN_EXPIRE_MINUTES
 from services.avatar_service import visible_avatar_source
 from services.translation_service import get_request_locale
 from utils.auth_utils import get_current_user, block_during_impersonation
@@ -47,6 +48,67 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/gdpr", tags=["GDPR"])
 
 
+# A request started during an impersonation can write its audit row shortly after
+# the session has ended.
+_SUPPORT_ACCESS_GRACE = timedelta(minutes=5)
+
+
+def _support_access_check(db: Session, user_id: int) -> Callable[[Any], bool]:
+    """Tells which audit rows of ``user_id`` an admin caused by impersonation.
+
+    Deleting the admin account sets ``impersonator_user_id`` to NULL, but the
+    impersonation session stays. Rows from the time of such a session count as
+    support access as well: withholding an address of the person for these
+    minutes is better than handing out the one of the admin. ``ended_at`` can be
+    much later than the end of the access, if the cleanup job was down."""
+    orphaned = (
+        db.query(ImpersonationSession)
+        .filter(
+            ImpersonationSession.target_user_id == user_id,
+            ImpersonationSession.admin_user_id.is_(None),
+        )
+        .all()
+    )
+    longest = timedelta(minutes=IMPERSONATION_TOKEN_EXPIRE_MINUTES)
+    periods = [
+        (
+            s.started_at,
+            min(s.ended_at or s.started_at + longest, s.started_at + longest)
+            + _SUPPORT_ACCESS_GRACE,
+        )
+        for s in orphaned
+    ]
+
+    def is_support_access(log: Any) -> bool:
+        return (
+            log.impersonator_user_id is not None
+            or (
+                log.action
+                in (
+                    AuditService.ACTION_IMPERSONATION_START,
+                    AuditService.ACTION_IMPERSONATION_END,
+                )
+                # A refused start is logged under the admin, not the target.
+                and log.status == AuditService.STATUS_SUCCESS
+            )
+            or any(start <= log.created_at <= end for start, end in periods)
+        )
+
+    return is_support_access
+
+
+def _activity_log_entry(log: Any, support_access: bool) -> Dict[str, Any]:
+    """Address and browser of a support access belong to the admin, not to the
+    person who exports the data (EXAMCRAFT-407)."""
+    return {
+        "action": log.action,
+        "timestamp": log.created_at.isoformat() if log.created_at else None,
+        "support_access": support_access,
+        "ip_address": None if support_access else log.ip_address,
+        "user_agent": None if support_access else log.user_agent,
+    }
+
+
 def _collect_activity_logs(db: Session, user_id: int) -> Dict[str, Any]:
     """Audit-log section, streamed in batches (``yield_per``) so the raw ORM
     rows never pile up in memory. No row limit: Art. 15/20 requires the
@@ -54,6 +116,7 @@ def _collect_activity_logs(db: Session, user_id: int) -> Dict[str, Any]:
     from models.auth import AuditLog
 
     try:
+        is_support_access = _support_access_check(db, user_id)
         rows = (
             db.query(AuditLog)
             .filter(AuditLog.user_id == user_id)
@@ -62,13 +125,7 @@ def _collect_activity_logs(db: Session, user_id: int) -> Dict[str, Any]:
         )
         return {
             "activity_logs": [
-                {
-                    "action": log.action,
-                    "timestamp": log.created_at.isoformat() if log.created_at else None,
-                    "ip_address": log.ip_address,
-                    "user_agent": log.user_agent,
-                }
-                for log in rows
+                _activity_log_entry(log, is_support_access(log)) for log in rows
             ]
         }
     except Exception as e:

@@ -207,6 +207,27 @@ class TestCallback:
         assert "HttpOnly" in session_cookie and "samesite=lax" in session_cookie.lower()
 
     @respx.mock
+    def test_login_stores_the_address_of_the_person(
+        self, client, db, signing_key, monkeypatch
+    ):
+        """EXAMCRAFT-407: not the address of the proxy."""
+        secret = "s" * 64  # pragma: allowlist secret
+        monkeypatch.setenv("FLY_APP_NAME", "api")
+        monkeypatch.setenv("CLIENT_IP_PROXY_SECRET", secret)
+        state, nonce, _ = _start_unmocked(client)
+        _mock_idp(signing_key, "sub-ip", "ip@schule.example", nonce)
+        client.get(
+            f"/api/v1/auth/callback?state={state}&code=abc",
+            headers={
+                "Fly-Client-IP": "198.51.100.20",
+                "X-Examcraft-Client-Ip": "203.0.113.5",
+                "X-Examcraft-Proxy-Secret": secret,
+            },
+        )
+        user = db.query(User).filter_by(zitadel_sub="sub-ip").one()
+        assert user.last_login_ip == "203.0.113.5"
+
+    @respx.mock
     def test_known_sub_logs_in_without_creating(self, client, db, signing_key):
         inst = db.query(Institution).filter_by(slug="schule-oidc").one()
         db.add(

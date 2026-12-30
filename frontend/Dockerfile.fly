@@ -60,8 +60,15 @@ FROM nginx:alpine AS runtime
 # Copy built assets from builder
 COPY --from=builder /app/core/frontend/build /usr/share/nginx/html
 
-# Copy custom nginx configuration
-COPY --from=builder /app/core/frontend/nginx.conf /etc/nginx/conf.d/default.conf
+# Custom nginx configuration, a template: the entrypoint of the image writes it to
+# /etc/nginx/conf.d/default.conf. Without a value for the variable nginx would not
+# start, hence the empty default; the filter leaves nginx variables alone.
+COPY --from=builder /app/core/frontend/nginx.conf /etc/nginx/templates/default.conf.template
+# If the template is not rendered, the health check must fail instead of passing on
+# the default site of the image.
+RUN rm /etc/nginx/conf.d/default.conf
+ENV CLIENT_IP_PROXY_SECRET=""
+ENV NGINX_ENVSUBST_FILTER="^CLIENT_IP_PROXY_SECRET$"
 
 
 # Create non-root user for security

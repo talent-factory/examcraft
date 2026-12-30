@@ -51,6 +51,8 @@ curl -X GET "http://localhost:8000/api/v1/gdpr/export-data" \
 }
 ```
 
+Each entry in `activity_logs` has `action`, `timestamp`, `support_access`, `ip_address` and `user_agent`. If support acted through impersonation, `support_access` is `true`, and `ip_address` and `user_agent` are `null`, because they belong to the support person. If that support account has since been deleted, this applies to all entries from the time of the session and up to 5 minutes after it.
+
 ### 2. Right to Erasure (Article 17)
 
 #### 2.1 Request Account Deletion (30-Day Grace Period)

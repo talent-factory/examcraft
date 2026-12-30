@@ -54,6 +54,7 @@ from services.user_provisioning import (
     UserLimitReachedError,
     get_or_provision_user,
 )
+from utils.client_address import get_client_address
 
 logger = logging.getLogger(__name__)
 
@@ -252,7 +253,7 @@ def callback(
         logger.info("OIDC-Callback ohne Code (error=%.100r).", error)
         return _error_redirect("login_cancelled")
 
-    ip = request.client.host if request.client else None
+    ip = get_client_address(request)
     reauth = request.cookies.get("oidc_reauth") == "1"
     try:
         tokens = oidc_client.exchange_code(code=code, code_verifier=verifier)

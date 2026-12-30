@@ -690,7 +690,9 @@ async def retry_generation(
                 user_id=owner_user.id,
                 resource_type="question",
                 resource_id=new_task_id,
-                request=http_request,
+                # EXAMCRAFT-407: the row is part of the owner's data export. The
+                # address of a superuser is in their own superuser_bypass row.
+                request=http_request if owner_user.id == current_user.id else None,
                 additional_data={
                     "topic": original_job.topic,
                     "question_count": original_job.question_count,

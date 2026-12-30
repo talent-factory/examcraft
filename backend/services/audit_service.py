@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from fastapi import Request
 
 from models.auth import AuditLog
+from utils.client_address import get_client_address
 from utils.impersonation_context import get_impersonation_context
 
 if TYPE_CHECKING:
@@ -194,7 +195,7 @@ class AuditService:
             # Extract IP and user agent from request if provided
             if request:
                 if not ip_address:
-                    ip_address = request.client.host if request.client else None
+                    ip_address = get_client_address(request)
                 if not user_agent:
                     user_agent = request.headers.get("user-agent")
 
