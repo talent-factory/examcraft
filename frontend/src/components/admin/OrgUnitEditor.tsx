@@ -31,16 +31,18 @@ import type { SelectProps } from '@mui/material/Select';
 import { OrgUnitOut } from '../../types/orgUnit';
 import { OrgUnitsService } from '../../services/orgUnitsService';
 import { translateError } from '../../errors';
+import { useAuth } from '../../contexts/AuthContext';
+import { isInstitutionAdmin } from '../../utils/institutionAdmin';
 import AdminService from '../../services/AdminService';
 import { Role } from '../../types/auth';
 
 // MUI's SelectProps type has no index signature for data-* attributes, so a
-// literal with 'data-testid' fails the object-literal excess-property check
-// when assigned directly. Route it through `unknown` instead of `never` so a
-// genuine typo elsewhere in the object (e.g. `displayEmpty`) still surfaces
-// as a structural mismatch against `Partial<SelectProps>`.
-const withTestId = (props: Partial<SelectProps> & { 'data-testid': string }) =>
-  props as unknown as Partial<SelectProps>;
+// literal 'data-testid' fails the object-literal excess-property check when
+// assigned directly. The parameter type allows it and still catches typos in
+// the other keys.
+const withTestId = (
+  props: Partial<SelectProps> & { 'data-testid': string },
+): Partial<SelectProps> => props;
 
 export interface OrgUnitEditorProps {
   open: boolean;
@@ -79,6 +81,10 @@ const OrgUnitEditor: React.FC<OrgUnitEditorProps> = ({
   onSaved,
 }) => {
   const { t } = useTranslation();
+  const { user } = useAuth();
+  // `manage_org_units` alone may not read the role catalogue or grant a role.
+  // The picker then only shows the current role, and saving leaves it as it is.
+  const canGrantRole = isInstitutionAdmin(user);
   const isEdit = orgUnit !== null;
 
   const [name, setName] = useState('');
@@ -117,7 +123,7 @@ const OrgUnitEditor: React.FC<OrgUnitEditorProps> = ({
   // mechanism handleSave already uses below, matching the pattern
   // RoleAssignmentDialog.tsx uses for the identical call.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !canGrantRole) return;
     AdminService.listRoles()
       .then(setAllRoles)
       .catch(err => {
@@ -125,7 +131,7 @@ const OrgUnitEditor: React.FC<OrgUnitEditorProps> = ({
         setAllRoles([]);
         setError(t('admin.orgUnits.failedLoadRoles'));
       });
-  }, [open, t]);
+  }, [open, canGrantRole, t]);
 
   const excludedParentIds = useMemo(
     () => (orgUnit ? descendantIds(allOrgUnits, orgUnit.id) : new Set<number>()),
@@ -150,20 +156,20 @@ const OrgUnitEditor: React.FC<OrgUnitEditorProps> = ({
     setError(null);
     try {
       const parentValue = parentOrgUnitId === '' ? null : parentOrgUnitId;
-      const roleValue = roleId === '' ? null : roleId;
+      const rolePayload = canGrantRole ? { role_id: roleId === '' ? null : roleId } : {};
       if (isEdit && orgUnit) {
         await OrgUnitsService.update(orgUnit.id, {
           name,
           parent_org_unit_id: parentValue,
           move_to_root: parentValue === null,
-          role_id: roleValue,
+          ...rolePayload,
         });
       } else {
         await OrgUnitsService.create({
           name,
           unit_type: unitType,
           parent_org_unit_id: parentValue,
-          role_id: roleValue,
+          ...rolePayload,
         });
       }
       onSaved();
@@ -249,10 +255,15 @@ const OrgUnitEditor: React.FC<OrgUnitEditorProps> = ({
           onChange={e => setRoleId(e.target.value === '' ? '' : Number(e.target.value))}
           fullWidth
           margin="normal"
+          disabled={!canGrantRole}
+          helperText={canGrantRole ? undefined : t('admin.orgUnits.fieldGrantedRoleAdminOnly')}
           SelectProps={withTestId({ displayEmpty: true, 'data-testid': 'ou-editor-field-role' })}
           InputLabelProps={{ shrink: true }}
         >
           <MenuItem value="">{t('admin.orgUnits.fieldGrantedRoleNone')}</MenuItem>
+          {!canGrantRole && orgUnit?.role_id != null && (
+            <MenuItem value={orgUnit.role_id}>{orgUnit.role_name}</MenuItem>
+          )}
           {allRoles.map(role => (
             <MenuItem key={role.id} value={role.id}>
               {role.display_name}

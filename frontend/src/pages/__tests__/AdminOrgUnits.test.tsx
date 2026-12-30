@@ -12,6 +12,10 @@ jest.mock('../../services/orgUnitsService');
 jest.mock('../../hooks/useActivityHeartbeat', () => ({
   useActivityHeartbeat: jest.fn(),
 }));
+jest.mock('../../contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { is_superuser: true, roles: [] } }),
+}));
+
 const mockedService = OrgUnitsService as jest.Mocked<typeof OrgUnitsService>;
 
 // Local override of the global react-i18next mock (src/setupTests.ts): that

@@ -1934,6 +1934,7 @@
       "fieldParentNone": "— Aucune (niveau supérieur) —",
       "fieldGrantedRole": "Rôle accordé",
       "fieldGrantedRoleNone": "— Aucun —",
+      "fieldGrantedRoleAdminOnly": "Seuls les administrateurs peuvent accorder un rôle.",
       "failedLoadRoles": "Impossible de charger le catalogue des rôles. « Rôle accordé » est temporairement indisponible.",
       "validationNameRequired": "Le nom est requis.",
       "validationUnitTypeRequired": "Le type est requis.",

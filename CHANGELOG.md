@@ -26,7 +26,12 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
   über eine Organisationseinheit, öffnet das Admin-Panel und landet über den Link
   in den E-Mails zur Aufbewahrung direkt auf dieser Seite. Sichtbar sind nur Tabs,
   für die die Person berechtigt ist; Benutzer, Abonnement und Audit Logs bleiben
-  der Rolle Admin vorbehalten.
+  der Rolle Admin vorbehalten. Kommt die Rolle Admin nur über eine
+  Organisationseinheit, fehlen «Benutzer» und «Audit Logs», weil die API sie
+  dieser Person verweigert; auch hier öffnet zuerst «Aufbewahrung».
+- **Organisationseinheiten ohne die Rolle Admin bearbeiten (EXAMCRAFT-419):** Wer
+  nur `manage_org_units` hat, kann auch Einheiten mit verliehener Rolle ändern.
+  Die Rolle ist im Dialog sichtbar, verleihen können sie weiterhin nur Admins.
 - **Adresse der Person im Audit-Log (EXAMCRAFT-407):** Hinter dem Fly-Proxy
   speichert das Audit-Log die Adresse der Person statt die des Proxys, ebenso die
   Adresse der letzten Anmeldung. Das IP-Limit zählt nach derselben Adresse. Ein vom

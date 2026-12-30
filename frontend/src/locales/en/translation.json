@@ -1934,6 +1934,7 @@
       "fieldParentNone": "— None (top level) —",
       "fieldGrantedRole": "Granted role",
       "fieldGrantedRoleNone": "— None —",
+      "fieldGrantedRoleAdminOnly": "Only administrators can grant a role.",
       "failedLoadRoles": "Could not load the role catalogue. \"Granted role\" is temporarily unavailable.",
       "validationNameRequired": "Name is required.",
       "validationUnitTypeRequired": "Type is required.",

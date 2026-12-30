@@ -1934,6 +1934,7 @@
       "fieldParentNone": "— Keine (oberste Ebene) —",
       "fieldGrantedRole": "Verliehene Rolle",
       "fieldGrantedRoleNone": "— Keine —",
+      "fieldGrantedRoleAdminOnly": "Nur Administratorinnen und Administratoren können eine Rolle verleihen.",
       "failedLoadRoles": "Rollen-Katalog konnte nicht geladen werden. \"Verliehene Rolle\" ist vorübergehend nicht wählbar.",
       "validationNameRequired": "Name ist erforderlich.",
       "validationUnitTypeRequired": "Typ ist erforderlich.",

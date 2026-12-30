@@ -33,7 +33,7 @@ Si des documents, prompts, questions, examens ou référentiels de compétences 
 
 La structure organisationnelle n'est pas purement informative — elle peut contrôler deux choses :
 
-- **Rôle accordé** : si un rôle est attribué à une unité organisationnelle, tous les membres **directs** de cette unité reçoivent automatiquement les permissions de ce rôle — en plus de leur propre rôle. Cet héritage ne se propage pas en cascade aux sous-unités.
+- **Rôle accordé** : si un rôle est attribué à une unité organisationnelle, tous les membres **directs** de cette unité reçoivent automatiquement les permissions de ce rôle — en plus de leur propre rôle. Cet héritage ne se propage pas en cascade aux sous-unités. Seules les personnes à qui le rôle ADMIN est attribué directement peuvent accorder un rôle ; les autres titulaires de `manage_org_units` le voient dans la boîte de dialogue, mais ne peuvent pas le modifier.
 - **Visibilité d'équipe** : pour les documents, prompts, questions, examens et référentiels de compétences dont la visibilité est réglée sur « Équipe », l'appartenance à l'unité organisationnelle — y compris la hiérarchie — détermine qui peut les voir.
 
 Attribuez des utilisateurs aux unités organisationnelles via le bouton **Unités org.** dans la [gestion des utilisateurs](user-mgmt.md).

@@ -33,6 +33,7 @@ import AuditLogView from '../components/admin/AuditLogView';
 import SystemHealthPanel from '../components/admin/SystemHealthPanel';
 import LiveActivityPanel from '../components/admin/LiveActivityPanel';
 import OpsChatWidget from '../components/admin/OpsChatWidget';
+import { isInstitutionAdmin } from '../utils/institutionAdmin';
 import { isFullDeployment } from '../utils/deploymentMode';
 
 type AdminTab = 'users' | 'institutions' | 'roles' | 'audit' | 'subscription' | 'help-feedback' | 'tags' | 'competency-frameworks' | 'grading-schemes' | 'org-units' | 'system-health' | 'live-activity' | 'result-retention';
@@ -83,6 +84,8 @@ export const Admin: React.FC = () => {
   const { t } = useTranslation();
   const isSuperuser = user?.is_superuser ?? false;
   const isAdmin = isSuperuser || hasRole(UserRole.ADMIN);
+  // Narrower than `isAdmin`: without an admin role that only comes from an org unit.
+  const isDirectAdmin = isInstitutionAdmin(user);
   const canManageGradingSchemes = hasPermission('grading_schemes:manage');
   const canManageOrgUnits = hasPermission('manage_org_units');
   // Same permission as the `/settings/tags` and `/settings/competency-frameworks`
@@ -110,17 +113,17 @@ export const Admin: React.FC = () => {
   };
 
   // The page is also open to holders of `manage_settings` without the admin role
-  // (EXAMCRAFT-419), so no tab may be open to more people than its endpoints. `isAdmin`
-  // stands where the backend checks the role itself (users, audit) or no
-  // permission at all (subscription).
+  // (EXAMCRAFT-419), so no tab may be open to more people than its endpoints. The backend
+  // checks the role itself for users and audit, and no permission at all for
+  // the subscription.
   const tabs: TabConfig[] = [
-    { key: 'users', label: t('pages.admin.tabUsers'), visible: isAdmin, scope: 'institution', categoryId: 'userAccess' },
+    { key: 'users', label: t('pages.admin.tabUsers'), visible: isDirectAdmin, scope: 'institution', categoryId: 'userAccess' },
     { key: 'org-units', label: t('pages.admin.tabOrgUnits'), visible: canManageOrgUnits, scope: 'institution', categoryId: 'organization' },
     { key: 'tags', label: t('nav.sidebar.tagSettings', 'Tag-Verwaltung'), visible: canEditReferenceData, scope: 'institution', categoryId: 'contentEvaluation' },
     { key: 'competency-frameworks', label: t('nav.sidebar.competencyFrameworks', 'Kompetenzrahmen'), visible: canEditReferenceData, scope: 'institution', categoryId: 'contentEvaluation' },
     { key: 'grading-schemes', label: t('pages.admin.tabGradingSchemes'), visible: canManageGradingSchemes, scope: 'institution', categoryId: 'contentEvaluation' },
     { key: 'subscription', label: t('pages.admin.tabSubscription'), visible: isAdmin, scope: 'institution', categoryId: 'billingCompliance' },
-    { key: 'audit', label: t('pages.admin.tabAudit'), visible: isAdmin, scope: 'institution', categoryId: 'billingCompliance' },
+    { key: 'audit', label: t('pages.admin.tabAudit'), visible: isDirectAdmin, scope: 'institution', categoryId: 'billingCompliance' },
     { key: 'result-retention', label: t('pages.admin.tabResultRetention'), visible: hasPermission('manage_settings'), scope: 'institution', categoryId: 'billingCompliance' },
     { key: 'institutions', label: t('pages.admin.tabInstitutions'), visible: isSuperuser, scope: 'platform', categoryId: 'tenants' },
     { key: 'roles', label: t('pages.admin.tabRoles'), visible: isSuperuser, scope: 'platform', categoryId: 'security' },
@@ -147,10 +150,10 @@ export const Admin: React.FC = () => {
   const groupedTabs = groupByCategory(visibleTabs);
 
   // The retention emails link to plain `/admin` and tell the reader to open
-  // the retention tab. Without the admin role that tab comes first, whatever
-  // other tabs the person sees.
+  // the retention tab. Without the user tab it comes first, whatever other
+  // tabs the person sees.
   const defaultTab = (
-    (!isAdmin && visibleTabs.find((tab) => tab.key === 'result-retention')) || visibleTabs[0]
+    (!isDirectAdmin && visibleTabs.find((tab) => tab.key === 'result-retention')) || visibleTabs[0]
   )?.key;
   const [activeTab, setActiveTab] = useState<AdminTab | undefined>(defaultTab);
   const effectiveTab = visibleTabs.some((tab) => tab.key === activeTab) ? activeTab : defaultTab;

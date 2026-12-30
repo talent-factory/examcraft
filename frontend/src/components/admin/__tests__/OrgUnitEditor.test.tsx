@@ -30,6 +30,9 @@ jest.mock('../../../services/AdminService', () => ({
   },
 }));
 
+const mockUser = { is_superuser: false, roles: [{ name: 'admin', via_org_unit: false }] };
+jest.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: mockUser }) }));
+
 const mockedService = OrgUnitsService as jest.Mocked<typeof OrgUnitsService>;
 const mockedAdminService = AdminService as jest.Mocked<typeof AdminService>;
 
@@ -75,6 +78,7 @@ async function selectDropdownOption(labelName: string, optionName: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockUser.roles = [{ name: 'admin', via_org_unit: false }];
   mockedAdminService.listRoles.mockResolvedValue([]);
 });
 
@@ -384,6 +388,70 @@ describe('OrgUnitEditor — edit', () => {
       parent_org_unit_id: null,
       move_to_root: true,
       role_id: null,
+    });
+  });
+});
+
+// EXAMCRAFT-419: only the direct admin role may read the catalogue and grant.
+describe.each([
+  ['a custom role with manage_org_units', { name: 'planung', via_org_unit: false }],
+  ['an admin role that only comes from an org unit', { name: 'admin', via_org_unit: true }],
+])('OrgUnitEditor — %s', (_who, role) => {
+  beforeEach(() => {
+    mockUser.roles = [role];
+  });
+
+  const renderEditor = (unit: OrgUnitOut | null) =>
+    render(
+      <Wrapper>
+        <OrgUnitEditor
+          open
+          orgUnit={unit}
+          allOrgUnits={unit ? [unit] : []}
+          onClose={jest.fn()}
+          onSaved={jest.fn()}
+        />
+      </Wrapper>,
+    );
+
+  it('shows the granted role read-only and saves without touching it', async () => {
+    const unit = makeUnit({ role_id: 5, role_name: 'Backend-Grader' });
+    mockedService.update.mockResolvedValue(unit);
+    renderEditor(unit);
+
+    const picker = screen.getByRole('combobox', { name: 'Verliehene Rolle' });
+    expect(picker).toHaveTextContent('Backend-Grader');
+    expect(picker).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      screen.getByText('Nur Administratorinnen und Administratoren können eine Rolle verleihen.'),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId('ou-editor-field-name'), { target: { value: 'IT' } });
+    fireEvent.click(screen.getByTestId('ou-editor-btn-save'));
+
+    await waitFor(() => expect(mockedService.update).toHaveBeenCalledTimes(1));
+    expect(mockedService.update).toHaveBeenCalledWith(1, {
+      name: 'IT',
+      parent_org_unit_id: null,
+      move_to_root: true,
+    });
+    expect(mockedAdminService.listRoles).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('ou-editor-error')).not.toBeInTheDocument();
+  });
+
+  it('creates a unit without a role', async () => {
+    mockedService.create.mockResolvedValue(makeUnit());
+    renderEditor(null);
+
+    fireEvent.change(screen.getByTestId('ou-editor-field-name'), { target: { value: 'IT' } });
+    await selectDropdownOption('Typ', 'Abteilung');
+    fireEvent.click(screen.getByTestId('ou-editor-btn-save'));
+
+    await waitFor(() => expect(mockedService.create).toHaveBeenCalledTimes(1));
+    expect(mockedService.create).toHaveBeenCalledWith({
+      name: 'IT',
+      unit_type: 'abteilung',
+      parent_org_unit_id: null,
     });
   });
 });

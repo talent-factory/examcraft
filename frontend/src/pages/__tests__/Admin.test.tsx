@@ -62,7 +62,17 @@ jest.mock('../../components/admin/OpsChatWidget', () => ({
 // Mock useAuth
 const mockHasRole = jest.fn();
 const mockHasPermission = jest.fn();
-const mockUser: { is_superuser: boolean; institution?: { name: string } } = { is_superuser: false };
+const mockUser: {
+  is_superuser: boolean;
+  institution?: { name: string };
+  roles: { name: string; via_org_unit: boolean }[];
+} = { is_superuser: false, roles: [] };
+
+/** `viaOrgUnit`: the role comes only from an org unit, as `/api/auth/me` reports it. */
+const asAdmin = (viaOrgUnit = false) => {
+  mockHasRole.mockReturnValue(true);
+  mockUser.roles = [{ name: 'admin', via_org_unit: viaOrgUnit }];
+};
 
 jest.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -90,6 +100,7 @@ const switchToPlatformScope = () => {
 describe('Admin Page', () => {
   beforeEach(() => {
     mockUser.is_superuser = false;
+    mockUser.roles = [];
     delete mockUser.institution;
     mockHasRole.mockReturnValue(false);
     mockHasPermission.mockReturnValue(false);
@@ -98,7 +109,7 @@ describe('Admin Page', () => {
 
   describe('RBAC tab visibility (institution scope)', () => {
     it('shows correct tabs for non-superuser admin', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
 
       render(<Admin />);
 
@@ -184,7 +195,7 @@ describe('Admin Page', () => {
     });
 
     it('still opens the user tab for the admin role, with every institution tab', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
       mockHasPermission.mockReturnValue(true);
 
       render(<Admin />);
@@ -200,6 +211,24 @@ describe('Admin Page', () => {
         'result-retention',
       ]);
       expect(screen.getByTestId('user-management')).toBeInTheDocument();
+    });
+
+    // The backend checks the direct role for the user list and the audit log.
+    it('opens the retention tab for an admin role that only comes from an org unit', () => {
+      asAdmin(true);
+      mockHasPermission.mockReturnValue(true);
+
+      render(<Admin />);
+
+      expect(tabKeys()).toEqual([
+        'org-units',
+        'tags',
+        'competency-frameworks',
+        'grading-schemes',
+        'subscription',
+        'result-retention',
+      ]);
+      expect(screen.getByTestId('result-retention-settings')).toBeInTheDocument();
     });
 
     it('still opens the user tab for superusers', () => {
@@ -220,7 +249,7 @@ describe('Admin Page', () => {
 
   describe('tab switching', () => {
     it('shows UserManagementPage by default', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
 
       render(<Admin />);
 
@@ -228,7 +257,7 @@ describe('Admin Page', () => {
     });
 
     it('switches to Audit Logs tab', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
 
       render(<Admin />);
 
@@ -240,7 +269,7 @@ describe('Admin Page', () => {
     });
 
     it('switches to Subscription tab', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
 
       render(<Admin />);
 
@@ -270,7 +299,7 @@ describe('Admin Page', () => {
     });
 
     it('switches to Kompetenzrahmen tab for admin', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
 
       render(<Admin />);
 
@@ -281,7 +310,7 @@ describe('Admin Page', () => {
     });
 
     it('shows and switches to Organisationseinheiten tab when permitted', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
       mockHasPermission.mockImplementation(
         (permission: string) => permission === 'manage_org_units',
       );
@@ -296,7 +325,7 @@ describe('Admin Page', () => {
     });
 
     it('hides Organisationseinheiten tab without the permission', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
       mockHasPermission.mockReturnValue(false);
 
       render(<Admin />);
@@ -305,7 +334,7 @@ describe('Admin Page', () => {
     });
 
     it('shows and switches to Bewertungsschemata tab when permitted', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
       mockHasPermission.mockImplementation(
         (permission: string) => permission === 'grading_schemes:manage',
       );
@@ -320,7 +349,7 @@ describe('Admin Page', () => {
     });
 
     it('hides Bewertungsschemata tab without the permission', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
       mockHasPermission.mockReturnValue(false);
 
       render(<Admin />);
@@ -384,7 +413,7 @@ describe('Admin Page', () => {
 
   describe('header', () => {
     it('renders Admin-Panel title and description', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
 
       render(<Admin />);
 
@@ -395,7 +424,7 @@ describe('Admin Page', () => {
 
   describe('scope switcher (Super-Admin, TF-799)', () => {
     it('does not render for non-superuser admins', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
 
       render(<Admin />);
 
@@ -457,7 +486,7 @@ describe('Admin Page', () => {
     });
 
     it('groups institution-scope tabs under their category headings', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
       mockHasPermission.mockReturnValue(true);
 
       render(<Admin />);
@@ -537,7 +566,7 @@ describe('Admin Page', () => {
 
   describe('System Health tab', () => {
     it('hides the System Health tab for non-superusers', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
 
       render(<Admin />);
 
@@ -571,7 +600,7 @@ describe('Admin Page', () => {
 
   describe('Live Activity tab', () => {
     it('hides the Live Activity tab for non-superusers', () => {
-      mockHasRole.mockReturnValue(true);
+      asAdmin();
 
       render(<Admin />);
 

@@ -33,7 +33,7 @@ Se documenti, prompt, domande, esami o quadri di competenze con visibilità team
 
 La struttura organizzativa non è puramente informativa — può controllare due aspetti:
 
-- **Ruolo concesso**: se a un'unità organizzativa è assegnato un ruolo, tutti i membri **diretti** di quell'unità ricevono automaticamente i permessi di quel ruolo — in aggiunta al proprio ruolo. Questa ereditarietà non si propaga a cascata alle sotto-unità.
+- **Ruolo concesso**: se a un'unità organizzativa è assegnato un ruolo, tutti i membri **diretti** di quell'unità ricevono automaticamente i permessi di quel ruolo — in aggiunta al proprio ruolo. Questa ereditarietà non si propaga a cascata alle sotto-unità. Solo chi ha il ruolo ADMIN assegnato direttamente può concedere un ruolo; gli altri con `manage_org_units` lo vedono nella finestra di dialogo, ma non possono modificarlo.
 - **Visibilità team**: per documenti, prompt, domande, esami e quadri di competenze con visibilità impostata su "Team", l'appartenenza all'unità organizzativa — inclusa la gerarchia — determina chi può vederli.
 
 Assegnate gli utenti alle unità organizzative tramite il pulsante **Unità org.** nella [gestione utenti](user-mgmt.md).

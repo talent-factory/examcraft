@@ -1934,6 +1934,7 @@
       "fieldParentNone": "— Nessuna (livello superiore) —",
       "fieldGrantedRole": "Ruolo concesso",
       "fieldGrantedRoleNone": "— Nessuno —",
+      "fieldGrantedRoleAdminOnly": "Solo gli amministratori possono concedere un ruolo.",
       "failedLoadRoles": "Impossibile caricare il catalogo dei ruoli. \"Ruolo concesso\" non è temporaneamente disponibile.",
       "validationNameRequired": "Il nome è obbligatorio.",
       "validationUnitTypeRequired": "Il tipo è obbligatorio.",

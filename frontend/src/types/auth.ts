@@ -72,6 +72,8 @@ export interface Role {
   permissions: string[];
   is_system_role: boolean;
   created_at: string;
+  /** Only in the own profile: the role comes solely from an org unit. */
+  via_org_unit?: boolean;
 }
 
 export interface User {

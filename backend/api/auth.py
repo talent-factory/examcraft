@@ -50,6 +50,9 @@ class RoleResponse(BaseModel):
     permissions: list[str]
     is_system_role: bool
     created_at: str
+    # Only through an Org-Unit membership. Checks on the role itself, such as
+    # ``_is_admin_role``, look at direct roles only (EXAMCRAFT-419).
+    via_org_unit: bool = False
 
     class Config:
         from_attributes = True
@@ -140,6 +143,7 @@ def _effective_role_responses(user: User) -> List[RoleResponse]:
         if role.id not in seen_role_ids:
             seen_role_ids.add(role.id)
             effective_roles.append(role)
+    direct_role_ids = set(seen_role_ids)
     for membership in user.org_unit_memberships:
         granted_role = membership.org_unit.role
         if (
@@ -159,6 +163,7 @@ def _effective_role_responses(user: User) -> List[RoleResponse]:
             permissions=parse_role_permissions(role.permissions),
             is_system_role=role.is_system_role,
             created_at=role.created_at.isoformat(),
+            via_org_unit=role.id not in direct_role_ids,
         )
         for role in effective_roles
     ]

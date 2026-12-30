@@ -426,6 +426,32 @@ def test_patch_without_role_id_field_leaves_existing_role_unchanged(
     assert body["role_name"] == "Backend-Grader"
 
 
+def test_patch_without_role_id_needs_no_admin_role(test_db: Session) -> None:
+    """EXAMCRAFT-419: the editor omits ``role_id`` for callers who may not
+    grant a role, so they can still rename a unit that grants one."""
+    from models.org_unit import OrgUnit
+
+    inst = _make_institution(test_db, "granted-patch-no-admin")
+    caller = _make_admin(test_db, inst.id, "ou@granted-patch-no-admin.ch")
+    granted = _make_granted_role(test_db, "backend-grader-c6", "Backend-Grader")
+    org_unit = OrgUnit(
+        institution_id=inst.id,
+        unit_type="team",
+        name="Team Backend",
+        role_id=granted.id,
+    )
+    test_db.add(org_unit)
+    test_db.commit()
+
+    response = _client(test_db, caller).patch(
+        f"/api/v1/org-units/{org_unit.id}",
+        json={"name": "Team Neu", "parent_org_unit_id": None, "move_to_root": True},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Team Neu"
+    assert response.json()["role_id"] == granted.id
+
+
 def test_create_org_unit_with_unknown_role_id_returns_404(test_db: Session) -> None:
     inst = _make_institution(test_db, "granted-unknown-role")
     admin = _make_institution_admin(test_db, inst.id, "admin@granted-unknown-role.ch")
@@ -629,7 +655,13 @@ def test_me_endpoint_surfaces_granted_role_permission(test_db: Session) -> None:
     body = response.json()
     all_permissions = {perm for role in body["roles"] for perm in role["permissions"]}
     assert "submissions:grade" in all_permissions
-    assert any(role["id"] == granted.id for role in body["roles"])
+    assert [(r["id"], r["via_org_unit"]) for r in body["roles"]] == [(granted.id, True)]
+
+    # Held directly as well: checks on the role itself now accept it.
+    member.roles.append(granted)
+    test_db.commit()
+    roles = client.get("/api/auth/me").json()["roles"]
+    assert [(r["id"], r["via_org_unit"]) for r in roles] == [(granted.id, False)]
 
 
 def test_assign_member_to_unit_with_mcp_use_role_requires_superuser(
