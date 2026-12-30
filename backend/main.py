@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 from middleware.rate_limit import RateLimitMiddleware
 from database import get_db
 from models.auth import User
-from utils.auth_utils import get_current_active_user
+from utils.auth_utils import require_permission
 
 # Setup logger
 logger = logging.getLogger(__name__)
@@ -1273,14 +1273,35 @@ class GenerateQuestionsRequest(BaseModel):
 @app.post("/api/v1/questions/generate")
 async def generate_questions_endpoint(
     request: GenerateQuestionsRequest,
-    current_user: User = Depends(get_current_active_user),
+    http_request: Request,
+    current_user: User = Depends(require_permission("create_questions")),
     db: Session = Depends(get_db),
 ):
-    """Generate questions and optionally assign tags (TF-320 Iter2)."""
+    """Generate questions and optionally assign tags (TF-320 Iter2).
+
+    **Required Permission:** `create_questions`. The batch counts against the
+    monthly question limit of the institution.
+    """
+    from errors import api_error
     from models.question_review import ReviewStatus
     from models.tag import Tag, QuestionTag as _QuestionTag
     from services.question_version_service import create_question
+    from services.translation_service import get_request_locale
     from utils.resource_visibility import shared_tag_condition
+    from utils.tenant_utils import SubscriptionLimits
+
+    # Same checks as POST /api/v1/rag/generate-exam, before the LLM call.
+    locale = get_request_locale(http_request, current_user)
+    if not current_user.institution:
+        raise api_error(403, "rag_no_institution", locale)
+    SubscriptionLimits.check_question_limit(
+        current_user.institution,
+        db,
+        additional_count=request.num_questions,
+        user=current_user,
+        request=http_request,
+        locale=locale,
+    )
 
     claude_service = get_claude_service()
     try:
@@ -1295,7 +1316,8 @@ async def generate_questions_endpoint(
         raise HTTPException(status_code=500, detail=f"Fehler bei Generierung: {str(e)}")
 
     review_ids = []
-    for q_data in question_data:
+    # The model may return more questions than requested.
+    for q_data in question_data[: request.num_questions]:
         # EXAMCRAFT-217: content goes into version 1 only.
         review = create_question(
             db,

@@ -35,6 +35,9 @@ and this project adheres to
   mitgenommenen Fragen und Dokumenten.
 - **Tags zusammenführen (EXAMCRAFT-425):** Auch die Zuordnungen zu Dokumenten gehen auf
   das Ziel-Tag über. Bisher blieben sie beim archivierten Tag.
+- **Fragen anlegen (EXAMCRAFT-427):** Für alle API-Endpunkte zum Anlegen von Fragen
+  gelten einheitlich die Berechtigung `create_questions` und das Monatskontingent der
+  Institution.
 
 ## [1.25.3] - 2026-12-30
 

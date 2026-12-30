@@ -91,7 +91,9 @@ def test_generation_task_writes_version_one(wf_db, wf_world):
 
 
 def test_generate_endpoint_writes_version_one(wf_db, wf_client, wf_world):
-    _, author, _ = wf_world
+    inst, _, _ = wf_world
+    author = make_user(wf_db, inst.id, ["create_questions"])
+    wf_db.commit()
     login(wf_client, author)
     service = MagicMock()
 

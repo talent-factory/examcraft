@@ -712,6 +712,7 @@ async def create_question_review(
         SubscriptionLimits.check_question_limit(
             current_user.institution,
             db,
+            additional_count=1,
             user=current_user,
             request=http_request,
             locale=locale,
