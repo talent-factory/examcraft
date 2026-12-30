@@ -8,6 +8,8 @@ Endpoint-level wiring (429 response, ``Retry-After`` header, audit log)
 is covered separately in ``test_impersonation_api.py``.
 """
 
+from unittest.mock import MagicMock
+
 import pytest
 
 from middleware.rate_limit import ImpersonationRateLimiter
@@ -24,8 +26,10 @@ class FakeRatelimitRedis:
         self._counts[key] = self._counts.get(key, 0) + 1
         return self._counts[key]
 
-    def expire(self, key: str, ttl: int) -> None:
-        pass
+    def pipeline(self) -> MagicMock:
+        pipe = MagicMock()
+        pipe.execute.side_effect = lambda: [self.incr(*pipe.incr.call_args.args), True]
+        return pipe
 
 
 @pytest.fixture
@@ -87,7 +91,7 @@ def test_admins_are_tracked_independently(fake_redis):
 
 def test_fails_open_when_redis_is_unavailable(monkeypatch):
     class BrokenRedis:
-        def incr(self, key):
+        def pipeline(self):
             raise ConnectionError("redis unreachable")
 
     monkeypatch.setattr(

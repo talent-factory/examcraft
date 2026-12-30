@@ -202,7 +202,8 @@ def limited():
         return counts[bucket]
 
     redis = MagicMock()
-    redis.incr.side_effect = incr
+    pipe = redis.pipeline.return_value
+    pipe.execute.side_effect = lambda: [incr(*pipe.incr.call_args.args), True]
     with (
         patch(
             "middleware.rate_limit.RedisService.get_ratelimit_client",

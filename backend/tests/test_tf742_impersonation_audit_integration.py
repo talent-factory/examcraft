@@ -18,7 +18,7 @@ from the token/claims flow).
 """
 
 from datetime import datetime, timezone
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -47,8 +47,10 @@ class _FakeRatelimitRedis:
         self._counts[key] = self._counts.get(key, 0) + 1
         return self._counts[key]
 
-    def expire(self, key: str, ttl: int) -> None:
-        pass
+    def pipeline(self) -> MagicMock:
+        pipe = MagicMock()
+        pipe.execute.side_effect = lambda: [self.incr(*pipe.incr.call_args.args), True]
+        return pipe
 
 
 @pytest.fixture(autouse=True)
@@ -447,7 +449,6 @@ def test_end_impersonation_email_dispatch_failure_does_not_break_endpoint(
     """A broker outage while queuing the notification must not turn a
     successful session-end into a 5xx (mirrors the pattern already used for
     the reindex-on-transfer dispatch in test_admin_users_transfer.py)."""
-    from unittest.mock import MagicMock
 
     inst = _make_institution(test_db, "tf742-email-fail")
     superadmin = _make_user(

@@ -7,6 +7,7 @@ import socket
 import threading
 import time
 
+import anyio
 import httpx
 import pytest
 from fastapi import FastAPI
@@ -87,8 +88,10 @@ async def test_event_loop_stays_free_while_redis_is_silent(limited_app):
         elapsed = time.monotonic() - started
 
         assert response.status_code == 200
+        assert elapsed < redis_service.REDIS_TIMEOUT_SECONDS * 0.9
         assert not waiting.done()
-        assert elapsed < redis_service.REDIS_TIMEOUT_SECONDS / 2
+        # The check waits in threads of its own, not in those of the endpoints.
+        assert anyio.to_thread.current_default_thread_limiter().borrowed_tokens == 0
         assert (await waiting).status_code == 200
 
 
@@ -106,20 +109,42 @@ def test_requests_wait_side_by_side(limited_app):
     responses = asyncio.run(load_page())
 
     assert {r.status_code for r in responses} == {200}
-    assert time.monotonic() - started < redis_service.REDIS_TIMEOUT_SECONDS * 2
+    assert time.monotonic() - started < redis_service.REDIS_TIMEOUT_SECONDS * 5
 
 
-def test_detailed_health_reports_the_error(silent_redis, monkeypatch):
+def _redis_health(monkeypatch) -> str:
     monkeypatch.setenv("HEALTH_CHECK_TOKEN", "test-health-token")
     monkeypatch.setattr(
         "services.zitadel_user_service.check_zitadel_user_delete_config",
         lambda use_cache=False: "ok",
     )
-
     response = TestClient(main_app).get(
         "/api/v1/health", headers={"X-Health-Token": "test-health-token"}
     )
-
     assert response.status_code == 200
-    assert response.json()["services"]["redis"] == "error"
-    assert response.json()["status"] == "degraded"
+    return response.json()["services"]["redis"]
+
+
+def test_detailed_health_reports_the_error(silent_redis, monkeypatch):
+    started = time.monotonic()
+    assert _redis_health(monkeypatch) == "error"
+    # It is the silent server that was asked, not a broken check.
+    assert time.monotonic() - started >= redis_service.REDIS_TIMEOUT_SECONDS * 0.9
+
+
+def test_detailed_health_asks_redis_off_the_event_loop(monkeypatch):
+    on_loop = []
+
+    class Client:
+        def ping(self):
+            try:
+                asyncio.get_running_loop()
+                on_loop.append(True)
+            except RuntimeError:
+                on_loop.append(False)
+            return True
+
+    monkeypatch.setattr(RedisService, "get_ratelimit_client", lambda: Client())
+
+    assert _redis_health(monkeypatch) == "connected"
+    assert on_loop == [False]

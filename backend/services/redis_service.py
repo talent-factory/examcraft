@@ -23,7 +23,8 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
 # the rate limit (it fails open) on ordinary jitter, much more would make every
 # request wait that long while Redis hangs. A hanging Redis costs a caller one
 # timeout, as the first error ends the rate limit check. Only answers that are
-# slow but in time add up: four commands, plus the handshake of a new connection.
+# slow but in time add up: two transactions, plus the handshake of a new
+# connection.
 REDIS_TIMEOUT_SECONDS = 1.0
 
 # The only database index in use, see below.
@@ -42,7 +43,8 @@ REDIS_DB = 0
 # needed to re-``SELECT``; a Redis restart/failover/pool exhaustion would
 # have surfaced the identical error on any of them, and rate limiting would
 # have failed open silently. All databases below therefore share DB 0 —
-# isolation is via key prefix only (``ratelimit:*``, ``mcp:*``,
+# isolation is via key prefix only (``ratelimit:*``, ``help_message_rate:*``, the
+# lock of the docs indexer, ``mcp:*``,
 # ``ops_alert:state:*``, ``activity:presence:*`` (TF-833), ``llm_alert:*``) —
 # all disjoint.
 REDIS_DB_RATELIMIT = REDIS_DB  # was DB 2 pre-TF-816
