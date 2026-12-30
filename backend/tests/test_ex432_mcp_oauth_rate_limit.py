@@ -89,8 +89,32 @@ def test_sign_in_endpoints_are_limited_per_address(call, method, path):
 
 
 def test_hourly_limit(call, redis_mock):
-    redis_mock.counts[f"ratelimit:hour:mcp-oauth:{PEER}"] = MCP_OAUTH_REQUESTS_PER_HOUR
-    assert call("/mcp/oauth/register", "POST").status_code == 429
+    key = f"ratelimit:hour:mcp-oauth:{PEER}"
+    redis_mock.counts[key] = MCP_OAUTH_REQUESTS_PER_HOUR - 1
+    codes = [call("/mcp/oauth/register", "POST").status_code for _ in range(2)]
+    assert codes == [200, 429]
+
+
+def test_ipv6_counts_the_network(call):
+    codes = [
+        call("/mcp/oauth/register", "POST", peer=f"2001:db8:1:2::{n:x}").status_code
+        for n in range(1, 62)
+    ]
+    assert codes == [200] * 60 + [429]
+    other_network = call("/mcp/oauth/register", "POST", peer="2001:db8:1:3::1")
+    assert other_network.status_code == 200
+
+
+def test_counters_expire(call, redis_mock):
+    call("/mcp/oauth/register", "POST")
+    assert [c.args[1] for c in redis_mock.expire.call_args_list] == [60, 3600]
+
+
+def test_log_names_the_counter(call):
+    with patch("middleware.rate_limit.logger") as logger:
+        for _ in range(61):
+            call("/mcp/oauth/register", "POST")
+    assert f"mcp-oauth:{PEER}" in logger.warning.call_args.args[0]
 
 
 @pytest.mark.parametrize("method", ["GET", "POST", "DELETE"])
@@ -126,7 +150,7 @@ def test_x_forwarded_for_never_counts_for_the_sign_in(call, redis_mock, monkeypa
 
 
 def test_redis_outage_lets_the_request_through(call, redis_mock):
-    """The sign-in needs the same Redis and answers with 503 by itself."""
+    """The sign-in stores its state in the same Redis and then answers with 503."""
     redis_mock.incr.side_effect = RedisConnectionError("down")
     assert call("/mcp/oauth/register", "POST").status_code == 200
 

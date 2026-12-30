@@ -112,22 +112,23 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if path.startswith(_MCP_OAUTH_PREFIX):
             # The web proxy does not serve /mcp, so these requests carry the
             # address of the caller even without the proxy secret.
-            client_ip = _limit_key(get_client_address(request) or "unknown")
+            address = _limit_key(get_client_address(request) or "unknown")
             # Own counter: working in the browser and connecting a client do not
             # use up each other's limit.
+            limit_type, client_key = "mcp_oauth", f"mcp-oauth:{address}"
             is_limited, retry_after = self._check_rate_limit(
-                f"mcp-oauth:{client_ip}",
+                client_key,
                 MCP_OAUTH_REQUESTS_PER_MINUTE,
                 MCP_OAUTH_REQUESTS_PER_HOUR,
             )
         else:
-            client_ip = self._get_client_ip(request)
+            limit_type, client_key = "ip", self._get_client_ip(request)
             is_limited, retry_after = self._check_rate_limit(
-                client_ip, self.requests_per_minute, self.requests_per_hour
+                client_key, self.requests_per_minute, self.requests_per_hour
             )
 
         if is_limited:
-            logger.warning(f"Rate limit exceeded for IP: {client_ip}")
+            logger.warning(f"Rate limit exceeded for IP: {client_key}")
 
             # Audit log: Rate limit exceeded (async, don't block request)
             try:
@@ -136,7 +137,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
                 db = SessionLocal()
                 AuditService.log_rate_limit_exceeded(
-                    db, request=request, limit_type="ip"
+                    db, request=request, limit_type=limit_type
                 )
                 db.close()
             except Exception as e:
@@ -208,8 +209,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         except Exception as e:
             logger.error(f"Rate limit check failed: {str(e)}")
-            # On Redis failure, allow request (fail open). The MCP sign-in
-            # stores its state in the same Redis and then answers with 503.
+            # On Redis failure, allow request (fail open). Whatever the MCP sign-in
+            # has to store goes to the same Redis and then ends in a 503.
             return False, 0
 
 
