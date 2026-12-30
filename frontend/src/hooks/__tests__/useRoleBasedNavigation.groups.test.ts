@@ -126,6 +126,19 @@ describe('useRoleBasedNavigation - grouping', () => {
     expect(groupIds()).not.toContain('administration');
   });
 
+  it.each([
+    ['manage_settings only', [], ['manage_settings'], true],
+    ['the admin role only', [UserRole.ADMIN], [], true],
+    ['neither', [UserRole.DOZENT], ['create_questions'], false],
+  ])('shows the admin panel according to its route guard: %s', (_who, roles, perms, visible) => {
+    mockHasRole.mockImplementation(roleIs(...roles));
+    mockHasPermission.mockImplementation(permIn(...perms));
+
+    const { result } = renderHook(() => useRoleBasedNavigation());
+    expect(result.current.hasAccess('/admin')).toBe(visible);
+    expect(result.current.hasAccess('/admin/integrations/moodle')).toBe(false);
+  });
+
   it('derives the flat navigationItems from the visible groups', () => {
     mockHasPermission.mockImplementation(permIn('documents:read'));
 

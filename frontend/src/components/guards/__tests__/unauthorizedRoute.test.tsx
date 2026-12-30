@@ -119,6 +119,18 @@ describe('/unauthorized', () => {
     expect(page).toHaveTextContent('dozent@example.com');
   });
 
+  // `/admin` is also the link in the retention emails (EXAMCRAFT-419).
+  it.each([
+    ['mit manage_settings über eine eigene Rolle', false, [role('fristen', ['manage_settings'])]],
+    ['mit der Rolle Admin', false, ADMIN.roles],
+    ['als Superuser ohne Rolle', true, []],
+  ])('öffnet /admin %s', async (_who, is_superuser, roles) => {
+    getProfile.mockResolvedValue({ ...DOZENT, is_superuser, roles });
+    renderAt('/admin');
+    expect(await screen.findByRole('button', { name: 'impersonate' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/admin');
+  });
+
   it('führt mit der zweiten Schaltfläche auf das Dashboard', async () => {
     renderAt('/admin');
     await screen.findByTestId('unauthorized-page');

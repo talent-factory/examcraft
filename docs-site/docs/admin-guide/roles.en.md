@@ -15,6 +15,8 @@ ExamCraft AI has two roles:
 | **INSTRUCTOR** | Default role for teaching staff — access to all learning features |
 | **ADMIN** | Extended role for institution administrators — additional access to the admin panel |
 
+A custom role with the `manage_settings` permission also opens the admin panel. It shows only Retention and the tabs the person has permission for, but not users, subscription, or audit logs.
+
 ## Permissions Overview
 
 | Feature | INSTRUCTOR | ADMIN |

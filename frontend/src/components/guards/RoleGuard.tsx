@@ -1,6 +1,6 @@
 /**
  * Role Guard Component
- * Requires specific role(s) to access
+ * Requires specific role(s) to access, or one of the alternative permissions
  */
 
 import React from 'react';
@@ -12,6 +12,8 @@ import { UserRole } from '../../types/auth';
 interface RoleGuardProps {
   children: React.ReactNode;
   allowedRoles: UserRole[];
+  /** Any of these permissions grants access without an allowed role. */
+  allowedPermissions?: string[];
   requireSuperuser?: boolean;
   redirectTo?: string;
   fallback?: React.ReactNode;
@@ -20,12 +22,13 @@ interface RoleGuardProps {
 export const RoleGuard: React.FC<RoleGuardProps> = ({
   children,
   allowedRoles,
+  allowedPermissions = [],
   requireSuperuser = false,
   redirectTo = '/unauthorized',
   fallback,
 }) => {
   const { t } = useTranslation();
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading, hasPermission } = useAuth();
   const location = useLocation();
 
   // Show loading spinner while checking auth
@@ -51,13 +54,13 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
     return <Navigate to={redirectTo} state={{ from: location }} replace />;
   }
 
-  // Check if user has any of the allowed roles
-  const hasAllowedRole = user.is_superuser || user.roles?.some(role =>
+  // Check if user has any of the allowed roles or permissions
+  const hasAccess = user.is_superuser || user.roles?.some(role =>
     allowedRoles.includes(role.name as UserRole)
-  );
+  ) || allowedPermissions.some(permission => hasPermission(permission));
 
-  // Show fallback or redirect if user doesn't have required role
-  if (!hasAllowedRole) {
+  // Show fallback or redirect if user has neither
+  if (!hasAccess) {
     if (fallback) {
       return <>{fallback}</>;
     }

@@ -15,6 +15,8 @@ ExamCraft AI connaît deux rôles:
 | **ENSEIGNANT** | Rôle standard pour les enseignants — accès à toutes les fonctions d'enseignement |
 | **ADMIN** | Rôle étendu pour les administrateurs d'institution — accès supplémentaire au panneau d'administration |
 
+Un rôle personnalisé avec la permission `manage_settings` ouvre aussi le panneau d'administration. On n'y voit que la conservation et les onglets pour lesquels la personne est autorisée, mais pas les utilisateurs, l'abonnement ni les journaux d'audit.
+
 ## Aperçu des autorisations
 
 | Fonction | ENSEIGNANT | ADMIN |

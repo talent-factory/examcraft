@@ -15,6 +15,8 @@ ExamCraft AI kennt zwei Rollen:
 | **DOZENT** | Standardrolle für Lehrkräfte — Zugang zu allen Lernfunktionen |
 | **ADMIN** | Erweiterte Rolle für Institutionsadministratoren — zusätzlicher Zugang zum Admin-Panel |
 
+Gibt eine eigene Rolle die Berechtigung `manage_settings`, öffnet auch sie das Admin-Panel. Sichtbar sind dort nur die Aufbewahrung und die Tabs, für die die Person berechtigt ist, nicht aber Benutzer, Abonnement und Audit Logs.
+
 ## Berechtigungsübersicht
 
 | Funktion | DOZENT | ADMIN |

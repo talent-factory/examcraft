@@ -373,7 +373,7 @@ const AppRoutes: React.FC = () => (
                 path="/admin"
                 element={
                   <ProtectedRoute>
-                    <RoleGuard allowedRoles={[UserRole.ADMIN]}>
+                    <RoleGuard allowedRoles={[UserRole.ADMIN]} allowedPermissions={['manage_settings']}>
                       <AppLayout>
                         <Admin />
                       </AppLayout>

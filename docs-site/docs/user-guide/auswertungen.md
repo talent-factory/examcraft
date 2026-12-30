@@ -83,7 +83,7 @@ Die Frist läuft ab Prüfungsdatum oder letzter Abgabe, je nachdem, was später 
 
 Sind die Antworten gelöscht, ist keine Neubewertung mehr möglich. Punkte können Sie weiterhin von Hand anpassen.
 
-**Frist ändern:** Administratorinnen und Administratoren stellen die Fristen unter **Admin-Panel → Aufbewahrung** ein, zwischen 90 Tagen und 5 Jahren. Die Seite zeigt, wie viele Resultate abgelaufen sind und welche Prüfungen in den nächsten 60 Tagen betroffen sind. Nach einer Verkürzung ruht die Löschung in Ihrer Institution 30 Tage lang. In dieser Zeit können Sie die Änderung zurücknehmen.
+**Frist ändern:** Administratorinnen und Administratoren stellen die Fristen unter **Admin-Panel → Aufbewahrung** ein, zwischen 90 Tagen und 5 Jahren. Dasselbe können Personen, denen eine andere Rolle die Berechtigung `manage_settings` gibt. Die Seite zeigt, wie viele Resultate abgelaufen sind und welche Prüfungen in den nächsten 60 Tagen betroffen sind. Nach einer Verkürzung ruht die Löschung in Ihrer Institution 30 Tage lang. In dieser Zeit können Sie die Änderung zurücknehmen.
 
 **Vorwarnung per E-Mail:** Laufen in den nächsten 60 Tagen Resultate ab, informiert ExamCraft alle Personen, die die Fristen einstellen dürfen, höchstens einmal pro Monat per E-Mail. Nutzen Sie ExamCraft allein, ohne gemeinsame Institution, erhalten Sie die E-Mail selbst. Die E-Mail nennt Anzahlen und das früheste Löschdatum, aber keine Prüfungen und keine Studierenden.
 

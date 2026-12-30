@@ -21,6 +21,12 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
 
 ### Fixed
 
+- **Zugang zu «Aufbewahrung» ohne die Rolle Admin (EXAMCRAFT-419):** Wer
+  `manage_settings` über eine eigene Rolle oder die Rolle einer
+  Organisationseinheit hat, öffnet das Admin-Panel und landet über den Link in
+  den E-Mails zur Aufbewahrung direkt auf dieser Seite. Sichtbar sind nur Tabs,
+  für die die Person berechtigt ist; Benutzer, Abonnement und Audit Logs bleiben
+  der Rolle Admin vorbehalten.
 - **Adresse der Person im Audit-Log (EXAMCRAFT-407):** Hinter dem Fly-Proxy
   speichert das Audit-Log die Adresse der Person statt die des Proxys, ebenso die
   Adresse der letzten Anmeldung. Das IP-Limit zählt nach derselben Adresse. Ein vom

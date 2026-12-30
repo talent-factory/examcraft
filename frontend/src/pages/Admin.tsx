@@ -85,6 +85,9 @@ export const Admin: React.FC = () => {
   const isAdmin = isSuperuser || hasRole(UserRole.ADMIN);
   const canManageGradingSchemes = hasPermission('grading_schemes:manage');
   const canManageOrgUnits = hasPermission('manage_org_units');
+  // Same permission as the `/settings/tags` and `/settings/competency-frameworks`
+  // routes: creating a tag and every write to a framework requires it.
+  const canEditReferenceData = isAdmin || hasPermission('create_questions');
   // GET /api/v1/ops/health is only registered in Full deployment (it probes
   // Fly/RabbitMQ/Celery, which don't exist in Core) — hide the tab in Core
   // instead of showing a permanently-erroring, endlessly-polling panel.
@@ -106,11 +109,15 @@ export const Admin: React.FC = () => {
     support: t('pages.admin.categories.support', 'Support'),
   };
 
+  // The page is also open to holders of `manage_settings` without the admin role
+  // (EXAMCRAFT-419), so every tab carries the check its endpoints make. `isAdmin`
+  // stands where the backend checks the role itself (users, audit) or no
+  // permission at all (subscription).
   const tabs: TabConfig[] = [
-    { key: 'users', label: t('pages.admin.tabUsers'), visible: true, scope: 'institution', categoryId: 'userAccess' },
+    { key: 'users', label: t('pages.admin.tabUsers'), visible: isAdmin, scope: 'institution', categoryId: 'userAccess' },
     { key: 'org-units', label: t('pages.admin.tabOrgUnits'), visible: canManageOrgUnits, scope: 'institution', categoryId: 'organization' },
-    { key: 'tags', label: t('nav.sidebar.tagSettings', 'Tag-Verwaltung'), visible: isAdmin, scope: 'institution', categoryId: 'contentEvaluation' },
-    { key: 'competency-frameworks', label: t('nav.sidebar.competencyFrameworks', 'Kompetenzrahmen'), visible: isAdmin, scope: 'institution', categoryId: 'contentEvaluation' },
+    { key: 'tags', label: t('nav.sidebar.tagSettings', 'Tag-Verwaltung'), visible: canEditReferenceData, scope: 'institution', categoryId: 'contentEvaluation' },
+    { key: 'competency-frameworks', label: t('nav.sidebar.competencyFrameworks', 'Kompetenzrahmen'), visible: canEditReferenceData, scope: 'institution', categoryId: 'contentEvaluation' },
     { key: 'grading-schemes', label: t('pages.admin.tabGradingSchemes'), visible: canManageGradingSchemes, scope: 'institution', categoryId: 'contentEvaluation' },
     { key: 'subscription', label: t('pages.admin.tabSubscription'), visible: isAdmin, scope: 'institution', categoryId: 'billingCompliance' },
     { key: 'audit', label: t('pages.admin.tabAudit'), visible: isAdmin, scope: 'institution', categoryId: 'billingCompliance' },
@@ -139,10 +146,14 @@ export const Admin: React.FC = () => {
   const visibleTabs = effectiveScope === 'platform' ? platformTabs : institutionTabs;
   const groupedTabs = groupByCategory(visibleTabs);
 
-  const [activeTab, setActiveTab] = useState<AdminTab>(visibleTabs[0]?.key ?? 'users');
-  const effectiveTab = visibleTabs.some((tab) => tab.key === activeTab)
-    ? activeTab
-    : (visibleTabs[0]?.key ?? 'users');
+  // The retention emails link to plain `/admin` and tell the reader to open
+  // the retention tab. Without the admin role that tab comes first, whatever
+  // other tabs the person sees.
+  const defaultTab = (
+    (!isAdmin && visibleTabs.find((tab) => tab.key === 'result-retention')) || visibleTabs[0]
+  )?.key;
+  const [activeTab, setActiveTab] = useState<AdminTab | undefined>(defaultTab);
+  const effectiveTab = visibleTabs.some((tab) => tab.key === activeTab) ? activeTab : defaultTab;
 
   // Remembers which tab was active in each scope, so a superuser who peeks at
   // platform scope and returns lands back where they left off in their

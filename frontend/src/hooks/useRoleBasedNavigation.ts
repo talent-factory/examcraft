@@ -20,6 +20,8 @@ export interface NavigationItem {
   icon?: string;
   requireSuperuser?: boolean;
   requiredRoles?: UserRole[];
+  /** Any of these permissions replaces `requiredRoles` (like `RoleGuard`). */
+  allowedPermissions?: string[];
   excludedRoles?: UserRole[];
   excludeSuperuser?: boolean;
   requiredPermissions?: string[];
@@ -131,7 +133,7 @@ export const useRoleBasedNavigation = (): RoleBasedNavigation => {
           {
             // TF-987: opt-in permission, no default role has it. Templates
             // live under /portfolio/templates (next entry), not in the admin
-            // panel, which RoleGuard limits to admins.
+            // panel, which only admins and holders of manage_settings open.
             label: t('nav.sidebar.portfolio'),
             path: '/portfolio',
             icon: '📁',
@@ -181,6 +183,7 @@ export const useRoleBasedNavigation = (): RoleBasedNavigation => {
             path: '/admin',
             icon: '⚙️',
             requiredRoles: [UserRole.ADMIN],
+            allowedPermissions: ['manage_settings'],
           },
           {
             label: t('nav.sidebar.tagSettings'),
@@ -225,7 +228,9 @@ export const useRoleBasedNavigation = (): RoleBasedNavigation => {
       if (item.excludedRoles && item.excludedRoles.some(role => hasRole(role))) continue;
 
       if (item.requiredRoles && item.requiredRoles.length > 0) {
-        const hasRequiredRole = user?.is_superuser || item.requiredRoles.some(role => hasRole(role));
+        const hasRequiredRole = user?.is_superuser
+          || item.requiredRoles.some(role => hasRole(role))
+          || item.allowedPermissions?.some(permission => hasPermission(permission));
         if (!hasRequiredRole) continue;
       }
 

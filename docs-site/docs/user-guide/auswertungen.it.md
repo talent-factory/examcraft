@@ -83,7 +83,7 @@ Il periodo decorre dalla data dell'esame o dall'ultima consegna, a seconda di qu
 
 Una volta eliminate le risposte, non è più possibile una nuova valutazione. I punti possono ancora essere modificati manualmente.
 
-**Modificare il periodo:** gli amministratori impostano i periodi in **Pannello di amministrazione → Conservazione**, tra 90 giorni e 5 anni. La pagina mostra quanti risultati sono scaduti e quali esami sono interessati nei prossimi 60 giorni. Dopo una riduzione, l'eliminazione resta sospesa per 30 giorni nella vostra istituzione. In questo periodo potete annullare la modifica.
+**Modificare il periodo:** gli amministratori impostano i periodi in **Pannello di amministrazione → Conservazione**, tra 90 giorni e 5 anni. Lo stesso vale per chi ha la permission `manage_settings` tramite un altro ruolo. La pagina mostra quanti risultati sono scaduti e quali esami sono interessati nei prossimi 60 giorni. Dopo una riduzione, l'eliminazione resta sospesa per 30 giorni nella vostra istituzione. In questo periodo potete annullare la modifica.
 
 **Preavviso via e-mail:** se nei prossimi 60 giorni scadono dei risultati, ExamCraft informa via e-mail, al massimo una volta al mese, tutte le persone autorizzate a impostare i periodi. Se usa ExamCraft da solo, senza un'istituzione condivisa, riceve Lei stesso l'e-mail. L'e-mail indica i numeri e la prima data di eliminazione, ma né esami né studenti.
 

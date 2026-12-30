@@ -2,7 +2,7 @@
  * `/portfolio/templates` — template list with editor (TF-987 scaffold, TF-988).
  *
  * A sub-page of `/portfolio`, not an admin tab: `/admin` is behind
- * `RoleGuard` (admins only), while the template permissions are opt-in per
+ * `RoleGuard` (admins and holders of `manage_settings`), while the template permissions are opt-in per
  * role. Modelled on `AdminGradingSchemes`.
  *
  * Rights mirror `_assert_owner_or_superuser` in the backend: only the owner

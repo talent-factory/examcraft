@@ -38,6 +38,10 @@ jest.mock('../AdminOrgUnits', () => ({
   __esModule: true,
   default: () => <div data-testid="org-units-management" />,
 }));
+jest.mock('../../components/admin/ResultRetentionSettings', () => ({
+  __esModule: true,
+  default: () => <div data-testid="result-retention-settings" />,
+}));
 jest.mock('../../components/admin/AuditLogView', () => ({
   __esModule: true,
   default: () => <div data-testid="audit-log-view" />,
@@ -131,6 +135,78 @@ describe('Admin Page', () => {
       expect(screen.getByText('Hilfe-Feedback')).toBeInTheDocument();
       // Institution-scope tabs are no longer shown once platform scope is active.
       expect(screen.queryByText('Benutzer-Verwaltung')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('manage_settings without the admin role (EXAMCRAFT-419)', () => {
+    const grant = (...permissions: string[]) =>
+      mockHasPermission.mockImplementation((permission: string) => permissions.includes(permission));
+    const tabKeys = () =>
+      screen
+        .getAllByTestId(/^admin-tab-btn-/)
+        .map((button) => button.getAttribute('data-testid')?.replace('admin-tab-btn-', ''));
+
+    it('shows only the retention tab and opens it', () => {
+      grant('manage_settings');
+
+      render(<Admin />);
+
+      expect(tabKeys()).toEqual(['result-retention']);
+      expect(screen.getByTestId('result-retention-settings')).toBeInTheDocument();
+      expect(screen.queryByTestId('user-management')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('admin-scope-switcher-toggle')).not.toBeInTheDocument();
+    });
+
+    it('opens the retention tab even when other tabs come first in the menu', () => {
+      grant('manage_settings', 'create_questions', 'manage_org_units', 'grading_schemes:manage');
+
+      render(<Admin />);
+
+      expect(tabKeys()).toEqual([
+        'org-units',
+        'tags',
+        'competency-frameworks',
+        'grading-schemes',
+        'result-retention',
+      ]);
+      expect(screen.getByTestId('result-retention-settings')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('admin-tab-btn-tags'));
+      expect(screen.getByTestId('tag-settings')).toBeInTheDocument();
+    });
+
+    it('still opens the user tab for the admin role, with every institution tab', () => {
+      mockHasRole.mockReturnValue(true);
+      mockHasPermission.mockReturnValue(true);
+
+      render(<Admin />);
+
+      expect(tabKeys()).toEqual([
+        'users',
+        'org-units',
+        'tags',
+        'competency-frameworks',
+        'grading-schemes',
+        'subscription',
+        'audit',
+        'result-retention',
+      ]);
+      expect(screen.getByTestId('user-management')).toBeInTheDocument();
+    });
+
+    it('still opens the user tab for superusers', () => {
+      mockUser.is_superuser = true;
+      mockHasPermission.mockReturnValue(true);
+
+      render(<Admin />);
+
+      expect(screen.getByTestId('user-management')).toBeInTheDocument();
+    });
+
+    it('shows no content when no tab is allowed', () => {
+      render(<Admin />);
+
+      expect(screen.queryByTestId(/^admin-tab-/)).not.toBeInTheDocument();
     });
   });
 
