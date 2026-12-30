@@ -16,6 +16,13 @@ and this project adheres to
   nichts. Den Schlüssel zuerst bei API und Celery setzen, danach bei Qdrant
   (`QDRANT__SERVICE__API_KEY`).
 
+## [1.25.2] - 2026-12-30
+
+Dieses Release enthält keine Migration.
+
+### Fixed
+
+- **Wartungsrelease:** Kleinere Korrekturen und Verbesserungen der Stabilität.
 
 ## [1.25.1] - 2026-12-30
 

@@ -4446,6 +4446,7 @@
       "security": "Sécurité et fiabilité"
     },
     "entries": {
+      "v1_25_2_stability": "Corrections mineures et améliorations de la stabilité.",
       "v1_25_1_admin_panel": "Panneau d'administration : les personnes autorisées à gérer les paramètres sans avoir le rôle Admin peuvent désormais ouvrir le panneau d'administration et y régler les délais de conservation. Pour ces personnes, le lien dans les e-mails sur la conservation mène directement à cette page. Seules les sections pour lesquelles vous disposez des droits sont visibles.",
       "v1_25_1_org_units": "Unités organisationnelles : les personnes qui gèrent les unités organisationnelles dans le panneau d'administration peuvent désormais aussi y renommer et déplacer les unités qui accordent un rôle. Seuls les administrateurs peuvent toujours accorder un rôle.",
       "v1_25_1_org_unit_members": "Membres des unités organisationnelles : seuls les administrateurs peuvent désormais ajouter de nouveaux membres aux unités qui accordent un rôle. Les appartenances existantes restent valables.",
