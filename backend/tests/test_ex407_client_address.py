@@ -291,11 +291,15 @@ def test_nginx_sends_both_headers_in_every_proxy_location():
         pytest.skip("EXAMCRAFT-407: frontend not available (backend container)")
     lines = (frontend / "nginx.conf").read_text(encoding="utf-8").splitlines()
     conf = "\n".join(line for line in lines if not line.strip().startswith("#"))
+    # Split at the top level only: a nested location inherits the headers as long as it
+    # sets none itself (EXAMCRAFT-429), a top-level one inherits nothing.
     locations = [
-        block for block in conf.split("location ")[1:] if "proxy_pass " in block
+        block for block in conf.split("\n    location ")[1:] if "proxy_pass " in block
     ]
     assert len(locations) == 2
     for block in locations:
+        block, *nested = block.split("location ")
+        assert not [inner for inner in nested if "proxy_set_header" in inner]
         assert "proxy_set_header X-Examcraft-Client-Ip $http_fly_client_ip;" in block
         assert (
             'proxy_set_header X-Examcraft-Proxy-Secret "${CLIENT_IP_PROXY_SECRET}";'
