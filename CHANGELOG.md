@@ -28,10 +28,14 @@ das zuerst beim Frontend und nach dem Deploy bei der API zu setzen ist.
   für die die Person berechtigt ist; Benutzer, Abonnement und Audit Logs bleiben
   der Rolle Admin vorbehalten. Kommt die Rolle Admin nur über eine
   Organisationseinheit, fehlen «Benutzer» und «Audit Logs», weil die API sie
-  dieser Person verweigert; auch hier öffnet zuerst «Aufbewahrung».
+  dieser Person verweigert; auch hier öffnet zuerst «Aufbewahrung», und die
+  geführte Tour ist jene für Lehrpersonen.
 - **Organisationseinheiten ohne die Rolle Admin bearbeiten (EXAMCRAFT-419):** Wer
   nur `manage_org_units` hat, kann auch Einheiten mit verliehener Rolle ändern.
   Die Rolle ist im Dialog sichtbar, verleihen können sie weiterhin nur Admins.
+- **Organisationseinheiten mit einer Superuser-Rolle ändern (EXAMCRAFT-419):** Admins
+  können auch Einheiten umbenennen und verschieben, deren Rolle nur ein Superuser
+  verleihen darf, etwa «MCP-Zugang». Bisher lehnte die API das Speichern ab.
 - **Adresse der Person im Audit-Log (EXAMCRAFT-407):** Hinter dem Fly-Proxy
   speichert das Audit-Log die Adresse der Person statt die des Proxys, ebenso die
   Adresse der letzten Anmeldung. Das IP-Limit zählt nach derselben Adresse. Ein vom

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { UserRole } from '../../types/auth';
+import { hasDirectAdminRole } from '../../utils/institutionAdmin';
 import { helpService, HelpStatus, OnboardingStatus, ContextHint } from '../../services/HelpService';
 import { reportHandledError } from '../../utils/errorReporting';
 
@@ -32,7 +32,7 @@ function recordAcknowledgedHint(hintId: number): void {
 }
 
 export function useHelpContext() {
-  const { isAuthenticated, hasRole } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const location = useLocation();
 
   const [helpStatus, setHelpStatus] = useState<HelpStatus | null>(null);
@@ -40,7 +40,9 @@ export function useHelpContext() {
   const [contextHint, setContextHint] = useState<ContextHint | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const role = hasRole(UserRole.ADMIN) ? 'admin' : 'teacher';
+  // Same rule as `_get_user_role` in `api/v1/help.py`: the admin tour walks
+  // through tabs that need the directly assigned role.
+  const role = hasDirectAdminRole(user) ? 'admin' : 'teacher';
   const route = location.pathname;
 
   useEffect(() => {

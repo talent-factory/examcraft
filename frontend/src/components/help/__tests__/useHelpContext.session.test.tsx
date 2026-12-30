@@ -17,8 +17,9 @@ jest.mock('../../../utils/errorReporting', () => ({
   reportHandledError: jest.fn(),
 }));
 
+let mockRoles: { name: string; via_org_unit?: boolean }[] = [];
 jest.mock('../../../contexts/AuthContext', () => ({
-  useAuth: () => ({ isAuthenticated: true, hasRole: () => false }),
+  useAuth: () => ({ isAuthenticated: true, user: { roles: mockRoles } }),
 }));
 
 const mocked = helpService as jest.Mocked<typeof helpService>;
@@ -41,6 +42,7 @@ const wrapper = (route: string) =>
 beforeEach(() => {
   sessionStorage.clear();
   jest.clearAllMocks();
+  mockRoles = [];
   mocked.getStatus.mockResolvedValue({ modes: { onboarding: true, context: true, chat: false } });
   mocked.getOnboardingStatus.mockResolvedValue({
     role: 'teacher',
@@ -52,6 +54,17 @@ beforeEach(() => {
   mocked.getContextHint.mockImplementation(
     async (route: string) => HINTS[route] ?? NO_HINT
   );
+});
+
+// The backend counts only the direct role, and the admin tour needs its tabs.
+test.each([
+  ['directly', false, 'admin'],
+  ['only through an org unit', true, 'teacher'],
+])('chooses the tour for the admin role held %s', async (_how, via_org_unit, expected) => {
+  mockRoles = [{ name: 'admin', via_org_unit }];
+  const { result } = renderHook(() => useHelpContext(), { wrapper: wrapper('/dashboard') });
+  await waitFor(() => expect(result.current.onboardingStatus).not.toBeNull());
+  expect(result.current.role).toBe(expected);
 });
 
 /**

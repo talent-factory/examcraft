@@ -112,7 +112,6 @@ describe('OrgUnitEditor — create', () => {
       name: 'Backend-Team',
       unit_type: 'team',
       parent_org_unit_id: null,
-      role_id: null,
     });
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -160,7 +159,6 @@ describe('OrgUnitEditor — create', () => {
       name: 'Backend',
       unit_type: 'team',
       parent_org_unit_id: 1,
-      role_id: null,
     });
   });
 
@@ -311,7 +309,6 @@ describe('OrgUnitEditor — edit', () => {
       name: 'Backend',
       parent_org_unit_id: null,
       move_to_root: true,
-      role_id: null,
     });
   });
 
@@ -341,7 +338,6 @@ describe('OrgUnitEditor — edit', () => {
       name: 'Backend',
       parent_org_unit_id: 3,
       move_to_root: false,
-      role_id: null,
     });
   });
 
@@ -390,6 +386,32 @@ describe('OrgUnitEditor — edit', () => {
       role_id: null,
     });
   });
+});
+
+// A role only a superuser may grant is rejected even when it is unchanged.
+it('does not send a granted role that was not changed', async () => {
+  const unit = makeUnit({ role_id: 5, role_name: 'MCP-Zugang' });
+  mockedAdminService.listRoles.mockResolvedValue([
+    makeRole({ id: 5, display_name: 'MCP-Zugang' }),
+    makeRole({ id: 6, display_name: 'Backend-Grader' }),
+  ]);
+  mockedService.update.mockResolvedValue(unit);
+  render(
+    <Wrapper>
+      <OrgUnitEditor open orgUnit={unit} allOrgUnits={[unit]} onClose={jest.fn()} onSaved={jest.fn()} />
+    </Wrapper>,
+  );
+  const base = { name: 'IT', parent_org_unit_id: null, move_to_root: true };
+
+  fireEvent.change(screen.getByTestId('ou-editor-field-name'), { target: { value: 'IT' } });
+  fireEvent.click(screen.getByTestId('ou-editor-btn-save'));
+  await waitFor(() => expect(mockedService.update).toHaveBeenCalledWith(1, base));
+
+  await selectDropdownOption('Verliehene Rolle', 'Backend-Grader');
+  fireEvent.click(screen.getByTestId('ou-editor-btn-save'));
+  await waitFor(() =>
+    expect(mockedService.update).toHaveBeenLastCalledWith(1, { ...base, role_id: 6 }),
+  );
 });
 
 // EXAMCRAFT-419: only the direct admin role may read the catalogue and grant.

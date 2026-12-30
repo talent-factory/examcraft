@@ -156,7 +156,11 @@ const OrgUnitEditor: React.FC<OrgUnitEditorProps> = ({
     setError(null);
     try {
       const parentValue = parentOrgUnitId === '' ? null : parentOrgUnitId;
-      const rolePayload = canGrantRole ? { role_id: roleId === '' ? null : roleId } : {};
+      const roleValue = roleId === '' ? null : roleId;
+      // Only a change is sent: the backend checks every role it receives, and
+      // some roles only a superuser may grant.
+      const rolePayload =
+        canGrantRole && roleValue !== (orgUnit?.role_id ?? null) ? { role_id: roleValue } : {};
       if (isEdit && orgUnit) {
         await OrgUnitsService.update(orgUnit.id, {
           name,
