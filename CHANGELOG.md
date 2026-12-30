@@ -7,6 +7,14 @@ The format is based on
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.25.2] - 2026-12-30
+
+Dieses Release enthält keine Migration.
+
+### Fixed
+
+- **Wartungsrelease:** Kleinere Korrekturen und Verbesserungen der Stabilität.
+
 ## [1.25.1] - 2026-12-30
 
 Dieses Release enthält keine Migration.
