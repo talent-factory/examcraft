@@ -7,6 +7,7 @@ import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import { useTranslation } from 'react-i18next';
 import { Document, DocumentTag, DocumentVisibility } from '../../types/document';
+import { useAuth } from '../../contexts/AuthContext';
 import { DocumentService } from '../../services/DocumentService';
 import { translateError } from '../../errors';
 
@@ -34,6 +35,7 @@ const DocumentTagEditor: React.FC<DocumentTagEditorProps> = ({
   onChanged,
 }) => {
   const { t } = useTranslation();
+  const { hasPermission } = useAuth();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,6 +56,13 @@ const DocumentTagEditor: React.FC<DocumentTagEditorProps> = ({
   // returns 403), so disable those options up front for non-owners.
   const isOwnerOnlyBlocked = (option: TagOrString): boolean =>
     typeof option !== 'string' && !isOwner && option.scope !== 'user';
+
+  // `manage_settings` may also detach institution tags from documents of other
+  // people, otherwise such a tag could not be deleted.
+  const isRemovable = (tag: DocumentTag): boolean =>
+    isOwner ||
+    tag.is_personal === true ||
+    (hasPermission('manage_settings') && tag.scope === 'institution');
 
   const handleChange = async (
     _event: React.SyntheticEvent,
@@ -81,10 +90,9 @@ const DocumentTagEditor: React.FC<DocumentTagEditorProps> = ({
               (v) => typeof v !== 'string' && v.id === existing.id,
             ),
         )
-        // TF-399: a non-owner may only detach their own personal assignments;
-        // shared tags stay owner-only (defence in depth — the chip's delete
-        // affordance is already hidden for them in renderTags).
-        .filter((existing) => isOwner || existing.is_personal === true);
+        // TF-399: defence in depth — the chip's delete affordance is already
+        // hidden in renderTags for tags the user may not detach.
+        .filter(isRemovable);
       for (const tag of removedTags) {
         await DocumentService.detachDocumentTag(document.id, tag.id);
         latest = {
@@ -151,9 +159,9 @@ const DocumentTagEditor: React.FC<DocumentTagEditorProps> = ({
             const { key, onDelete, ...tagProps } = getTagProps({ index });
             const isPersonal =
               typeof option !== 'string' && option.is_personal === true;
-            // Personal assignments render as outlined/primary chips; a non-owner
-            // can only remove those (shared chips lose their delete affordance).
-            const removable = isOwner || isPersonal;
+            // Personal assignments render as outlined/primary chips. Chips the
+            // user may not detach lose their delete affordance.
+            const removable = typeof option !== 'string' && isRemovable(option);
             return (
               <Chip
                 key={key}

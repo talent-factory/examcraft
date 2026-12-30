@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import TagSettingsPage from '../TagSettingsPage';
@@ -126,5 +126,24 @@ describe('Superuser', () => {
     renderPage();
     await screen.findByText('#EigenTag');
     expect(screen.queryByText(/Meine Tags/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Verwendung in Dokumenten', () => {
+  const archived = (id: number, usage_count: number, document_count: number) => ({
+    id, name: `Tag${id}`, scope: 'institution', is_own: true, is_archived: true,
+    institution_id: 10, usage_count, document_count,
+  });
+
+  afterEach(() => localStorage.clear());
+
+  it('zeigt die Anzahl Dokumente und bietet Löschen nur für unbenutzte Tags an', async () => {
+    mockListTags.mockResolvedValue([archived(1, 0, 0), archived(2, 0, 2), archived(3, 1, 0)]);
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /^Alle/ }));
+
+    expect(await screen.findByText('0 Fragen, 2 Dokumente')).toBeInTheDocument();
+    expect(screen.getByText('0 Fragen')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Löschen' })).toHaveLength(1);
   });
 });

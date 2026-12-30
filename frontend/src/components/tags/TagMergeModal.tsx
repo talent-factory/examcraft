@@ -36,6 +36,7 @@ const TagMergeModal: React.FC<TagMergeModalProps> = ({
   const targetTag = selectedTags.find((tag) => tag.id === targetId);
   const sourcesToArchive = selectedTags.filter((tag) => tag.id !== targetId);
   const migratedQuestions = sourcesToArchive.reduce((sum, tag) => sum + tag.usage_count, 0);
+  const migratedDocuments = sourcesToArchive.reduce((sum, tag) => sum + (tag.document_count ?? 0), 0);
 
   const handleConfirm = async () => {
     if (!targetId) return;
@@ -89,12 +90,21 @@ const TagMergeModal: React.FC<TagMergeModalProps> = ({
         </FormControl>
         {targetId && targetTag && (
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            {migratedQuestions === 0 ? (
+            {migratedQuestions === 0 && migratedDocuments === 0 && (
               <>{t('components.tags.mergeNone')} </>
-            ) : (
+            )}
+            {migratedQuestions > 0 && (
               <>
                 {t('components.tags.mergeMigrate', {
                   count: migratedQuestions,
+                  target: `#${targetTag.name}`,
+                })}{' '}
+              </>
+            )}
+            {migratedDocuments > 0 && (
+              <>
+                {t('components.tags.mergeMigrateDocuments', {
+                  count: migratedDocuments,
                   target: `#${targetTag.name}`,
                 })}{' '}
               </>

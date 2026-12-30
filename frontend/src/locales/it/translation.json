@@ -2604,9 +2604,11 @@
       "mergeTarget": "Tag di destinazione (mantenuto)",
       "mergeOptionUsage_one": "{{count}} domanda",
       "mergeOptionUsage_other": "{{count}} domande",
-      "mergeNone": "Nessuna domanda verrà migrata.",
+      "mergeNone": "Nessuna assegnazione verrà migrata.",
       "mergeMigrate_one": "1 domanda verrà migrata su {{target}}.",
       "mergeMigrate_other": "{{count}} domande verranno migrate su {{target}}.",
+      "mergeMigrateDocuments_one": "1 documento verrà migrato su {{target}}.",
+      "mergeMigrateDocuments_other": "{{count}} documenti verranno migrati su {{target}}.",
       "mergeArchiveTail_one": "verrà archiviato.",
       "mergeArchiveTail_other": "verranno archiviati.",
       "cancel": "Annulla",
@@ -2638,6 +2640,8 @@
       "institutionTags": "Tag dell'istituzione",
       "questionCount_one": "{{count}} domanda",
       "questionCount_other": "{{count}} domande",
+      "documentCount_one": "{{count}} documento",
+      "documentCount_other": "{{count}} documenti",
       "confirmDelete": "Eliminare definitivamente il tag \"#{{name}}\"?"
     },
     "featureUnavailable": {

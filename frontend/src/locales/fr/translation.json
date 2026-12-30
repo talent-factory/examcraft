@@ -2604,9 +2604,11 @@
       "mergeTarget": "Tag cible (conservé)",
       "mergeOptionUsage_one": "{{count}} question",
       "mergeOptionUsage_other": "{{count}} questions",
-      "mergeNone": "Aucune question ne sera migrée.",
+      "mergeNone": "Aucune attribution ne sera migrée.",
       "mergeMigrate_one": "1 question sera migrée vers {{target}}.",
       "mergeMigrate_other": "{{count}} questions seront migrées vers {{target}}.",
+      "mergeMigrateDocuments_one": "1 document sera migré vers {{target}}.",
+      "mergeMigrateDocuments_other": "{{count}} documents seront migrés vers {{target}}.",
       "mergeArchiveTail_one": "sera archivé.",
       "mergeArchiveTail_other": "seront archivés.",
       "cancel": "Annuler",
@@ -2638,6 +2640,8 @@
       "institutionTags": "Tags de l'institution",
       "questionCount_one": "{{count}} question",
       "questionCount_other": "{{count}} questions",
+      "documentCount_one": "{{count}} document",
+      "documentCount_other": "{{count}} documents",
       "confirmDelete": "Supprimer définitivement le tag \"#{{name}}\" ?"
     },
     "featureUnavailable": {

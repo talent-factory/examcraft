@@ -37,6 +37,9 @@ const loadFilter = (): FilterMode => {
   return VALID_FILTERS.includes(stored as FilterMode) ? (stored as FilterMode) : 'active';
 };
 
+// The backend refuses to delete a tag that is still used.
+const isUnused = (tag: Tag): boolean => tag.usage_count === 0 && !tag.document_count;
+
 const TagSettingsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
@@ -345,15 +348,17 @@ const TagSettingsPage: React.FC = () => {
                           variant="caption"
                           sx={{
                             ml: 1,
-                            color: tag.usage_count === 0 && tag.scope !== 'global'
+                            color: isUnused(tag) && tag.scope !== 'global'
                               ? 'warning.main'
                               : 'text.secondary',
-                            fontWeight: tag.usage_count === 0 && tag.scope !== 'global'
+                            fontWeight: isUnused(tag) && tag.scope !== 'global'
                               ? 600
                               : 400,
                           }}
                         >
                           {t('components.tags.questionCount', { count: tag.usage_count })}
+                          {!!tag.document_count &&
+                            `, ${t('components.tags.documentCount', { count: tag.document_count })}`}
                         </Typography>
                       </Box>
                     )}
@@ -381,7 +386,7 @@ const TagSettingsPage: React.FC = () => {
                             </IconButton>
                           </Tooltip>
                         )}
-                        {tag.is_archived && (tag.is_own || isAdmin) && tag.usage_count === 0 && (tag.scope === 'global' ? isSuperuser : true) && (
+                        {tag.is_archived && (tag.is_own || isAdmin) && isUnused(tag) && (tag.scope === 'global' ? isSuperuser : true) && (
                           <Tooltip title={t('components.tags.delete')}>
                             <IconButton
                               size="small"

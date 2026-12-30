@@ -13,6 +13,8 @@ export interface Tag {
   scope: 'global' | 'institution';
   kind: TagKind;
   usage_count: number;
+  // Number of documents with the tag. Only listTags returns it.
+  document_count?: number | null;
   is_archived: boolean;
   is_own: boolean;
 }

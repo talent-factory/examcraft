@@ -21,6 +21,11 @@ import {
 jest.mock('../../../services/DocumentService');
 const mockDocumentService = DocumentService as jest.Mocked<typeof DocumentService>;
 
+let mockPermissions: string[] = [];
+jest.mock('../../../contexts/AuthContext', () => ({
+  useAuth: () => ({ hasPermission: (p: string) => mockPermissions.includes(p) }),
+}));
+
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, fallback?: string) => fallback ?? key,
@@ -58,6 +63,7 @@ const makeDoc = (overrides: Partial<Document> = {}): Document => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockPermissions = [];
 });
 
 describe('DocumentTagEditor', () => {
@@ -382,5 +388,36 @@ describe('DocumentTagEditor', () => {
         tag2.id,
       ]);
     });
+  });
+
+  // (i) Whoever manages the institution's tags may detach those from documents
+  // of other people, but not global tags.
+  it('(i) manage_settings allows detaching institution tags only', async () => {
+    mockDocumentService.detachDocumentTag.mockResolvedValue(undefined);
+    mockPermissions = ['manage_settings'];
+    const globalTag: DocumentTag = { id: 11, name: 'Global', scope: 'global', is_own: false };
+    render(
+      wrap(
+        <DocumentTagEditor
+          document={makeDoc({
+            tags: [globalTag, instTag],
+            visibility: DocumentVisibility.INSTITUTION,
+          })}
+          availableTags={[]}
+          canEdit
+          isOwner={false}
+          onChanged={jest.fn()}
+        />,
+      ),
+    );
+
+    const cancelIcons = screen.getAllByTestId('CancelIcon');
+    expect(cancelIcons).toHaveLength(1);
+    fireEvent.click(cancelIcons[0]);
+
+    await waitFor(() =>
+      expect(mockDocumentService.detachDocumentTag).toHaveBeenCalledWith(42, instTag.id),
+    );
+    expect(mockDocumentService.detachDocumentTag).toHaveBeenCalledTimes(1);
   });
 });

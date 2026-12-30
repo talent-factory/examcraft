@@ -69,6 +69,7 @@ beforeEach(() => {
     jest.fn();
   mockUseAuth.mockReturnValue({
     user: { id: 42, institution_id: 7, institution: { id: 7, name: 'Test University' } },
+    hasPermission: () => false,
   });
   mockDocumentService.listDocumentTags.mockResolvedValue([]);
   // handleEditTags pre-fetches chunks for ready documents (mirrors preview);
