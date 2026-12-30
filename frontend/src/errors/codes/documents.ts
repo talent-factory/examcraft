@@ -56,13 +56,13 @@
  *                                     needs a backend-side fix, not a
  *                                     frontend one.
  *
- *   documents_file_too_large        EXAMCRAFT-429: `DocumentService` checks the
- *                                     size before the upload starts.
- *
  * They exist so a network failure or a bodyless 500 still produces a sentence
  * about the operation the user actually attempted. If the backend later grows
  * real codes for the two fallbacks, replace them here and drop the locale
  * entries.
+ *
+ * `documents_file_too_large` comes from both sides: `DocumentService` checks the
+ * size before the upload starts (EXAMCRAFT-429), the backend checks it again.
  *
  * Not included, deliberately: `documents_patch_no_fields`,
  * `documents_rename_invalid_chars` and `documents_rename_too_long` were in the

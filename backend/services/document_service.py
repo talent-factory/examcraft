@@ -161,7 +161,7 @@ class DocumentService:
             # Rejected by the checks above, before anything was stored
             raise
         except Exception as e:
-            logger.error(f"Document upload failed: {str(e)}")
+            logger.exception("Document upload failed")
             # Cleanup on failure
             if self.use_s3 and object_key:
                 try:
