@@ -3,7 +3,9 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
+from services import docs_indexer_service
 from services.docs_indexer_service import (
     DocsIndexerService,
     IndexingLockUnavailableError,
@@ -241,3 +243,71 @@ async def test_run_index_propagates_lock_unavailable_error():
     ):
         with pytest.raises(IndexingLockUnavailableError):
             await service.run_index(full_scan=False)
+
+
+class _LateRedis:
+    """Runs every command, but while ``late`` is set the answer comes too late."""
+
+    def __init__(self):
+        self.value = None
+        self.late = False
+
+    def _answer(self, result):
+        if self.late:
+            raise RedisTimeoutError("Timeout reading from socket")
+        return result
+
+    def set(self, key, value, nx, ex):
+        assert nx and ex == docs_indexer_service._LOCK_TTL_SECONDS
+        if self.value is not None:
+            return self._answer(None)
+        self.value = value
+        return self._answer(True)
+
+    def eval(self, script, numkeys, key, token):
+        if self.value != token:
+            return self._answer(0)
+        self.value = None
+        return self._answer(1)
+
+
+@pytest.fixture
+def late_redis(monkeypatch):
+    client = _LateRedis()
+    monkeypatch.setattr(docs_indexer_service, "_unconfirmed_tokens", set())
+    monkeypatch.setattr(
+        "services.redis_service.RedisService.get_ratelimit_client", lambda: client
+    )
+    return client
+
+
+def test_lock_set_without_an_answer_does_not_block_the_next_run(late_redis):
+    """EXAMCRAFT-438: the client gives up after a second, Redis sets the lock."""
+    late_redis.late = True
+    with pytest.raises(IndexingLockUnavailableError):
+        DocsIndexerService._acquire_lock()
+    assert late_redis.value is not None
+
+    late_redis.late = False
+    token = DocsIndexerService._acquire_lock()
+    assert token and late_redis.value == token
+
+
+def test_failed_release_does_not_block_the_next_run(monkeypatch, late_redis):
+    token = DocsIndexerService._acquire_lock()
+    with monkeypatch.context() as m:
+        m.setattr(late_redis, "eval", MagicMock(side_effect=RedisTimeoutError()))
+        DocsIndexerService._release_lock(token)
+    assert late_redis.value == token
+
+    assert DocsIndexerService._acquire_lock()
+
+
+def test_lock_of_an_active_run_stays(late_redis):
+    token = DocsIndexerService._acquire_lock()
+
+    assert DocsIndexerService._acquire_lock() is None
+    # Expired and taken by another process meanwhile: not ours to delete.
+    late_redis.value = "other"
+    DocsIndexerService._release_lock(token)
+    assert late_redis.value == "other"

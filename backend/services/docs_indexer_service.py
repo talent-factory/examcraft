@@ -2,8 +2,9 @@ import logging
 import os
 import re
 import subprocess
+import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,18 @@ DOCS_SITE_PATH = os.environ.get("DOCS_SITE_PATH", "core/docs-site/docs")
 # of the corpus); if exceeded, the key expires and the next attempt proceeds.
 _LOCK_KEY = "docs_help:indexing_lock"
 _LOCK_TTL_SECONDS = 15 * 60
+
+# Deletes the lock only if it still belongs to the given token.
+_RELEASE_SCRIPT = """
+if redis.call("get", KEYS[1]) == ARGV[1] then
+    return redis.call("del", KEYS[1])
+end
+return 0
+"""
+
+# Tokens whose SET or release got no answer. Redis may hold the lock for them
+# although no run is active, so the next attempt removes it first (EXAMCRAFT-438).
+_unconfirmed_tokens: Set[str] = set()
 
 
 class IndexingInProgressError(RuntimeError):
@@ -38,8 +51,8 @@ class DocsIndexerService:
         self.db = db
 
     @staticmethod
-    def _acquire_lock() -> bool:
-        """SETNX on Redis. Returns True if lock was acquired, False otherwise.
+    def _acquire_lock() -> Optional[str]:
+        """SETNX on Redis. Returns the token of the lock, or None if it is taken.
 
         Raises IndexingLockUnavailableError when Redis is unreachable. Refusing
         is safer than allowing concurrent runs against the same Qdrant
@@ -49,7 +62,15 @@ class DocsIndexerService:
             from services.redis_service import RedisService
 
             client = RedisService.get_ratelimit_client()
-            return bool(client.set(_LOCK_KEY, "1", nx=True, ex=_LOCK_TTL_SECONDS))
+            for leftover in list(_unconfirmed_tokens):
+                client.eval(_RELEASE_SCRIPT, 1, _LOCK_KEY, leftover)
+                _unconfirmed_tokens.discard(leftover)
+
+            token = uuid.uuid4().hex
+            _unconfirmed_tokens.add(token)
+            acquired = client.set(_LOCK_KEY, token, nx=True, ex=_LOCK_TTL_SECONDS)
+            _unconfirmed_tokens.discard(token)
+            return token if acquired else None
         except Exception as e:
             logger.error(
                 "Redis unreachable while acquiring docs-indexing lock; refusing run",
@@ -60,16 +81,19 @@ class DocsIndexerService:
             ) from e
 
     @staticmethod
-    def _release_lock() -> None:
+    def _release_lock(token: str) -> None:
         try:
             from services.redis_service import RedisService
 
-            RedisService.get_ratelimit_client().delete(_LOCK_KEY)
+            RedisService.get_ratelimit_client().eval(
+                _RELEASE_SCRIPT, 1, _LOCK_KEY, token
+            )
         except Exception:
-            # 15-min TTL on the lock key bounds the worst-case impact: even if
-            # release fails, the next run can proceed once the key expires.
+            # The next attempt of this process removes the lock. For any other
+            # process the 15-min TTL on the key bounds the worst-case impact.
             # Log loud so operators can correlate with downstream "indexing
             # already in progress" 409s.
+            _unconfirmed_tokens.add(token)
             logger.error(
                 "Redis lock release failed for docs-indexing key %s",
                 _LOCK_KEY,
@@ -78,7 +102,8 @@ class DocsIndexerService:
 
     async def run_index(self, full_scan: bool = False) -> Dict[str, int]:
         """Serialize indexing via Redis SETNX lock; raises IndexingInProgressError on conflict."""
-        if not self._acquire_lock():
+        token = self._acquire_lock()
+        if not token:
             raise IndexingInProgressError(
                 "Docs indexing is already in progress "
                 "(startup task or another admin call holds the Redis lock)."
@@ -87,7 +112,7 @@ class DocsIndexerService:
         try:
             return await self._run_index_locked(full_scan=full_scan)
         finally:
-            self._release_lock()
+            self._release_lock(token)
 
     async def _run_index_locked(self, full_scan: bool) -> Dict[str, int]:
         from models.help import HelpIndexState
