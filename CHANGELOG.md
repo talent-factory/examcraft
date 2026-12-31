@@ -63,6 +63,11 @@ and this project adheres to
 - **Löschen eines Dokuments (EXAMCRAFT-436):** Beim Löschen eines einzelnen Dokuments
   werden auch seine Einträge im Suchindex entfernt. Ist der Index gerade nicht
   erreichbar, holt ein stündlicher Auftrag das nach.
+- **Texterkennung nach einem Ausfall des Suchindex (EXAMCRAFT-451):** Lassen sich die
+  bisherigen Einträge eines Dokuments vor der automatischen Texterkennung (OCR) nicht
+  entfernen, startet sie nicht und wird nach zwei Minuten wiederholt, höchstens
+  zweimal. Bisher konnten Textabschnitte aus dem ersten Durchlauf im Suchindex stehen
+  bleiben. Scheitert auch der letzte Versuch, zeigt das Dokument den Fehler an.
 - **Neubewertung blockiert die API nicht mehr (EXAMCRAFT-439):** Während eine Frage oder
   eine einzelne Antwort neu bewertet wird, beantwortet die API andere Anfragen ohne
   Verzögerung. Bewertungen lassen sich in dieser Zeit freigeben und überschreiben. Eine

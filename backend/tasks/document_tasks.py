@@ -338,9 +338,9 @@ REPROCESS_MAX_RETRIES = 2
     priority=4,
     autoretry_for=(Exception,),
     dont_autoretry_for=_REPROCESS_NON_RETRYABLE,
+    # No retry_backoff: it would replace the countdown with waits of 0-2 s, too
+    # short to outlast a restart of the vector database (EXAMCRAFT-451).
     retry_kwargs={"max_retries": REPROCESS_MAX_RETRIES, "countdown": 120},
-    retry_backoff=True,
-    retry_jitter=True,
 )
 def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, Any]:
     """Reprocessing with PyMuPDF + Tesseract OCR after a negative quality verdict.
@@ -352,6 +352,7 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
     """
     db = SessionLocal()
     document = None
+    ocr_started = False
 
     try:
         self.update_progress(0, 10, "Starte OCR-Neuverarbeitung...")
@@ -367,7 +368,13 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
         self.update_progress(2, 10, "Alte Vektoren werden gelöscht...")
         vector_service = get_vector_service()
         try:
-            run_async(vector_service.delete_document_chunks(int(document_id)))
+            # raise_on_error: without it the service reports an outage as
+            # "0 deleted" and the OCR would run on top of the old chunks.
+            run_async(
+                vector_service.delete_document_chunks(
+                    int(document_id), raise_on_error=True
+                )
+            )
         except Exception as delete_err:
             # Distinct context so a vector-deletion error (e.g. Qdrant
             # unreachable) doesn't look like an OCR error in the log.
@@ -380,6 +387,7 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
 
         # 2. Reprocess with OCR
         self.update_progress(3, 10, "OCR-Verarbeitung läuft...")
+        ocr_started = True
         ocr_processor = create_ocr_processor()
         result = run_async(
             document_service.process_document_with_vectors(
@@ -465,7 +473,10 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
         if document and terminal:
             try:
                 info = dict(document.processing_info or {})
-                info["ocr_attempted"] = True
+                # Not when the vector deletion failed: the OCR never ran, and
+                # the flag would block it for good (EXAMCRAFT-451).
+                if ocr_started:
+                    info["ocr_attempted"] = True
                 info["escalation"] = "failed"
                 document.processing_info = info
                 flag_modified(document, "processing_info")

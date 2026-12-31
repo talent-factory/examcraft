@@ -53,7 +53,9 @@ def test_reprocess_document_ocr_deletes_old_vectors_and_sets_flags():
     ):
         result = document_tasks.reprocess_document_ocr(str(7), str(99))
 
-    vector_service.delete_document_chunks.assert_awaited_once_with(7)
+    vector_service.delete_document_chunks.assert_awaited_once_with(
+        7, raise_on_error=True
+    )
     assert mock_pdwv.call_args.kwargs["processor"] is ocr_processor
     assert document.processing_info["ocr_attempted"] is True
     assert document.processing_info["processed_with_ocr"] is True
@@ -141,6 +143,88 @@ def test_reprocess_non_retryable_failure_marks_failed_immediately():
 
     assert document.processing_info["escalation"] == "failed"
     assert document.status == DocumentStatus.ERROR
+
+
+def _run_reprocess_delete_failure(vector_service):
+    """Helper: first attempt of reprocess_document_ocr through the autoretry
+    wrapper, with ``Task.retry`` replaced. Returns the document, the ``retry``
+    mock, the OCR processing mock and the raised exception.
+    """
+    from celery.exceptions import Retry
+    from models.document import DocumentStatus
+    from tasks import document_tasks
+
+    document = MagicMock()
+    document.id = 9
+    document.status = DocumentStatus.PROCESSED
+    document.processing_info = {"escalation": "queued"}
+
+    db = MagicMock()
+    db.query.return_value.filter.return_value.first.return_value = document
+
+    task = document_tasks.reprocess_document_ocr
+    task.push_request(retries=0)
+    try:
+        with (
+            patch.object(document_tasks, "SessionLocal", return_value=db),
+            patch.object(
+                document_tasks, "get_vector_service", return_value=vector_service
+            ),
+            patch.object(document_tasks, "create_ocr_processor"),
+            patch.object(
+                document_tasks.document_service,
+                "process_document_with_vectors",
+                AsyncMock(),
+            ) as process,
+            patch.object(task, "update_state"),
+            patch.object(task, "retry", side_effect=Retry()) as retry,
+            patch.object(document_tasks, "flag_modified"),
+        ):
+            with pytest.raises(Exception) as raised:
+                task.run(str(9), str(99))
+    finally:
+        task.pop_request()
+
+    return document, retry, process, raised.value
+
+
+def test_reprocess_retries_later_when_old_vectors_cannot_be_deleted():
+    """EXAMCRAFT-451: no OCR on top of old vectors. The retry waits long enough
+    for a restart of the vector database, and the document stays unchanged."""
+    from celery.exceptions import Retry
+    from models.document import DocumentStatus
+
+    vector_service = MagicMock()
+    vector_service.delete_document_chunks = AsyncMock(
+        side_effect=ConnectionError("qdrant down")
+    )
+
+    document, retry, process, raised = _run_reprocess_delete_failure(vector_service)
+
+    assert isinstance(raised, Retry)
+    assert retry.call_args.kwargs["countdown"] == 120
+    process.assert_not_awaited()
+    assert document.status == DocumentStatus.PROCESSED
+    assert document.processing_info == {"escalation": "queued"}
+
+
+def test_reprocess_without_vector_service_is_not_retried():
+    """Core without Premium: the placeholder raises NotImplementedError, which
+    is terminal on the first attempt."""
+    from models.document import DocumentStatus
+    from services.vector_service_factory import VectorServicePlaceholder
+
+    document, retry, process, raised = _run_reprocess_delete_failure(
+        VectorServicePlaceholder()
+    )
+
+    assert isinstance(raised, NotImplementedError)
+    retry.assert_not_called()
+    process.assert_not_awaited()
+    assert document.status == DocumentStatus.ERROR
+    assert document.processing_info["escalation"] == "failed"
+    # The OCR never ran, so a later run may still escalate.
+    assert "ocr_attempted" not in document.processing_info
 
 
 def test_process_document_enqueues_ocr_when_quality_low_and_ocr_available():
