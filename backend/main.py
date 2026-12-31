@@ -323,6 +323,10 @@ async def lifespan(app: FastAPI):
             # Don't leave a half-executed module behind for the next importer.
             sys.modules.pop(dotted_name, None)
             raise
+        # A normal import also sets the module as an attribute of its package;
+        # monkeypatch.setattr("api.<module>....") relies on it.
+        parent, _, child = dotted_name.rpartition(".")
+        setattr(importlib.import_module(parent), child, module)
         return module
 
     documents = _load_api_module("api.documents", "documents.py")
