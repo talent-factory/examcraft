@@ -198,17 +198,59 @@ test-backend:
 test-frontend:
     cd frontend && bun test -- --watchAll=false
 
-# Run a single pytest file via uv.
+# Needs Docker, but not the dev stack: Postgres and Redis run in containers that
+# are removed on exit. The tests see neither .env nor the calling shell's
+# variables, only what scripts/clean_test_env.sh passes on (EXAMCRAFT-449).
+#
+# Run a single backend pytest file against a throwaway Postgres.
 # Example: just test-file backend/tests/test_auth_service.py
 [group('Testing')]
 test-file path:
-    uv run pytest --no-cov {{path}} -v
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "$1" in
+        backend/?*) target="${1#backend/}" ;;
+        *) echo "✖ Expected a path under backend/, relative to this justfile: $1" >&2; exit 2 ;;
+    esac
+    name="examcraft-core-pg-$$"
+    # Without a Redis, tests that touch the Celery result backend wait 20 s and
+    # more each for its retries.
+    rname="examcraft-core-redis-$$"
+    # Set before the first `docker run`, so an abort while waiting for startup cleans up too.
+    # -v: without it `docker rm` keeps the image's anonymous volume.
+    trap 'docker rm -fv "$name" "$rname" >/dev/null 2>&1 || true' EXIT
+    # `docker run` handles Ctrl+C itself; without this the recipe would carry on.
+    trap 'exit 130' INT
+    port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    docker run -d --rm --name "$name" -e POSTGRES_PASSWORD=scratch \
+        -p "127.0.0.1:${port}:5432" postgres:17 >/dev/null
+    rport=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    docker run -d --rm --name "$rname" -p "127.0.0.1:${rport}:6379" redis:7-alpine >/dev/null
+    # The image restarts postgres once after init: wait for the second "ready",
+    # fail fast if the container is gone (--rm) and give up after 60 s.
+    for i in $(seq 1 60); do
+        docker inspect "$name" >/dev/null 2>&1 || {
+            echo "scratch postgres exited during startup" >&2; exit 1; }
+        [ "$(docker logs "$name" 2>&1 | grep -c 'ready to accept connections')" -ge 2 ] \
+            && [ "$(docker exec "$rname" redis-cli ping 2>/dev/null)" = "PONG" ] && break
+        [ "$i" -eq 60 ] && { echo "scratch postgres/redis not ready after 60s" >&2; exit 1; }
+        sleep 1
+    done
+    url="postgresql://postgres:scratch@127.0.0.1:${port}/examcraft_test"
+    # A psycopg2 source build needs pg_config (Homebrew libpq is keg-only).
+    if [ -d /opt/homebrew/opt/libpq/bin ]; then
+        export PATH="/opt/homebrew/opt/libpq/bin:$PATH"
+    fi
+    cd backend
+    uv run --no-project --with-requirements requirements.txt \
+        ../scripts/clean_test_env.sh \
+        TEST_DATABASE_URL="$url" DATABASE_URL="$url" REDIS_URL="redis://127.0.0.1:${rport}" \
+        pytest --no-cov "$target" -v
 
-# Run a single pytest test function via uv.
+# Run a single backend pytest function, otherwise like test-file.
 # Example: just test-one backend/tests/test_auth_service.py::test_login
 [group('Testing')]
-test-one target:
-    uv run pytest --no-cov {{target}} -v
+test-one target: (test-file target)
 
 # ──────────────────────── E2E (Playwright) ────────────────────────
 

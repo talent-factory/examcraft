@@ -67,8 +67,7 @@ pytestmark = pytest.mark.usefixtures("test_engine")
 #: ``ROUTERS`` selbst bleibt relativ (kürzer, matcht main.py-Importpfade) —
 #: aber jede Datei-Öffnung geht über diese Konstante, nicht über das CWD.
 #: Ohne sie ist der Scan nur grün, wenn pytest aus core/backend/ gestartet
-#: wird; `just test-file`/`just test-one` (CLAUDE.md) laufen aus dem
-#: Repo-Root und würden sonst mit FileNotFoundError rot.
+#: wird; ein Lauf aus dem Repo-Root würde sonst mit FileNotFoundError rot.
 BACKEND_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 ROUTERS = (

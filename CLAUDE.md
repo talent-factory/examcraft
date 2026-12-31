@@ -21,7 +21,7 @@ alle Rezepte.
 just dev               # Stack starten (Migrationen laufen mit)
 just stop              # Stack stoppen
 just test              # Backend- und Frontend-Tests
-just test-file backend/tests/test_auth_service.py
+just test-file backend/tests/test_auth_service.py  # Wegwerf-Postgres, braucht Docker
 just lint              # ruff (Backend) und ESLint (Frontend)
 just ci-check          # Lint plus Backend-Tests, wie die CI
 ```

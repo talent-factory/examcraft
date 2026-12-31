@@ -270,7 +270,7 @@ just test                    # Alle Tests
 just test-backend            # uv run pytest backend/tests/ -v
 just test-frontend           # cd frontend && bun test --watchAll=false
 
-# Einzelne Tests
+# Einzelne Tests (Wegwerf-Container für Postgres und Redis, braucht Docker; ohne Werte aus .env)
 just test-file backend/tests/test_auth_service.py
 just test-one backend/tests/test_auth_service.py::test_login
 
