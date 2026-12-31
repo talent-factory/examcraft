@@ -31,9 +31,8 @@ and this project adheres to
   werden. Das gilt ab dem ersten Monat, der nach dem Update beginnt; bis dahin wird wie
   bisher gezählt. API und Celery zusammen aktualisieren.
 - **Fragen über MCP generieren (EXAMCRAFT-446):** Das Werkzeug `questions-generate`
-  verlangt die Berechtigung `create_questions` statt `generate_questions`. Seine Fragen
-  zählen ab demselben Zeitpunkt zum selben Monatskontingent wie alle anderen; bis dahin
-  werden sie wie bisher getrennt gezählt.
+  verlangt die Berechtigung `create_questions` statt `generate_questions`. Für seine
+  Fragen gilt ab demselben Zeitpunkt dasselbe Monatskontingent wie für alle anderen.
 
 ### Fixed
 
