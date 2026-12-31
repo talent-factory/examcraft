@@ -55,6 +55,7 @@ from services.grading_service import (
     GradeNotFoundError,
     GradesNotViewedError,
     GradingService,
+    QuestionVersionChangedError,
 )
 from utils.auth_utils import require_permission
 from errors import AppHTTPException, api_error
@@ -252,6 +253,10 @@ def _grade_to_action_out(grade: Grade) -> GradeActionOut:
 # ---------------------------------------------------------------------------
 
 
+# Handlers that write grades are plain ``def``: FastAPI runs them in the
+# threadpool, so neither a model call nor waiting for a row lock stops the event
+# loop. An error raised while rows are locked rolls back first: the ``get_db``
+# cleanup needs the loop (EXAMCRAFT-433, EXAMCRAFT-439).
 router_grades = APIRouter(prefix="/api/v1/grades", tags=["Grades"])
 router_exams_review_queue = APIRouter(prefix="/api/v1/exams", tags=["Grades"])
 
@@ -365,7 +370,7 @@ async def get_review_queue(
 
 
 @router_grades.post("/{grade_id}/approve", response_model=GradeActionOut)
-async def approve_grade(
+def approve_grade(
     request: Request,
     grade_id: int,
     current_user: User = Depends(require_permission("submissions:grade")),
@@ -389,7 +394,7 @@ async def approve_grade(
 
 
 @router_grades.post("/{grade_id}/override", response_model=GradeActionOut)
-async def override_grade(
+def override_grade(
     request: Request,
     grade_id: int,
     payload: OverrideGradeIn,
@@ -414,6 +419,7 @@ async def override_grade(
         logger.warning("override_grade rejected: grade_id=%s: %s", grade_id, exc)
         raise api_error(404, "grades_override_not_found", locale) from exc
     except ValueError as exc:
+        db.rollback()
         logger.warning("override_grade rejected: grade_id=%s: %s", grade_id, exc)
         raise api_error(422, "grades_override_invalid", locale) from exc
     db.commit()
@@ -482,7 +488,6 @@ def regrade_grade(
             exam_question_id=exam_question_id,
             triggered_by=current_user.id,
             strict=True,
-            lock=True,
             only_answer_ids={answer_id},
             failed_answer_ids=failed_answer_ids,
             demote_on_failure=False,
@@ -496,6 +501,9 @@ def regrade_grade(
         db.commit()
     except AppHTTPException:
         raise
+    except QuestionVersionChangedError as exc:
+        db.rollback()
+        raise api_error(409, "exams_repin_job_running", locale) from exc
     except Exception:
         db.rollback()
         logger.exception("regrade_grade failed: grade_id=%s", grade_id)
@@ -511,7 +519,7 @@ def regrade_grade(
 
 
 @router_grades.post("/mark-viewed", response_model=MarkViewedOut)
-async def mark_viewed(
+def mark_viewed(
     request: Request,
     payload: MarkViewedIn,
     current_user: User = Depends(require_permission("submissions:grade")),
@@ -537,7 +545,7 @@ async def mark_viewed(
 
 
 @router_grades.post("/bulk-approve", response_model=BulkApproveOut)
-async def bulk_approve(
+def bulk_approve(
     request: Request,
     payload: BulkApproveIn,
     current_user: User = Depends(require_permission("submissions:grade")),
@@ -597,7 +605,7 @@ class RegradeQuestionOut(BaseModel):
     "/{exam_id}/questions/{exam_question_id}/regrade",
     response_model=RegradeQuestionOut,
 )
-async def regrade_question(
+def regrade_question(
     request: Request,
     exam_id: int,
     exam_question_id: int,
@@ -639,7 +647,11 @@ async def regrade_question(
         db.commit()
     except AppHTTPException:
         raise
+    except QuestionVersionChangedError as exc:
+        db.rollback()
+        raise api_error(409, "exams_repin_job_running", locale) from exc
     except Exception:
+        db.rollback()
         logger.exception(
             "regrade_question failed: exam_id=%s exam_question_id=%s",
             exam_id,
