@@ -306,6 +306,23 @@ def _reset_dependency_overrides():
     app.dependency_overrides.clear()
 
 
+@pytest.fixture(autouse=True)
+def _no_real_vector_deletion(monkeypatch):
+    """Deleting a document in a test never reaches a running Qdrant.
+
+    ``just`` loads ``.env`` and the default address is ``localhost:6333``, so
+    the ids of the scratch database would delete points of a local dev stack.
+    Tests that need a vector service patch it themselves.
+    """
+    from services.vector_service_factory import VectorServicePlaceholder
+
+    monkeypatch.delenv("DEPLOYMENT_MODE", raising=False)
+    monkeypatch.setattr(
+        "services.gdpr_deletion_service.get_vector_service",
+        lambda: VectorServicePlaceholder(),
+    )
+
+
 @pytest.fixture(scope="function")
 def client():
     """FastAPI Test Client"""

@@ -20,6 +20,8 @@ from celery.exceptions import SoftTimeLimitExceeded
 from celery_app import celery_app
 from database import SessionLocal
 from models.auth import AuditLog, User
+from models.document import Document
+from models.pending_vector_deletion import PendingVectorDeletion
 from services.audit_service import AuditService
 from services.gdpr_deletion_service import (
     DOCUMENT_VECTORS,
@@ -28,6 +30,7 @@ from services.gdpr_deletion_service import (
     complete_vector_deletion,
     delete_user_and_gdpr_data,
     error_text,
+    newest_marker_id,
     purge_document_vectors,
     purge_prompt_vectors,
     record_failed_attempt,
@@ -331,8 +334,8 @@ def _purge_confirmed(purge: Callable[[list], str], ids: list) -> None:
     """Löscht die Vektoren und verlangt eine echte Bestätigung.
 
     ``skipped`` (kein echter Vektordienst, z. B. ``DEPLOYMENT_MODE`` fehlt im
-    Worker) zählt als Fehlschlag: Vormerkungen entstehen nur durch einen
-    Fehler im Betrieb mit Qdrant und dürfen nie ohne Löschung verschwinden.
+    Worker) zählt als Fehlschlag: Was hier noch vorgemerkt ist, stammt aus dem
+    Betrieb mit Qdrant und darf nie ohne Löschung verschwinden.
     """
     status = purge(ids)
     if status != "deleted":
@@ -464,6 +467,31 @@ def _record_retry_failures(
         db.rollback()
 
 
+def _drop_markers_of_existing_documents(db: Session) -> None:
+    """Verwirft Vormerkungen, deren Dokument es gibt.
+
+    Löschung und Vormerkung werden gemeinsam committet. Existiert das Dokument,
+    wurde die ID neu vergeben (z. B. nach dem Einspielen eines Backups), und der
+    Job würde die Chunks eines lebenden Dokuments löschen. Entfernt wird nur die
+    gelesene Zeile: Wird das Dokument gerade gelöscht, ist dessen Vormerkung neu.
+    """
+    stale = dict(
+        db.query(PendingVectorDeletion.id, PendingVectorDeletion.document_id)
+        .filter(PendingVectorDeletion.document_id.in_(db.query(Document.id)))
+        .tuples()
+    )
+    if not stale:
+        return
+    db.query(PendingVectorDeletion).filter(PendingVectorDeletion.id.in_(stale)).delete(
+        synchronize_session=False
+    )
+    db.commit()
+    logger.warning(
+        "GDPR-Retry: Vormerkungen verworfen, die Dokumente existieren: %s",
+        sorted(stale.values()),
+    )
+
+
 def _missing_audit_error(path: VectorDeletionPath) -> RuntimeError:
     return RuntimeError(
         f"Audit-Eintrag {path.completed_action} konnte nicht geschrieben werden, "
@@ -481,8 +509,8 @@ def _missing_audit_error(path: VectorDeletionPath) -> RuntimeError:
 def retry_pending_vector_deletions() -> dict:
     """Stündlicher Beat-Job: wiederholt fehlgeschlagene Qdrant-Löschungen.
 
-    Die Zeilen in ``pending_vector_deletions`` entstehen mit der Konto-
-    Löschung (EXAMCRAFT-298). Der Job löscht die Chunks chunkweise
+    Die Zeilen in ``pending_vector_deletions`` entstehen mit der Löschung eines
+    Kontos (EXAMCRAFT-298) oder Dokuments (EXAMCRAFT-436). Der Job löscht die Chunks chunkweise
     (``_purge_isolating``) und entfernt die Vormerkungen erst, wenn Qdrant die
     Löschung bestätigt hat. Qdrant-Delete ist idempotent, ein doppelter Lauf
     schadet nicht.
@@ -495,10 +523,12 @@ def retry_pending_vector_deletions() -> dict:
     """
     path = DOCUMENT_VECTORS
     with _retry_session(path) as db:
+        _drop_markers_of_existing_documents(db)
         pending = _pending_attempts(db, path, VECTOR_RETRY_BATCH_LIMIT)
         if not pending:
             return {"pending": 0, "deleted": 0, "failed": 0}
         now = datetime.now(timezone.utc)
+        up_to_id = newest_marker_id(db, path)
         ok, errors, timed_out = _purge_pending(
             path, purge_document_vectors, list(pending)
         )
@@ -506,7 +536,7 @@ def retry_pending_vector_deletions() -> dict:
             attempts = max(pending[doc_id] for doc_id in errors) + 1
             _record_retry_failures(db, path, errors, attempts, now)
         if ok:
-            if not complete_vector_deletion(db, path, ok):
+            if not complete_vector_deletion(db, path, ok, up_to_id):
                 raise _missing_audit_error(path)
             logger.info("GDPR-Retry: %s Dokumente bereinigt", len(ok))
         if errors or timed_out:

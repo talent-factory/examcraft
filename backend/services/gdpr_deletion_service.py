@@ -38,6 +38,10 @@ wiederholt der Celery-Job ``tasks.gdpr_tasks.retry_pending_vector_deletions``
 die Löschung. Im Core-Paket ohne Premium gibt es keine Vektoren, der
 Platzhalter wird übersprungen.
 
+Einzelne Dokumente (EXAMCRAFT-436): ``DocumentService.delete_document`` nutzt
+für die Chunks denselben Weg (Vormerkung in der Transaktion der Löschung,
+Qdrant nach dem Commit, Retry-Job), siehe ``record_document_vector_deletion``.
+
 Prompt-Vektoren (EXAMCRAFT-299): Private Prompts (Tier ``private``) sind nach
 der Löschung für niemanden mehr lesbar (``user_id`` -> NULL); ihre Vektoren in
 Qdrant sind aus dem Prompt-Text berechnet. Sie werden wie die Dokument-Chunks
@@ -72,6 +76,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from sqlalchemy import func
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Query, Session
 
 from models.auth import User
@@ -180,6 +186,32 @@ def _run_coroutine_sync(coro):
         return pool.submit(asyncio.run, coro).result()
 
 
+def _is_placeholder(vector_service) -> bool:
+    """Platzhalter über die Instanz erkennen, nicht über eine
+    NotImplementedError irgendwo im Aufruf: sonst würde jeder fremde
+    NotImplementedError die Vormerkung stillschweigend entfernen.
+    (Attribut statt Klassen-Import: in der Premium-Testumgebung überschattet
+    die Premium-Factory das Core-Modul und kennt die Klasse nicht.)
+    """
+    return getattr(vector_service, "service_type", None) == "placeholder"
+
+
+def _is_mock(vector_service) -> bool:
+    return getattr(vector_service, "is_mock", False) is True
+
+
+def _may_have_vectors() -> bool:
+    """Ob es in dieser Umgebung Dokument-Chunks geben kann; im Zweifel ja."""
+    if os.getenv("DEPLOYMENT_MODE", "core") == "full":
+        return True
+    try:
+        vector_service = get_vector_service()
+    except Exception:
+        logger.warning("Vektordienst nicht verfügbar", exc_info=True)
+        return True
+    return not (_is_placeholder(vector_service) or _is_mock(vector_service))
+
+
 def purge_document_vectors(document_ids: list[int]) -> str:
     """Löscht die Qdrant-Chunks der Dokumente in EINEM Filter-Delete.
 
@@ -199,13 +231,8 @@ def purge_document_vectors(document_ids: list[int]) -> str:
     # fehlgeschlagener Premium-Import), die Chunks sind NICHT entfernt und die
     # Vormerkung muss bleiben. Im Core-Betrieb gibt es keine Vektoren.
     full_mode = os.getenv("DEPLOYMENT_MODE", "core") == "full"
-    # Platzhalter über die Instanz erkennen, nicht über eine
-    # NotImplementedError irgendwo im Aufruf: sonst würde jeder fremde
-    # NotImplementedError die Vormerkung stillschweigend entfernen.
-    # (Attribut statt Klassen-Import: in der Premium-Testumgebung überschattet
-    # die Premium-Factory das Core-Modul und kennt die Klasse nicht.)
-    is_placeholder = getattr(vector_service, "service_type", None) == "placeholder"
-    is_mock = getattr(vector_service, "is_mock", False) is True
+    is_placeholder = _is_placeholder(vector_service)
+    is_mock = _is_mock(vector_service)
     if is_placeholder or is_mock:
         if full_mode:
             raise RuntimeError(
@@ -213,8 +240,11 @@ def purge_document_vectors(document_ids: list[int]) -> str:
                 f"({'Platzhalter' if is_placeholder else 'Mock'}), "
                 "echtes Qdrant wurde NICHT bereinigt"
             )
-        logger.warning(
-            "GDPR-Löschung: kein echter Vektordienst (Core-Betrieb), Dokumente "
+        # Im Core-Betrieb der Normalfall bei jeder Löschung. Nur mit einer
+        # Qdrant-Adresse ist es verdächtig.
+        logger.log(
+            logging.WARNING if is_mock or os.getenv("QDRANT_URL") else logging.DEBUG,
+            "Vektor-Löschung: kein echter Vektordienst (Core-Betrieb), Dokumente "
             "%s übersprungen. Fehlt DEPLOYMENT_MODE=full im Prozess, bleiben "
             "Chunks in Qdrant liegen.",
             document_ids,
@@ -273,17 +303,24 @@ def purge_prompt_vectors(prompt_ids: list[str]) -> str:
 
 
 def _record_pending_deletions(db: Session, path: VectorDeletionPath, ids: list) -> None:
-    """Merkt die IDs in der Transaktion der Löschung vor (nur flush).
+    """Merkt die IDs in der Transaktion der Löschung vor (ohne Commit).
 
     Wird mit dem User-Delete committet (oder zurückgerollt). So verschwindet
     die Information nicht, wenn Qdrant ausfällt oder der Prozess nach dem
     Commit stirbt.
+
+    Bestehende Vormerkungen behalten ihren Zähler, erhalten aber eine neue ID.
+    Sie schützt sie vor einem Lauf, der gerade ältere entfernt
+    (``_remove_markers``, Retry-Job).
     """
     if not ids:
         return
-    existing = {getattr(row, path.key) for row in path.markers(db, ids)}
-    db.add_all(path.model(**{path.key: i}) for i in ids if i not in existing)
-    db.flush()
+    statement = insert(path.model).values([{path.key: i} for i in ids])
+    db.execute(
+        statement.on_conflict_do_update(
+            index_elements=[path.key], set_={"id": statement.excluded.id}
+        )
+    )
 
 
 def error_text(exc: Exception) -> str:
@@ -309,10 +346,33 @@ def record_failed_attempt(
     )
 
 
-def complete_vector_deletion(db: Session, path: VectorDeletionPath, ids: list) -> bool:
+def newest_marker_id(db: Session, path: VectorDeletionPath) -> int:
+    """Grenze für ``_remove_markers``; vor der Löschung in Qdrant lesen."""
+    return db.query(func.max(path.model.id)).scalar() or 0
+
+
+def _remove_markers(
+    db: Session, path: VectorDeletionPath, ids: list, up_to_id: int | None
+) -> None:
+    """Entfernt Vormerkungen (ohne Commit).
+
+    Mit ``up_to_id`` nur solche, die es vor der Löschung in Qdrant schon gab:
+    ``mark_vectors_of_vanished_document`` kann das Dokument inzwischen erneut
+    vorgemerkt haben, weil danach noch Chunks geschrieben wurden.
+    """
+    markers = path.markers(db, ids)
+    if up_to_id is not None:
+        markers = markers.filter(path.model.id <= up_to_id)
+    markers.delete(synchronize_session=False)
+
+
+def complete_vector_deletion(
+    db: Session, path: VectorDeletionPath, ids: list, up_to_id: int | None = None
+) -> bool:
     """Schreibt den Nachweis und entfernt die Vormerkungen in EINER Transaktion.
 
-    Kein Nachweis ohne Löschung und keine Löschung ohne Nachweis.
+    Kein Nachweis ohne Löschung und keine Löschung ohne Nachweis. ``up_to_id``
+    siehe ``_remove_markers``.
 
     Returns:
         ``False``, wenn der Audit-Eintrag nicht geschrieben werden konnte
@@ -328,7 +388,7 @@ def complete_vector_deletion(db: Session, path: VectorDeletionPath, ids: list) -
     )
     if audit_entry is None:
         return False
-    path.markers(db, ids).delete(synchronize_session=False)
+    _remove_markers(db, path, ids, up_to_id)
     db.commit()
     return True
 
@@ -354,15 +414,17 @@ def _delete_vectors(
     path: VectorDeletionPath,
     purge: Callable[[list], str],
     ids: list,
-    user_id: int,
+    user_id: int | None,
+    occasion: str = "GDPR-Löschung",
 ) -> str:
     """Entfernt die Vektoren zu den gegebenen IDs (Art. 17 DSGVO).
 
     Läuft wie ``_delete_document_files`` erst NACH dem Commit. Ein Fehler
-    (Qdrant nicht erreichbar) lässt die Löschung des Users gültig: die
+    (Qdrant nicht erreichbar) lässt die Löschung in der DB gültig: die
     Vormerkung bleibt bestehen und der Celery-Job wiederholt die Löschung.
     Der Fehler steht trotzdem mit User-ID und IDs auf ERROR-Level im Log und
-    als Audit-Eintrag ``path.pending_action`` (ohne User-ID).
+    als Audit-Eintrag ``path.pending_action`` (ohne User-ID). ``occasion``
+    steht am Anfang der Logmeldungen.
 
     Returns:
         ``none`` (keine IDs), ``deleted``, ``skipped`` (kein Vektordienst)
@@ -371,11 +433,13 @@ def _delete_vectors(
     if not ids:
         return "none"
     try:
+        up_to_id = newest_marker_id(db, path)
+        db.rollback()  # nur gelesen; keine offene Transaktion beim Aufruf
         status = purge(ids)
     except Exception as exc:
         logger.error(
-            f"GDPR-Löschung: {path.label} %s (User %s) wurden NICHT entfernt, "
-            "die Löschung wird per Celery-Job wiederholt (User war bereits "
+            f"{occasion}: {path.label} %s (User %s) wurden NICHT entfernt, "
+            "die Löschung wird per Celery-Job wiederholt (in der DB bereits "
             "gelöscht)",
             ids,
             user_id,
@@ -389,7 +453,7 @@ def _delete_vectors(
         except Exception:
             db.rollback()
             logger.warning(
-                "GDPR-Löschung: Fehlversuch konnte nicht an der Vormerkung "
+                f"{occasion}: Fehlversuch konnte nicht an der Vormerkung "
                 f"vermerkt werden ({path.label})",
                 exc_info=True,
             )
@@ -403,7 +467,7 @@ def _delete_vectors(
         )
         if audit_entry is None:
             logger.critical(
-                f"GDPR-Löschung: Audit-Eintrag {path.pending_action} für "
+                f"{occasion}: Audit-Eintrag {path.pending_action} für "
                 f"{path.label} %s (User %s) konnte nicht geschrieben werden; "
                 "die Vormerkung bleibt bestehen",
                 ids,
@@ -413,7 +477,7 @@ def _delete_vectors(
 
     if status != "deleted" and path.keeps_marker_on_skip:
         logger.error(
-            f"GDPR-Löschung: {path.label} %s (User %s) im Status '%s' nicht "
+            f"{occasion}: {path.label} %s (User %s) im Status '%s' nicht "
             "gelöscht, Vormerkung bleibt für den Retry-Job",
             ids,
             user_id,
@@ -423,9 +487,9 @@ def _delete_vectors(
 
     try:
         if status != "deleted":
-            path.markers(db, ids).delete(synchronize_session=False)
+            _remove_markers(db, path, ids, up_to_id)
             db.commit()
-        elif not complete_vector_deletion(db, path, ids):
+        elif not complete_vector_deletion(db, path, ids, up_to_id):
             raise RuntimeError(f"Audit-Eintrag {path.completed_action}")
     except Exception:
         # Bei ``deleted`` sind die Vektoren weg: der Job räumt die stehen-
@@ -433,7 +497,7 @@ def _delete_vectors(
         # nach (Qdrant-Delete ist idempotent).
         db.rollback()
         logger.error(
-            f"GDPR-Löschung: Vormerkung für {path.label} %s konnte nicht "
+            f"{occasion}: Vormerkung für {path.label} %s konnte nicht "
             "entfernt werden, der Retry-Job räumt sie ab",
             ids,
             exc_info=True,
@@ -446,6 +510,73 @@ def _delete_document_vectors(db: Session, document_ids: list[int], user_id: int)
     return _delete_vectors(
         db, DOCUMENT_VECTORS, purge_document_vectors, document_ids, user_id
     )
+
+
+def record_document_vector_deletion(db: Session, document_id: int) -> None:
+    """Merkt die Chunks eines Dokuments zur Löschung vor (ohne Commit).
+
+    Ohne Vektordienst entsteht keine Vormerkung: Bliebe sie nach einem Abbruch
+    stehen, könnte der Retry-Job sie nie abarbeiten.
+    """
+    if not _may_have_vectors():
+        return
+    _record_pending_deletions(db, DOCUMENT_VECTORS, [document_id])
+
+
+def delete_vectors_of_deleted_document(
+    db: Session, document_id: int, owner_id: int | None
+) -> str:
+    """Entfernt die Chunks eines einzeln gelöschten Dokuments.
+
+    Erst nach dem Commit der Löschung aufrufen. Blockiert (Netzwerk), daher
+    nicht auf dem Event-Loop. Rückgabe siehe ``_delete_vectors``.
+    """
+    return _delete_vectors(
+        db,
+        DOCUMENT_VECTORS,
+        purge_document_vectors,
+        [document_id],
+        owner_id,
+        occasion="Dokument-Löschung",
+    )
+
+
+def delete_orphaned_document_vectors(db: Session, document_ids: list[int]) -> str:
+    """Bereinigt Chunks, deren Dokumente schon länger fehlen (committet).
+
+    Der Aufrufer stellt sicher, dass es die Dokumente nicht mehr gibt.
+    """
+    _record_pending_deletions(db, DOCUMENT_VECTORS, document_ids)
+    db.commit()
+    return _delete_vectors(
+        db,
+        DOCUMENT_VECTORS,
+        purge_document_vectors,
+        document_ids,
+        None,
+        occasion="Vektor-Bereinigung",
+    )
+
+
+def mark_vectors_of_vanished_document(db: Session, document_id: int) -> None:
+    """Merkt Chunks vor, die nach der Löschung ihres Dokuments entstanden sind.
+
+    Wird ein Dokument gelöscht, während es noch verarbeitet wird, kann der
+    Upsert nach der Bereinigung in Qdrant ankommen. Den Rest erledigt der
+    Retry-Job. Committet selbst und wirft nicht.
+    """
+    try:
+        db.rollback()
+        record_document_vector_deletion(db, document_id)
+        db.commit()
+    except Exception:
+        logger.critical(
+            "Dokument %s wurde während der Verarbeitung gelöscht, seine Chunks "
+            "konnten NICHT zur Löschung vorgemerkt werden",
+            document_id,
+            exc_info=True,
+        )
+        db.rollback()
 
 
 def _delete_prompt_vectors(db: Session, prompt_ids: list[str], user_id: int) -> str:

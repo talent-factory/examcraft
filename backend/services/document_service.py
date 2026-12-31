@@ -27,6 +27,11 @@ from services.document_errors import (
     DocumentProcessingError,
     classify_error,
 )
+from services.gdpr_deletion_service import (
+    delete_vectors_of_deleted_document,
+    mark_vectors_of_vanished_document,
+    record_document_vector_deletion,
+)
 from services.vector_service_factory import get_vector_service
 from services.storage_service import storage_service
 from services.translation_service import DEFAULT_LOCALE
@@ -356,7 +361,12 @@ class DocumentService:
     def delete_document(
         self, document_id: int, db: Session, *, strict: bool = False
     ) -> bool:
-        """Delete document and file.
+        """Delete document, file and vectors.
+
+        The vectors are removed after the commit. If that fails, the document
+        stays deleted (True) and the marker written in the same transaction
+        lets ``retry_pending_vector_deletions`` catch up (EXAMCRAFT-436).
+        Blocking (storage, database, Qdrant): do not call on the event loop.
 
         ``strict``: a failed S3 delete aborts (returns False, DB row kept)
         instead of only logging a warning -- for callers that must not leave
@@ -372,6 +382,13 @@ class DocumentService:
             # before the irreversible file delete: if it fails, nothing is
             # lost and the whole delete rolls back (fail-closed).
             self._scrub_git_import_job(document, db)
+
+            # Same reason for the marker. Feature-owned documents are not
+            # embedded by their module: the marker alone covers strays, without
+            # one Qdrant call per document of e.g. a whole portfolio.
+            owner_id = document.user_id
+            feature_owned = document.managed_by is not None
+            record_document_vector_deletion(db, document_id)
 
             # Delete file from storage
             if self.use_s3 and document.file_path.startswith("uploads/"):
@@ -395,12 +412,23 @@ class DocumentService:
             db.commit()
 
             logger.info(f"Document deleted: {document_id}")
-            return True
 
         except Exception as e:
             logger.error(f"Failed to delete document {document_id}: {str(e)}")
             db.rollback()
             return False
+
+        if not feature_owned:
+            try:
+                delete_vectors_of_deleted_document(db, document_id, owner_id)
+            except Exception:
+                # The document is gone, reporting a failure would be wrong.
+                logger.exception(
+                    f"Vector cleanup of deleted document {document_id} failed, "
+                    "the retry job takes over"
+                )
+                db.rollback()
+        return True
 
     @staticmethod
     def _scrub_git_import_job(document: Document, db: Session) -> None:
@@ -721,6 +749,7 @@ class DocumentService:
                 logger.error(
                     f"Document {document_id} disappeared after embedding; aborting"
                 )
+                mark_vectors_of_vanished_document(db, document_id)
                 return None
 
             logger.info(f"Vector embeddings created for document {document_id}")
@@ -754,8 +783,12 @@ class DocumentService:
             inner_code, inner_details = classify_error(e)
             if inner_code == "unknown_error":
                 inner_code = VECTORIZATION_FAILED
+            db.rollback()  # the failure may have broken the transaction
             document = self.get_document_by_id(document_id, db)
-            if document is not None:
+            if document is None:
+                # A failed upsert may still have reached Qdrant.
+                mark_vectors_of_vanished_document(db, document_id)
+            else:
                 document.status = DocumentStatus.ERROR
                 metadata = dict(document.doc_metadata or {})
                 metadata["vector_embedding_error"] = str(e)

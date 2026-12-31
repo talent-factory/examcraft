@@ -1,7 +1,8 @@
-"""PendingVectorDeletion: Qdrant-Chunks, die nach einer Konto-Löschung noch
-entfernt werden müssen (EXAMCRAFT-298, Art. 17 DSGVO).
+"""PendingVectorDeletion: Qdrant-Chunks, die nach der Löschung eines Kontos
+(EXAMCRAFT-298) oder eines Dokuments (EXAMCRAFT-436) noch entfernt werden müssen
+(Art. 17 DSGVO).
 
-Die Zeile wird in derselben Transaktion wie die Löschung des Users angelegt.
+Die Zeile wird in derselben Transaktion wie die Löschung angelegt.
 Dadurch geht die Information auch dann nicht verloren, wenn Qdrant im Moment
 des Löschens ausfällt oder der Prozess zwischen Commit und Qdrant-Aufruf
 stirbt. Ein Celery-Job wiederholt die Löschung und entfernt die Zeile, sobald

@@ -394,3 +394,19 @@ def test_profile_picture_is_documented_in_avv_tom_and_vvt() -> None:
     oauth = next((sp for sp in content.subprocessors if "OAuth" in sp.name), None)
     assert oauth is not None, "OAuth subprocessor missing"
     assert "Profilbild" in oauth.purpose
+
+
+def test_tom_describes_deletion_of_a_single_document():
+    """EXAMCRAFT-436: the approved wording, and the backup section it cites."""
+    tom = get_compliance_content().tom.sections
+    deletion = next(x for x in tom if x.heading.startswith("5."))
+    assert (
+        "Löscht eine Nutzerin oder ein Nutzer ein einzelnes Dokument, werden die "
+        "Datei, der Datenbankeintrag und die daraus erzeugten Textabschnitte und "
+        "Vektoren in der Vektor-Datenbank entfernt. Ist die Vektor-Datenbank "
+        "vorübergehend nicht erreichbar, wird die Löschung vorgemerkt und "
+        "stündlich wiederholt. Sicherungen (siehe Abschnitt 3) können die Daten "
+        "weiterhin enthalten."
+    ) in deletion.paragraphs
+    backups = next(x for x in tom if x.heading.startswith("3."))
+    assert "Backups" in " ".join(backups.paragraphs)

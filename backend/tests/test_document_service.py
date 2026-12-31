@@ -246,9 +246,14 @@ class TestDocumentService:
         mock_db = Mock()
         mock_document = Mock()
         mock_document.file_path = test_file
+        mock_document.managed_by = None
 
-        with patch.object(
-            document_service, "get_document_by_id", return_value=mock_document
+        with (
+            patch.object(
+                document_service, "get_document_by_id", return_value=mock_document
+            ),
+            patch("services.document_service.record_document_vector_deletion"),
+            patch("services.document_service.delete_vectors_of_deleted_document"),
         ):
             result = document_service.delete_document(123, mock_db)
 

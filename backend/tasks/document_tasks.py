@@ -19,6 +19,7 @@ from services.document_processors.processor_factory import (
     create_ocr_processor,
     is_ocr_available,
 )
+from services.gdpr_deletion_service import mark_vectors_of_vanished_document
 from services.quality_assessor import EscalationState
 from services.vector_service_factory import get_vector_service
 from sqlalchemy.orm.attributes import flag_modified
@@ -176,6 +177,9 @@ def process_document(self, document_id: str, user_id: str) -> Dict[str, Any]:
         self.update_progress(1, 10, "Dokument wird geladen...")
         document = db.query(Document).filter(Document.id == int(document_id)).first()
         if not document:
+            # Deleted meanwhile: an earlier attempt that crashed may have
+            # written vectors after the cleanup (EXAMCRAFT-436).
+            mark_vectors_of_vanished_document(db, int(document_id))
             raise ValueError(f"Dokument {document_id} nicht gefunden")
 
         logger.info(
@@ -353,6 +357,9 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
         self.update_progress(0, 10, "Starte OCR-Neuverarbeitung...")
         document = db.query(Document).filter(Document.id == int(document_id)).first()
         if not document:
+            # Deleted meanwhile: an earlier attempt that crashed may have
+            # written vectors after the cleanup (EXAMCRAFT-436).
+            mark_vectors_of_vanished_document(db, int(document_id))
             raise ValueError(f"Dokument {document_id} nicht gefunden")
 
         # 1. Remove old vectors (idempotent) — otherwise stale points with

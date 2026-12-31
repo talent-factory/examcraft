@@ -1791,7 +1791,7 @@ async def delete_document(
     db: Session = Depends(get_db),
 ):
     """
-    Delete document and its associated file
+    Delete document, its associated file and its vectors
 
     **Required Permission:** `delete_documents` (Dozent, Admin)
 
@@ -1849,8 +1849,10 @@ async def delete_document(
         # Store filenames for audit log before deletion
         original_filename = document.original_filename
 
-        # Delete document
-        success = document_service.delete_document(document_id, db)
+        # Delete document (blocking: storage, database, Qdrant)
+        success = await run_in_threadpool(
+            document_service.delete_document, document_id, db
+        )
 
         if not success:
             raise api_error(500, "documents_delete_failed", locale)

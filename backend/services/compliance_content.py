@@ -414,6 +414,13 @@ def _build_tom() -> ComplianceDocument:
                 "der Benutzerzeile und wird dabei mit gelöscht; "
                 "Datenbank-Sicherungen (siehe Abschnitt 3) können es bis zu "
                 "ihrem Ablauf weiterhin enthalten.",
+                "Löscht eine Nutzerin oder ein Nutzer ein einzelnes Dokument, "
+                "werden die Datei, der Datenbankeintrag und die daraus "
+                "erzeugten Textabschnitte und Vektoren in der Vektor-Datenbank "
+                "entfernt. Ist die Vektor-Datenbank vorübergehend nicht "
+                "erreichbar, wird die Löschung vorgemerkt und stündlich "
+                "wiederholt. Sicherungen (siehe Abschnitt 3) können die Daten "
+                "weiterhin enthalten.",
                 "Im Identitätsdienst verbleiben technische Anmeldedaten "
                 "(IP-Adresse, User-Agent, Spracheinstellung des Browsers) "
                 "in den Ereignisprotokollen; ein geplanter Löschlauf "
