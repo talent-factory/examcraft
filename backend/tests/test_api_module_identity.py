@@ -108,12 +108,18 @@ def test_loaded_modules_are_attributes_of_their_package():
     """
     _startup()
 
+    # Only modules that serve a route: tests may register copies under other names.
+    served = {
+        getattr(getattr(route, "endpoint", None), "__module__", "")
+        for route in app.routes
+    }
+    served = {name for name in served if name.startswith("api.")}
+    assert "api.question_review" in served
+
     unbound = []
-    for name, module in list(sys.modules.items()):
-        if not name.startswith("api."):
-            continue
+    for name in sorted(served):
         parent, _, child = name.rpartition(".")
-        if getattr(sys.modules.get(parent), child, None) is not module:
+        if getattr(sys.modules.get(parent), child, None) is not sys.modules[name]:
             unbound.append(name)
 
     assert not unbound, f"not bound to their package: {unbound}"
