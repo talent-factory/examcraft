@@ -44,7 +44,7 @@ Les métriques d'utilisation sont mises à jour en temps réel et affichent:
 | Métrique | Description |
 |--------|-------------|
 | Documents téléchargés | Nombre de documents actifs vs limite |
-| Questions ce mois | Questions générées vs limite mensuelle |
+| Questions ce mois | Questions générées et rédigées à la main vs limite mensuelle |
 | Espace utilisé | Taille du document vs disponible |
 | Requêtes RAG | Recherches effectuées dans cette facturation |
 

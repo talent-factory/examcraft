@@ -11,11 +11,12 @@ the month. :func:`count_questions` raises it in the commit that stores the
 questions; nothing lowers it.
 
 **Open work** has been accepted but not counted yet (EXAMCRAFT-444). It is read
-from rows that exist only while the work is open, so a failure needs no refund:
+from rows that count only while the work is open, so a failure needs no refund:
 
-- ``QuestionGenerationJob`` rows in ``PENDING``. Every way a job ends, including
-  a lost worker (watchdog), takes the row out of that status. If the watchdog
-  cannot decide (unreadable Celery state), it stops counting after ``JOB_MAX_AGE``.
+- ``QuestionGenerationJob`` rows in ``PENDING``. A job that ends leaves that
+  status, also when the watchdog finds it lost. A job the watchdog cannot decide
+  (Celery state unreadable or stuck at a running state) stops counting after
+  ``JOB_MAX_AGE``.
 - Leases for generations without a job, see :func:`open_lease`. A lease that was
   never closed (process killed) stops counting after ``LEASE_MAX_AGE``.
 
@@ -27,7 +28,7 @@ waiting for the lock would block the event loop.
 
 **Start of this counting.** It applies from the first month that begins after
 the deploy. :func:`ensure_counting_start`, called at every app start, records
-that date once as a marker row. Until then stored questions are counted as
+that date in marker rows, one per institution. Until then stored questions are counted as
 before, by the rows that still exist, and questions that are only returned to
 the caller have a counter of their own. The protection against simultaneous
 requests applies in both periods.
@@ -83,15 +84,19 @@ def ensure_counting_start(db: Session, *, now: Optional[datetime] = None) -> Non
     """Record the next month as start of the counting, unless one is recorded.
 
     One row per institution, because ``resource_usage`` belongs to one and is
-    deleted with it; the earliest row counts for all. Does nothing on a database
-    without institutions: the first reservation records the start then. The
-    caller commits.
+    deleted with it; the earliest row counts for all. Institutions that came
+    later get the recorded date, so it outlives the first ones. Does nothing on
+    a database without institutions: the next app start or the first reservation
+    checked against a limit records the start then. The caller commits.
     """
-    if _counting_start(db) is not None:
-        return
-    _, next_month = _month(now)
-    _, month_after = _month(next_month)
-    institution_ids = db.scalars(select(Institution.id)).all()
+    recorded = _counting_start(db)
+    start, end = _month(recorded or _month(now)[1])
+    marked = select(ResourceUsage.institution_id).where(
+        ResourceUsage.resource_type == _START_MARKER
+    )
+    institution_ids = db.scalars(
+        select(Institution.id).where(Institution.id.not_in(marked))
+    ).all()
     if not institution_ids:
         return
     db.execute(
@@ -102,15 +107,16 @@ def ensure_counting_start(db: Session, *, now: Optional[datetime] = None) -> Non
                     institution_id=institution_id,
                     resource_type=_START_MARKER,
                     usage_count=0,
-                    period_start=next_month,
-                    period_end=month_after,
+                    period_start=start,
+                    period_end=end,
                 )
                 for institution_id in institution_ids
             ]
         )
         .on_conflict_do_nothing()
     )
-    logger.info("Question quota: new counting starts on %s", next_month.date())
+    if recorded is None:
+        logger.info("Question quota: recording %s as counting start", start.date())
 
 
 def _counting_start(db: Session) -> Optional[datetime]:
@@ -242,7 +248,8 @@ def reserve_questions(
         return
 
     institution_id = institution.id
-    ensure_counting_start(db, now=now)
+    if _counting_start(db) is None:
+        ensure_counting_start(db, now=now)
     # Creates the row or locks the existing one. The usage is read in a second
     # statement, which sees what the previous holder of the lock committed.
     db.execute(_add_to_counter(institution_id, 0, now))
@@ -291,14 +298,15 @@ def count_questions(
     Belongs into the commit that stores the questions, as its last statement: it
     waits for a running :func:`reserve_questions` of the institution.
     """
+    if institution_id is not None and count > 0:
+        month_start, _ = _month(now)
+        # Before the start of the counting the stored rows themselves are counted.
+        if not stored or _counts_created_questions(db, month_start):
+            db.execute(_add_to_counter(institution_id, count, now))
+    # After the counter, like ``open_lease``, which removes expired leases: the
+    # reverse order could deadlock with it.
     if lease is not None:
         _delete_lease(db, lease)
-    if institution_id is None or count <= 0:
-        return
-    month_start, _ = _month(now)
-    if stored and not _counts_created_questions(db, month_start):
-        return  # the rows themselves are counted
-    db.execute(_add_to_counter(institution_id, count, now))
 
 
 def open_lease(
@@ -355,7 +363,7 @@ def _delete_lease(db: Session, lease: str) -> None:
     db.execute(delete(ResourceUsage).where(ResourceUsage.resource_type == lease))
 
 
-def release_lease(db: Session, lease: str) -> None:
+def release_lease(db: Session, lease: str, institution_id: int) -> None:
     """Give back the reservation of a failed generation. Never raises.
 
     Rolls back what the generation left in the session. Waits for no lock, so it
@@ -367,12 +375,15 @@ def release_lease(db: Session, lease: str) -> None:
         db.commit()
     except Exception:
         logger.error(
-            "Could not release %s, it ends by itself after %s",
+            "Could not release %s of institution %s, it ends by itself after %s",
             lease,
+            institution_id,
             LEASE_MAX_AGE,
             exc_info=True,
         )
         try:
             db.rollback()
         except Exception:
-            logger.error("Rollback after a failed release failed", exc_info=True)
+            logger.error(
+                "Rollback after the failed release of %s failed", lease, exc_info=True
+            )

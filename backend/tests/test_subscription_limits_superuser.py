@@ -1,6 +1,6 @@
 """
-Tests for superuser bypass in SubscriptionLimits.
-Covers all 4 quota methods: User, Document, Storage, Question.
+Tests for superuser bypass of the quotas: User, Document and Storage
+(SubscriptionLimits), Question (services.question_quota).
 """
 
 import json

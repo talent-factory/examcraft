@@ -1364,12 +1364,18 @@ async def generate_questions_endpoint(
                 language="de",
             )
         except Exception as e:
+            logger.error(
+                "Question generation failed: user=%s, institution=%s",
+                user_id,
+                institution_id,
+                exc_info=True,
+            )
             raise HTTPException(
                 status_code=500, detail=f"Fehler bei Generierung: {str(e)}"
-            )
+            ) from e
         review_ids = await run_in_threadpool(save, question_data)
     except BaseException:  # also a cancelled request
-        release_lease(db, lease)
+        release_lease(db, lease, institution_id)
         raise
     return {"task_id": None, "question_ids": review_ids, "count": len(review_ids)}
 

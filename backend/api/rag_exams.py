@@ -434,9 +434,15 @@ async def generate_rag_exam(
                 queue="question_generation",
             )
         except Exception as broker_error:
+            # Before the cleanup, which may fail as well.
+            logger.error(
+                "Celery broker unreachable, task_id=%s: %s",
+                task_id,
+                broker_error,
+                exc_info=True,
+            )
             db.delete(job)
             db.commit()
-            logger.error(f"Celery Broker nicht erreichbar: {broker_error}")
             raise api_error(503, "rag_task_queue_unavailable", locale)
 
         logger.info(
@@ -665,14 +671,15 @@ async def retry_generation(
                 queue="question_generation",
             )
         except Exception as broker_error:
-            db.delete(new_job)
-            original_job.dismissed_at = previously_dismissed_at
-            db.commit()
             logger.error(
-                "Celery broker unreachable during retry: %s",
+                "Celery broker unreachable during retry, task_id=%s: %s",
+                new_task_id,
                 broker_error,
                 exc_info=True,
             )
+            db.delete(new_job)
+            original_job.dismissed_at = previously_dismissed_at
+            db.commit()
             raise api_error(503, "rag_task_queue_unavailable", locale)
 
         # Audit-log the retry trigger so it appears in the dashboard

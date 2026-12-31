@@ -3,6 +3,7 @@ questions, and the month from which created questions are counted."""
 
 import asyncio
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -47,6 +48,15 @@ def _start_counting(db):
     _drop_markers(db)
     quota.ensure_counting_start(db, now=last_month)
     db.commit()
+
+
+def _record_start(db, started):
+    """The marker of the app start: counting since last month or from the next."""
+    if started:
+        _start_counting(db)
+    else:
+        quota.ensure_counting_start(db)
+        db.commit()
 
 
 @pytest.fixture
@@ -122,6 +132,19 @@ def test_later_starts_and_months_do_not_move_the_counting_start(world):
         quota.ensure_counting_start(world.db, now=later)
         quota.reserve_questions(world.db, world.inst, 1, now=later)
         world.db.commit()
+
+    assert quota._counting_start(world.db) == FEBRUARY
+
+
+def test_the_counting_start_outlives_the_first_institutions(world):
+    quota.ensure_counting_start(world.db, now=DEPLOY)
+    later = make_institution(world.db)
+    quota.ensure_counting_start(world.db, now=MARCH)
+
+    world.db.query(ResourceUsage).filter(
+        ResourceUsage.resource_type == quota._START_MARKER,
+        ResourceUsage.institution_id != later.id,
+    ).delete()
 
     assert quota._counting_start(world.db) == FEBRUARY
 
@@ -260,7 +283,7 @@ def test_lease_holds_until_released_counted_or_expired(world, now, stored):
     assert _used(world, now=now, stored=stored) == 5
     with pytest.raises(AppHTTPException):
         lease()
-    quota.release_lease(world.db, released)
+    quota.release_lease(world.db, released, world.inst.id)
     assert _used(world, now=now, stored=stored) == 0
 
     counted = lease()
@@ -282,7 +305,7 @@ def test_lease_holds_until_released_counted_or_expired(world, now, stored):
 
 def test_release_never_raises(world):
     with patch.object(world.db, "execute", side_effect=RuntimeError("db down")):
-        quota.release_lease(world.db, "question_lease:stored:x")
+        quota.release_lease(world.db, "question_lease:stored:x", 1)
 
 
 # --- Superusers and unlimited institutions -----------------------------------
@@ -403,11 +426,13 @@ def _outcomes(test_engine, committed, attempt, parallel):
         return sorted(pool.map(run, range(parallel)))
 
 
-@pytest.mark.parametrize("started", [False, True])
+# None: no marker yet. Inserting it serialises the requests as well, so only the
+# other two cases prove the lock.
+@pytest.mark.parametrize("started", [None, False, True])
 @pytest.mark.parametrize("kind", ["job", "stored lease", "returned lease", "question"])
 def test_simultaneous_requests_above_the_limit(test_engine, committed, started, kind):
-    if started:
-        _start_counting(committed.db)
+    if started is not None:
+        _record_start(committed.db, started)
     count = 1 if kind == "question" else 12
     if kind == "question":
         committed.inst.max_questions_per_month = 1
@@ -440,12 +465,10 @@ def test_simultaneous_requests_above_the_limit(test_engine, committed, started, 
 
 @pytest.mark.parametrize("started", [False, True])
 def test_simultaneous_generate_exam_requests(test_engine, committed, started):
-    """The endpoint itself: one job, and the failed broker of the winner frees
-    its questions again."""
+    """The endpoint itself: one job, one rejection."""
     from api import rag_exams
 
-    if started:
-        _start_counting(committed.db)
+    _record_start(committed.db, started)
     inst_id, user_id = committed.inst.id, committed.user.id
     document = SimpleNamespace(status=rag_exams.DocumentStatus.PROCESSED)
     request = rag_exams.RAGExamRequestModel(
@@ -494,6 +517,104 @@ def test_lock_ends_with_a_rejection(test_engine, committed):
         next_one.execute(text("SET lock_timeout = '2s'"))
         quota.reserve_questions(next_one, inst, 20)
         next_one.rollback()
+
+
+def test_late_generation_does_not_deadlock_with_a_new_lease(test_engine, committed):
+    """A generation outlived its lease and is counted while a new request, which
+    removes expired leases, holds the counter."""
+    _start_counting(committed.db)
+    inst_id = committed.inst.id
+    expired = quota.open_lease(
+        committed.db, committed.inst, 5, now=datetime.now(UTC) - timedelta(hours=2)
+    )
+    pids = []
+
+    def count():
+        with Session(test_engine) as db:
+            pids.append(db.scalar(text("SELECT pg_backend_pid()")))
+            quota.count_questions(db, inst_id, 5, lease=expired)
+            db.commit()
+
+    def wait_until_blocked():
+        waiting = text(
+            "SELECT count(*) FROM pg_stat_activity"
+            " WHERE pid = :pid AND wait_event_type = 'Lock'"
+        )
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            if pids:
+                with test_engine.connect() as conn:
+                    if conn.scalar(waiting, {"pid": pids[0]}):
+                        return
+            time.sleep(0.02)
+        pytest.fail("count_questions did not wait for the counter")
+
+    reserve = quota.reserve_questions
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        counting = []
+
+        def reserve_then_count(*args, **kwargs):
+            reserve(*args, **kwargs)
+            counting.append(pool.submit(count))
+            wait_until_blocked()
+
+        with patch.object(quota, "reserve_questions", reserve_then_count):
+            quota.open_lease(committed.db, committed.inst, 3)
+        counting[0].result(timeout=20)
+
+    assert quota.questions_used(committed.db, inst_id) == 5 + 3
+
+
+@pytest.mark.parametrize("by_superuser", [False, True])
+def test_retry_above_the_limit_is_rejected(world, by_superuser):
+    """The limit of the job owner applies, also when a superuser retries."""
+    from api import rag_exams
+
+    _limit(world, 7)
+    failed = _job(
+        world.db,
+        world.user,
+        8,
+        status="FAILURE",
+        request_data={"topic": "Heaps", "question_count": 8, "document_ids": [1]},
+    )
+    caller = world.user
+    if by_superuser:
+        caller = make_user(world.db, make_institution(world.db).id, [])
+        caller.is_superuser = True
+        world.db.commit()
+
+    def retry():
+        with (
+            patch.object(rag_exams, "_documents_usable_by", return_value=True),
+            patch.object(rag_exams, "generate_questions_task") as task,
+        ):
+            try:
+                asyncio.run(
+                    rag_exams.retry_generation(
+                        task_id=failed.task_id,
+                        http_request=None,
+                        current_user=caller,
+                        db=world.db,
+                    )
+                )
+            finally:
+                calls.append(task.apply_async.call_count)
+
+    calls = []
+    jobs = world.db.query(QuestionGenerationJob).filter_by(user_id=world.user.id)
+    with pytest.raises(AppHTTPException) as exc:
+        retry()
+    assert exc.value.error_code == "tenant_question_limit_reached"
+    assert calls == [0]
+    assert jobs.count() == 1
+    world.db.refresh(failed)
+    assert failed.dismissed_at is None
+
+    _limit(world, 8)
+    retry()
+    assert calls == [0, 1]
+    assert _used(world) == 8
 
 
 def test_broker_failure_frees_the_questions(world):
@@ -591,8 +712,7 @@ def test_generate_frees_the_questions_when_saving_fails(world):
 
 @pytest.mark.parametrize("started", [False, True])
 def test_simultaneous_generate_requests(test_engine, committed, started):
-    if started:
-        _start_counting(committed.db)
+    _record_start(committed.db, started)
     inst_id, user_id = committed.inst.id, committed.user.id
 
     async def both():

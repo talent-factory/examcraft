@@ -44,7 +44,7 @@ Le metriche di utilizzo vengono aggiornate in tempo reale e mostrano:
 | Metrica | Descrizione |
 |---------|-------------|
 | Documenti caricati | Numero documenti attivi vs. limite |
-| Domande questo mese | Domande generate vs. limite mensile |
+| Domande questo mese | Domande generate e scritte a mano vs. limite mensile |
 | Spazio utilizzato | Dimensione documenti vs. disponibile |
 | Richieste RAG | Ricerche eseguite in questa fatturazione |
 

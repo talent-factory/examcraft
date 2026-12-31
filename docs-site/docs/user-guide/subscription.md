@@ -44,7 +44,7 @@ Die Nutzungsmetriken werden in Echtzeit aktualisiert und zeigen:
 | Metrik | Beschreibung |
 |--------|-------------|
 | Hochgeladene Dokumente | Anzahl aktive Dokumente vs. Limit |
-| Fragen diesen Monat | Generierte Fragen vs. Monats-Limit |
+| Fragen diesen Monat | Generierte und selbst geschriebene Fragen vs. Monats-Limit |
 | Speicher verwendet | Dokumentengrösse vs. verfügbar |
 | RAG-Anfragen | Durchführte Suchen in dieser Abrechnung |
 

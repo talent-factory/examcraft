@@ -44,7 +44,7 @@ Usage metrics are updated in real-time and show:
 | Metric | Description |
 |--------|-------------|
 | Uploaded Documents | Number of active documents vs. limit |
-| Questions This Month | Generated questions vs. monthly limit |
+| Questions This Month | Generated and handwritten questions vs. monthly limit |
 | Storage Used | Document size vs. available |
 | RAG Requests | Searches performed in this billing period |
 
