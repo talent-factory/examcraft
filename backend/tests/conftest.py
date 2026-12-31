@@ -149,7 +149,7 @@ def test_engine():
 
     if USER_ID_OFFSET:
         # Redis is shared between xdist workers and keys such as
-        # ``user_sessions:{user_id}`` derive from the user id; every worker DB
+        # ``help_message_rate:{user_id}`` derive from the user id; every worker DB
         # would count from 1. Disjoint id ranges keep the workers apart.
         with engine.begin() as conn:
             conn.execute(

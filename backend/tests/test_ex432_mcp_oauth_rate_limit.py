@@ -41,7 +41,8 @@ def redis_mock():
         return counts[bucket]
 
     mock = MagicMock()
-    mock.incr.side_effect = incr
+    pipe = mock.pipe = mock.pipeline.return_value
+    pipe.execute.side_effect = lambda: [incr(*pipe.incr.call_args.args), True]
     mock.counts = counts
     return mock
 
@@ -110,8 +111,15 @@ def test_ipv6_counts_the_network(call):
 
 
 def test_counters_expire(call, redis_mock):
-    call("/mcp/oauth/register", "POST")
-    assert [c.args[1] for c in redis_mock.expire.call_args_list] == [60, 3600]
+    """Every hit sets the expiry in the transaction of the count: a lost answer
+    must not leave a key with an address behind (EXAMCRAFT-438)."""
+    for _ in range(2):
+        call("/mcp/oauth/register", "POST")
+    pipe = redis_mock.pipe
+    assert [c.args[1] for c in pipe.expire.call_args_list] == [60, 3600] * 2
+    assert [c.args[0] for c in pipe.expire.call_args_list] == [
+        c.args[0] for c in pipe.incr.call_args_list
+    ]
 
 
 def test_log_names_the_counter(call):
@@ -127,7 +135,7 @@ def test_log_names_the_counter(call):
 )
 def test_transport_and_discovery_are_not_counted(call, redis_mock, method, path):
     assert {call(path, method).status_code for _ in range(5)} == {200}
-    redis_mock.incr.assert_not_called()
+    redis_mock.pipeline.assert_not_called()
 
 
 @pytest.mark.parametrize("path", ["/mcp/other", "/mcpx", "/mcp//oauth/register"])
@@ -155,7 +163,7 @@ def test_x_forwarded_for_never_counts_for_the_sign_in(call, redis_mock, monkeypa
 
 def test_redis_outage_lets_the_request_through(call, redis_mock):
     """The sign-in stores its state in the same Redis and then answers with 503."""
-    redis_mock.incr.side_effect = RedisConnectionError("down")
+    redis_mock.pipe.execute.side_effect = RedisConnectionError("down")
     assert call("/mcp/oauth/register", "POST").status_code == 200
 
 

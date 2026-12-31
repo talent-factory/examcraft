@@ -34,7 +34,7 @@ def _over_limit_redis() -> MagicMock:
     """A rate-limit Redis stub that always reports the client as already
     over the per-minute limit."""
     redis_mock = MagicMock()
-    redis_mock.incr.return_value = 9999
+    redis_mock.pipeline.return_value.execute.return_value = [9999, True]
     return redis_mock
 
 

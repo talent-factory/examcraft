@@ -6,7 +6,7 @@ requests and real JWTs (not dependency overrides for auth), since the
 whole point of this ticket is the token/claims mechanism itself.
 """
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -47,8 +47,10 @@ class FakeRatelimitRedis:
         self._counts[key] = self._counts.get(key, 0) + 1
         return self._counts[key]
 
-    def expire(self, key: str, ttl: int) -> None:
-        pass
+    def pipeline(self) -> MagicMock:
+        pipe = MagicMock()
+        pipe.execute.side_effect = lambda: [self.incr(*pipe.incr.call_args.args), True]
+        return pipe
 
 
 @pytest.fixture(autouse=True)

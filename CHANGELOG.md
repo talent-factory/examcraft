@@ -36,6 +36,11 @@ and this project adheres to
 
 ### Fixed
 
+- **Redis antwortet nicht (EXAMCRAFT-438):** Nimmt Redis Verbindungen an und antwortet
+  nicht, steht die API nicht mehr still. Alle Clients warten höchstens eine Sekunde auf
+  die Verbindung und auf jede Antwort, und das Ratenlimit hält andere Anfragen nicht
+  mehr auf. Danach gilt das bisherige Verhalten bei einem Redis-Fehler: Das Ratenlimit
+  lässt die Anfrage durch, `/api/v1/health` meldet Redis als `error`.
 - **Sichtbarkeit von Tags (EXAMCRAFT-425):** Für alle Endpunkte gilt dieselbe Regel:
   Sichtbar sind die eigenen persönlichen Tags, die Tags der eigenen Institution und die
   globalen Tags. Andere Tags werden wie nicht vorhandene beantwortet (404 statt 403).

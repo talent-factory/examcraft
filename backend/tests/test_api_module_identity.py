@@ -97,3 +97,29 @@ def test_repeated_startup_reuses_the_same_module_objects():
         name for name, module in first.items() if sys.modules[name] is not module
     ]
     assert not replaced, f"api/ modules re-executed on second startup: {replaced}"
+
+
+def test_loaded_modules_are_attributes_of_their_package():
+    """``api.exams`` must be reachable as an attribute, not only in ``sys.modules``.
+
+    ``monkeypatch.setattr("api.<module>.<name>", ...)`` walks the attributes. If the
+    attribute is missing, a test passes or fails depending on whether an earlier
+    test imported the module the normal way.
+    """
+    _startup()
+
+    # Only modules that serve a route: tests may register copies under other names.
+    served = {
+        getattr(getattr(route, "endpoint", None), "__module__", "")
+        for route in app.routes
+    }
+    served = {name for name in served if name.startswith("api.")}
+    assert "api.question_review" in served
+
+    unbound = []
+    for name in sorted(served):
+        parent, _, child = name.rpartition(".")
+        if getattr(sys.modules.get(parent), child, None) is not sys.modules[name]:
+            unbound.append(name)
+
+    assert not unbound, f"not bound to their package: {unbound}"
