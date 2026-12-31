@@ -24,7 +24,9 @@ from rows that count only while the work is open, so a failure needs no refund:
 lock. The lock lasts until the caller commits, so the caller stores its job,
 lease or question and commits right away: no LLM call and no ``await`` in
 between. In an ``async`` handler that whole block runs in a thread, otherwise
-waiting for the lock would block the event loop.
+waiting for the lock would block the event loop, and with
+``utils.thread_completion.run_to_completion``, so that a cancelled request gives
+its reservation back.
 
 **Start of this counting.** It applies from the first month that begins after
 the deploy. :func:`ensure_counting_start`, called at every app start, records
@@ -178,7 +180,13 @@ def questions_used(
         )
         .join(User, User.id == QuestionGenerationJob.user_id)
         .where(
-            User.institution_id == institution_id,
+            # The institution that reserved: the task counts for it even if the
+            # user has moved since. Jobs from before that was stored have none.
+            func.coalesce(
+                QuestionGenerationJob.request_data["institution_id"].as_integer(),
+                User.institution_id,
+            )
+            == institution_id,
             QuestionGenerationJob.status == "PENDING",
             QuestionGenerationJob.created_at > now - JOB_MAX_AGE,
         )

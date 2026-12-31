@@ -7,7 +7,6 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
-from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -54,6 +53,7 @@ from utils.document_visibility import (
     get_accessible_org_unit_ids_for,
 )
 from utils.competency_visibility import is_framework_visible_for
+from utils.thread_completion import run_to_completion
 import logging
 from errors import api_error
 
@@ -395,6 +395,8 @@ async def generate_rag_exam(
             tag_ids=request.tag_ids,
             framework_id=resolved_framework.id if resolved_framework else None,
             competencies=competencies_text,
+            # Whose quota holds the pending job, also after a user transfer.
+            institution_id=current_user.institution_id,
         )
         request_data = rag_request.model_dump(mode="json")
 
@@ -424,12 +426,20 @@ async def generate_rag_exam(
             db.add(job)
             db.commit()
 
-        await run_in_threadpool(store_job)
+        def remove_job(_=None) -> None:
+            db.delete(job)
+            db.commit()
+
+        await run_to_completion(store_job, undo=remove_job)
 
         # Dispatch the Celery task — clean up the job on failure
         try:
             generate_questions_task.apply_async(
-                args=[request_data, str(current_user.id), current_user.institution_id],
+                args=[
+                    request_data,
+                    str(current_user.id),
+                    request_data["institution_id"],
+                ],
                 task_id=task_id,
                 queue="question_generation",
             )
@@ -441,8 +451,7 @@ async def generate_rag_exam(
                 broker_error,
                 exc_info=True,
             )
-            db.delete(job)
-            db.commit()
+            remove_job()
             raise api_error(503, "rag_task_queue_unavailable", locale)
 
         logger.info(
@@ -631,6 +640,8 @@ async def retry_generation(
             )
             raise api_error(404, "rag_prompt_unavailable", locale)
 
+        request_data["institution_id"] = owner_user.institution_id
+
         new_task_id = str(uuid.uuid4())
         new_job = QuestionGenerationJob(
             task_id=new_task_id,
@@ -658,14 +669,19 @@ async def retry_generation(
                 original_job.dismissed_at = datetime.now(timezone.utc)
             db.commit()
 
-        await run_in_threadpool(store_job)
+        def remove_job(_=None) -> None:
+            db.delete(new_job)
+            original_job.dismissed_at = previously_dismissed_at
+            db.commit()
+
+        await run_to_completion(store_job, undo=remove_job)
 
         try:
             generate_questions_task.apply_async(
                 args=[
                     request_data,
                     str(owner_user.id),
-                    owner_user.institution_id,
+                    request_data["institution_id"],
                 ],
                 task_id=new_task_id,
                 queue="question_generation",
@@ -677,9 +693,7 @@ async def retry_generation(
                 broker_error,
                 exc_info=True,
             )
-            db.delete(new_job)
-            original_job.dismissed_at = previously_dismissed_at
-            db.commit()
+            remove_job()
             raise api_error(503, "rag_task_queue_unavailable", locale)
 
         # Audit-log the retry trigger so it appears in the dashboard

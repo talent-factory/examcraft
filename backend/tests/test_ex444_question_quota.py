@@ -617,10 +617,34 @@ def test_retry_above_the_limit_is_rejected(world, by_superuser):
     assert _used(world) == 8
 
 
-def test_broker_failure_frees_the_questions(world):
+def _cancel_during(target, name, start):
+    """Cancel the request while ``target.name`` runs in its thread."""
+    original = getattr(target, name)
+    entered = threading.Event()
+
+    def slow(*args, **kwargs):
+        entered.set()
+        time.sleep(0.3)
+        return original(*args, **kwargs)
+
+    async def cancelled():
+        request = asyncio.ensure_future(start())
+        await asyncio.to_thread(entered.wait, 10)
+        request.cancel()
+        await asyncio.sleep(0.05)
+        request.cancel()  # a second one must not leave the thread behind either
+        with pytest.raises(asyncio.CancelledError):
+            await request
+
+    with patch.object(target, name, slow):
+        asyncio.run(cancelled())
+
+
+@pytest.fixture
+def start_job(world):
+    """Starts a job for 8 questions; yields the call and the mocked task."""
     from api import rag_exams
 
-    _limit(world, 10)
     document = SimpleNamespace(status=rag_exams.DocumentStatus.PROCESSED)
     request = rag_exams.RAGExamRequestModel(
         topic="Heaps", document_ids=[1], question_count=8
@@ -631,19 +655,73 @@ def test_broker_failure_frees_the_questions(world):
         ),
         patch.object(rag_exams, "is_document_visible_for", return_value=True),
         patch.object(rag_exams, "generate_questions_task") as task,
-        pytest.raises(AppHTTPException) as exc,
     ):
-        task.apply_async.side_effect = ConnectionError("broker down")
-        asyncio.run(
-            rag_exams.generate_rag_exam(
+        yield (
+            lambda: rag_exams.generate_rag_exam(
                 request=request,
                 http_request=None,
                 current_user=world.user,
                 db=world.db,
-            )
+            ),
+            task,
         )
+
+
+def test_broker_failure_frees_the_questions(world, start_job):
+    start, task = start_job
+    _limit(world, 10)
+    task.apply_async.side_effect = ConnectionError("broker down")
+    with pytest.raises(AppHTTPException) as exc:
+        asyncio.run(start())
     assert exc.value.error_code == "rag_task_queue_unavailable"
     assert _used(world) == 0
+
+
+def test_job_cancelled_while_reserving_is_removed(world, start_job):
+    from api import rag_exams
+
+    start, task = start_job
+    _cancel_during(rag_exams, "reserve_questions", start)
+    task.apply_async.assert_not_called()
+    assert world.db.query(QuestionGenerationJob).count() == 0
+    assert _used(world) == 0
+
+
+def test_retry_cancelled_while_reserving_leaves_the_failed_job(world):
+    from api import rag_exams
+
+    data = {"topic": "Heaps", "question_count": 8, "document_ids": [1]}
+    failed = _job(world.db, world.user, 8, status="FAILURE", request_data=data)
+    with (
+        patch.object(rag_exams, "_documents_usable_by", return_value=True),
+        patch.object(rag_exams, "generate_questions_task") as task,
+    ):
+        _cancel_during(
+            rag_exams,
+            "reserve_questions",
+            lambda: rag_exams.retry_generation(
+                task_id=failed.task_id,
+                http_request=None,
+                current_user=world.user,
+                db=world.db,
+            ),
+        )
+    task.apply_async.assert_not_called()
+    world.db.refresh(failed)
+    assert failed.dismissed_at is None
+    assert _used(world) == 0
+
+
+def test_job_stays_with_its_institution_when_the_user_moves(world, start_job):
+    start, task = start_job
+    asyncio.run(start())
+    assert task.apply_async.call_args.kwargs["args"][2] == world.inst.id
+
+    other = make_institution(world.db)
+    world.user.institution_id = other.id
+    world.db.commit()
+    assert _used(world) == 8
+    assert quota.questions_used(world.db, other.id) == 0
 
 
 # --- POST /api/v1/questions/generate (synchronous, holds a lease) ------------
@@ -708,6 +786,26 @@ def test_generate_frees_the_questions_when_saving_fails(world):
     ):
         asyncio.run(_generate(world.db, world.user, 8))
     assert _used(world) == 0
+
+
+def test_generate_cancelled_while_reserving_frees_the_questions(world):
+    _start_counting(world.db)
+    with _model(world.db):
+        _cancel_during(
+            quota, "reserve_questions", lambda: _generate(world.db, world.user, 8)
+        )
+    assert _used(world) == 0
+
+
+def test_generate_cancelled_while_saving_stores_and_counts_the_whole_batch(world):
+    _start_counting(world.db)
+    with _model(world.db):
+        _cancel_during(
+            quota, "count_questions", lambda: _generate(world.db, world.user, 8)
+        )
+    stored = world.db.query(QuestionReview).filter_by(institution_id=world.inst.id)
+    assert stored.count() == 8
+    assert _used(world) == 8
 
 
 @pytest.mark.parametrize("started", [False, True])

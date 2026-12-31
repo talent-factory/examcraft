@@ -6,7 +6,6 @@ AI-powered platform for automatically generating exam questions
 import asyncio
 
 from fastapi import FastAPI, Header, HTTPException, Request, Depends
-from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
@@ -1293,6 +1292,7 @@ async def generate_questions_endpoint(
     from services.translation_service import get_request_locale
     from services.question_quota import count_questions, open_lease, release_lease
     from utils.resource_visibility import shared_tag_condition
+    from utils.thread_completion import run_to_completion
 
     # Same checks as POST /api/v1/rag/generate-exam, before the LLM call.
     locale = get_request_locale(http_request, current_user)
@@ -1302,7 +1302,7 @@ async def generate_questions_endpoint(
     # open during the LLM call.
     user_id, institution_id = current_user.id, current_user.institution_id
     # In a thread: it may wait for another request of the institution.
-    lease = await run_in_threadpool(
+    lease = await run_to_completion(
         open_lease,
         db,
         current_user.institution,
@@ -1310,6 +1310,7 @@ async def generate_questions_endpoint(
         user=current_user,
         request=http_request,
         locale=locale,
+        undo=lambda opened: release_lease(db, opened, institution_id),
     )
 
     def save(question_data) -> List[int]:
@@ -1373,7 +1374,7 @@ async def generate_questions_endpoint(
             raise HTTPException(
                 status_code=500, detail=f"Fehler bei Generierung: {str(e)}"
             ) from e
-        review_ids = await run_in_threadpool(save, question_data)
+        review_ids = await run_to_completion(save, question_data)
     except BaseException:  # also a cancelled request
         release_lease(db, lease, institution_id)
         raise
