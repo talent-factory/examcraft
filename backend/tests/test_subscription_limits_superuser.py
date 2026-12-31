@@ -1,6 +1,6 @@
 """
-Tests for superuser bypass in SubscriptionLimits.
-Covers all 4 quota methods: User, Document, Storage, Question.
+Tests for superuser bypass of the quotas: User, Document and Storage
+(SubscriptionLimits), Question (services.question_quota).
 """
 
 import json
@@ -10,6 +10,7 @@ from fastapi import HTTPException
 
 from models.auth import AuditLog, User, UserStatus
 from models.document import Document, DocumentStatus
+from services.question_quota import reserve_questions
 from utils.tenant_utils import SubscriptionLimits
 from services.question_version_service import create_question
 
@@ -210,9 +211,7 @@ def test_question_limit_normal_user_blocked(test_db, test_institution, normal_us
     _create_questions(test_db, test_institution, 3)
 
     with pytest.raises(HTTPException) as exc:
-        SubscriptionLimits.check_question_limit(
-            test_institution, test_db, additional_count=1, user=normal_user
-        )
+        reserve_questions(test_db, test_institution, 1, user=normal_user)
     assert exc.value.status_code == 403
 
 
@@ -223,9 +222,7 @@ def test_question_limit_superuser_bypass_logs_audit(
     test_institution.max_questions_per_month = 100
     test_db.commit()
 
-    SubscriptionLimits.check_question_limit(
-        test_institution, test_db, additional_count=1, user=super_user
-    )
+    reserve_questions(test_db, test_institution, 1, user=super_user)
 
     logs = test_db.query(AuditLog).filter(AuditLog.action == "superuser_bypass").all()
     assert len(logs) == 1
@@ -238,9 +235,7 @@ def test_question_limit_superuser_no_log_when_unlimited(
 ):
     test_institution.max_questions_per_month = -1
     test_db.commit()
-    SubscriptionLimits.check_question_limit(
-        test_institution, test_db, additional_count=1, user=super_user
-    )
+    reserve_questions(test_db, test_institution, 1, user=super_user)
     assert (
         test_db.query(AuditLog).filter(AuditLog.action == "superuser_bypass").count()
         == 0
@@ -250,9 +245,7 @@ def test_question_limit_superuser_no_log_when_unlimited(
 def test_question_limit_backwards_compat(test_db, test_institution):
     test_institution.max_questions_per_month = 100
     test_db.commit()
-    SubscriptionLimits.check_question_limit(
-        test_institution, test_db, additional_count=1
-    )
+    reserve_questions(test_db, test_institution, 1)
 
 
 def _seed_storage_quota(test_db, institution, quota_mb: int):

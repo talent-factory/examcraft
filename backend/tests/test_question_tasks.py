@@ -567,6 +567,13 @@ def _make_fake_question(options):
 
 
 @pytest.fixture(autouse=True)
+def _no_quota_count(monkeypatch):
+    """The stub sessions cannot run the quota statements; they are covered by
+    ``test_ex444_question_quota.py`` against a real database."""
+    monkeypatch.setattr("tasks.question_tasks.count_questions", lambda *_a, **_k: None)
+
+
+@pytest.fixture(autouse=True)
 def _stub_first_version(monkeypatch, request):
     """The stub sessions here have no ORM: the real ``create_question`` (question
     plus version 1) is covered by ``test_ec211_versions_on_create.py`` and

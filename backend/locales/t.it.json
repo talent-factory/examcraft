@@ -362,7 +362,7 @@
     "tenant_access_denied": "Accesso negato: la risorsa appartiene a un'altra istituzione",
     "tenant_user_limit_reached": "Limite di utenti raggiunto (%{limit} utenti). Aggiorna il tuo abbonamento.",
     "tenant_document_limit_reached": "Limite di documenti raggiunto (%{limit} documenti). Aggiorna il tuo abbonamento.",
-    "tenant_question_limit_reached": "Il limite mensile di domande verrebbe superato (%{existing} esistenti + %{requested} richieste > %{limit} consentite). Aggiorna il tuo abbonamento.",
+    "tenant_question_limit_reached": "Il limite mensile di domande verrebbe superato (%{existing} conteggiate + %{requested} richieste > %{limit} consentite). Aggiorna il tuo abbonamento.",
     "tenant_storage_limit_reached": "Limite di spazio superato (%{used} MB usati su %{limit} MB). Aggiorna il tuo abbonamento.",
     "activity_unknown_type": "Tipo di attività sconosciuto: %{unknown_types}",
     "moodle_connections_already_exists": "Esiste già una connessione Moodle per questa istituzione.",

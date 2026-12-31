@@ -19,6 +19,7 @@ from models.rbac import (
     TierQuota,
     TierFeature,
 )
+from services.question_quota import ensure_counting_start
 
 logger = logging.getLogger(__name__)
 
@@ -451,13 +452,16 @@ def main():
 
     db = SessionLocal()
     try:
+        # First, with its own commit: a failing seed step must not move the date.
+        ensure_counting_start(db)
+        db.commit()
+
         seed_features(db)
         seed_rbac_roles(db)
         seed_role_features(db)
         seed_subscription_tiers(db)
         seed_tier_quotas(db)
         seed_tier_features(db)
-
         logger.info("RBAC Seed-Prozess erfolgreich abgeschlossen!")
     except Exception:
         # The caller logs the exception; logging it here too would report it twice.

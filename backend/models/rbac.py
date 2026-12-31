@@ -289,7 +289,10 @@ class TierFeature(Base):
 class ResourceUsage(Base):
     """
     Resource usage tracking per institution
-    Tracks monthly usage of documents, questions, etc.
+
+    Mostly one row per month and resource type. ``services/question_quota.py``
+    also keeps rows of its own here: ``question_counting_start`` (a date) and
+    ``question_lease:*`` (open generations, the period is their lifetime).
     """
 
     __tablename__ = "resource_usage"

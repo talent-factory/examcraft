@@ -11,7 +11,6 @@ import logging
 
 from models.auth import User, Institution
 from models.document import Document
-from models.question_review import QuestionReview
 from errors import api_error
 from services.translation_service import DEFAULT_LOCALE
 
@@ -231,81 +230,6 @@ class SubscriptionLimits:
             )
 
     @staticmethod
-    def check_question_limit(
-        institution: Institution,
-        db: Session,
-        additional_count: int = 0,
-        user: Optional[User] = None,
-        request=None,
-        locale: str = DEFAULT_LOCALE,
-    ) -> None:
-        """
-        Check if institution would exceed monthly question limit.
-
-        Superusers bypass; bypass is audit-logged unconditionally when a quota
-        is configured (race-free, see check_user_limit docstring).
-
-        Args:
-            institution: Institution row with ``max_questions_per_month``
-            db: Database session (for the bypass-audit-log INSERT)
-            additional_count: Number of questions about to be created (default 0,
-                e.g. 5 for retry-flow batches)
-            user: Acting user — if superuser, bypass + audit-log
-            request: Optional FastAPI Request for IP/UA in the audit log
-
-        Raises:
-            HTTPException: If limit would be exceeded (and user is not superuser).
-        """
-        from datetime import datetime, timezone
-
-        if user is not None and getattr(user, "is_superuser", False):
-            if institution.max_questions_per_month != -1:
-                from services.audit_service import AuditService
-
-                AuditService.log_superuser_bypass(
-                    db=db,
-                    superuser=user,
-                    resource_type="quota",
-                    resource_id=None,
-                    action="override_question_limit",
-                    owner_user_id=None,
-                    request=request,
-                )
-            return
-
-        if institution.max_questions_per_month == -1:
-            return
-
-        # Count questions generated this month
-        month_start = datetime.now(timezone.utc).replace(
-            day=1, hour=0, minute=0, second=0, microsecond=0
-        )
-
-        questions_this_month = (
-            db.query(QuestionReview)
-            .filter(
-                and_(
-                    QuestionReview.institution_id == institution.id,
-                    QuestionReview.created_at >= month_start,
-                )
-            )
-            .count()
-        )
-
-        if (
-            questions_this_month + additional_count
-            > institution.max_questions_per_month
-        ):
-            raise api_error(
-                status.HTTP_403_FORBIDDEN,
-                "tenant_question_limit_reached",
-                locale,
-                existing=questions_this_month,
-                requested=additional_count,
-                limit=institution.max_questions_per_month,
-            )
-
-    @staticmethod
     def get_usage_stats(institution: Institution, db: Session) -> dict:
         """
         Get current usage statistics for institution
@@ -314,7 +238,7 @@ class SubscriptionLimits:
             Dict with usage stats
         """
         from models.auth import User, UserStatus
-        from datetime import datetime, timezone
+        from services.question_quota import questions_used
 
         # Active users
         active_users = (
@@ -340,20 +264,7 @@ class SubscriptionLimits:
             .count()
         )
 
-        # Questions this month
-        month_start = datetime.now(timezone.utc).replace(
-            day=1, hour=0, minute=0, second=0, microsecond=0
-        )
-        questions_this_month = (
-            db.query(QuestionReview)
-            .filter(
-                and_(
-                    QuestionReview.institution_id == institution.id,
-                    QuestionReview.created_at >= month_start,
-                )
-            )
-            .count()
-        )
+        questions_this_month = questions_used(db, institution.id)
 
         return {
             "subscription_tier": institution.subscription_tier,

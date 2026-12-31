@@ -30,6 +30,7 @@ from services.generation_job_state import (
     record_terminal,
     set_terminal_status,
 )
+from services.question_quota import count_questions
 from services.question_version_service import create_question
 from services.rag_errors import TASK_FAILED, user_facing_task_error
 from services.structured_text import structured_to_markdown
@@ -712,10 +713,10 @@ def _persist_questions(
                 sorted(unmatched_filenames)[:5],
             )
 
+        db.flush()
+        count_questions(db, institution_id, len(review_ids))
         if owns_session:
             db.commit()
-        else:
-            db.flush()
         return review_ids
     except Exception:
         # Only roll back a session we opened ourselves. An injected session

@@ -46,6 +46,7 @@ from api.tags import TagOut
 from schemas.generation_metadata import GenerationMetadata
 from services.audit_service import AuditService
 from services.question_check_service import check_question
+from services.question_quota import count_questions, reserve_questions
 from services.org_unit_service import get_user_accessible_org_unit_ids
 from services.translation_service import DEFAULT_LOCALE, get_request_locale, t
 from utils.auth_utils import get_current_active_user, require_permission
@@ -693,7 +694,7 @@ async def get_question_review(
 
 
 @router.post("/review", response_model=QuestionReviewResponse, status_code=201)
-async def create_question_review(
+def create_question_review(
     request: QuestionReviewCreate,
     http_request: Request,
     current_user: User = Depends(require_permission("create_questions")),
@@ -704,15 +705,14 @@ async def create_question_review(
 
     **Required Permission:** `create_questions` (Dozent, Assistant, Admin)
     """
+    # Not ``async``: reserve_questions waits for other requests of the
+    # institution, which must not happen on the event loop (EXAMCRAFT-444).
     locale = get_request_locale(http_request, current_user)
     try:
-        # Check question generation limit for institution
-        from utils.tenant_utils import SubscriptionLimits
-
-        SubscriptionLimits.check_question_limit(
-            current_user.institution,
+        reserve_questions(
             db,
-            additional_count=1,
+            current_user.institution,
+            1,
             user=current_user,
             request=http_request,
             locale=locale,
@@ -757,6 +757,8 @@ async def create_question_review(
             change_reason="Question created",
         )
         db.add(history)
+        db.flush()
+        count_questions(db, current_user.institution_id, 1)
         db.commit()
         db.refresh(question)
 
@@ -777,7 +779,7 @@ async def create_question_review(
         return _question_to_dict(question, current_user)
 
     except HTTPException:
-        # Don't rewrap an audit-failure 500 from check_question_limit/
+        # Don't rewrap an audit-failure 500 from reserve_questions/
         # log_superuser_bypass into a generic 500 — otherwise the GDPR
         # signal is lost in the logs.
         db.rollback()

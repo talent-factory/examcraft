@@ -362,7 +362,7 @@
     "tenant_access_denied": "Accès refusé : la ressource appartient à une autre institution",
     "tenant_user_limit_reached": "Limite d'utilisateurs atteinte (%{limit} utilisateurs). Passe à un abonnement supérieur.",
     "tenant_document_limit_reached": "Limite de documents atteinte (%{limit} documents). Passe à un abonnement supérieur.",
-    "tenant_question_limit_reached": "La limite mensuelle de questions serait dépassée (%{existing} existantes + %{requested} demandées > %{limit} autorisées). Passe à un abonnement supérieur.",
+    "tenant_question_limit_reached": "La limite mensuelle de questions serait dépassée (%{existing} comptées + %{requested} demandées > %{limit} autorisées). Passe à un abonnement supérieur.",
     "tenant_storage_limit_reached": "Limite de stockage dépassée (%{used} Mo utilisés sur %{limit} Mo). Passe à un abonnement supérieur.",
     "activity_unknown_type": "Type d'activité inconnu : %{unknown_types}",
     "moodle_connections_already_exists": "Une connexion Moodle existe déjà pour cette institution.",

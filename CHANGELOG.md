@@ -26,6 +26,13 @@ and this project adheres to
   Regel gilt auch für bestehende Verbindungen: den Hostnamen vor dem Update
   eintragen, bei einem anderen Port als 80 oder 443 als `hostname:port`. Anfragen an
   Moodle laufen direkt, nicht über `HTTPS_PROXY`.
+- **Zählweise des Fragenkontingents (EXAMCRAFT-445):** Das Monatskontingent zählt alle
+  Fragen, die im Kalendermonat (UTC) entstanden sind, auch wenn sie später gelöscht
+  werden. Das gilt ab dem ersten Monat, der nach dem Update beginnt; bis dahin wird wie
+  bisher gezählt. API und Celery zusammen aktualisieren.
+- **Fragen über MCP generieren (EXAMCRAFT-446):** Das Werkzeug `questions-generate`
+  verlangt die Berechtigung `create_questions` statt `generate_questions`. Für seine
+  Fragen gilt ab demselben Zeitpunkt dasselbe Monatskontingent wie für alle anderen.
 
 ### Fixed
 
@@ -63,6 +70,9 @@ and this project adheres to
 - **Fragen anlegen (EXAMCRAFT-427):** Für alle API-Endpunkte zum Anlegen von Fragen
   gelten einheitlich die Berechtigung `create_questions` und das Monatskontingent der
   Institution.
+- **Monatskontingent bei gleichzeitigen Anfragen (EXAMCRAFT-444):** Laufende
+  Generierungen zählen zum Kontingent, bis sie fertig sind. Schlägt eine fehl oder
+  liefert sie weniger Fragen, ist der Rest wieder frei.
 
 ## [1.25.3] - 2026-12-30
 

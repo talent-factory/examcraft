@@ -19,6 +19,7 @@ from models.rbac import (
     PermissionAuditLog,
 )
 from models.auth import User
+from services.question_quota import QUESTIONS_RESOURCE, questions_used
 
 logger = logging.getLogger(__name__)
 
@@ -26,9 +27,10 @@ logger = logging.getLogger(__name__)
 def current_usage_period() -> tuple[datetime, datetime]:
     """Start and end of the current monthly ``ResourceUsage`` period.
 
-    Single source for every reader and writer of ``resource_usage`` (quota
-    check, increment, premium AI gate): ``period_start`` is part of the unique
-    index, so all of them must compute it identically.
+    Source for the readers and writers of ``resource_usage`` (quota check,
+    increment, premium AI gate): ``period_start`` is part of the unique index,
+    so all of them must compute it identically. Only ``questions_per_month`` is
+    kept elsewhere, in ``services.question_quota``.
     """
     start = datetime.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     end = (start + timedelta(days=32)).replace(day=1) - timedelta(seconds=1)
@@ -157,6 +159,19 @@ class RBACService:
         )
         if not institution:
             return {"allowed": False, "reason": "institution_not_found"}
+
+        if resource_type == QUESTIONS_RESOURCE:
+            # Same limit and usage as the check before questions are created.
+            limit = institution.max_questions_per_month
+            used = questions_used(self.db, institution_id)
+            remaining = -1 if limit == -1 else max(limit - used, 0)
+            return {
+                "allowed": limit == -1 or used + requested_amount <= limit,
+                "current_usage": used,
+                "quota_limit": limit,
+                "remaining": remaining,
+                "requested": requested_amount,
+            }
 
         # Get the quota limit for this tier
         tier_id = f"tier_{institution.subscription_tier}"

@@ -44,7 +44,7 @@ Usage metrics are updated in real-time and show:
 | Metric | Description |
 |--------|-------------|
 | Uploaded Documents | Number of active documents vs. limit |
-| Questions This Month | Generated questions vs. monthly limit |
+| Questions This Month | Generated and handwritten questions vs. monthly limit |
 | Storage Used | Document size vs. available |
 | RAG Requests | Searches performed in this billing period |
 
@@ -149,7 +149,7 @@ Each plan has specific limits for storage, requests, and features.
 When you reach your limits:
 
 1. **Document Limit** – You cannot upload new documents
-2. **Question Limit** – Question generation is disabled until the next billing period
+2. **Question Limit** – No more questions can be generated or created until the next calendar month begins. All questions created during the month count, generated or written by hand, even if they are deleted later. Running generations count, failed ones do not
 3. **RAG Limit** – Semantic Search no longer works
 
 You can upgrade immediately to increase the limits.
