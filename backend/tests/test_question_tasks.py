@@ -15,6 +15,7 @@ if "magic" not in sys.modules:
 from unittest.mock import ANY, patch
 
 import pytest
+from celery.local import maybe_evaluate
 
 
 @pytest.fixture(autouse=True)
@@ -505,7 +506,9 @@ def test_generate_questions_task_records_failure_on_final_retry_failure():
             # wrapper deletes it again. Left behind, the wrapper copies 0 into
             # retry_kwargs on the next autoretry in this process, and every
             # later test runs as if on its final retry.
-            vars(generate_questions_task._get_current_object()).pop(
+            # maybe_evaluate: the module holds a proxy or the task itself,
+            # depending on whether the Celery app was finalized before the import.
+            vars(maybe_evaluate(generate_questions_task)).pop(
                 "override_max_retries", None
             )
 
@@ -538,8 +541,14 @@ def test_generate_questions_task_keeps_pending_while_retries_remain():
         patch.dict(generate_questions_task.retry_kwargs, {"max_retries": 5}),
     ):
         generate_questions_task.update_state = MagicMock()
-        with pytest.raises(RuntimeError):
-            generate_questions_task.run(request_data, "42")
+        try:
+            with pytest.raises(RuntimeError):
+                generate_questions_task.run(request_data, "42")
+        finally:
+            # See test_generate_questions_task_records_failure_on_final_retry_failure.
+            vars(maybe_evaluate(generate_questions_task)).pop(
+                "override_max_retries", None
+            )
 
     mock_record.assert_not_called()
 
@@ -2473,8 +2482,14 @@ def test_failure_after_commit_on_last_retry_keeps_success(tf964_job_session):
             side_effect=RuntimeError("worker lost after commit"),
         ),
     ):
-        with pytest.raises(RuntimeError):
-            _run_tf964(user, institution)
+        try:
+            with pytest.raises(RuntimeError):
+                _run_tf964(user, institution)
+        finally:
+            # See test_generate_questions_task_records_failure_on_final_retry_failure.
+            vars(maybe_evaluate(generate_questions_task)).pop(
+                "override_max_retries", None
+            )
 
     assert _tf964_job(session).status == "SUCCESS"
     assert _tf964_review_count(session) == 3
@@ -2509,7 +2524,7 @@ def _trace_tf964(user, institution, *, redelivered):
     from celery_app import celery_app
     from tasks.question_tasks import generate_questions_task
 
-    task = generate_questions_task._get_current_object()
+    task = maybe_evaluate(generate_questions_task)
     vars(task).pop("update_state", None)  # left behind by tests using a mock
     rag = MagicMock()
     with (
@@ -2662,7 +2677,7 @@ def _run_with_failing_start_check(error, max_retries):
                 task.run(_TF736_REQUEST, "42")
         finally:
             # See test_generate_questions_task_records_failure_on_final_retry_failure.
-            vars(task._get_current_object()).pop("override_max_retries", None)
+            vars(maybe_evaluate(task)).pop("override_max_retries", None)
     return mock_record
 
 
