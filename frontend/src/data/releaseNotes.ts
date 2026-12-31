@@ -96,6 +96,23 @@ export const resolveScreenshotSrc = (
  */
 export const RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
   {
+    version: '1.25.4',
+    date: '2026-12-30',
+    groups: [
+      {
+        kind: 'improvements',
+        items: [
+          { id: 'v1_25_4_chat_unavailable' },
+          { id: 'v1_25_4_mcp_sign_in' },
+        ],
+      },
+      {
+        kind: 'fixes',
+        items: [{ id: 'v1_25_4_large_uploads' }],
+      },
+    ],
+  },
+  {
     version: '1.25.3',
     date: '2026-12-30',
     groups: [

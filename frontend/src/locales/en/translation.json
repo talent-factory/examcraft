@@ -4458,6 +4458,9 @@
       "security": "Security & Reliability"
     },
     "entries": {
+      "v1_25_4_chat_unavailable": "Document chat: if the AI is temporarily unavailable, a clear message now tells you so. Your question is not saved in that case; please ask it again later.",
+      "v1_25_4_mcp_sign_in": "Connecting Claude: sign-in now follows the MCP standard more closely. Existing connections remain valid. If you start a connection and do not complete it within 7 days, please create it again.",
+      "v1_25_4_large_uploads": "Large files: ExamCraft stays responsive while large documents and portfolio archives are being uploaded, and archives up to 500 MB are processed more reliably. ZIP archives with bzip2 or LZMA compression are not supported; please use the default setting of your ZIP program.",
       "v1_25_3_mcp_consent": "Connecting Claude: when you connect Claude to ExamCraft, a consent page now appears before you sign in. It shows the name and target address of the client, and you allow or deny access. Please reconnect existing connections once.",
       "v1_25_3_uploads": "Uploads: documents up to 50 MB and larger portfolio archives can be uploaded again. If a document or profile picture is too large, you see the allowed size before the upload starts.",
       "v1_25_2_stability": "Minor fixes and stability improvements.",
