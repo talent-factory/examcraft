@@ -60,6 +60,10 @@ and this project adheres to
   manuelle Bewertung bleibt dabei erhalten, eine Freigabe geht mit dem neuen Vorschlag
   zurück in die Prüfung. Wird die Frage inzwischen auf eine andere Version umgehängt,
   verwirft die Neubewertung ihr Ergebnis (409).
+- **Prompt-Suche blockiert die API nicht mehr (EXAMCRAFT-447):** Während einer
+  semantischen Suche beantwortet die API andere Anfragen ohne Verzögerung, und die Suche
+  hält in dieser Zeit keine Datenbankverbindung. Auf das Embedding der Suchanfrage wartet
+  sie höchstens 8 statt 30 Sekunden pro Versuch.
 - **Import und manuelle Bewertung (EXAMCRAFT-439):** Eine manuelle Bewertung, die während
   eines laufenden Imports gespeichert wird, bleibt erhalten. Der Import sperrt die Abgaben
   erst nach den Modellaufrufen, nicht mehr währenddessen.
