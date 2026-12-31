@@ -4458,6 +4458,9 @@
       "security": "Sécurité et fiabilité"
     },
     "entries": {
+      "v1_25_4_chat_unavailable": "Chat avec les documents : si l'IA est momentanément indisponible, un message clair vous l'indique désormais. Votre question n'est alors pas enregistrée ; veuillez la poser à nouveau plus tard.",
+      "v1_25_4_mcp_sign_in": "Connexion de Claude : l'authentification suit désormais plus précisément le standard MCP. Les connexions existantes restent valables. Si vous commencez une connexion sans la terminer dans les 7 jours, veuillez la créer à nouveau.",
+      "v1_25_4_large_uploads": "Fichiers volumineux : ExamCraft reste utilisable pendant le téléversement de documents et d'archives de portfolio volumineux, et les archives jusqu'à 500 Mo sont traitées de manière plus fiable. Les archives ZIP compressées avec bzip2 ou LZMA ne sont pas prises en charge ; veuillez utiliser le réglage par défaut de votre programme ZIP.",
       "v1_25_3_mcp_consent": "Connexion de Claude : lorsque vous connectez Claude à ExamCraft, une page de consentement s'affiche désormais avant l'authentification. Elle indique le nom et l'adresse cible du client, et vous autorisez ou refusez l'accès. Veuillez rétablir une fois les connexions existantes.",
       "v1_25_3_uploads": "Téléversements : les documents jusqu'à 50 Mo et les archives de portfolio plus volumineuses peuvent de nouveau être téléversés. Si un document ou une photo de profil est trop volumineux, la taille autorisée s'affiche avant le téléversement.",
       "v1_25_2_stability": "Corrections mineures et améliorations de la stabilité.",

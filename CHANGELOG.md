@@ -9,13 +9,6 @@ and this project adheres to
 
 ## [Unreleased]
 
-### Added
-
-- **API-Schlüssel für Qdrant (EXAMCRAFT-422):** Alle Zugriffe auf Qdrant senden den
-  Schlüssel aus `QDRANT_API_KEY`, falls er gesetzt ist. Ohne die Variable ändert sich
-  nichts. Den Schlüssel zuerst bei API und Celery setzen, danach bei Qdrant
-  (`QDRANT__SERVICE__API_KEY`).
-
 ### Changed
 
 - **Moodle-Adressen (EXAMCRAFT-426):** Die Base-URL einer Moodle-Verbindung muss
@@ -73,6 +66,52 @@ and this project adheres to
 - **Monatskontingent bei gleichzeitigen Anfragen (EXAMCRAFT-444):** Laufende
   Generierungen zählen zum Kontingent, bis sie fertig sind. Schlägt eine fehl oder
   liefert sie weniger Fragen, ist der Rest wieder frei.
+
+## [1.25.4] - 2026-12-30
+
+Dieses Release enthält keine Migration.
+
+### Added
+
+- **API-Schlüssel für Qdrant (EXAMCRAFT-422):** Alle Zugriffe auf Qdrant senden den
+  Schlüssel aus `QDRANT_API_KEY`, falls er gesetzt ist. Ohne die Variable ändert sich
+  nichts. Den Schlüssel zuerst bei API und Celery setzen, danach bei Qdrant
+  (`QDRANT__SERVICE__API_KEY`). Erlaubt sind nur sichtbare ASCII-Zeichen ohne Leerraum;
+  mit einem anderen Wert starten API und Celery nicht.
+- **Alarm bei Ausfällen der KI (EXAMCRAFT-428):** Scheitern Aufrufe an das
+  LLM-Gateway, etwa wegen eines erreichten Limits beim Anbieter oder eines abgelehnten
+  Schlüssels, schreibt ExamCraft eine Betriebsmeldung mit der Ursache ins Log. Kurze
+  Störungen zählen erst ab drei gescheiterten Aufrufen in 30 Minuten. Dieselbe Ursache
+  melden API und Celery je höchstens alle 30 Minuten, einstellbar mit
+  `LLM_ALERT_COOLDOWN_SECONDS`.
+
+### Changed
+
+- **Anmeldung von MCP-Clients (EXAMCRAFT-432):** Die Anmeldung folgt der
+  MCP-Spezifikation genauer. PKCE mit S256 ist Pflicht, und eine beim Token-Austausch
+  gesendete `redirect_uri` muss jener der Autorisierung entsprechen. Pro Adresse gelten
+  eigene Grenzen für die Anzahl Anfragen; darüber antwortet die API mit 429 und nennt
+  die Wartezeit. Auch die Grösse der Anfragen ist begrenzt. Eine Registrierung verfällt
+  nach 7 Tagen ohne Anmeldung, sonst ein Jahr nach der letzten. Bestehende Verbindungen
+  bleiben gültig.
+- **Dokumenten-Chat bei Ausfällen der KI (EXAMCRAFT-428):** Ist die KI nicht erreichbar,
+  antwortet der Chat mit 503 und einer verständlichen Meldung statt mit einem Demo-Text.
+  Die Frage wird dann nicht gespeichert.
+- **Abgelehnte Dokumente (EXAMCRAFT-433):** Für zu grosse Dateien antwortet die API mit
+  413, für nicht unterstützte Formate und fehlende Dateinamen mit 400, jeweils mit
+  Fehlercode und übersetzter Meldung. Bisher war es in allen Fällen 500.
+- **ZIP-Archive für Portfolios (EXAMCRAFT-433):** Unterstützt sind unkomprimierte und mit
+  Deflate komprimierte Einträge, wie sie übliche ZIP-Programme erzeugen. Archive mit
+  bzip2 oder LZMA werden abgelehnt.
+
+### Fixed
+
+- **Grosse Uploads und Archive (EXAMCRAFT-433):** Die API beantwortet weiter andere
+  Anfragen, während Dokumente und Portfolio-Archive gespeichert werden. Archive bis
+  500 MB werden Datei für Datei verarbeitet und brauchen deutlich weniger
+  Arbeitsspeicher. Dafür belegt der Celery-Worker pro Auftrag bis zu 1 GB im temporären
+  Verzeichnis, das auf der Festplatte liegen soll. Beschädigte Archive werden erkannt,
+  bevor ein Dokument entsteht.
 
 ## [1.25.3] - 2026-12-30
 
