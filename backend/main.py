@@ -6,6 +6,7 @@ AI-powered platform for automatically generating exam questions
 import asyncio
 
 from fastapi import FastAPI, Header, HTTPException, Request, Depends
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
@@ -1290,71 +1291,86 @@ async def generate_questions_endpoint(
     from models.tag import Tag, QuestionTag as _QuestionTag
     from services.question_version_service import create_question
     from services.translation_service import get_request_locale
+    from services.question_quota import count_questions, open_lease, release_lease
     from utils.resource_visibility import shared_tag_condition
-    from utils.tenant_utils import SubscriptionLimits
 
     # Same checks as POST /api/v1/rag/generate-exam, before the LLM call.
     locale = get_request_locale(http_request, current_user)
     if not current_user.institution:
         raise api_error(403, "rag_no_institution", locale)
-    SubscriptionLimits.check_question_limit(
-        current_user.institution,
+    # Read before the commit below expires the objects: no transaction may stay
+    # open during the LLM call.
+    user_id, institution_id = current_user.id, current_user.institution_id
+    # In a thread: it may wait for another request of the institution.
+    lease = await run_in_threadpool(
+        open_lease,
         db,
-        additional_count=request.num_questions,
+        current_user.institution,
+        request.num_questions,
         user=current_user,
         request=http_request,
         locale=locale,
     )
 
-    claude_service = get_claude_service()
-    try:
-        question_data = await claude_service.generate_questions(
-            topic=request.topic,
-            difficulty=request.difficulty,
-            question_count=request.num_questions,
-            question_types=["single_choice", "open_ended"],
-            language="de",
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Fehler bei Generierung: {str(e)}")
-
-    review_ids = []
-    # The model may return more questions than requested.
-    for q_data in question_data[: request.num_questions]:
-        # EXAMCRAFT-217: content goes into version 1 only.
-        review = create_question(
-            db,
-            content=dict(
-                question_text=q_data.get("question", ""),
-                question_type=q_data.get("type", "open_ended"),
-                options=q_data.get("options"),
-                correct_answer=q_data.get("correct_answer"),
-                explanation=q_data.get("explanation"),
-                difficulty=q_data.get("difficulty", request.difficulty),
-                topic=q_data.get("topic", request.topic),
-                language="de",
-            ),
-            review_status=ReviewStatus.PENDING.value,
-            institution_id=current_user.institution_id,
-            created_by=current_user.id,
-        )
-        review_ids.append(review.id)
-
-    if request.tag_ids and review_ids:
-        valid_tags = (
-            db.query(Tag)
-            .filter(
-                Tag.id.in_(request.tag_ids),
-                Tag.is_archived == False,  # noqa: E712
-                shared_tag_condition(current_user.institution_id),
+    def save(question_data) -> List[int]:
+        review_ids = []
+        # The model may return more questions than requested.
+        for q_data in question_data[: request.num_questions]:
+            # EXAMCRAFT-217: content goes into version 1 only.
+            review = create_question(
+                db,
+                content=dict(
+                    question_text=q_data.get("question", ""),
+                    question_type=q_data.get("type", "open_ended"),
+                    options=q_data.get("options"),
+                    correct_answer=q_data.get("correct_answer"),
+                    explanation=q_data.get("explanation"),
+                    difficulty=q_data.get("difficulty", request.difficulty),
+                    topic=q_data.get("topic", request.topic),
+                    language="de",
+                ),
+                review_status=ReviewStatus.PENDING.value,
+                institution_id=institution_id,
+                created_by=user_id,
             )
-            .all()
-        )
-        for rid in review_ids:
-            for tag in valid_tags:
-                db.add(_QuestionTag(question_id=rid, tag_id=tag.id))
+            review_ids.append(review.id)
 
-    db.commit()
+        if request.tag_ids and review_ids:
+            valid_tags = (
+                db.query(Tag)
+                .filter(
+                    Tag.id.in_(request.tag_ids),
+                    Tag.is_archived == False,  # noqa: E712
+                    shared_tag_condition(institution_id),
+                )
+                .all()
+            )
+            for rid in review_ids:
+                for tag in valid_tags:
+                    db.add(_QuestionTag(question_id=rid, tag_id=tag.id))
+
+        db.flush()
+        count_questions(db, institution_id, len(review_ids), lease=lease)
+        db.commit()
+        return review_ids
+
+    try:
+        try:
+            question_data = await get_claude_service().generate_questions(
+                topic=request.topic,
+                difficulty=request.difficulty,
+                question_count=request.num_questions,
+                question_types=["single_choice", "open_ended"],
+                language="de",
+            )
+        except Exception as e:
+            raise HTTPException(
+                status_code=500, detail=f"Fehler bei Generierung: {str(e)}"
+            )
+        review_ids = await run_in_threadpool(save, question_data)
+    except BaseException:  # also a cancelled request
+        release_lease(db, lease)
+        raise
     return {"task_id": None, "question_ids": review_ids, "count": len(review_ids)}
 
 

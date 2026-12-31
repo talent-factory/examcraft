@@ -12,6 +12,7 @@ from models.auth import Institution, User, UserStatus
 from models.document import Document, DocumentStatus
 from models.question_review import ReviewStatus
 from services.question_version_service import create_question
+from services.question_quota import reserve_questions
 from utils.tenant_utils import SubscriptionLimits
 
 
@@ -259,9 +260,9 @@ class TestSubscriptionLimits:
 
         # Act & Assert: Should not raise exception
         try:
-            SubscriptionLimits.check_question_limit(test_institution, test_db)
+            reserve_questions(test_db, test_institution, 0)
         except HTTPException:
-            pytest.fail("check_question_limit raised HTTPException for unlimited quota")
+            pytest.fail("reserve_questions raised HTTPException for unlimited quota")
 
     def test_check_question_limit_exceeded(
         self, test_db: Session, test_institution: Institution
@@ -292,9 +293,7 @@ class TestSubscriptionLimits:
 
         # Act & Assert: Should raise exception when trying to add one more question
         with pytest.raises(HTTPException) as exc_info:
-            SubscriptionLimits.check_question_limit(
-                test_institution, test_db, additional_count=1
-            )
+            reserve_questions(test_db, test_institution, 1)
 
         assert exc_info.value.status_code == 403
         assert exc_info.value.error_code == "tenant_question_limit_reached"
@@ -329,6 +328,6 @@ class TestSubscriptionLimits:
 
         # Act & Assert: Should not raise exception
         try:
-            SubscriptionLimits.check_question_limit(test_institution, test_db)
+            reserve_questions(test_db, test_institution, 0)
         except HTTPException:
-            pytest.fail("check_question_limit raised HTTPException when under quota")
+            pytest.fail("reserve_questions raised HTTPException when under quota")

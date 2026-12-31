@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from models.auth import Institution, User, Role, UserStatus
 from models.document import Document, DocumentStatus
 from models.rbac import TierQuota, SubscriptionTier
+from services.question_quota import reserve_questions
 from utils.tenant_utils import SubscriptionLimits, sync_institution_quotas
 from services.question_version_service import create_question
 
@@ -492,9 +493,7 @@ class TestQuestionLimitEnforcement:
         db_with_quotas.commit()
 
         with pytest.raises(HTTPException) as exc_info:
-            SubscriptionLimits.check_question_limit(
-                institution, db_with_quotas, additional_count=1
-            )
+            reserve_questions(db_with_quotas, institution, 1)
         assert exc_info.value.status_code == 403
 
     def test_question_limit_allows_within_quota(self, db_with_quotas, institution):
@@ -503,9 +502,7 @@ class TestQuestionLimitEnforcement:
         db_with_quotas.commit()
 
         # No questions yet, requesting 5
-        SubscriptionLimits.check_question_limit(
-            institution, db_with_quotas, additional_count=5
-        )
+        reserve_questions(db_with_quotas, institution, 5)
 
 
 # ============================================================================

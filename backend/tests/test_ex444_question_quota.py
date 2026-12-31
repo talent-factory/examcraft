@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -522,3 +523,89 @@ def test_broker_failure_frees_the_questions(world):
         )
     assert exc.value.error_code == "rag_task_queue_unavailable"
     assert _used(world) == 0
+
+
+# --- POST /api/v1/questions/generate (synchronous, holds a lease) ------------
+
+
+def _generate(db, user, count):
+    import main
+
+    return main.generate_questions_endpoint(
+        request=main.GenerateQuestionsRequest(topic="Heaps", num_questions=count),
+        http_request=None,
+        current_user=user,
+        db=db,
+    )
+
+
+def _model(*sessions, delivered=None, error=None):
+    """Mocked model; no session may hold a transaction while it works."""
+
+    async def generate(question_count, **_kwargs):
+        await asyncio.sleep(0)
+        assert not any(db.in_transaction() for db in sessions)
+        if error is not None:
+            raise error
+        number = question_count if delivered is None else delivered
+        return [{"question": f"Frage {i}?"} for i in range(number)]
+
+    service = SimpleNamespace(generate_questions=generate)
+    return patch("main.get_claude_service", return_value=service)
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_generate_counts_what_the_model_delivers(world, started):
+    if started:
+        _start_counting(world.db)
+    with _model(world.db, delivered=2):
+        result = asyncio.run(_generate(world.db, world.user, 8))
+    assert result["count"] == 2
+    assert _used(world) == 2
+
+
+@pytest.mark.parametrize("error", [RuntimeError("LLM down"), asyncio.CancelledError()])
+def test_generate_frees_the_questions_when_the_model_fails(world, error):
+    _start_counting(world.db)
+    with (
+        _model(world.db, error=error),
+        pytest.raises((HTTPException, asyncio.CancelledError)),
+    ):
+        asyncio.run(_generate(world.db, world.user, 8))
+    assert _used(world) == 0
+
+
+def test_generate_frees_the_questions_when_saving_fails(world):
+    _start_counting(world.db)
+    with (
+        _model(world.db),
+        patch(
+            "services.question_version_service.create_question",
+            side_effect=RuntimeError("db down"),
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        asyncio.run(_generate(world.db, world.user, 8))
+    assert _used(world) == 0
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_simultaneous_generate_requests(test_engine, committed, started):
+    if started:
+        _start_counting(committed.db)
+    inst_id, user_id = committed.inst.id, committed.user.id
+
+    async def both():
+        with Session(test_engine) as first, Session(test_engine) as second:
+            return await asyncio.gather(
+                *(_generate(db, db.get(User, user_id), 12) for db in (first, second)),
+                return_exceptions=True,
+            )
+
+    with _model():
+        results = asyncio.run(both())
+
+    rejected = [r for r in results if isinstance(r, AppHTTPException)]
+    assert [r.error_code for r in rejected] == ["tenant_question_limit_reached"]
+    assert [r["count"] for r in results if isinstance(r, dict)] == [12]
+    assert quota.questions_used(committed.db, inst_id) == 12

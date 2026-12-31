@@ -341,7 +341,7 @@ def test_weg_a_crash_after_commit_then_retry_is_rejected(weg_a_stage, test_db, m
     from api.rag_exams import retry_generation
     from errors import AppHTTPException
     from services.generation_job_state import record_terminal
-    from utils.tenant_utils import SubscriptionLimits
+    from services.question_quota import reserve_questions
 
     s = weg_a_stage
     _run_until_crash_after_commit(s)
@@ -369,9 +369,9 @@ def test_weg_a_crash_after_commit_then_retry_is_rejected(weg_a_stage, test_db, m
     assert test_db.query(QuestionGenerationJob).count() == jobs_before
     assert _question_count(test_db, s.inst) == 3
     # Quota of 10: exactly 3 used — 7 more fit, 8 don't.
-    SubscriptionLimits.check_question_limit(s.inst, test_db, additional_count=7)
+    reserve_questions(test_db, s.inst, 7)
     with pytest.raises(AppHTTPException):
-        SubscriptionLimits.check_question_limit(s.inst, test_db, additional_count=8)
+        reserve_questions(test_db, s.inst, 8)
 
 
 def test_legacy_failure_row_with_linked_questions_is_repaired(
