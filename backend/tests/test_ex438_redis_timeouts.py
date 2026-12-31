@@ -112,6 +112,24 @@ def test_requests_wait_side_by_side(limited_app):
     assert time.monotonic() - started < redis_service.REDIS_TIMEOUT_SECONDS * 5
 
 
+def test_a_crowd_does_not_queue_for_the_silent_server(limited_app):
+    """More requests than threads: the wait for a thread has an end, too."""
+
+    async def crowd():
+        transport = httpx.ASGITransport(app=limited_app, client=PEER)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as client:
+            return await asyncio.gather(*(client.get(f"/{n}") for n in range(200)))
+
+    started = time.monotonic()
+    responses = asyncio.run(crowd())
+
+    assert {r.status_code for r in responses} == {200}
+    # One wait for a thread and one for Redis. Without an end it is five.
+    assert time.monotonic() - started < redis_service.REDIS_TIMEOUT_SECONDS * 3.5
+
+
 def _redis_health(monkeypatch) -> str:
     monkeypatch.setenv("HEALTH_CHECK_TOKEN", "test-health-token")
     monkeypatch.setattr(

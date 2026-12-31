@@ -12,7 +12,7 @@ from typing import Callable
 import time
 import logging
 
-from services.redis_service import RedisService
+from services.redis_service import REDIS_TIMEOUT_SECONDS, RedisService
 from utils.client_address import (
     PROXY_SECRET_ENV,
     get_client_address,
@@ -156,13 +156,21 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             limits = (self.requests_per_minute, self.requests_per_hour)
         # The Redis client blocks, so it must stay off the event loop: a slow Redis
         # would otherwise hold up every request of the process (EXAMCRAFT-438).
-        is_limited, retry_after, is_first = await anyio.to_thread.run_sync(
-            self._check_rate_limit,
-            namespace,
-            address,
-            *limits,
-            limiter=self._thread_limiter,
-        )
+        # The deadline ends the wait for a free thread; a check that has started
+        # runs to its end. Without a thread in time, the request passes (fail open).
+        result = None
+        with anyio.move_on_after(REDIS_TIMEOUT_SECONDS):
+            result = await anyio.to_thread.run_sync(
+                self._check_rate_limit,
+                namespace,
+                address,
+                *limits,
+                limiter=self._thread_limiter,
+            )
+        if result is None:
+            logger.error("Rate limit check skipped: no free thread in time")
+            result = (False, 0, False)
+        is_limited, retry_after, is_first = result
 
         if is_limited:
             logger.warning(f"Rate limit exceeded for {limit_type}:{address}")
