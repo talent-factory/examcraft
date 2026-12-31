@@ -21,6 +21,7 @@
       "auswertungen": "Valutazioni",
       "auswertungenKlassen": "Classi",
       "auswertungenStudierende": "Studenti",
+      "studentErasure": "Cancellare studenti",
       "documentChat": "Chat documenti",
       "promptLibrary": "Libreria prompt",
       "tagSettings": "Gestione tag",
@@ -365,8 +366,33 @@
       },
       "deleteDialog": {
         "title": "Eliminare lo studente?",
-        "text": "«{{name}}» verrà eliminato definitivamente, comprese le assegnazioni alle classi. È possibile solo se non ci sono risultati d'esame né valutazioni di portfolio.",
-        "submit": "Elimina"
+        "text": "«{{name}}» verrà eliminato definitivamente, comprese le assegnazioni alle classi. Se ci sono risultati d'esame o valutazioni di portfolio, puoi eliminarli in un passaggio successivo.",
+        "submit": "Elimina",
+        "eraseAll": "Eliminare con tutti i dati …"
+      },
+      "eraseDialog": {
+        "title": "Eliminare la persona con tutti i dati?",
+        "text": "«{{name}}» e tutti i dati seguenti verranno eliminati definitivamente. L'operazione non può essere annullata.",
+        "results": "Risultati d'esame con risposte e voti",
+        "assessments": "Valutazioni di portfolio",
+        "documents": "File nelle valutazioni di portfolio",
+        "classes": "Assegnazioni alle classi",
+        "noteExport": "Se i voti devono essere conservati, esportali prima e archiviali fuori da ExamCraft.",
+        "noteAccess": "Se la persona chiede anche l'accesso ai propri dati, forniscilo prima. In seguito non sarà più possibile.",
+        "noteStatistics": "Le medie e le statistiche degli esami passati cambieranno.",
+        "noteImport": "Rimuovi la persona anche in Moodle. Se lo stesso file viene importato di nuovo, viene ricreata con i suoi risultati.",
+        "noteCopies": "I file esportati e i voti trasmessi a Moodle rimangono. I backup del database e dei file contengono i dati fino alla loro scadenza. I registri di importazione possono contenerli fino a 90 giorni, i fornitori di IA secondo i propri termini.",
+        "retention": "Nessun obbligo di conservazione impedisce l'eliminazione, oppure i voti sono archiviati fuori da ExamCraft.",
+        "identifierLabel": "Inserisci l'identificativo per confermare",
+        "identifierHelper": "Identificativo: {{identifier}}",
+        "reauth": "Il tuo ultimo accesso è troppo lontano nel tempo. Verrai reindirizzato all'accesso e poi confermerai di nuovo l'eliminazione.",
+        "submit": "Eliminare definitivamente"
+      },
+      "erasePage": {
+        "title": "Cancellare studenti su richiesta",
+        "subtitle": "Se una persona chiede la cancellazione dei propri dati, cercala qui ed eliminala con i suoi risultati e le valutazioni di portfolio.",
+        "empty": "Nessuna persona trovata.",
+        "done": "La persona e i suoi dati sono stati eliminati."
       },
       "detail": {
         "loadError": "Impossibile caricare il dettaglio dello studente.",
@@ -513,7 +539,7 @@
       },
       "studentResults": {
         "title": "Risultati d’esame degli studenti",
-        "text": "Le risposte degli studenti, i dati grezzi dell’importazione e le motivazioni dell’IA vengono eliminati per impostazione predefinita dopo 12 mesi, l’intero risultato con i voti e la relativa cronologia dopo 24 mesi. Il periodo decorre dalla data dell’esame o dall’ultima consegna, a seconda di quale sia successiva, altrimenti dall’importazione; nei primi 90 giorni dopo l’importazione non viene eliminato nulla. Il vostro istituto può fissare i periodi tra 90 giorni e 5 anni ed è responsabile dell’archiviazione dei voti. Per gli istituti già esistenti all’introduzione di questi periodi, l’eliminazione inizia 60 giorni dopo. I dati anagrafici degli studenti (identificativo, nome, classe) e le valutazioni dei portfolio non hanno ancora un periodo automatico. I backup del database possono contenere dati eliminati fino alla loro scadenza."
+        "text": "Le risposte degli studenti, i dati grezzi dell’importazione e le motivazioni dell’IA vengono eliminati per impostazione predefinita dopo 12 mesi, l’intero risultato con i voti e la relativa cronologia dopo 24 mesi. Il periodo decorre dalla data dell’esame o dall’ultima consegna, a seconda di quale sia successiva, altrimenti dall’importazione; nei primi 90 giorni dopo l’importazione non viene eliminato nulla. Il vostro istituto può fissare i periodi tra 90 giorni e 5 anni ed è responsabile dell’archiviazione dei voti. Per gli istituti già esistenti all’introduzione di questi periodi, l’eliminazione inizia 60 giorni dopo. I dati anagrafici degli studenti (identificativo, nome, classe) e le valutazioni dei portfolio non hanno ancora un periodo automatico. Se una persona chiede la cancellazione dei propri dati, il vostro istituto può eliminarli prima, compresi i risultati e le valutazioni dei portfolio, salvo che un obbligo di conservazione lo impedisca. I backup del database e dei file possono contenere dati eliminati fino alla loro scadenza."
       },
       "subprocessors": {
         "title": "Responsabili del trattamento e sub-responsabili",
@@ -4022,6 +4048,9 @@
     "students_delete_blocked": "Impossibile eliminare: ci sono ancora dati collegati a questa persona. Risultati d'esame: {{results}}, valutazioni di portfolio: {{assessments}}.",
     "students_delete_blocked_other": "Impossibile eliminare: ci sono ancora altri dati collegati a questa persona.",
     "students_delete_failed": "Impossibile eliminare lo studente.",
+    "students_erasure_failed": "La cancellazione è incompleta. La persona esiste ancora, ma una parte dei suoi dati potrebbe essere già stata eliminata. Riprova.",
+    "students_erasure_job_running": "Al momento la cancellazione non è possibile perché è in corso un'importazione, una valutazione o un trasferimento a Moodle. Riprova più tardi.",
+    "students_erasure_mismatch": "L'identificativo inserito non corrisponde a questa persona.",
     "students_external_id_busy": "Questo identificativo è in fase di inserimento da parte di un altro processo, ad esempio un'importazione. Riprova più tardi.",
     "students_external_id_exists": "Questo identificativo esiste già nel tuo istituto.",
     "students_history_load_failed": "Impossibile caricare il dettaglio dello studente.",

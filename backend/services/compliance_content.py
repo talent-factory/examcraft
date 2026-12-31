@@ -215,7 +215,11 @@ def _build_avv() -> ComplianceDocument:
                 "betroffenen Person (Auskunft, Berichtigung, Löschung, "
                 "Einschränkung, Datenübertragbarkeit, Widerspruch). Die "
                 "Plattform stellt hierfür API-Funktionen für Datenexport "
-                "(Art. 20 DSGVO) und Löschantrag (Art. 17 DSGVO) bereit.",
+                "(Art. 20 DSGVO) und Löschantrag (Art. 17 DSGVO) bereit; "
+                "diese betreffen Benutzerkonten. Verlangt eine lernende "
+                "Person die Löschung, kann der Auftraggeber sie samt "
+                "Resultaten und Portfolio-Bewertungen selbst in der "
+                "Anwendung löschen (siehe TOM-Anlage Abschnitt 5).",
             ),
         ),
         ComplianceSection(
@@ -252,7 +256,10 @@ def _build_avv() -> ComplianceDocument:
                 "des Anmeldedienstes mehr übernommen.",
                 "Resultate von Lernenden werden bereits während der "
                 "Vertragslaufzeit nach den vom Auftraggeber einstellbaren "
-                "Fristen gelöscht (siehe TOM-Anlage Abschnitt 5).",
+                "Fristen gelöscht, auf Verlangen der betroffenen Person auch "
+                "vorher durch den Auftraggeber (siehe TOM-Anlage Abschnitt 5). "
+                "Ob gesetzliche Aufbewahrungspflichten entgegenstehen, prüft "
+                "der Auftraggeber.",
             ),
         ),
         ComplianceSection(
@@ -365,8 +372,8 @@ def _build_tom() -> ComplianceDocument:
         ComplianceSection(
             "3. Verfügbarkeit und Belastbarkeit (Art. 32 Abs. 1 lit. b/c DSGVO)",
             (
-                "Regelmässige automatisierte Backups der Datenbank und der "
-                "Vektor-Datenbank werden über eine geplante, tägliche "
+                "Regelmässige automatisierte Backups der Datenbank, der "
+                "Vektor-Datenbank und der hochgeladenen Dateien werden über eine geplante, tägliche "
                 "Backup-Pipeline erstellt; zur Überprüfung der "
                 "Wiederherstellbarkeit ist eine eigenständige, monatlich "
                 "geplante Restore-Rehearsal-Pipeline eingerichtet.",
@@ -486,6 +493,28 @@ def _build_tom() -> ComplianceDocument:
                 "hält den Vorgang ohne Kennung und Namen fest. "
                 "Datenbank-Sicherungen (siehe Abschnitt 3) können gelöschte "
                 "Einträge bis zu ihrem Ablauf weiterhin enthalten.",
+                "Löschung auf Verlangen (Art. 17 DSGVO): Dieselben Personen, "
+                "bei persönlichen Institutionen deren Inhaberin oder Inhaber, "
+                "können Studierende samt Prüfungsresultaten (Antworten, "
+                "Noten, Notizen, Notenhistorie), Klassenzuordnungen und "
+                "Portfolio-Bewertungen einschliesslich der Dateien löschen. "
+                "Voraussetzung sind eine höchstens 10 Minuten alte Anmeldung, "
+                "die Eingabe der Kennung und die Bestätigung, dass keine "
+                "Aufbewahrungspflicht entgegensteht oder die Noten ausserhalb "
+                "der Plattform archiviert sind. Während laufender Importe, "
+                "Bewertungen und Übertragungen an Moodle ist die Löschung "
+                "gesperrt. Das Audit-Protokoll "
+                "hält interne Nummer und Anzahl der gelöschten Daten fest, bei "
+                "Versuchen, die an der Anmeldung, der Kennung, einem laufenden "
+                "Vorgang oder einem Fehler scheitern, auch den Grund; Kennung "
+                "und Namen enthält es nicht. Nicht "
+                "erfasst sind Sicherungen der Datenbank und der Dateien bis zu "
+                "ihrem Ablauf, "
+                "Importprotokolle (90 Tage), Kopien bei KI-Anbietern gemäss "
+                "deren Fristen, "
+                "bereits exportierte Dateien und an Moodle übertragene Noten. "
+                "Ein erneuter Import derselben Moodle-Daten legt die Person "
+                "wieder an.",
             ),
         ),
         ComplianceSection(
@@ -697,7 +726,9 @@ KI-Inferenz, Hosting, E-Mail-Versand).
 Fristen für die Löschung: Kontolöschung auf Antrag der betroffenen
 Person, automatisiert nach einer 30-tägigen Widerrufsfrist (siehe
 TOM-Anlage Abschnitt 5); Prüfungsantworten standardmässig nach 12
-Monaten, Noten nach 24 Monaten [eigene Fristen der Schule einsetzen];
+Monaten, Noten nach 24 Monaten [eigene Fristen der Schule einsetzen],
+auf Verlangen der betroffenen Person vorher, soweit keine
+Aufbewahrungspflicht entgegensteht;
 Stammdaten der Lernenden und Portfolio-Bewertungen ohne automatische
 Frist; vollständige Löschung/Rückgabe sämtlicher
 Daten nach Vertragsende.

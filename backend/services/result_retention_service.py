@@ -63,7 +63,7 @@ _FAILED_GRADING_RATIONALE = (
     "Aufbewahrungsfrist gelöscht. Bitte manuell bewerten."
 )
 
-_ACTIVE_JOBS = (
+ACTIVE_JOBS = (
     (ImportJob, (ImportJobStatus.QUEUED.value, ImportJobStatus.RUNNING.value)),
     (RegradeJob, (RegradeJobStatus.QUEUED.value, RegradeJobStatus.RUNNING.value)),
     (
@@ -440,7 +440,7 @@ class ResultRetentionService:
         job_running = or_(
             *(
                 exists().where(and_(job.exam_id == Exam.id, job.status.in_(statuses)))
-                for job, statuses in _ACTIVE_JOBS
+                for job, statuses in ACTIVE_JOBS
             )
         )
         return (

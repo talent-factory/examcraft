@@ -64,6 +64,8 @@ class InstitutionResponse(BaseModel):
     id: int
     name: str
     subscription_tier: Optional[str] = None
+    # Belongs to one person, who has no admin role (EXAMCRAFT-410)
+    is_personal: bool = False
 
     class Config:
         from_attributes = True
@@ -190,6 +192,7 @@ async def get_current_user_profile(
             id=current_user.institution.id,
             name=current_user.institution.name,
             subscription_tier=current_user.institution.subscription_tier,
+            is_personal=current_user.institution.is_personal,
         )
 
     return UserProfileResponse(
@@ -280,6 +283,7 @@ async def update_current_user_profile(
             id=current_user.institution.id,
             name=current_user.institution.name,
             subscription_tier=current_user.institution.subscription_tier,
+            is_personal=current_user.institution.is_personal,
         )
 
     return UserProfileResponse(

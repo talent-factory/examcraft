@@ -43,21 +43,19 @@ _STUCK_THRESHOLD = timedelta(minutes=25)
 # misrouted queue, worker OOM before any DB write) the row never reaches a
 # terminal status and the polling client hangs until its own 5-min timeout.
 # Unlike question jobs there is no Celery result_backend lookup here — an
-# ImportJob carries no ``task_id`` — so this reaper is purely age-based on
-# ``created_at`` (``queued`` rows have ``started_at = NULL``, so filtering on
-# ``started_at`` would miss them). 30 min comfortably clears the slowest
-# legitimate LLM-graded large-class import while still bounding the stuck row.
+# ImportJob carries no ``task_id`` — so this reaper is purely age-based.
+# EXAMCRAFT-410: an ended job neither runs again nor blocks the erasure of a
+# student, so only a job that really is dead may be ended. A running one counts
+# from ``started_at``, which lies after the start of the task: its hard limit of
+# 30 min has passed by then. A queued one may wait behind other tasks and gets
+# QUEUED_STUCK_THRESHOLD since the last write (creation, or a pending retry).
 _IMPORT_STUCK_THRESHOLD = timedelta(minutes=30)
-_IMPORT_NON_TERMINAL_STATUSES = (
-    ImportJobStatus.QUEUED.value,
-    ImportJobStatus.RUNNING.value,
-)
 
 # TF-435: same age-fail watchdog for the outbound feedback-push jobs. A push
 # job is pre-created ``queued`` and flipped ``processing`` by the worker; a
 # lost message / OOM before the terminal write would leave it non-terminal
 # forever, and the frontend poll (~2 min cap) would then silently show nothing.
-# Same created_at age basis as ImportJob (``queued`` rows have started_at = NULL).
+# Based on created_at (``queued`` rows have started_at = NULL).
 _MOODLE_PUSH_STUCK_THRESHOLD = timedelta(minutes=30)
 
 # EXAMCRAFT-275: Git import jobs; above the task's 30-minute hard time limit.
@@ -204,11 +202,10 @@ def reap_stuck_import_jobs() -> dict[str, int]:
     closes that gap by age-failing such rows so the job detail eventually
     shows ``failed`` instead of a perpetual spinner on re-open.
 
-    Age-based on ``created_at`` (not ``started_at``, which is NULL for
-    ``queued`` rows). Idempotent: only non-terminal rows past the threshold
-    are touched.
+    Idempotent: only non-terminal rows past their threshold are touched. The
+    row lock makes sure that a job a worker starts meanwhile is not ended.
     """
-    cutoff = datetime.now(timezone.utc) - _IMPORT_STUCK_THRESHOLD
+    now = datetime.now(timezone.utc)
     reaped = 0
 
     session = SessionLocal()
@@ -216,14 +213,29 @@ def reap_stuck_import_jobs() -> dict[str, int]:
         stuck = (
             session.query(ImportJob)
             .filter(
-                ImportJob.status.in_(_IMPORT_NON_TERMINAL_STATUSES),
-                ImportJob.created_at < cutoff,
+                or_(
+                    and_(
+                        ImportJob.status == ImportJobStatus.RUNNING.value,
+                        func.coalesce(ImportJob.started_at, ImportJob.created_at)
+                        < now - _IMPORT_STUCK_THRESHOLD,
+                    ),
+                    and_(
+                        ImportJob.status == ImportJobStatus.QUEUED.value,
+                        ImportJob.updated_at < now - QUEUED_STUCK_THRESHOLD,
+                    ),
+                )
             )
+            .with_for_update(skip_locked=True)
             .all()
         )
 
         for job in stuck:
             prior_status = job.status
+            threshold = (
+                QUEUED_STUCK_THRESHOLD
+                if prior_status == ImportJobStatus.QUEUED.value
+                else _IMPORT_STUCK_THRESHOLD
+            )
             job.status = ImportJobStatus.FAILED.value
             job.finished_at = datetime.now(timezone.utc)
             existing = list(job.error_log or [])
@@ -236,7 +248,7 @@ def reap_stuck_import_jobs() -> dict[str, int]:
                     "reason": (
                         "Import-Job in nicht-terminalem Status "
                         f"({prior_status!r}) seit über "
-                        f"{int(_IMPORT_STUCK_THRESHOLD.total_seconds() // 60)} "
+                        f"{int(threshold.total_seconds() // 60)} "
                         "Minuten — vom Watchdog als fehlgeschlagen markiert. "
                         "Mögliche Ursache: verlorene Broker-Nachricht oder "
                         "abgestürzter Worker."

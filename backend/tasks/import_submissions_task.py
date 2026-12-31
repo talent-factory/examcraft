@@ -51,6 +51,8 @@ Base64Str = NewType("Base64Str", str)
 # operator sees the failure.
 _TRANSIENT_ERRORS = (OperationalError, DatabaseError, ConnectionError)
 
+_ACTIVE_STATUSES = (ImportJobStatus.QUEUED.value, ImportJobStatus.RUNNING.value)
+
 # Steps ``ImportService._fail_job`` records a job-level failure under. An
 # entry with one of them and the same code means the service already
 # logged this failure.
@@ -137,6 +139,25 @@ def import_submissions(  # type: ignore[no-untyped-def]
             )
             raise ValueError(f"Exam {exam_id} nicht gefunden")
 
+        # An ended job stays ended (EXAMCRAFT-410): the watchdog may have failed
+        # it while this run was waiting, and since then a student may have been
+        # erased whom the file would create again. The lock lasts until
+        # ``commit`` has set the job to ``running``.
+        existing = (
+            db.query(ImportJob)
+            .filter(ImportJob.id == import_job_id)
+            .populate_existing()
+            .with_for_update()
+            .one_or_none()
+        )
+        if existing is not None and existing.status not in _ACTIVE_STATUSES:
+            logger.warning(
+                "import_submissions_task: job %s already ended (%s), not run",
+                import_job_id,
+                existing.status,
+            )
+            return _summary(existing)
+
         job = ImportService(db).commit(
             exam=exam,
             driver_name=driver_name,
@@ -144,21 +165,19 @@ def import_submissions(  # type: ignore[no-untyped-def]
             triggered_by=triggered_by,
             source_metadata=source_metadata or {},
             import_job_id=import_job_id,
+            retry_on=(
+                _TRANSIENT_ERRORS if self.request.retries < self.max_retries else ()
+            ),
         )
 
-        return {
-            "import_job_id": job.id,
-            "status": job.status,
-            "rows_processed": job.rows_processed,
-            "rows_failed": job.rows_failed,
-        }
+        return _summary(job)
     except _TRANSIENT_ERRORS as exc:
-        # Transient — Celery will retry. ``ImportService.commit`` has already
-        # marked the row ``failed`` (its own except handler committed before
-        # re-raising), and the next retry resets it to ``running`` in place
-        # via ``import_job_id`` — so we only need to record a *terminal*
-        # failure once retries are exhausted, to stop a transient blip from
-        # masquerading as a permanent failure on every attempt.
+        # Transient — Celery will retry. ``ImportService.commit`` has put the
+        # row back to ``queued`` (``retry_on``), and the next retry sets it to
+        # ``running`` in place via ``import_job_id`` — so we only need to
+        # record a *terminal* failure once retries are exhausted, to stop a
+        # transient blip from masquerading as a permanent failure on every
+        # attempt.
         if self.request.retries >= self.max_retries:
             logger.exception(
                 "import_submissions_task exhausted retries for exam_id=%s job_id=%s",
@@ -178,6 +197,15 @@ def import_submissions(  # type: ignore[no-untyped-def]
         raise
     finally:
         db.close()
+
+
+def _summary(job: ImportJob) -> dict[str, Any]:
+    return {
+        "import_job_id": job.id,
+        "status": job.status,
+        "rows_processed": job.rows_processed,
+        "rows_failed": job.rows_failed,
+    }
 
 
 def _mark_terminal_failure(

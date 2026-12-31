@@ -191,6 +191,7 @@ class ImportService:
         triggered_by: int | None,
         source_metadata: dict[str, Any] | None = None,
         import_job_id: int | None = None,
+        retry_on: tuple[type[Exception], ...] = (),
     ) -> ImportJob:
         """Full pipeline: parse → validate → persist → grade → aggregate.
 
@@ -207,6 +208,11 @@ class ImportService:
         does not produce duplicate ``ImportJob`` rows. Caller is
         responsible for creating the row in ``QUEUED``/``RUNNING`` state
         and matching ``institution_id``/``exam_id`` — mismatches raise.
+
+        ``retry_on``: errors after which the caller runs the job again. The job
+        then goes back to ``QUEUED`` instead of ``FAILED``: an ended job would
+        let a student be erased whom the next run creates again
+        (EXAMCRAFT-410).
         """
         driver = self._get_driver(driver_name)
 
@@ -263,6 +269,7 @@ class ImportService:
                 students_by_external_id = self._upsert_students(
                     payload, institution_id=exam.institution_id
                 )
+                self._ensure_not_ended(job)
                 # TF-336: auto-attach students to classes based on the
                 # driver-supplied ``class_hint``. Missing classes are
                 # created on the fly; existing memberships are kept.
@@ -289,7 +296,17 @@ class ImportService:
             raise
         except Exception as exc:
             logger.exception("ImportService.commit unexpectedly failed")
+            retry = isinstance(exc, retry_on)
+            if retry:
+                self.db.refresh(job, with_for_update=True)
+                if job.status != ImportJobStatus.RUNNING.value:
+                    # Ended by the watchdog meanwhile, and it stays ended.
+                    self.db.commit()
+                    raise
             self._fail_job(job, exc, step="pipeline")
+            if retry:
+                job.status = ImportJobStatus.QUEUED.value
+                job.finished_at = None
             self.db.commit()
             raise
 
@@ -304,6 +321,21 @@ class ImportService:
             job, exam=exam, driver_name=driver_name, triggered_by=triggered_by
         )
         return job
+
+    def _ensure_not_ended(self, job: ImportJob) -> None:
+        """Stop if the watchdog has ended the job while it was working.
+
+        Since then a student may have been erased whom this run has just
+        created again (EXAMCRAFT-410). Call it after ``_upsert_students``: from
+        there on the students cannot be erased, the existing ones are locked
+        and the new ones not visible yet.
+        """
+        status = self.db.query(ImportJob.status).filter(ImportJob.id == job.id).scalar()
+        if status != ImportJobStatus.RUNNING.value:
+            raise ImportValidationError(
+                "submissions_import_interrupted",
+                f"ImportJob {job.id} wurde inzwischen beendet ({status})",
+            )
 
     def _log_import_audit(
         self,

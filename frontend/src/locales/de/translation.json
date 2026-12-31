@@ -21,6 +21,7 @@
       "auswertungen": "Auswertungen",
       "auswertungenKlassen": "Klassen",
       "auswertungenStudierende": "Studierende",
+      "studentErasure": "Studierende löschen",
       "documentChat": "Dokument-Chat",
       "promptLibrary": "Prompt-Bibliothek",
       "tagSettings": "Tag-Verwaltung",
@@ -365,8 +366,33 @@
       },
       "deleteDialog": {
         "title": "Studierende/n löschen?",
-        "text": "«{{name}}» wird endgültig gelöscht, samt Klassenzuordnungen. Das geht nur, wenn weder Prüfungsresultate noch Portfolio-Bewertungen vorhanden sind.",
-        "submit": "Löschen"
+        "text": "«{{name}}» wird endgültig gelöscht, samt Klassenzuordnungen. Sind Prüfungsresultate oder Portfolio-Bewertungen vorhanden, kannst du sie in einem weiteren Schritt mitlöschen.",
+        "submit": "Löschen",
+        "eraseAll": "Samt allen Daten löschen …"
+      },
+      "eraseDialog": {
+        "title": "Studierende/n samt allen Daten löschen?",
+        "text": "«{{name}}» und alle folgenden Daten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+        "results": "Prüfungsresultate mit Antworten und Noten",
+        "assessments": "Portfolio-Bewertungen",
+        "documents": "Dateien in Portfolio-Bewertungen",
+        "classes": "Klassenzuordnungen",
+        "noteExport": "Müssen Noten aufbewahrt werden, exportiere sie vorher und archiviere sie ausserhalb von ExamCraft.",
+        "noteAccess": "Verlangt die Person auch Auskunft über ihre Daten, erteile sie vorher. Danach ist es nicht mehr möglich.",
+        "noteStatistics": "Durchschnitte und Statistiken früherer Prüfungen ändern sich.",
+        "noteImport": "Entferne die Person auch in Moodle. Wird dieselbe Datei erneut importiert, entsteht sie samt Resultaten neu.",
+        "noteCopies": "Exportierte Dateien und an Moodle übertragene Noten bleiben bestehen. Sicherungen der Datenbank und der Dateien enthalten die Daten bis zu ihrem Ablauf. Importprotokolle können sie bis 90 Tage enthalten, KI-Anbieter gemäss ihren eigenen Fristen.",
+        "retention": "Der Löschung steht keine Aufbewahrungspflicht entgegen, oder die Noten sind ausserhalb von ExamCraft archiviert.",
+        "identifierLabel": "Kennung zur Bestätigung eingeben",
+        "identifierHelper": "Kennung: {{identifier}}",
+        "reauth": "Deine Anmeldung liegt zu lange zurück. Du wirst zur Anmeldung weitergeleitet und bestätigst danach die Löschung erneut.",
+        "submit": "Endgültig löschen"
+      },
+      "erasePage": {
+        "title": "Studierende auf Verlangen löschen",
+        "subtitle": "Verlangt eine Person die Löschung ihrer Daten, suchst du sie hier und löschst sie samt Resultaten und Portfolio-Bewertungen.",
+        "empty": "Niemand gefunden.",
+        "done": "Die Person und ihre Daten sind gelöscht."
       },
       "detail": {
         "loadError": "Studi-Detail konnte nicht geladen werden.",
@@ -513,7 +539,7 @@
       },
       "studentResults": {
         "title": "Prüfungsresultate von Studierenden",
-        "text": "Antworten von Studierenden, Rohdaten des Imports und KI-Begründungen werden standardmässig nach 12 Monaten gelöscht, das ganze Resultat samt Noten und Notenhistorie nach 24 Monaten. Die Frist beginnt mit dem Prüfungsdatum oder der letzten Abgabe, je nachdem, was später ist, sonst mit dem Import; in den ersten 90 Tagen nach dem Import wird nichts gelöscht. Ihre Bildungsinstitution kann die Fristen zwischen 90 Tagen und 5 Jahren festlegen und ist für die Archivierung der Noten verantwortlich. Für Institutionen, die bei der Einführung dieser Fristen bereits bestanden, beginnt die Löschung 60 Tage danach. Stammdaten von Studierenden (Kennung, Name, Klasse) und Portfolio-Bewertungen haben noch keine automatische Frist. Datenbank-Sicherungen können gelöschte Daten bis zu ihrem Ablauf enthalten."
+        "text": "Antworten von Studierenden, Rohdaten des Imports und KI-Begründungen werden standardmässig nach 12 Monaten gelöscht, das ganze Resultat samt Noten und Notenhistorie nach 24 Monaten. Die Frist beginnt mit dem Prüfungsdatum oder der letzten Abgabe, je nachdem, was später ist, sonst mit dem Import; in den ersten 90 Tagen nach dem Import wird nichts gelöscht. Ihre Bildungsinstitution kann die Fristen zwischen 90 Tagen und 5 Jahren festlegen und ist für die Archivierung der Noten verantwortlich. Für Institutionen, die bei der Einführung dieser Fristen bereits bestanden, beginnt die Löschung 60 Tage danach. Stammdaten von Studierenden (Kennung, Name, Klasse) und Portfolio-Bewertungen haben noch keine automatische Frist. Verlangt eine Person die Löschung ihrer Daten, kann Ihre Bildungsinstitution sie samt Resultaten und Portfolio-Bewertungen vorher löschen, soweit keine Aufbewahrungspflicht entgegensteht. Sicherungen der Datenbank und der Dateien können gelöschte Daten bis zu ihrem Ablauf enthalten."
       },
       "subprocessors": {
         "title": "Auftragsverarbeiter und Subprozessoren",
@@ -4022,6 +4048,9 @@
     "students_delete_blocked": "Löschen nicht möglich, weil noch Daten an dieser Person hängen. Prüfungsresultate: {{results}}, Portfolio-Bewertungen: {{assessments}}.",
     "students_delete_blocked_other": "Löschen nicht möglich, weil noch andere Daten an dieser Person hängen.",
     "students_delete_failed": "Studierende/r konnte nicht gelöscht werden.",
+    "students_erasure_failed": "Die Löschung ist nicht vollständig. Die Person ist noch vorhanden, ein Teil ihrer Daten kann bereits gelöscht sein. Bitte versuche es erneut.",
+    "students_erasure_job_running": "Löschen im Moment nicht möglich, weil ein Import, eine Bewertung oder eine Übertragung an Moodle läuft. Bitte versuche es später erneut.",
+    "students_erasure_mismatch": "Die eingegebene Kennung stimmt nicht mit der Person überein.",
     "students_external_id_busy": "Diese Kennung wird gerade durch einen anderen Vorgang erfasst, zum Beispiel einen laufenden Import. Bitte versuche es später erneut.",
     "students_external_id_exists": "Diese Kennung ist in deiner Institution bereits erfasst.",
     "students_history_load_failed": "Studi-Detail konnte nicht geladen werden.",

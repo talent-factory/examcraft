@@ -56,6 +56,20 @@ export interface StudentDetail {
   classes: StudentClassRefOut[];
 }
 
+export interface ErasureCandidate {
+  id: number;
+  external_id: string;
+  display_name: string | null;
+}
+
+/** What an erasure on request deletes (EXAMCRAFT-410). */
+export interface ErasurePreview extends ErasureCandidate {
+  results: number;
+  classes: number;
+  assessments: number;
+  documents: number;
+}
+
 export interface StudentHistoryStats {
   student_id: number;
   external_id: string;

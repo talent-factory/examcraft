@@ -9,6 +9,15 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **Studierende auf Verlangen löschen (EXAMCRAFT-410):** Verlangt eine Person die
+  Löschung ihrer Daten, lässt sie sich samt Prüfungsresultaten und
+  Portfolio-Bewertungen löschen. Nötig sind `students:manage` (in einer persönlichen
+  Institution genügt deren Inhaber), eine frische Anmeldung, die getippte Kennung und
+  die Bestätigung, dass keine Aufbewahrungspflicht entgegensteht. Statistiken früherer
+  Prüfungen ändern sich dadurch.
+
 ### Changed
 
 - **Moodle-Adressen (EXAMCRAFT-426):** Die Base-URL einer Moodle-Verbindung muss

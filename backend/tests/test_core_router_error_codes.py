@@ -206,6 +206,19 @@ COVERED: dict[str, str] = {
     "students_update_failed": (
         "tests/test_students_update_delete_api.py::test_no_change_without_audit_entry"
     ),
+    "auth_reauth_required": (
+        "tests/test_ex410_student_erasure.py::test_old_login_is_refused_and_audited"
+    ),
+    "students_list_failed": (
+        "tests/test_ex410_student_erasure.py::test_failed_search_does_not_log_the_name"
+    ),
+    "students_erasure_failed": "tests/test_ex410_student_erasure.py::test_audit_failure",
+    "students_erasure_job_running": (
+        "tests/test_ex410_student_erasure.py::test_running_jobs_block"
+    ),
+    "students_erasure_mismatch": (
+        "tests/test_ex410_student_erasure.py::test_wrong_identifier"
+    ),
     # -- stats.py
     "stats_submission_not_found": "test_stats_submission_not_found",
     # -- activity.py

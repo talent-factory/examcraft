@@ -30,6 +30,8 @@ export interface NavigationItem {
    * RBAC can still grant: the entry would only lead to a "not available" page.
    */
   requireFullDeployment?: boolean;
+  /** Owner of a personal institution, who lacks `students:manage`. */
+  personalOwnerOnly?: boolean;
   children?: NavigationItem[];
 }
 
@@ -131,6 +133,12 @@ export const useRoleBasedNavigation = (): RoleBasedNavigation => {
             requiredPermissions: ['students:manage'],
           },
           {
+            label: t('nav.sidebar.studentErasure'),
+            path: '/auswertungen/studierende/loeschen',
+            icon: '🗑️',
+            personalOwnerOnly: true,
+          },
+          {
             // TF-987: opt-in permission, no default role has it. Templates
             // live under /portfolio/templates (next entry), not in the admin
             // panel, which only admins and holders of manage_settings open.
@@ -225,6 +233,10 @@ export const useRoleBasedNavigation = (): RoleBasedNavigation => {
       if (item.requireSuperuser && !user?.is_superuser) continue;
       if (item.requireFullDeployment && !isFullDeployment()) continue;
       if (item.excludeSuperuser && user?.is_superuser) continue;
+      if (
+        item.personalOwnerOnly
+        && (!user?.institution?.is_personal || hasPermission('students:manage'))
+      ) continue;
       if (item.excludedRoles && item.excludedRoles.some(role => hasRole(role))) continue;
 
       if (item.requiredRoles && item.requiredRoles.length > 0) {

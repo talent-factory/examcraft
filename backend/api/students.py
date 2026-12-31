@@ -8,12 +8,17 @@ Endpoints:
 * ``PATCH /api/v1/students/{id}``         — Kennung/Name korrigieren (EXAMCRAFT-408)
 * ``DELETE /api/v1/students/{id}``        — löschen, sofern nichts daran hängt
 * ``GET /api/v1/students/{id}/stats``     — Cross-Exam-Verlauf
+* ``GET /api/v1/students/erasure-candidates`` — Suche für die Löschung auf Verlangen
+* ``GET /api/v1/students/{id}/erasure``   — Vorschau dazu (EXAMCRAFT-410)
+* ``POST /api/v1/students/{id}/erasure``  — Person samt allen Daten löschen
 
 Multi-Tenancy: jeder Endpoint filtert auf ``current_user.institution_id``.
 RBAC: ``students:manage`` — gemäss Spec ist die Stammdatenpflege
 ausschliesslich Admin-Aufgabe. Ausnahme: Zum Anlegen genügt auch
 ``portfolio_assessments:manage``, denn eine Portfolio-Bewertung braucht eine
 Person. Lesen dürfen Inhaber dieser Berechtigung hier weiterhin nichts.
+Die Löschung auf Verlangen steht zudem dem Inhaber einer persönlichen
+Institution offen, siehe ``_may_erase``.
 
 Note: kein ``from __future__ import annotations`` (FastAPI/Pydantic
 brauchen reale Typen für die OpenAPI-Generierung).
@@ -22,7 +27,9 @@ brauchen reale Typen für die OpenAPI-Generierung).
 import logging
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from typing import Literal
+
+from fastapi import APIRouter, Cookie, Depends, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, func as sa_func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -38,10 +45,20 @@ from models.submission import Submission
 from services.audit_service import AuditService
 from services.auswertung_quotas import assert_class_history_allowed
 from services.statistics_service import StatisticsService
+from services import session_service, student_erasure
 from services.student_correction import carry_over_to_attempts, remove_from_push_logs
+from services.student_erasure import (
+    CHANGE_LOCK_TIMEOUT as _CHANGE_LOCK_TIMEOUT,
+    count_linked_rows as _count_linked_rows,
+)
 from errors import api_error
 from services.translation_service import DEFAULT_LOCALE, get_request_locale
-from utils.auth_utils import require_any_permission, require_permission
+from utils.auth_utils import (
+    block_during_impersonation,
+    get_current_user,
+    require_any_permission,
+    require_permission,
+)
 from utils.question_query import escape_like
 
 
@@ -49,11 +66,6 @@ logger = logging.getLogger(__name__)
 
 _CREATE_LOCK_TIMEOUT = "3s"
 _LOCK_NOT_AVAILABLE = "55P03"
-
-# Below PostgreSQL's default deadlock_timeout (1s). Should a request and an import
-# wait for each other, the request gives up first. Otherwise the import could be
-# the one to detect the deadlock and abort. Applies to each lock wait.
-_CHANGE_LOCK_TIMEOUT = "900ms"
 
 
 _STRICT_OUT = ConfigDict(extra="forbid")
@@ -184,9 +196,60 @@ class StudentHistoryStatsOut(BaseModel):
     classes: list[StudentClassRefOut]
 
 
+class ErasureCandidateOut(BaseModel):
+    model_config = _STRICT_OUT
+
+    id: int
+    external_id: str
+    display_name: str | None
+
+
+class ErasurePreviewOut(ErasureCandidateOut):
+    """The person and how much will be deleted with them."""
+
+    results: int
+    classes: int
+    # Reported by other tiers, see ``student_erasure.register_linked_data``.
+    assessments: int = 0
+    documents: int = 0
+
+
+class ErasureIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    # Typed by the user, compared with the stored identifier.
+    external_id: str = Field(min_length=1, max_length=255)
+    # No duty to keep the grades, or they are archived elsewhere.
+    retention_confirmed: Literal[True]
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+_require_manage = require_permission("students:manage")
+
+
+async def _may_erase(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    """``students:manage``, or the only user of a personal institution.
+
+    The owner of a personal institution is not an admin, and there is nobody
+    else who could answer a request for erasure. With a second user it is
+    unclear who the owner is, so the permission decides again.
+    """
+    institution = current_user.institution
+    if institution is not None and institution.is_personal:
+        users = db.query(User).filter(
+            User.institution_id == institution.id, User.deleted_at.is_(None)
+        )
+        if users.count() == 1:
+            return current_user
+    return await _require_manage(current_user=current_user, db=db, request=request)
 
 
 def _load_student_for_user(
@@ -226,57 +289,8 @@ def _classes_for_students(
     return out
 
 
-def _is_lock_timeout(exc: SQLAlchemyError) -> bool:
+def _is_lock_timeout(exc: Exception) -> bool:
     return getattr(getattr(exc, "orig", None), "pgcode", None) == _LOCK_NOT_AVAILABLE
-
-
-# Constraints that point at ``students``, read from the database and not from
-# the SQLAlchemy metadata: tables of other tiers exist even when their models
-# are not loaded. ``conparentid = 0`` skips the per-partition copies.
-_FOREIGN_KEYS_TO_STUDENTS = text("""
-    SELECT rel.relname AS table_name,
-           con.conrelid::regclass::text AS table_sql,
-           string_agg(
-               format('ref.%I = s.%I', child.attname, parent.attname), ' AND '
-           ) AS join_sql
-    FROM pg_constraint con
-    JOIN pg_class rel ON rel.oid = con.conrelid
-    CROSS JOIN LATERAL unnest(con.conkey, con.confkey) AS k(child_no, parent_no)
-    JOIN pg_attribute child
-      ON child.attrelid = con.conrelid AND child.attnum = k.child_no
-    JOIN pg_attribute parent
-      ON parent.attrelid = con.confrelid AND parent.attnum = k.parent_no
-    WHERE con.contype = 'f'
-      AND con.confrelid = 'students'::regclass
-      AND con.conparentid = 0
-    GROUP BY con.oid, rel.relname, con.conrelid
-""")
-
-# The only rows that may disappear together with a student.
-_DELETED_WITH_STUDENT = "student_class_memberships"
-
-
-def _count_linked_rows(db: Session, student_id: int) -> dict[str, int]:
-    """Map table name → number of rows that refer to the student.
-
-    Every table counts, known or not, except the class memberships. The foreign
-    keys cascade, so a row missing here would be deleted without notice.
-    """
-    linked: dict[str, int] = {}
-    for table_name, table_sql, join_sql in db.execute(_FOREIGN_KEYS_TO_STUDENTS).all():
-        if table_name == _DELETED_WITH_STUDENT:
-            continue
-        # Identifiers come quoted from the catalogue, never from the request.
-        count = db.execute(
-            text(
-                f"SELECT count(*) FROM {table_sql} ref "
-                f"JOIN students s ON {join_sql} WHERE s.id = :student_id"
-            ),
-            {"student_id": student_id},
-        ).scalar_one()
-        if count:
-            linked[table_name] = linked.get(table_name, 0) + count
-    return linked
 
 
 def _without_literals(db: Session, values: dict[str, str | None]) -> dict:
@@ -413,6 +427,49 @@ async def list_students(
         )
 
     return StudentListOut(items=items, total=int(total), limit=limit, offset=offset)
+
+
+# Before ``/{student_id}``, which would match the path.
+@router.get("/erasure-candidates", response_model=list[ErasureCandidateOut])
+def search_erasure_candidates(
+    http_request: Request,
+    search: str = Query(min_length=1, max_length=200),
+    current_user: User = Depends(_may_erase),
+    db: Session = Depends(get_db),
+) -> list[ErasureCandidateOut]:
+    """Up to 20 students by identifier or name, without results."""
+    like = f"%{escape_like(search.strip())}%"
+    query = (
+        db.query(Student)
+        .filter(
+            Student.institution_id == current_user.institution_id,
+            or_(
+                Student.external_id.ilike(like, escape="\\"),
+                Student.display_name.ilike(like, escape="\\"),
+            ),
+        )
+        .order_by(Student.display_name.nullslast(), Student.external_id)
+        .limit(20)
+    )
+    user_id = current_user.id
+    locale = get_request_locale(http_request, current_user)
+    try:
+        students = query.all()
+    except SQLAlchemyError as exc:
+        # The message would contain the search term, i.e. a name.
+        db.rollback()
+        logger.error(
+            "Searching students failed [user_id=%s]: %s",
+            user_id,
+            describe_without_message(exc),
+        )
+        raise api_error(500, "students_list_failed", locale) from None
+    return [
+        ErasureCandidateOut(
+            id=s.id, external_id=s.external_id, display_name=s.display_name
+        )
+        for s in students
+    ]
 
 
 @router.post("", response_model=StudentOut, status_code=status.HTTP_201_CREATED)
@@ -692,6 +749,142 @@ def delete_student(
             describe_without_message(exc),
         )
         raise api_error(500, "students_delete_failed", locale) from None
+
+
+@router.get("/{student_id}/erasure", response_model=ErasurePreviewOut)
+def preview_student_erasure(
+    student_id: int,
+    http_request: Request,
+    current_user: User = Depends(_may_erase),
+    db: Session = Depends(get_db),
+) -> ErasurePreviewOut:
+    """What the erasure would delete."""
+    locale = get_request_locale(http_request, current_user)
+    student = _load_student_for_user(
+        db=db, user=current_user, student_id=student_id, locale=locale
+    )
+    try:
+        counts = student_erasure.preview(db, student_id)
+    except student_erasure.UnknownLinkedData:
+        raise api_error(409, "students_delete_blocked_other", locale) from None
+    return ErasurePreviewOut(
+        id=student.id,
+        external_id=student.external_id,
+        display_name=student.display_name,
+        **counts,
+    )
+
+
+@router.post("/{student_id}/erasure", status_code=status.HTTP_204_NO_CONTENT)
+def erase_student(
+    student_id: int,
+    body: ErasureIn,
+    http_request: Request,
+    current_user: User = Depends(_may_erase),
+    db: Session = Depends(get_db),
+    session_token: str | None = Cookie(
+        default=None, alias=session_service.SESSION_COOKIE_NAME
+    ),
+    _guard: None = Depends(block_during_impersonation),
+) -> None:
+    """Delete a student with all results and assessments (Art. 17 GDPR).
+
+    Needs a login at the identity provider within ``REAUTH_MAX_AGE``, otherwise
+    403 ``auth_reauth_required``. Audited without identifier and name: the
+    erasure, and every attempt that fails from the login check on, with the
+    counts of what is gone already. After a failure the student still exists
+    and the request can be repeated. Plain ``def``: it waits for locks and
+    deletes files.
+    """
+    locale = get_request_locale(http_request, current_user)
+    user_id = current_user.id
+    institution_id = current_user.institution_id
+
+    def _audit(*, commit: bool, **fields):
+        return AuditService.log_action(
+            db=db,
+            action=AuditService.ACTION_ERASE_STUDENT,
+            user_id=user_id,
+            resource_type=AuditService.RESOURCE_STUDENT,
+            resource_id=str(student_id),
+            request=http_request,
+            commit=commit,
+            **fields,
+        )
+
+    def _refused(reason: str, deleted: dict[str, int] | None = None) -> None:
+        db.rollback()
+        _audit(
+            commit=True,
+            status=AuditService.STATUS_FAILURE,
+            error_message=reason,
+            additional_data={**deleted, "partial": True} if deleted else None,
+        )
+
+    def _erased(counts: dict[str, int]) -> None:
+        entry = _audit(
+            commit=False, additional_data={**counts, "retention_confirmed": True}
+        )
+        if entry is None:
+            # log_action has logged the cause and rolled back the deletion.
+            raise student_erasure.NotAudited
+
+    _load_student_for_user(
+        db=db, user=current_user, student_id=student_id, locale=locale
+    )
+    login_session = session_service.get_active_session(db, session_token)
+    if login_session is None or not session_service.is_recent_login(login_session):
+        _refused("Step-up required")
+        raise api_error(403, "auth_reauth_required", locale)
+
+    try:
+        student_erasure.erase_student(
+            db,
+            institution_id=institution_id,
+            student_id=student_id,
+            external_id=body.external_id,
+            on_erased=_erased,
+        )
+    except student_erasure.PartlyErased as exc:
+        # Whatever stopped it: "not possible at the moment" would hide that
+        # data is gone.
+        _refused(type(exc.cause).__name__, exc.deleted)
+        logger.error(
+            "Erasing a student is incomplete [user_id=%s, student_id=%s]: %s",
+            user_id,
+            student_id,
+            describe_without_message(exc.cause),
+        )
+        raise api_error(500, "students_erasure_failed", locale) from None
+    except student_erasure.StudentErasureError as exc:
+        _refused(type(exc).__name__)
+        if isinstance(exc, student_erasure.StudentNotFound):
+            raise api_error(404, "students_not_found", locale) from None
+        if isinstance(exc, student_erasure.IdentifierMismatch):
+            raise api_error(400, "students_erasure_mismatch", locale) from None
+        if isinstance(exc, student_erasure.JobRunning):
+            raise api_error(409, "students_erasure_job_running", locale) from None
+        if isinstance(exc, student_erasure.UnknownLinkedData):
+            raise api_error(409, "students_delete_blocked_other", locale) from None
+        logger.error(
+            "Erasing a student failed [user_id=%s, student_id=%s]: %s",
+            user_id,
+            student_id,
+            type(exc).__name__,
+        )
+        raise api_error(500, "students_erasure_failed", locale) from None
+    except Exception as exc:
+        busy = _is_lock_timeout(exc)
+        _refused("lock timeout" if busy else type(exc).__name__)
+        if busy:
+            raise api_error(409, "students_busy", locale) from None
+        logger.error(
+            "Erasing a student failed [user_id=%s, student_id=%s]: %s",
+            user_id,
+            student_id,
+            describe_without_message(exc),
+        )
+        raise api_error(500, "students_erasure_failed", locale) from None
 
 
 @router.get("/{student_id}/stats", response_model=StudentHistoryStatsOut)

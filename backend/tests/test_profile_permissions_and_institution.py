@@ -314,6 +314,29 @@ class TestInstitutionInProfile:
         finally:
             app.dependency_overrides.clear()
 
+    @pytest.mark.parametrize(
+        ("slug", "personal"), [("pg-array-test", False), ("ex410-personal", True)]
+    )
+    def test_personal_institution_is_marked(
+        self, db_with_pg_array_permissions, slug, personal
+    ):
+        """EXAMCRAFT-410: opens the erasure page for the owner."""
+        db = db_with_pg_array_permissions
+        client = _create_test_client(db)
+        try:
+            _, token = _create_user_and_login(db, client, "viewer")
+            db.query(Institution).filter_by(slug="pg-array-test").one().slug = slug
+            db.commit()
+            read = client.get("/api/auth/me", headers=token)
+            updated = client.patch(
+                "/api/auth/me", headers=token, json={"first_name": "Neu"}
+            )
+            for resp in (read, updated):
+                assert resp.status_code == 200, resp.text
+                assert resp.json()["institution"]["is_personal"] is personal
+        finally:
+            app.dependency_overrides.clear()
+
     def test_institution_tier_professional(self, db_with_json_permissions):
         """Institution with professional tier should be reflected in profile."""
         db = db_with_json_permissions

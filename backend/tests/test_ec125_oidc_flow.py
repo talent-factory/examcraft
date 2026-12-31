@@ -604,6 +604,8 @@ class TestReturnTo:
             "/admin/users",
             "/admin",
             "/admin/users?tab=all",
+            "/auswertungen/studierende",
+            "/auswertungen/studierende/loeschen",
         ],
     )
     def test_accepts_allowlisted_paths(self, value):
@@ -622,6 +624,8 @@ class TestReturnTo:
             "/admin/../etc",
             "/admin/%2e%2e/x",
             "/administrator",
+            "/auswertungen",
+            "/auswertungen/studierendex",
             "/dashboard",
             "admin/users",
             "/admin/users#frag",

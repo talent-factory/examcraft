@@ -121,6 +121,8 @@ class AuditService:
     # EXAMCRAFT-408: same rule; an update adds the names of the changed fields.
     ACTION_UPDATE_STUDENT = "update_student"
     ACTION_DELETE_STUDENT = "delete_student"
+    # EXAMCRAFT-410: with all results, on request of the person. Counts only.
+    ACTION_ERASE_STUDENT = "erase_student"
 
     # Ops-Dashboard KI-Chat-Widget (TF-787) — tool-call trail, never the
     # chat wording itself. Explicitly categorized as "security" (not left
@@ -732,6 +734,7 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             # ... corrected or deleted (EXAMCRAFT-408)
             AuditService.ACTION_UPDATE_STUDENT,
             AuditService.ACTION_DELETE_STUDENT,
+            AuditService.ACTION_ERASE_STUDENT,
             # GDPR data actions (api/gdpr.py, tasks/gdpr_tasks.py — TF-745)
             "data_export",
             "deletion_requested",

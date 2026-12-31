@@ -53,6 +53,8 @@ export interface Institution {
   max_documents: number;
   max_questions_per_month: number;
   is_active: boolean;
+  /** Belongs to one person, who has no admin role (only in the own profile). */
+  is_personal?: boolean;
   default_grading_scheme_id: number | null;
   created_at: string;
   updated_at?: string;

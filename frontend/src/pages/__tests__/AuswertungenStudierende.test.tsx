@@ -9,9 +9,14 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { ApiError } from "../../services/submissionsService";
+import { savePendingErasure } from "../../components/students/pendingErasure";
 import AuswertungenStudierende from "../AuswertungenStudierende";
 import { StudentsService } from "../../services/studentsService";
 import { StudentClassesService } from "../../services/studentClassesService";
+jest.mock("../../contexts/AuthContext", () => ({
+  useAuth: () => ({ user: { id: 9 }, login: jest.fn() }),
+}));
 jest.mock("../../api/apiClient");
 
 jest.mock("../../services/studentsService");
@@ -250,5 +255,73 @@ describe("AuswertungenStudierende", () => {
 
     await screen.findByRole("alert");
     expect(screen.getByRole("alert")).toHaveTextContent(/keine|no/i);
+  });
+});
+
+// EXAMCRAFT-410
+describe("Löschen samt allen Daten", () => {
+  const lea = {
+    id: 5,
+    external_id: "lea@x.ch",
+    display_name: "Lea",
+    submission_count: 3,
+    avg_percentage: 80,
+    classes: [],
+  };
+  const renderPage = () =>
+    render(
+      <Wrapper>
+        <AuswertungenStudierende />
+      </Wrapper>,
+    );
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    mockedStudents.list.mockResolvedValue({
+      items: [lea],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    });
+    mockedStudents.getErasurePreview.mockResolvedValue({
+      ...lea,
+      results: 3,
+      assessments: 0,
+      documents: 0,
+    } as never);
+  });
+
+  it("führt vom gesperrten Löschen zur Löschung und entfernt die Zeile", async () => {
+    mockedStudents.delete.mockRejectedValue(
+      new ApiError({
+        kind: "http",
+        status: 409,
+        errorCode: "students_delete_blocked",
+        errorParams: { results: 3, assessments: 0 },
+      } as never),
+    );
+    mockedStudents.erase.mockResolvedValue(undefined);
+    renderPage();
+    fireEvent.click(await screen.findByTestId("studi-delete-5"));
+    fireEvent.click(await screen.findByTestId("delete-student-confirm"));
+    fireEvent.click(await screen.findByTestId("delete-student-erase"));
+    fireEvent.change(await screen.findByTestId("erase-student-identifier"), {
+      target: { value: "lea@x.ch" },
+    });
+    fireEvent.click(screen.getByTestId("erase-student-retention"));
+    fireEvent.click(screen.getByTestId("erase-student-submit"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("studi-5")).not.toBeInTheDocument(),
+    );
+    expect(mockedStudents.erase).toHaveBeenCalledWith(5, "lea@x.ch");
+  });
+
+  it("öffnet den Dialog nach der Anmeldung wieder", async () => {
+    savePendingErasure(5, 9);
+    renderPage();
+    expect(
+      await screen.findByTestId("erase-student-counts"),
+    ).toBeInTheDocument();
+    expect(mockedStudents.getErasurePreview).toHaveBeenCalledWith(5);
   });
 });

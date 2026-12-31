@@ -126,7 +126,12 @@ describe('EditStudentDialog', () => {
 describe('DeleteStudentDialog', () => {
   const open = () => {
     render(
-      <DeleteStudentDialog student={student} onClose={jest.fn()} onDeleted={onDone} />,
+      <DeleteStudentDialog
+        student={student}
+        onClose={jest.fn()}
+        onDeleted={onDone}
+        onErase={jest.fn()}
+      />,
     );
   };
 

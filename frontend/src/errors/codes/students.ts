@@ -30,9 +30,16 @@
  *   students_delete_failed         500, also the fallback of the operation
  *   students_update_failed         500, also the fallback of the operation
  *
+ * Erasure on request, with all results (EXAMCRAFT-410):
+ *
+ *   students_erasure_failed       500, also the fallback of the operation
+ *   students_erasure_job_running  409, an import, grading or transfer is active
+ *   students_erasure_mismatch     400, typed identifier is not the student's
+ *
  * FRONTEND-ONLY FALLBACKS, one per operation:
  *
- *   students_history_load_failed, students_list_failed
+ *   students_history_load_failed
+ *   students_list_failed  (also 500 of the search for an erasure)
  */
 export const STUDENTS_ERROR_CODES = [
   'students_busy',
@@ -40,6 +47,9 @@ export const STUDENTS_ERROR_CODES = [
   'students_delete_blocked',
   'students_delete_blocked_other',
   'students_delete_failed',
+  'students_erasure_failed',
+  'students_erasure_job_running',
+  'students_erasure_mismatch',
   'students_external_id_busy',
   'students_external_id_exists',
   'students_history_load_failed',

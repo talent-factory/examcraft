@@ -70,7 +70,7 @@ _FLOW_COOKIES = (
     "oidc_return_to",
 )
 # Post-login return targets: only these in-app areas (open-redirect allowlist).
-_RETURN_TO_ALLOWED_PREFIXES = ("/admin",)
+_RETURN_TO_ALLOWED_PREFIXES = ("/admin", "/auswertungen/studierende")
 _RETURN_TO_MAX_LENGTH = 512
 # A forced re-authentication must show an auth_time at most this old.
 _REAUTH_AUTH_TIME_TOLERANCE_SECONDS = 120

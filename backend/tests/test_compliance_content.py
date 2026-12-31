@@ -10,7 +10,7 @@ from __future__ import annotations
 import dataclasses
 import re
 
-from services.session_service import SESSION_MAX_AGE
+from services.session_service import REAUTH_MAX_AGE, SESSION_MAX_AGE
 from services.compliance_content import REVIEW_NOTICE, get_compliance_content
 
 REQUIRED_SUBPROCESSORS = {
@@ -410,3 +410,18 @@ def test_tom_describes_deletion_of_a_single_document():
     ) in deletion.paragraphs
     backups = next(x for x in tom if x.heading.startswith("3."))
     assert "Backups" in " ".join(backups.paragraphs)
+
+
+def test_erasure_of_a_student_on_request_is_described():
+    """EXAMCRAFT-410: the conditions the endpoint enforces, and what remains."""
+    content = get_compliance_content()
+    deletion = next(x for x in content.tom.sections if x.heading.startswith("5."))
+    (text,) = [p for p in deletion.paragraphs if p.startswith("Löschung auf Verlangen")]
+    minutes = int(REAUTH_MAX_AGE.total_seconds() // 60)
+    assert f"höchstens {minutes} Minuten alte Anmeldung" in text
+    for remains in (
+        "Sicherungen der Datenbank und der Dateien",
+        "exportierte Dateien",
+        "Moodle",
+    ):
+        assert remains in text

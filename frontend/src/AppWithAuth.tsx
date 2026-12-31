@@ -40,6 +40,7 @@ import AuswertungenKlassen from './pages/AuswertungenKlassen';
 import AuswertungenKlassenDetail from './pages/AuswertungenKlassenDetail';
 import AuswertungenStudierende from './pages/AuswertungenStudierende';
 import AuswertungenStudiDetail from './pages/AuswertungenStudiDetail';
+import StudentErasure from './pages/StudentErasure';
 import MoodleConnectionPage from './pages/MoodleConnectionPage';
 import { PortfolioGate } from './components/portfolio/PortfolioGate';
 import PortfolioAssessmentsPage from './pages/portfolio/PortfolioAssessmentsPage';
@@ -248,6 +249,18 @@ const AppRoutes: React.FC = () => (
                         <AuswertungenStudierende />
                       </AppLayout>
                     </PermissionGuard>
+                  </ProtectedRoute>
+                }
+              />
+              {/* EXAMCRAFT-410: the page itself checks for the owner of a
+                  personal institution, there is no permission for it. */}
+              <Route
+                path="/auswertungen/studierende/loeschen"
+                element={
+                  <ProtectedRoute>
+                    <AppLayout>
+                      <StudentErasure />
+                    </AppLayout>
                   </ProtectedRoute>
                 }
               />

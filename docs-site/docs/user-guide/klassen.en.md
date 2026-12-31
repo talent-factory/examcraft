@@ -55,6 +55,12 @@ Use the **Edit** and **Delete** icons in the list to change or remove a student.
 
 - **Correcting the external ID or the name:** results, classes and portfolio assessments stay linked to the student. The results import and the return of grades to Moodle find the student by the external ID, so set it to exactly the value your import supplies (see “External ID” above). Former IDs and names stay stored with the imported results until the answers are deleted, so that ExamCraft can keep removing them from answers before these are sent to the AI.
 - **Deleting:** this is only possible as long as the student has neither exam results nor portfolio assessments; otherwise the message states how many there are. Class memberships are deleted as well. Deleting cannot be undone.
+- **Deleting with all data on request:** if a person asks for their data to be erased, choose **Delete with all data** after this message. The dialog shows what will be deleted. You confirm that no retention obligation prevents the deletion or that the grades are archived outside ExamCraft, and enter the external ID. If your last login was more than 10 minutes ago, you log in again first.
+
+!!! warning "Before deleting on request"
+    Export grades you have to retain, and answer a request for access first. Averages and statistics of past exams will change. Remove the person in Moodle as well: importing the same file again creates them anew, with their results. Exported files and grades transferred to Moodle remain, and backups of the database and the files contain the data until they expire. Import logs may contain them for up to 90 days, AI providers for as long as their own periods provide.
+
+In a personal institution you find this function in the menu under **Erase students**.
 
 While an import that uses the student is running, deleting the student or changing the external ID is only possible afterwards. If the import is adding a missing name, this also applies to changing the name.
 

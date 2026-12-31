@@ -6,6 +6,8 @@ import { ApiError } from '../../services/submissionsService';
 type StudentOperationFallback =
   | 'students_create_failed'
   | 'students_delete_failed'
+  | 'students_erasure_failed'
+  | 'students_list_failed'
   | 'students_update_failed';
 
 /** The student no longer exists, e.g. because a colleague was faster. */

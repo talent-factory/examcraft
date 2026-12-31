@@ -25,7 +25,9 @@ from sqlalchemy.orm import Session
 
 from models.auth import Institution
 from models.exam import Exam, ExamQuestion
+from services.import_service import ImportValidationError
 from services.question_version_service import create_question
+from models.student import Student
 from models.submission import ImportJob
 from tasks.import_submissions_task import (
     _TRANSIENT_ERRORS,
@@ -446,13 +448,17 @@ def test_reaper_age_fails_stuck_jobs_only(
     from enums import ImportJobStatus
     from tasks.maintenance_tasks import (
         _IMPORT_STUCK_THRESHOLD,
+        QUEUED_STUCK_THRESHOLD,
         reap_stuck_import_jobs,
     )
 
     now = datetime.now(timezone.utc)
-    old = now - _IMPORT_STUCK_THRESHOLD - timedelta(minutes=10)
+    old = now - QUEUED_STUCK_THRESHOLD - timedelta(minutes=10)
+    late = now - _IMPORT_STUCK_THRESHOLD - timedelta(minutes=10)
 
-    def _job(status: str, created_at: datetime) -> int:
+    def _job(
+        status: str, created_at: datetime, *, started_at=None, updated_at=None
+    ) -> int:
         job = ImportJob(
             institution_id=institution.id,
             exam_id=exam_simple.id,
@@ -463,6 +469,8 @@ def test_reaper_age_fails_stuck_jobs_only(
             error_log=[],
             source_metadata={},
             created_at=created_at,
+            started_at=started_at,
+            updated_at=updated_at or created_at,
         )
         test_db.add(job)
         test_db.commit()
@@ -470,7 +478,13 @@ def test_reaper_age_fails_stuck_jobs_only(
         return job.id
 
     stuck_queued = _job(ImportJobStatus.QUEUED.value, old)
-    stuck_running = _job(ImportJobStatus.RUNNING.value, old)
+    stuck_running = _job(ImportJobStatus.RUNNING.value, late, started_at=late)
+    # EXAMCRAFT-410: alive, although created long ago.
+    alive = [
+        _job(ImportJobStatus.QUEUED.value, late),
+        _job(ImportJobStatus.QUEUED.value, old, updated_at=now),
+        _job(ImportJobStatus.RUNNING.value, old, started_at=now),
+    ]
     fresh_queued = _job(ImportJobStatus.QUEUED.value, now)
     old_succeeded = _job(ImportJobStatus.SUCCEEDED.value, old)
 
@@ -484,6 +498,10 @@ def test_reaper_age_fails_stuck_jobs_only(
     test_db.expire_all()
     assert test_db.get(ImportJob, stuck_queued).status == "failed"
     assert test_db.get(ImportJob, stuck_running).status == "failed"
+    assert {test_db.get(ImportJob, job_id).status for job_id in alive} == {
+        "queued",
+        "running",
+    }
     # Recent queued + already-terminal rows are untouched.
     assert test_db.get(ImportJob, fresh_queued).status == "queued"
     assert test_db.get(ImportJob, old_succeeded).status == "succeeded"
@@ -520,3 +538,106 @@ def test_session_is_closed_even_when_commit_raises(
             )
 
     fake_session.close.assert_called_once()
+
+
+@pytest.mark.parametrize(("retries", "status"), [(0, "queued"), (2, "failed")])
+def test_job_stays_active_until_the_last_retry(
+    test_db: Session, institution: Institution, exam_simple: Exam, retries, status
+) -> None:
+    """EXAMCRAFT-410: with an ended job a student could be erased whom the
+    retry, which has the whole file, creates again."""
+    job_id = _create_pending_job(
+        test_db, institution_id=institution.id, exam_id=exam_simple.id
+    )
+    import_submissions.push_request(retries=retries)
+    try:
+        with (
+            patch("tasks.import_submissions_task.SessionLocal", return_value=test_db),
+            patch.object(test_db, "close"),
+            patch(
+                "services.import_service.ImportService._upsert_students",
+                side_effect=OperationalError("x", {}, Exception("down")),
+            ),
+            pytest.raises(OperationalError),
+        ):
+            import_submissions.__wrapped__(
+                exam_id=exam_simple.id,
+                driver_name="moodle_json",
+                source_b64=_JSON_B64,
+                import_job_id=job_id,
+            )
+    finally:
+        import_submissions.pop_request()
+
+    test_db.expire_all()
+    job = test_db.get(ImportJob, job_id)
+    assert job.status == status
+    assert (job.finished_at is None) is (status == "queued")
+
+
+@pytest.mark.parametrize("status", ["failed", "succeeded"])
+def test_ended_job_is_not_run_again(
+    test_db: Session, institution: Institution, exam_simple: Exam, status
+) -> None:
+    """EXAMCRAFT-410: failed by the watchdog while a retry was waiting, or
+    delivered twice. A student erased since then must not come back."""
+    job_id = _create_pending_job(
+        test_db, institution_id=institution.id, exam_id=exam_simple.id
+    )
+    test_db.get(ImportJob, job_id).status = status
+    test_db.commit()
+    with (
+        patch("tasks.import_submissions_task.SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+    ):
+        result = import_submissions.run(
+            exam_id=exam_simple.id,
+            driver_name="moodle_json",
+            source_b64=_JSON_B64,
+            import_job_id=job_id,
+        )
+    assert result["status"] == status
+    assert test_db.query(Student).filter_by(institution_id=institution.id).count() == 0
+
+
+@pytest.mark.parametrize("transient", [False, True])
+def test_job_ended_while_it_was_running_creates_nobody(
+    test_db: Session, institution: Institution, exam_simple: Exam, transient
+) -> None:
+    """EXAMCRAFT-410: the watchdog ends the job while the file is being read.
+    From then on a student can be erased, so this run must not create anybody,
+    and a transient error must not put the job back into the queue."""
+    from services.import_drivers.moodle_json_driver import MoodleJsonDriver
+
+    job_id = _create_pending_job(
+        test_db, institution_id=institution.id, exam_id=exam_simple.id
+    )
+    parse = MoodleJsonDriver.parse
+
+    def _ended_meanwhile(self, *args, **kwargs):
+        test_db.query(ImportJob).filter(ImportJob.id == job_id).update(
+            {"status": "failed"}, synchronize_session=False
+        )
+        payload = parse(self, *args, **kwargs)
+        if transient:
+            # The watchdog commits in its own session: survive the rollback.
+            test_db.get_nested_transaction().commit()
+            raise ConnectionError("Moodle")
+        return payload
+
+    with (
+        patch("tasks.import_submissions_task.SessionLocal", return_value=test_db),
+        patch.object(test_db, "close"),
+        patch.object(MoodleJsonDriver, "parse", _ended_meanwhile),
+        pytest.raises(ConnectionError if transient else ImportValidationError),
+    ):
+        import_submissions.__wrapped__(
+            exam_id=exam_simple.id,
+            driver_name="moodle_json",
+            source_b64=_JSON_B64,
+            import_job_id=job_id,
+        )
+
+    test_db.expire_all()
+    assert test_db.get(ImportJob, job_id).status == "failed"
+    assert test_db.query(Student).filter_by(institution_id=institution.id).count() == 0

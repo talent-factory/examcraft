@@ -16,6 +16,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { StudentsService } from '../../services/studentsService';
+import { ApiError } from '../../services/submissionsService';
 import type { StudentListItem } from '../../types/student';
 import { isStudentGone, studentErrorText } from './studentErrorText';
 
@@ -23,12 +24,15 @@ interface Props {
   student: StudentListItem;
   onClose: () => void;
   onDeleted: (studentId: number) => void;
+  /** Offered when results or assessments stop the deletion (EXAMCRAFT-410). */
+  onErase: (studentId: number) => void;
 }
 
-const DeleteStudentDialog: React.FC<Props> = ({ student, onClose, onDeleted }) => {
+const DeleteStudentDialog: React.FC<Props> = ({ student, onClose, onDeleted, onErase }) => {
   const { t } = useTranslation();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(false);
 
   const handleClose = () => {
     if (!deleting) onClose();
@@ -43,6 +47,7 @@ const DeleteStudentDialog: React.FC<Props> = ({ student, onClose, onDeleted }) =
       // Already deleted, e.g. by a first attempt whose answer was lost.
       if (!isStudentGone(err)) {
         setError(studentErrorText(err, 'students_delete_failed', t));
+        setBlocked(err instanceof ApiError && err.errorCode === 'students_delete_blocked');
         setDeleting(false);
         return;
       }
@@ -69,15 +74,25 @@ const DeleteStudentDialog: React.FC<Props> = ({ student, onClose, onDeleted }) =
         <Button onClick={handleClose} disabled={deleting}>
           {t('common.cancel')}
         </Button>
-        <Button
-          color="error"
-          variant="contained"
-          onClick={handleDelete}
-          disabled={deleting}
-          data-testid="delete-student-confirm"
-        >
-          {t('auswertungen.studierende.deleteDialog.submit')}
-        </Button>
+        {blocked ? (
+          <Button
+            color="error"
+            onClick={() => onErase(student.id)}
+            data-testid="delete-student-erase"
+          >
+            {t('auswertungen.studierende.deleteDialog.eraseAll')}
+          </Button>
+        ) : (
+          <Button
+            color="error"
+            variant="contained"
+            onClick={handleDelete}
+            disabled={deleting}
+            data-testid="delete-student-confirm"
+          >
+            {t('auswertungen.studierende.deleteDialog.submit')}
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

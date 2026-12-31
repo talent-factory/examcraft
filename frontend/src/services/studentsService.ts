@@ -2,8 +2,10 @@
  * StudentsService — API client for `/api/v1/students/*` (TF-336 B).
  */
 
-import { deleteVoid, getJson, patchJson, postJson } from './httpClient';
+import { deleteVoid, getJson, patchJson, postJson, postVoid } from './httpClient';
 import {
+  ErasureCandidate,
+  ErasurePreview,
   StudentRecord,
   StudentCreatePayload,
   StudentDetail,
@@ -45,6 +47,25 @@ export class StudentsService {
   /** 409 while results, assessments or other data are linked. */
   static async delete(studentId: number): Promise<void> {
     return deleteVoid(`${ROOT}/${studentId}`);
+  }
+
+  /** For the owner of a personal institution, who may not list students. */
+  static async searchErasureCandidates(search: string): Promise<ErasureCandidate[]> {
+    return getJson<ErasureCandidate[]>(
+      `${ROOT}/erasure-candidates?${new URLSearchParams({ search })}`,
+    );
+  }
+
+  static async getErasurePreview(studentId: number): Promise<ErasurePreview> {
+    return getJson<ErasurePreview>(`${ROOT}/${studentId}/erasure`);
+  }
+
+  /** With all results. 403 `auth_reauth_required` without a recent login. */
+  static async erase(studentId: number, externalId: string): Promise<void> {
+    return postVoid(`${ROOT}/${studentId}/erasure`, {
+      external_id: externalId,
+      retention_confirmed: true,
+    });
   }
 
   static async get(studentId: number): Promise<StudentDetail> {

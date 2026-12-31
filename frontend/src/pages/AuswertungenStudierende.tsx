@@ -39,6 +39,7 @@ import {
 } from '@mui/icons-material';
 
 import { appErrorFromApiError, translateError } from '../errors';
+import { useAuth } from '../contexts/AuthContext';
 import { portfolioAssessmentsQueryKey } from '../hooks/usePortfolioAssessment';
 import { ApiError } from '../services/submissionsService';
 import { StudentClassesService } from '../services/studentClassesService';
@@ -50,6 +51,8 @@ import QuotaBanner, {
 } from '../components/auswertungen/QuotaBanner';
 import CreateStudentDialog from '../components/students/CreateStudentDialog';
 import DeleteStudentDialog from '../components/students/DeleteStudentDialog';
+import EraseStudentDialog from '../components/students/EraseStudentDialog';
+import { takePendingErasure } from '../components/students/pendingErasure';
 import EditStudentDialog from '../components/students/EditStudentDialog';
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -71,7 +74,16 @@ const AuswertungenStudierende: React.FC = () => {
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<StudentListItem | null>(null);
   const [deleting, setDeleting] = useState<StudentListItem | null>(null);
+  const [erasingId, setErasingId] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const { user } = useAuth();
+  const userId = user?.id;
+
+  // Back from the login the erasure asked for.
+  useEffect(() => {
+    const pending = takePendingErasure(userId);
+    if (pending !== null) setErasingId(pending);
+  }, [userId]);
 
   // Load classes once for the filter dropdown.
   useEffect(() => {
@@ -150,6 +162,7 @@ const AuswertungenStudierende: React.FC = () => {
 
   const handleDeleted = (studentId: number) => {
     setDeleting(null);
+    setErasingId(null);
     refreshPortfolioData();
     setItems((prev) => prev.filter((item) => item.id !== studentId));
   };
@@ -342,6 +355,18 @@ const AuswertungenStudierende: React.FC = () => {
           student={deleting}
           onClose={() => setDeleting(null)}
           onDeleted={handleDeleted}
+          onErase={(studentId) => {
+            setDeleting(null);
+            setErasingId(studentId);
+          }}
+        />
+      )}
+      {erasingId !== null && (
+        <EraseStudentDialog
+          key={erasingId}
+          studentId={erasingId}
+          onClose={() => setErasingId(null)}
+          onErased={handleDeleted}
         />
       )}
     </Box>

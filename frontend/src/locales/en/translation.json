@@ -21,6 +21,7 @@
       "auswertungen": "Evaluations",
       "auswertungenKlassen": "Classes",
       "auswertungenStudierende": "Students",
+      "studentErasure": "Erase students",
       "documentChat": "Document Chat",
       "promptLibrary": "Prompt Library",
       "tagSettings": "Tag Management",
@@ -365,8 +366,33 @@
       },
       "deleteDialog": {
         "title": "Delete student?",
-        "text": "“{{name}}” will be deleted permanently, including class memberships. This only works if there are no exam results and no portfolio assessments.",
-        "submit": "Delete"
+        "text": "“{{name}}” will be permanently deleted, including class assignments. If there are exam results or portfolio assessments, you can delete them as well in a further step.",
+        "submit": "Delete",
+        "eraseAll": "Delete with all data …"
+      },
+      "eraseDialog": {
+        "title": "Delete student with all data?",
+        "text": "“{{name}}” and all of the following data will be permanently deleted. This cannot be undone.",
+        "results": "Exam results with answers and grades",
+        "assessments": "Portfolio assessments",
+        "documents": "Files in portfolio assessments",
+        "classes": "Class assignments",
+        "noteExport": "If grades have to be retained, export them first and archive them outside ExamCraft.",
+        "noteAccess": "If the person has also asked for access to their data, provide it first. Afterwards this is no longer possible.",
+        "noteStatistics": "Averages and statistics of past exams will change.",
+        "noteImport": "Remove the person in Moodle as well. Importing the same file again creates them anew, with their results.",
+        "noteCopies": "Exported files and grades transferred to Moodle remain. Backups of the database and the files contain the data until they expire. Import logs may contain them for up to 90 days, AI providers for as long as their own periods provide.",
+        "retention": "No retention obligation prevents the deletion, or the grades are archived outside ExamCraft.",
+        "identifierLabel": "Enter the identifier to confirm",
+        "identifierHelper": "Identifier: {{identifier}}",
+        "reauth": "Your last login was too long ago. You will be redirected to the login and then confirm the deletion again.",
+        "submit": "Delete permanently"
+      },
+      "erasePage": {
+        "title": "Erase students on request",
+        "subtitle": "If a person asks for their data to be erased, find them here and delete them with their results and portfolio assessments.",
+        "empty": "Nobody found.",
+        "done": "The person and their data have been deleted."
       },
       "detail": {
         "loadError": "Student detail could not be loaded.",
@@ -513,7 +539,7 @@
       },
       "studentResults": {
         "title": "Students' exam results",
-        "text": "Students' answers, raw import data and AI rationales are deleted after 12 months by default, and the entire result including grades and grade history after 24 months. The period starts at the exam date or the last submission, whichever is later, otherwise at the import; nothing is deleted within 90 days of the import. Your educational institution can set the periods between 90 days and 5 years and is responsible for archiving grades. For institutions that already existed when these periods were introduced, deletion starts 60 days later. Students' master data (identifier, name, class) and portfolio assessments do not have an automatic period yet. Database backups may contain deleted data until they expire."
+        "text": "Students' answers, raw import data and AI rationales are deleted after 12 months by default, and the entire result including grades and grade history after 24 months. The period starts at the exam date or the last submission, whichever is later, otherwise at the import; nothing is deleted within 90 days of the import. Your educational institution can set the periods between 90 days and 5 years and is responsible for archiving grades. For institutions that already existed when these periods were introduced, deletion starts 60 days later. Students' master data (identifier, name, class) and portfolio assessments do not have an automatic period yet. If a person asks for their data to be erased, your educational institution can delete it earlier, including results and portfolio assessments, unless a retention obligation prevents this. Backups of the database and the files may contain deleted data until they expire."
       },
       "subprocessors": {
         "title": "Processors and subprocessors",
@@ -4022,6 +4048,9 @@
     "students_delete_blocked": "This student cannot be deleted because data is still linked to them. Exam results: {{results}}, portfolio assessments: {{assessments}}.",
     "students_delete_blocked_other": "This student cannot be deleted because other data is still linked to them.",
     "students_delete_failed": "The student could not be deleted.",
+    "students_erasure_failed": "The erasure is incomplete. The student still exists, but some of their data may already be deleted. Please try again.",
+    "students_erasure_job_running": "Erasure is not possible at the moment because an import, a grading or a transfer to Moodle is running. Please try again later.",
+    "students_erasure_mismatch": "The identifier you entered does not match this student.",
     "students_external_id_busy": "This external ID is being added by another process right now, for example a running import. Please try again later.",
     "students_external_id_exists": "This external ID already exists in your institution.",
     "students_history_load_failed": "Student detail could not be loaded.",
