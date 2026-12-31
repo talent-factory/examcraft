@@ -22,6 +22,11 @@ and this project adheres to
 
 ### Fixed
 
+- **Redis antwortet nicht (EXAMCRAFT-438):** Nimmt Redis Verbindungen an und antwortet
+  nicht, steht die API nicht mehr still. Alle Clients warten höchstens eine Sekunde auf
+  die Verbindung und auf jede Antwort, und das Ratenlimit hält andere Anfragen nicht
+  mehr auf. Danach gilt das bisherige Verhalten bei einem Redis-Fehler: Das Ratenlimit
+  lässt die Anfrage durch, `/api/v1/health` meldet Redis als `error`.
 - **Sichtbarkeit von Tags (EXAMCRAFT-425):** Für alle Endpunkte gilt dieselbe Regel:
   Sichtbar sind die eigenen persönlichen Tags, die Tags der eigenen Institution und die
   globalen Tags. Andere Tags werden wie nicht vorhandene beantwortet (404 statt 403).
@@ -39,6 +44,15 @@ and this project adheres to
   mitgenommenen Fragen und Dokumenten.
 - **Tags zusammenführen (EXAMCRAFT-425):** Auch die Zuordnungen zu Dokumenten gehen auf
   das Ziel-Tag über. Bisher blieben sie beim archivierten Tag.
+- **Neubewertung blockiert die API nicht mehr (EXAMCRAFT-439):** Während eine Frage oder
+  eine einzelne Antwort neu bewertet wird, beantwortet die API andere Anfragen ohne
+  Verzögerung. Bewertungen lassen sich in dieser Zeit freigeben und überschreiben. Eine
+  manuelle Bewertung bleibt dabei erhalten, eine Freigabe geht mit dem neuen Vorschlag
+  zurück in die Prüfung. Wird die Frage inzwischen auf eine andere Version umgehängt,
+  verwirft die Neubewertung ihr Ergebnis (409).
+- **Import und manuelle Bewertung (EXAMCRAFT-439):** Eine manuelle Bewertung, die während
+  eines laufenden Imports gespeichert wird, bleibt erhalten. Der Import sperrt die Abgaben
+  erst nach den Modellaufrufen, nicht mehr währenddessen.
 - **Fragen anlegen (EXAMCRAFT-427):** Für alle API-Endpunkte zum Anlegen von Fragen
   gelten einheitlich die Berechtigung `create_questions` und das Monatskontingent der
   Institution.

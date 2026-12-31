@@ -3,6 +3,7 @@ Rate Limiting Middleware für ExamCraft AI
 IP-based und User-based Rate Limiting mit Redis
 """
 
+import anyio
 from fastapi import Request, HTTPException, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -11,7 +12,7 @@ from typing import Callable
 import time
 import logging
 
-from services.redis_service import RedisService
+from services.redis_service import REDIS_TIMEOUT_SECONDS, RedisService
 from utils.client_address import (
     PROXY_SECRET_ENV,
     get_client_address,
@@ -44,6 +45,11 @@ MCP_OAUTH_FINISH_PER_MINUTE = 120
 MCP_OAUTH_FINISH_PER_HOUR = 600
 
 
+# Threads for the rate limit check. It has its own share, so that a hanging Redis
+# does not take the threads that endpoints and other code run in.
+_RATE_LIMIT_THREADS = 40
+
+
 def _limit_key(address: str) -> str:
     """One IPv6 connection usually gets a whole /64 and can change its address
     within it at will, so the network counts, not the single address."""
@@ -56,6 +62,17 @@ def _limit_key(address: str) -> str:
     if parsed.ipv4_mapped:
         return str(parsed.ipv4_mapped)
     return str(ip_network((int(parsed), 64), strict=False))
+
+
+def _count(client, key: str, ttl: int) -> int:
+    """Count one hit. The expiry is set in the same transaction and every time:
+    if an answer is lost, no key may stay behind for good, as it contains an
+    address or a user id. The keys carry their time window, so that a later
+    expiry does not prolong a limit."""
+    pipe = client.pipeline()
+    pipe.incr(key)
+    pipe.expire(key, ttl)
+    return pipe.execute()[0]
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
@@ -78,6 +95,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.requests_per_hour = requests_per_hour
         self.enabled = enabled
         self.redis_client = RedisService.get_ratelimit_client()
+        self._thread_limiter = anyio.CapacityLimiter(_RATE_LIMIT_THREADS)
         if proxy_secret_missing():
             logger.warning(
                 "%s is not set: the IP rate limit counts by X-Forwarded-For, which "
@@ -136,9 +154,23 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             address = self._get_client_ip(request)
             limit_type, namespace = "ip", "ratelimit"
             limits = (self.requests_per_minute, self.requests_per_hour)
-        is_limited, retry_after, is_first = self._check_rate_limit(
-            namespace, address, *limits
-        )
+        # The Redis client blocks, so it must stay off the event loop: a slow Redis
+        # would otherwise hold up every request of the process (EXAMCRAFT-438).
+        # The deadline ends the wait for a free thread; a check that has started
+        # runs to its end. Without a thread in time, the request passes (fail open).
+        result = None
+        with anyio.move_on_after(REDIS_TIMEOUT_SECONDS):
+            result = await anyio.to_thread.run_sync(
+                self._check_rate_limit,
+                namespace,
+                address,
+                *limits,
+                limiter=self._thread_limiter,
+            )
+        if result is None:
+            logger.error("Rate limit check skipped: no free thread in time")
+            result = (False, 0, False)
+        is_limited, retry_after, is_first = result
 
         if is_limited:
             logger.warning(f"Rate limit exceeded for {limit_type}:{address}")
@@ -197,11 +229,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
             # Check per-minute limit
             minute_key = f"{namespace}:minute:{address}:{current_time // 60}"
-            minute_count = self.redis_client.incr(minute_key)
-
-            if minute_count == 1:
-                # First request in this minute, set expiration
-                self.redis_client.expire(minute_key, 60)
+            minute_count = _count(self.redis_client, minute_key, 60)
 
             if minute_count > per_minute:
                 retry_after = 60 - (current_time % 60)
@@ -209,11 +237,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
             # Check per-hour limit
             hour_key = f"{namespace}:hour:{address}:{current_time // 3600}"
-            hour_count = self.redis_client.incr(hour_key)
-
-            if hour_count == 1:
-                # First request in this hour, set expiration
-                self.redis_client.expire(hour_key, 3600)
+            hour_count = _count(self.redis_client, hour_key, 3600)
 
             if hour_count > per_hour:
                 retry_after = 3600 - (current_time % 3600)
@@ -253,10 +277,7 @@ class UserRateLimiter:
 
             # Check per-minute limit
             minute_key = f"ratelimit:user:minute:{user_id}:{current_time // 60}"
-            minute_count = self.redis_client.incr(minute_key)
-
-            if minute_count == 1:
-                self.redis_client.expire(minute_key, 60)
+            minute_count = _count(self.redis_client, minute_key, 60)
 
             if minute_count > self.requests_per_minute:
                 retry_after = 60 - (current_time % 60)
@@ -268,10 +289,7 @@ class UserRateLimiter:
 
             # Check per-hour limit
             hour_key = f"ratelimit:user:hour:{user_id}:{current_time // 3600}"
-            hour_count = self.redis_client.incr(hour_key)
-
-            if hour_count == 1:
-                self.redis_client.expire(hour_key, 3600)
+            hour_count = _count(self.redis_client, hour_key, 3600)
 
             if hour_count > self.requests_per_hour:
                 retry_after = 3600 - (current_time % 3600)
@@ -329,9 +347,7 @@ class ImpersonationRateLimiter:
             hour_key = (
                 f"ratelimit:impersonation:hour:{admin_user_id}:{current_time // 3600}"
             )
-            hour_count = redis_client.incr(hour_key)
-            if hour_count == 1:
-                redis_client.expire(hour_key, 3600)
+            hour_count = _count(redis_client, hour_key, 3600)
 
             if hour_count > self.requests_per_hour:
                 return True, 3600 - (current_time % 3600)
@@ -339,9 +355,7 @@ class ImpersonationRateLimiter:
             day_key = (
                 f"ratelimit:impersonation:day:{admin_user_id}:{current_time // 86400}"
             )
-            day_count = redis_client.incr(day_key)
-            if day_count == 1:
-                redis_client.expire(day_key, 86400)
+            day_count = _count(redis_client, day_key, 86400)
 
             if day_count > self.requests_per_day:
                 return True, 86400 - (current_time % 86400)

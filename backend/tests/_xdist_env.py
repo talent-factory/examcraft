@@ -18,7 +18,7 @@ from sqlalchemy.engine import make_url
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "")
 DB_SUFFIX = f"_{WORKER}" if WORKER else ""
 # Redis is shared between workers and its keys derive from user ids
-# (``user_sessions:{user_id}``). The Redis DB indexes are fixed by RedisService
+# (``help_message_rate:{user_id}``). The Redis DB indexes are fixed by RedisService
 # (TF-816), so each worker instead gets a disjoint ``users.id`` range.
 USER_ID_OFFSET = int(WORKER.removeprefix("gw") or 0) * 1_000_000 if WORKER else 0
 

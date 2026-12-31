@@ -92,6 +92,8 @@ class _QuestionMeta:
     """
 
     points: float
+    # Pinned question version the fields below come from.
+    version_id: int
     question_type: str
     correct_answer: str | None
     question_text: str | None
@@ -126,6 +128,10 @@ class GradesNotViewedError(Exception):
     def __init__(self, grade_ids: list[int]):
         super().__init__(f"{len(grade_ids)} Bewertungen nicht angesehen: {grade_ids}")
         self.grade_ids = grade_ids
+
+
+class QuestionVersionChangedError(RuntimeError):
+    """The position was re-pinned while its answers were being re-graded."""
 
 
 class GradingService:
@@ -383,6 +389,10 @@ class GradingService:
                 exist; callers must observe the failure (silent ``None``
                 returns previously masked typos).
         """
+        # Fresh rows: a teacher may have overridden a grade during the model calls
+        # of the import.
+        self.db.flush()
+        self.lock_submissions([submission_id])
         submission = self.db.get(Submission, submission_id)
         if submission is None:
             raise SubmissionNotFoundError(f"Submission {submission_id} nicht gefunden")
@@ -398,6 +408,7 @@ class GradingService:
                 joinedload(Attempt.answers).joinedload(AttemptAnswer.grade),
             )
             .filter(Attempt.submission_id == submission_id)
+            .populate_existing()
             .all()
         )
         if not attempts:
@@ -559,15 +570,56 @@ class GradingService:
     # Review actions (Spec 6.4 / 6.5)
     # ------------------------------------------------------------------
 
+    def lock_submissions(self, submission_ids: Iterable[int]) -> None:
+        """Lock submissions, in their current state, before any of their grades.
+
+        The same order everywhere, submissions by ascending id and then grades:
+        an import holds its submissions until it is done, and the
+        retention run takes them first as well. The other way round they block
+        each other (EXAMCRAFT-439). The lock also makes changes within one
+        submission wait for each other, so that its totals include all of them.
+        """
+        (
+            self.db.query(Submission)
+            .filter(Submission.id.in_(sorted(submission_ids)))
+            .order_by(Submission.id)
+            .with_for_update(of=Submission, key_share=True)
+            .populate_existing()
+            .all()
+        )
+
+    def _submission_ids(self, *criteria) -> set[int]:
+        """Submissions of the grades that match ``criteria``."""
+        return {
+            submission_id
+            for (submission_id,) in self.db.query(Attempt.submission_id)
+            .join(AttemptAnswer, AttemptAnswer.attempt_id == Attempt.id)
+            .join(Grade, Grade.attempt_answer_id == AttemptAnswer.id)
+            .filter(*criteria)
+        }
+
+    def _lock_grade(self, grade_id: int) -> Grade:
+        """Current, locked state of a grade the session may already hold.
+
+        A re-grade can commit after the handler loaded the grade. Compared with
+        the stale state, unchanged points would not be written at all and those
+        of the re-grade would stay (EXAMCRAFT-439).
+        """
+        self.lock_submissions(self._submission_ids(Grade.id == grade_id))
+        grade = self.db.get(
+            Grade, grade_id, populate_existing=True, with_for_update={"of": Grade}
+        )
+        if grade is None:
+            raise GradeNotFoundError(f"Grade {grade_id} nicht gefunden")
+        return grade
+
     def approve_grade(self, *, grade_id: int, reviewer_id: int) -> Grade:
         """Teacher accepts the LLM suggestion → ``status=approved``.
 
         Idempotent: repeatedly approving an already-approved grade
         doesn't write a second history row (`old==new`).
         """
-        grade = self.db.get(Grade, grade_id)
-        if grade is None:
-            raise GradeNotFoundError(f"Grade {grade_id} nicht gefunden")
+        grade = self._lock_grade(grade_id)
 
         old_status = grade.status
         old_points = grade.points_awarded
@@ -605,9 +657,7 @@ class GradingService:
         existing state, the call is a genuine no-op and ``reviewed_at``
         stays unchanged.
         """
-        grade = self.db.get(Grade, grade_id)
-        if grade is None:
-            raise GradeNotFoundError(f"Grade {grade_id} nicht gefunden")
+        grade = self._lock_grade(grade_id)
 
         if points_awarded < 0 or points_awarded > grade.points_max:
             raise ValueError(
@@ -721,7 +771,17 @@ class GradingService:
         if confidence_min is not None:
             query = query.filter(Grade.llm_confidence >= confidence_min)
 
-        candidates = query.all()
+        # Locked, so that a re-grade cannot replace a proposal after the check
+        # below (EXAMCRAFT-439).
+        self.lock_submissions(
+            {
+                submission_id
+                for (submission_id,) in query.with_entities(Attempt.submission_id)
+            }
+        )
+        candidates = (
+            query.order_by(Grade.id).with_for_update(of=Grade).populate_existing().all()
+        )
         # EXAMCRAFT-49: only grades this reviewer has viewed. The whole call
         # fails, so nothing is half-approved behind the teacher's back.
         unviewed = [
@@ -772,7 +832,6 @@ class GradingService:
         exam_question_id: int,
         triggered_by: int | None = None,
         strict: bool = False,
-        lock: bool = False,
         only_answer_ids: set[int] | None = None,
         failed_answer_ids: list[int] | None = None,
         demote_on_failure: bool = True,
@@ -784,12 +843,15 @@ class GradingService:
         stays untouched — the teacher has already explicitly decided
         there (Spec 6.6).
 
+        The model calls take minutes and run without row locks: a teacher who
+        corrects one of these grades meanwhile must not have to wait. The locks
+        are taken afterwards, for writing only, and the results are applied to
+        the state found then (EXAMCRAFT-439).
+
         Args:
             strict: Raise instead of returning 0 when the question metadata
                 is missing, so a caller that changed the pin in the same
                 transaction can roll back.
-            lock: Lock the existing grades (``SELECT ... FOR UPDATE``) first, so
-                a ``manual_override`` saved concurrently is not reset.
             only_answer_ids: Restrict the run to these answers (retry of the
                 answers a previous run could not grade).
             failed_answer_ids: Out-parameter. Answers whose LLM call failed are
@@ -802,28 +864,11 @@ class GradingService:
 
         Returns:
             Number of re-graded grades.
+
+        Raises:
+            QuestionVersionChangedError: the position was re-pinned during the
+                model calls. Nothing is written; the caller must roll back.
         """
-        if lock:
-            # Fresh, locked rows: ``populate_existing`` refreshes grades the
-            # session already holds, so the override check below sees the
-            # committed state.
-            (
-                self.db.query(Grade)
-                .join(AttemptAnswer, Grade.attempt_answer_id == AttemptAnswer.id)
-                .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
-                .filter(
-                    AttemptAnswer.exam_question_id == exam_question_id,
-                    Attempt.answers_purged_at.is_(None),
-                    *(
-                        [AttemptAnswer.id.in_(only_answer_ids)]
-                        if only_answer_ids is not None
-                        else []
-                    ),
-                )
-                .with_for_update(of=Grade)
-                .populate_existing()
-                .all()
-            )
         affected_answers = (
             self.db.query(AttemptAnswer)
             .options(joinedload(AttemptAnswer.grade))
@@ -856,25 +901,31 @@ class GradingService:
                 )
             return 0
 
-        regraded = 0
-        affected_submission_ids: set[int] = set()
+        outcomes: dict[int, GradeOutcome | LlmGradeOutcome] = {}
         for answer in affected_answers:
-            grade = answer.grade
-            if grade is None:
+            if (
+                answer.grade is None
+                or answer.grade.status == GradeStatus.MANUAL_OVERRIDE.value
+            ):
                 continue
-            if grade.status == GradeStatus.MANUAL_OVERRIDE.value:
-                continue
-            if only_answer_ids is not None and answer.id not in only_answer_ids:
-                continue
-
-            old_status = grade.status
-            old_points = grade.points_awarded
             try:
-                outcome = self._compute_outcome(qmeta=qmeta, answer=answer)
+                outcomes[answer.id] = self._compute_outcome(qmeta=qmeta, answer=answer)
             except UnknownQuestionTypeError:
-                outcome = DeterministicGrader.stub_for_open_ended(
+                outcomes[answer.id] = DeterministicGrader.stub_for_open_ended(
                     points_max=qmeta.points
                 )
+
+        regraded = 0
+        affected_submission_ids: set[int] = set()
+        for grade in self._lock_grades_for_regrade(
+            exam_question_id=exam_question_id,
+            version_id=qmeta.version_id,
+            answer_ids=outcomes.keys(),
+        ):
+            answer = grade.attempt_answer
+            outcome = outcomes[answer.id]
+            old_status = grade.status
+            old_points = grade.points_awarded
             if getattr(outcome, "llm_failed", False):
                 logger.warning(
                     "regrade: LLM-Bewertung für AttemptAnswer %s fehlgeschlagen — "
@@ -939,6 +990,57 @@ class GradingService:
             self._refresh_submission_aggregate(sid)
         self.db.flush()
         return regraded
+
+    def _lock_grades_for_regrade(
+        self, *, exam_question_id: int, version_id: int, answer_ids: Iterable[int]
+    ) -> list[Grade]:
+        """Lock the grades a re-grade may still overwrite, in their current state.
+
+        Left out: grades overridden by hand, emptied by the retention run or
+        deleted since the model calls began.
+        """
+        # Shared lock: a re-pin has to wait until our grades are committed, and
+        # then starts its own re-grade on top of them.
+        current_version_id = (
+            self.db.query(ExamQuestion.question_version_id)
+            .filter(ExamQuestion.id == exam_question_id)
+            .with_for_update(read=True)
+            .scalar()
+        )
+        if current_version_id != version_id:
+            raise QuestionVersionChangedError(
+                f"ExamQuestion {exam_question_id} was re-pinned during the re-grade"
+            )
+        answer_ids = list(answer_ids)
+        self.lock_submissions(
+            self._submission_ids(Grade.attempt_answer_id.in_(answer_ids))
+        )
+        grades = (
+            self.db.query(Grade)
+            .filter(Grade.attempt_answer_id.in_(answer_ids))
+            .order_by(Grade.id)
+            .with_for_update(of=Grade)
+            .populate_existing()
+            .all()
+        )
+        # A statement of its own: after waiting for a lock, PostgreSQL re-reads
+        # the locked rows only, not the ones joined to them. The retention run
+        # skips submissions whose grades are locked, so this stays true.
+        purged = {
+            answer_id
+            for (answer_id,) in self.db.query(AttemptAnswer.id)
+            .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
+            .filter(
+                AttemptAnswer.id.in_([g.attempt_answer_id for g in grades]),
+                Attempt.answers_purged_at.isnot(None),
+            )
+        }
+        return [
+            grade
+            for grade in grades
+            if grade.status != GradeStatus.MANUAL_OVERRIDE.value
+            and grade.attempt_answer_id not in purged
+        ]
 
     # ------------------------------------------------------------------
     # Aggregation
@@ -1095,6 +1197,7 @@ class GradingService:
             self.db.query(
                 ExamQuestion.id,
                 ExamQuestion.points,
+                ExamQuestion.question_version_id,
                 _col("question_type"),
                 _col("correct_answer"),
                 _col("question_text"),
@@ -1113,6 +1216,7 @@ class GradingService:
         return {
             row.id: _QuestionMeta(
                 points=row.points,
+                version_id=row.question_version_id,
                 question_type=row.question_type,
                 correct_answer=row.correct_answer,
                 question_text=row.question_text,
@@ -1174,7 +1278,12 @@ class GradingService:
 
         Re-uses ``_aggregate`` so the source of truth for
         scoring-strategy + grade_status logic stays in one place.
+
+        The caller holds the lock of the submission (``lock_submissions``).
         """
+        # Write our changes, then read the grades afresh: the session may hold
+        # some from before the model calls of a re-grade.
+        self.db.flush()
         submission = self.db.get(Submission, submission_id)
         if submission is None:
             return
@@ -1184,6 +1293,7 @@ class GradingService:
                 joinedload(Attempt.answers).joinedload(AttemptAnswer.grade),
             )
             .filter(Attempt.submission_id == submission_id)
+            .populate_existing()
             .all()
         )
         if attempts:

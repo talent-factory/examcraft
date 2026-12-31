@@ -767,16 +767,6 @@ class ImportService:
             touched_submissions[submission.id] = submission
             attempts_persisted += 1
 
-        if touched_submissions:
-            max_total = (
-                self.db.query(sa_func.coalesce(sa_func.sum(ExamQuestion.points), 0.0))
-                .filter(ExamQuestion.exam_id == exam.id)
-                .scalar()
-                or 0.0
-            )
-            for sub in touched_submissions.values():
-                sub.total_points_max = max_total
-
         self.db.flush()
 
         # Stash counts on the payload so _finalise_job can report
@@ -785,6 +775,27 @@ class ImportService:
         payload.attempts_skipped_idempotent = attempts_skipped_idempotent
 
         return list(touched_submissions.values())
+
+    def _set_max_points(self, submissions: list[Submission]) -> None:
+        """Store the points of the exam, also for a submission whose grading fails.
+
+        After the model calls, because the lock on the submissions lasts until
+        the end of the import: a teacher who reviews one of them would have to
+        wait all that time. All are locked at once, so that the import cannot
+        block itself and a review mutually (EXAMCRAFT-439).
+        """
+        if not submissions:
+            return
+        self.grading_service.lock_submissions([s.id for s in submissions])
+        max_total = (
+            self.db.query(sa_func.coalesce(sa_func.sum(ExamQuestion.points), 0.0))
+            .filter(ExamQuestion.exam_id == submissions[0].exam_id)
+            .scalar()
+            or 0.0
+        )
+        for submission in submissions:
+            submission.total_points_max = max_total
+        self.db.flush()
 
     def _grade_touched_submissions(
         self, submissions: list[Submission], *, job: ImportJob
@@ -816,6 +827,7 @@ class ImportService:
         precomputed = self.grading_service.precompute_open_ended_outcomes(
             submission_ids
         )
+        self._set_max_points(submissions)
         total = len(submissions)
         self._update_import_progress(job.id, graded_total=total, graded_done=0)
         # Throttle the live progress writes: each one is its own short
