@@ -75,6 +75,8 @@ import BulkTagsDialog from './documents/BulkTagsDialog';
 import DocumentOcrQualityBadges from './documents/DocumentOcrQualityBadges';
 
 const READY_STATUSES: ReadonlyArray<string> = ['processed', 'completed'];
+const isInProgress = (doc: Document): boolean =>
+  doc.status === DocumentStatus.QUEUED || doc.status === DocumentStatus.PROCESSING;
 const isDocumentReady = (status: string | undefined | null): boolean =>
   status != null && READY_STATUSES.includes(status);
 
@@ -119,6 +121,14 @@ interface DocumentLibraryProps {
 interface OriginalDocumentContentProps {
   doc: Document;
 }
+
+// Duck-type DocumentFetchError so the check survives jest auto-mocks
+// (where the module-scope class identity may diverge between component
+// and test imports).
+const isDocumentFetchError = (err: unknown): err is { status: number } => {
+  const candidate = err as { name?: string; status?: number } | null | undefined;
+  return candidate?.name === 'DocumentFetchError' && typeof candidate.status === 'number';
+};
 
 // Source files (`text/x-code.<ext>`) and Jupyter notebooks. Their stored MIME
 // type is a routing label of the text pipeline; the content is plain text/JSON.
@@ -219,13 +229,9 @@ const OriginalDocumentContent: React.FC<OriginalDocumentContentProps> = ({ doc }
   }
 
   if (failure) {
-    // Duck-type DocumentFetchError so the check survives jest auto-mocks
-    // (where the module-scope class identity may diverge between component
-    // and test imports).
-    const maybeFetchErr = failure.error as { name?: string; status?: number };
     const message =
-      maybeFetchErr?.name === 'DocumentFetchError' && typeof maybeFetchErr.status === 'number'
-        ? t(errorKeyForStatus(maybeFetchErr.status))
+      isDocumentFetchError(failure.error)
+        ? t(errorKeyForStatus(failure.error.status))
         : translateError(failure.error, t, 'components.documentLibrary.originalError');
     return <Alert severity="error">{message}</Alert>;
   }
@@ -501,9 +507,9 @@ const DocumentLibrary: React.FC<DocumentLibraryProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(params), refreshTrigger]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-refresh for documents with status "processing"
+  // Auto-refresh while documents are waiting or being processed
   useEffect(() => {
-    const hasProcessingDocs = documents.some(doc => doc.status === DocumentStatus.PROCESSING);
+    const hasProcessingDocs = documents.some(isInProgress);
 
     if (!hasProcessingDocs) {
       return; // No processing documents, no need to refresh
@@ -560,6 +566,8 @@ const DocumentLibrary: React.FC<DocumentLibraryProps> = ({
     switch (status) {
       case DocumentStatus.UPLOADED:
         return <Chip icon={<CloudUpload />} label={t('components.documentLibrary.statusUploaded')} color="default" size="small" />;
+      case DocumentStatus.QUEUED:
+        return <Chip icon={<Schedule />} label={t('components.documentLibrary.statusQueued')} color="default" size="small" />;
       case DocumentStatus.PROCESSING:
         return <Chip icon={<Schedule />} label={t('components.documentLibrary.statusProcessing')} color="warning" size="small" />;
       case DocumentStatus.PROCESSED:
@@ -1096,11 +1104,11 @@ const DocumentLibrary: React.FC<DocumentLibraryProps> = ({
   }
 
   // TF-355 Phase 6: Page-aware auto-refresh helpers.
-  // pageHasProcessing: true only when a PROCESSING doc exists on the *current* page —
+  // pageHasProcessing: true only when a QUEUED or PROCESSING doc exists on the *current* page —
   // the polling effect (above) uses the same condition, so polls only when this is true.
   // processingOnOtherPages: in_progress > 0 but none on this page → show hint badge,
   // do NOT poll (polling an unchanged page would be futile).
-  const pageHasProcessing = documents.some((d) => d.status === DocumentStatus.PROCESSING);
+  const pageHasProcessing = documents.some(isInProgress);
   const processingOnOtherPages = !!stats && stats.in_progress > 0 && !pageHasProcessing;
 
   // TF-355 Phase 3: Three-way empty state (hoisted for readability)

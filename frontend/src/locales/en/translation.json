@@ -2053,6 +2053,7 @@
     "documentLibrary": {
       "title_one": "Document Library ({{count}} document)",
       "title_other": "Document Library ({{count}} documents)",
+      "statusQueued": "Queued",
       "statusUploaded": "Uploaded",
       "statusProcessing": "Processing...",
       "statusProcessed": "Processed",
@@ -2084,7 +2085,7 @@
         "reprocessing": "OCR reprocessing",
         "reprocessingTooltip": "The document is being reprocessed with text recognition (OCR).",
         "failed": "OCR reprocessing failed",
-        "failedTooltip": "Automatic text recognition (OCR) failed. The document could not be processed."
+        "failedTooltip": "Automatic text recognition (OCR) failed."
       },
       "quality": {
         "limited": "Limited text quality",

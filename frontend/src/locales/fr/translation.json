@@ -2053,6 +2053,7 @@
     "documentLibrary": {
       "title_one": "Bibliothèque de documents ({{count}} document)",
       "title_other": "Bibliothèque de documents ({{count}} documents)",
+      "statusQueued": "En attente",
       "statusUploaded": "Téléchargé",
       "statusProcessing": "Traitement...",
       "statusProcessed": "Traité",
@@ -2084,7 +2085,7 @@
         "reprocessing": "Retraitement OCR",
         "reprocessingTooltip": "Le document est en cours de retraitement par reconnaissance de texte (OCR).",
         "failed": "Échec du retraitement OCR",
-        "failedTooltip": "La reconnaissance automatique de texte (OCR) a échoué. Le document n'a pas pu être traité."
+        "failedTooltip": "La reconnaissance automatique de texte (OCR) a échoué."
       },
       "quality": {
         "limited": "Qualité de texte limitée",

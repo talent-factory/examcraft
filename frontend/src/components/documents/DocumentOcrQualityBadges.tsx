@@ -48,13 +48,14 @@ const DocumentOcrQualityBadges: React.FC<DocumentOcrQualityBadgesProps> = ({
 
   // OCR post-processing failed (TF-365): the reprocess job set the document to
   // ERROR. Dedicated notice so the otherwise unexplainable PROCESSED→ERROR
-  // transition is comprehensible to the user.
+  // transition is comprehensible to the user. If the job could not even be
+  // queued, the document stays PROCESSED with its first text (EXAMCRAFT-460).
   if (escalation === 'failed') {
     return (
       <Tooltip
         title={t(
           'components.documentLibrary.ocr.failedTooltip',
-          'Die automatische Texterkennung (OCR) ist fehlgeschlagen. Das Dokument konnte nicht verarbeitet werden.',
+          'Die automatische Texterkennung (OCR) ist fehlgeschlagen.',
         )}
       >
         <Chip

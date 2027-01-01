@@ -69,6 +69,7 @@ from utils.document_visibility import (
 )
 from services.org_unit_service import get_user_accessible_org_unit_ids
 from tasks.document_tasks import process_document as celery_process_document
+from tasks.document_tasks import record_queue_failure
 import logging
 from errors import api_error
 
@@ -328,10 +329,14 @@ async def upload_document(
         db.refresh(document)
 
         # Dispatch async processing task to Celery
-        task = celery_process_document.apply_async(
-            args=[str(document.id), str(current_user.id)],
-            countdown=0,  # Start immediately
-        )
+        try:
+            task = celery_process_document.apply_async(
+                args=[str(document.id), str(current_user.id)],
+                countdown=0,  # Start immediately
+            )
+        except Exception as e:
+            record_queue_failure(db, document, e)
+            raise
 
         # Store task ID for tracking
         document.task_id = task.id
@@ -1901,6 +1906,7 @@ async def process_document(
 
     **ASYNCHRONOUS:** This endpoint starts processing in the background and responds immediately.
     Use GET /{document_id}/status to check the processing status.
+    A document that is already queued or being processed is not started again.
 
     **Required Permission:** `create_documents` (Dozent, Assistant, Admin)
 
@@ -1927,9 +1933,23 @@ async def process_document(
         request=request,
     )
 
+    # The upload has queued a Celery task, and the upload page calls this endpoint
+    # as well. A second run here would not wait out an outage: it would show an
+    # error while the task still has attempts left (EXAMCRAFT-457).
+    already_running = (
+        document.status in (DocumentStatus.QUEUED, DocumentStatus.PROCESSING)
+        # The task saves the text as PROCESSED before the vectors exist.
+        or (
+            document.status == DocumentStatus.PROCESSED
+            and document.task_id is not None
+            and not document.has_vectors
+        )
+        or (document.processing_info or {}).get("escalation") == "queued"
+    )
+
     try:
         # Start processing in the background
-        if background_tasks:
+        if background_tasks and not already_running:
             if create_vectors:
                 background_tasks.add_task(
                     document_service.process_document_with_vectors, document_id, db
@@ -1941,7 +1961,11 @@ async def process_document(
 
         # Respond immediately with status "processing"
         return {
-            "message": "Document processing started in background",
+            "message": (
+                "Document is already being processed"
+                if already_running
+                else "Document processing started in background"
+            ),
             "document_id": document_id,
             "status": "processing",
             "check_status_url": f"/api/v1/documents/{document_id}/status",

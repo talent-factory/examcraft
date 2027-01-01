@@ -7,6 +7,7 @@ no other request is answered, not even ``/health``.
 import asyncio
 import io
 import threading
+import uuid
 
 import httpx
 import pytest
@@ -16,6 +17,7 @@ from sqlalchemy.exc import OperationalError
 from api import documents
 from database import get_db
 from main import app
+from models.document import Document, DocumentStatus
 from tests.review_workflow_support import make_institution, make_user
 from utils.auth_utils import get_current_active_user, get_current_user
 
@@ -143,6 +145,29 @@ async def test_storage_error_is_a_500_without_internals(api, s3):
     assert response.json()["error_code"] == "documents_upload_failed"
     assert "secret-bucket" not in response.text
     assert s3.objects == {}
+
+
+@pytest.mark.asyncio
+async def test_document_shows_an_error_when_it_cannot_be_queued(
+    api, s3, test_db, monkeypatch
+):
+    """EXAMCRAFT-460: without a task it would wait forever."""
+
+    def rabbitmq_down(**_):
+        raise OSError("rabbitmq down")
+
+    monkeypatch.setattr(
+        "api.documents.celery_process_document.apply_async", rabbitmq_down
+    )
+    name = f"{uuid.uuid4().hex}.txt"
+    async with api() as client:
+        response = await _post(client, name=name)
+
+    assert response.status_code == 500
+    assert response.json()["error_code"] == "documents_upload_failed"
+    document = test_db.query(Document).filter_by(original_filename=name).one()
+    assert document.status == DocumentStatus.ERROR
+    assert "rabbitmq" not in document.error_message
 
 
 @pytest.mark.asyncio

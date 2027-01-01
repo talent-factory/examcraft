@@ -2053,6 +2053,7 @@
     "documentLibrary": {
       "title_one": "Libreria documenti ({{count}} documento)",
       "title_other": "Libreria documenti ({{count}} documenti)",
+      "statusQueued": "In attesa",
       "statusUploaded": "Caricato",
       "statusProcessing": "Elaborazione...",
       "statusProcessed": "Elaborato",
@@ -2084,7 +2085,7 @@
         "reprocessing": "Rielaborazione OCR",
         "reprocessingTooltip": "Il documento è in fase di rielaborazione tramite riconoscimento del testo (OCR).",
         "failed": "Rielaborazione OCR non riuscita",
-        "failedTooltip": "Il riconoscimento automatico del testo (OCR) non è riuscito. Impossibile elaborare il documento."
+        "failedTooltip": "Il riconoscimento automatico del testo (OCR) non è riuscito."
       },
       "quality": {
         "limited": "Qualità del testo limitata",

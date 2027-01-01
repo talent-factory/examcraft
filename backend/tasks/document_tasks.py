@@ -71,6 +71,103 @@ class ProgressTask(Task):
         self.update_state(state="PROGRESS", meta=meta)
 
 
+class DocumentTask(ProgressTask):
+    """Task on one document, whose ID is the first argument."""
+
+    abstract = True
+
+    def retry(self, *args, **kwargs):
+        """While a retry is pending, the document shows no error. If Celery
+        cannot queue it (RabbitMQ down), no attempt follows, so show the error
+        now (EXAMCRAFT-460)."""
+        try:
+            return super().retry(*args, **kwargs)
+        except Reject as reject:
+            _record_unqueued_retry(
+                self.request.args[0], kwargs.get("exc") or reject.reason
+            )
+            raise
+
+
+# The status endpoint returns error_message, and a connection error can name
+# internal hosts: the cause goes to the log only.
+NOT_QUEUED_MESSAGE = "The processing could not be queued."
+
+
+def record_queue_failure(db, document, error: Exception) -> None:
+    """For callers that could not queue the processing of a new document:
+    without an error it would wait forever."""
+    logger.error(
+        f"Verarbeitung von Dokument {document.id} konnte nicht eingereiht werden: "
+        f"{error}"
+    )
+    document.status = DocumentStatus.ERROR
+    document.error_message = NOT_QUEUED_MESSAGE
+    db.commit()
+
+
+def _is_usable(document) -> bool:
+    """Processed and searchable, possibly by another run: the upload page also
+    starts the processing in the API. A failed attempt must not hide that."""
+    return document.status == DocumentStatus.PROCESSED and bool(document.has_vectors)
+
+
+def _record_unqueued_retry(document_id: str, error: Any) -> None:
+    logger.error(
+        f"Wiederholung für Dokument {document_id} konnte nicht eingereiht werden; "
+        f"Fehler des letzten Versuchs: {error}"
+    )
+    db = SessionLocal()
+    try:
+        document = db.query(Document).filter(Document.id == int(document_id)).first()
+        if document is None:
+            # Deleted meanwhile, as at the start of an attempt.
+            mark_vectors_of_vanished_document(db, int(document_id))
+            return
+        info = dict(document.processing_info or {})
+        ocr_pending = info.get("escalation") == "queued"
+        if ocr_pending or not _is_usable(document):
+            if ocr_pending:
+                info["escalation"] = "failed"
+                document.processing_info = info
+            document.status = DocumentStatus.ERROR
+            document.error_message = NOT_QUEUED_MESSAGE
+            db.commit()
+    except Exception as db_err:
+        logger.error(
+            f"Fehler-Status für {document_id} konnte nicht gespeichert werden: {db_err}"
+        )
+        db.rollback()
+    finally:
+        db.close()
+
+
+def _queue_ocr(db, document, document_id: str, user_id: str) -> None:
+    """Queue the OCR run. Never raises: a retry of process_document would
+    overwrite the OCR result, and the document is usable without it."""
+    try:
+        reprocess_document_ocr.apply_async(args=[document_id, user_id])
+        logger.info(f"OCR-Eskalation eingereiht für {document_id}")
+        return
+    except Exception as e:
+        logger.error(
+            f"OCR-Eskalation für {document_id} konnte nicht eingereiht werden: {e}",
+            exc_info=True,
+        )
+    try:
+        document.processing_info = {
+            **(document.processing_info or {}),
+            "escalation": "failed",
+        }
+        db.commit()
+    except Exception as db_err:
+        logger.error(
+            f"Eskalations-Status für {document_id} konnte nicht gespeichert "
+            f"werden: {db_err}"
+        )
+        db.rollback()
+
+
 def run_async(coro):
     """Runs an async coroutine inside the synchronous Celery worker.
 
@@ -136,24 +233,33 @@ def _detect_vector_failure(document, document_id, result):
     return error_code, error_message
 
 
+# Exceptions process_document does NOT auto-retry. Shared by the decorator and
+# the except block, which shows an error only when no retry follows.
+_PROCESS_NON_RETRYABLE = (
+    Ignore,
+    Reject,
+    ValueError,  # e.g. "Document X not found" — a retry won't find it either
+    TypeError,  # programming error
+    ImportError,  # deployment problem
+    ProgrammingError,  # psycopg2 adapter/DDL error
+    IntegrityError,  # FK violation
+)
+PROCESS_MAX_RETRIES = 3
+
+
 @celery_app.task(
     bind=True,
-    base=ProgressTask,
+    base=DocumentTask,
     name="tasks.document_tasks.process_document",
     priority=5,
     autoretry_for=(Exception,),
-    dont_autoretry_for=(
-        Ignore,
-        Reject,
-        ValueError,  # e.g. "Document X not found" — a retry won't find it either
-        TypeError,  # programming error
-        ImportError,  # deployment problem
-        ProgrammingError,  # psycopg2 adapter/DDL error
-        IntegrityError,  # FK violation
-    ),
-    retry_kwargs={"max_retries": 3, "countdown": 60},
-    retry_backoff=True,
-    retry_jitter=True,
+    dont_autoretry_for=_PROCESS_NON_RETRYABLE,
+    # No retry_backoff: it would replace the countdown with waits of 0-4 s, too
+    # short to outlast a restart of a service (EXAMCRAFT-457).
+    retry_kwargs={"max_retries": PROCESS_MAX_RETRIES, "countdown": 60},
+    # Celery writes STARTED to Redis outside the autoretry wrapper: during an
+    # outage the task body, and with it the error status, would never run.
+    track_started=False,
 )
 def process_document(self, document_id: str, user_id: str) -> Dict[str, Any]:
     """
@@ -193,7 +299,13 @@ def process_document(self, document_id: str, user_id: str) -> Dict[str, Any]:
         # 2. Process document (Docling + vectors)
         self.update_progress(4, 10, "Vektoren werden erstellt...")
         result = run_async(
-            document_service.process_document_with_vectors(int(document_id), db)
+            document_service.process_document_with_vectors(
+                int(document_id),
+                db,
+                # On the last attempt the service records the error itself,
+                # with the code the UI translates.
+                raise_transient=self.request.retries < PROCESS_MAX_RETRIES,
+            )
         )
 
         if result is None:
@@ -231,6 +343,7 @@ def process_document(self, document_id: str, user_id: str) -> Dict[str, Any]:
         # Quality escalation (TF-360): on a negative verdict, possibly
         # enqueue a separate OCR reprocess job. reprocess_document_ocr
         # itself never escalates further -> structural loop protection.
+        queue_ocr = False
         info = dict(document.processing_info or {})
         has_verdict = isinstance(result, dict) and "quality" in result
         quality = result.get("quality", {}) if isinstance(result, dict) else {}
@@ -244,10 +357,10 @@ def process_document(self, document_id: str, user_id: str) -> Dict[str, Any]:
             )
         elif not quality.get("ok", True):
             if is_ocr_available() and not info.get("ocr_attempted"):
-                reprocess_document_ocr.apply_async(args=[document_id, user_id])
+                queue_ocr = True
                 info["escalation"] = "queued"
                 logger.info(
-                    f"OCR-Eskalation eingereiht für {document_id} "
+                    f"OCR-Eskalation nötig für {document_id} "
                     f"(reason={quality.get('reason')})"
                 )
             elif not is_ocr_available():
@@ -269,14 +382,11 @@ def process_document(self, document_id: str, user_id: str) -> Dict[str, Any]:
         document.processing_info = info
         flag_modified(document, "processing_info")
 
+        document.error_message = None  # of an attempt that was delivered again
+
         # 4. Persist to database
         self.update_progress(9, 10, "In Datenbank speichern...")
-        db.commit()
-
-        self.update_progress(10, 10, "Abgeschlossen!")
-        logger.info(f"Dokumentverarbeitung erfolgreich: {document_id}")
-
-        return {
+        outcome = {
             "success": True,
             "document_id": document_id,
             "title": document.original_filename,
@@ -285,17 +395,38 @@ def process_document(self, document_id: str, user_id: str) -> Dict[str, Any]:
             "extraction": result.get("extraction", {}),
             "vector_embeddings": result.get("vector_embeddings", {}),
         }
+        self.update_progress(10, 10, "Abgeschlossen!")
+        db.commit()
+        logger.info(f"Dokumentverarbeitung erfolgreich: {document_id}")
+
+        # Last step: an error after this would start a retry, which would
+        # overwrite the OCR result.
+        if queue_ocr:
+            _queue_ocr(db, document, document_id, user_id)
+
+        return outcome
 
     except Exception as e:
         logger.error(
             f"Fehler bei Dokumentverarbeitung {document_id}: {str(e)}", exc_info=True
         )
 
-        if document:
+        # As in reprocess_document_ocr: show the error only when no retry
+        # follows, otherwise the document reads as failed while it waits.
+        terminal = isinstance(e, _PROCESS_NON_RETRYABLE) or (
+            self.request.retries >= PROCESS_MAX_RETRIES
+        )
+        if terminal:
             try:
-                document.status = DocumentStatus.ERROR
-                document.error_message = str(e)
-                db.commit()
+                db.rollback()  # the failure may have broken the transaction
+                # Not loaded yet if the first progress update failed (Redis).
+                document = document or (
+                    db.query(Document).filter(Document.id == int(document_id)).first()
+                )
+                if document and not _is_usable(document):
+                    document.status = DocumentStatus.ERROR
+                    document.error_message = str(e)
+                    db.commit()
             except Exception as db_err:
                 logger.error(
                     f"DB-Commit beim Fehler-Status fehlgeschlagen für {document_id}: {db_err}"
@@ -306,6 +437,12 @@ def process_document(self, document_id: str, user_id: str) -> Dict[str, Any]:
                     logger.error(
                         f"DB-Rollback fehlgeschlagen für {document_id}: {rb_err}"
                     )
+        else:
+            logger.info(
+                f"Dokumentverarbeitung für {document_id} fehlgeschlagen "
+                f"(Versuch {self.request.retries + 1}/{PROCESS_MAX_RETRIES + 1}); "
+                f"Retry folgt, Status bleibt unverändert."
+            )
 
         raise  # autoretry_for=(Exception,) on the decorator handles the retry logic
 
@@ -333,7 +470,7 @@ REPROCESS_MAX_RETRIES = 2
 
 @celery_app.task(
     bind=True,
-    base=ProgressTask,
+    base=DocumentTask,
     name="tasks.document_tasks.reprocess_document_ocr",
     priority=4,
     autoretry_for=(Exception,),
@@ -341,6 +478,7 @@ REPROCESS_MAX_RETRIES = 2
     # No retry_backoff: it would replace the countdown with waits of 0-2 s, too
     # short to outlast a restart of the vector database (EXAMCRAFT-451).
     retry_kwargs={"max_retries": REPROCESS_MAX_RETRIES, "countdown": 120},
+    track_started=False,  # see process_document
 )
 def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, Any]:
     """Reprocessing with PyMuPDF + Tesseract OCR after a negative quality verdict.
@@ -391,7 +529,10 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
         ocr_processor = create_ocr_processor()
         result = run_async(
             document_service.process_document_with_vectors(
-                int(document_id), db, processor=ocr_processor
+                int(document_id),
+                db,
+                processor=ocr_processor,
+                raise_transient=self.request.retries < REPROCESS_MAX_RETRIES,
             )
         )
         if result is None:
@@ -409,8 +550,8 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
         # report success=True despite status="error" (the same bug
         # TF-364 fixed in process_document). Terminal error: no further
         # reprocess (ocr_attempted) and visible in the UI as 'failed'.
-        # As in process_document, the vector error is NOT retried again
-        # (process_document_with_vectors has already classified it).
+        # As in process_document, only errors without a further attempt
+        # arrive here; an unreachable service is raised and retried.
         vector_failure = _detect_vector_failure(document, document_id, result)
         if vector_failure is not None:
             error_code, error_message = vector_failure
@@ -441,6 +582,7 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
         info["processed_with_ocr"] = True
         escalation: EscalationState = "completed" if quality.get("ok") else "exhausted"
         info["escalation"] = escalation
+        document.error_message = None  # of an attempt that was delivered again
         document.processing_info = info
         flag_modified(document, "processing_info")
 
@@ -470,19 +612,25 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
         terminal = isinstance(e, _REPROCESS_NON_RETRYABLE) or (
             self.request.retries >= REPROCESS_MAX_RETRIES
         )
-        if document and terminal:
+        if terminal:
             try:
-                info = dict(document.processing_info or {})
-                # Not when the vector deletion failed: the OCR never ran, and
-                # the flag would block it for good (EXAMCRAFT-451).
-                if ocr_started:
-                    info["ocr_attempted"] = True
-                info["escalation"] = "failed"
-                document.processing_info = info
-                flag_modified(document, "processing_info")
-                document.status = DocumentStatus.ERROR
-                document.error_message = str(e)
-                db.commit()
+                # Both as in process_document.
+                db.rollback()
+                document = document or (
+                    db.query(Document).filter(Document.id == int(document_id)).first()
+                )
+                if document:
+                    info = dict(document.processing_info or {})
+                    # Not when the vector deletion failed: the OCR never ran, and
+                    # the flag would block it for good (EXAMCRAFT-451).
+                    if ocr_started:
+                        info["ocr_attempted"] = True
+                    info["escalation"] = "failed"
+                    document.processing_info = info
+                    flag_modified(document, "processing_info")
+                    document.status = DocumentStatus.ERROR
+                    document.error_message = str(e)
+                    db.commit()
             except Exception as db_err:
                 logger.error(
                     f"DB-Commit beim Fehler-Status fehlgeschlagen für {document_id}: {db_err}"
@@ -493,7 +641,7 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
                     logger.error(
                         f"DB-Rollback fehlgeschlagen für {document_id}: {rb_err}"
                     )
-        elif document:
+        else:
             logger.info(
                 f"OCR-Neuverarbeitung für {document_id} fehlgeschlagen "
                 f"(Versuch {self.request.retries + 1}/{REPROCESS_MAX_RETRIES + 1}); "

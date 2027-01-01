@@ -27,6 +27,7 @@ from services.document_errors import (
     VECTORIZATION_FAILED,
     DocumentProcessingError,
     classify_error,
+    is_transient_error,
 )
 from services.gdpr_deletion_service import (
     delete_vectors_of_deleted_document,
@@ -572,6 +573,11 @@ class DocumentService:
     def _cleanup_temp_file(self, file_path: str, document: Document) -> None:
         """Cleanup temp file if it was created for S3 download"""
         if self.use_s3 and document.file_path.startswith("uploads/"):
+            self._remove_temp_file(file_path)
+
+    def _remove_temp_file(self, file_path: str) -> None:
+        """Without the document: after a lost DB connection, reading it raises."""
+        if self.use_s3:
             # This was a temp file from S3 download
             if os.path.exists(file_path) and file_path.startswith(
                 tempfile.gettempdir()
@@ -587,6 +593,8 @@ class DocumentService:
         document_id: int,
         db: Optional[Session] = None,
         processor: Optional[Any] = None,
+        *,
+        raise_transient: bool = False,
     ) -> Optional[ProcessedDocument]:
         """
         Process document content using the Docling service
@@ -596,6 +604,8 @@ class DocumentService:
             db: Database session (optional - creates a new session if not provided)
             processor: Optional processor override (e.g. PyMuPDF with OCR);
                 falls back to the configured default service
+            raise_transient: Raise when a service was unreachable, and leave the
+                document in PROCESSING. For callers that try again later.
 
         Returns:
             ProcessedDocument or None on errors
@@ -610,6 +620,7 @@ class DocumentService:
             close_db = False
 
         local_file_path = None
+        stored_path = None
         document = None
 
         try:
@@ -617,6 +628,7 @@ class DocumentService:
             if not document:
                 logger.error(f"Document {document_id} not found")
                 return None
+            stored_path = document.file_path
 
             # Set status to processing
             document.status = DocumentStatus.PROCESSING
@@ -672,6 +684,9 @@ class DocumentService:
 
         except Exception as e:
             logger.error(f"Document processing failed for {document_id}: {str(e)}")
+            db.rollback()  # the failure may have broken the transaction
+            if raise_transient and is_transient_error(e):
+                raise
 
             # Set status to error with a structured code, so the UI can
             # display a localized error instead of just the raw English message.
@@ -690,16 +705,35 @@ class DocumentService:
             return None
         finally:
             # Cleanup temp file if S3 was used
-            if local_file_path and document:
-                self._cleanup_temp_file(local_file_path, document)
+            if local_file_path and local_file_path != stored_path:
+                self._remove_temp_file(local_file_path)
             if close_db:
                 db.close()
+
+    def _reset_to_processing(self, document_id: int, db: Session) -> None:
+        """The text is saved as PROCESSED before the vectors exist. While the
+        caller waits to try again, the document must not read as finished."""
+        try:
+            db.rollback()  # the failure may have broken the transaction
+            document = self.get_document_by_id(document_id, db)
+            if document is None:
+                # A failed upsert may still have reached Qdrant, and the retry
+                # that would notice the deletion may never run.
+                mark_vectors_of_vanished_document(db, document_id)
+            elif document.status == DocumentStatus.PROCESSED:
+                document.status = DocumentStatus.PROCESSING
+                db.commit()
+        except Exception as e:
+            logger.error(f"Could not reset the status of document {document_id}: {e}")
+            db.rollback()
 
     async def process_document_with_vectors(
         self,
         document_id: int,
         db: Optional[Session] = None,
         processor: Optional[Any] = None,
+        *,
+        raise_transient: bool = False,
     ) -> Optional[Dict[str, Any]]:
         """
         Process document AND create vector embeddings (processor-agnostic)
@@ -710,6 +744,7 @@ class DocumentService:
             processor: Optional processor override (e.g. PyMuPDF with OCR);
                 falls back to the configured default processor
                 (see process_document_content).
+            raise_transient: See process_document_content.
 
         Returns:
             Dictionary with processing and embedding statistics
@@ -727,7 +762,7 @@ class DocumentService:
         try:
             # First run normal document processing (possibly with OCR processor)
             processed_doc = await self.process_document_content(
-                document_id, db, processor=processor
+                document_id, db, processor=processor, raise_transient=raise_transient
             )
 
             if not processed_doc:
@@ -831,6 +866,9 @@ class DocumentService:
             logger.error(
                 f"Vector embedding creation failed for {document_id}: {str(e)}"
             )
+            if raise_transient and is_transient_error(e):
+                self._reset_to_processing(document_id, db)
+                raise
 
             # Mark the document as ERROR so the UI does not display it as
             # "Verarbeitet" without vectors. Surface a structured error code

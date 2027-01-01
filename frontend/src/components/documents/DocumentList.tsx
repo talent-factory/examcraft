@@ -70,13 +70,13 @@ export interface DocumentListProps {
 // Sort helpers
 // ---------------------------------------------------------------------------
 
-const COLUMN_SORTS = {
-  title: { asc: 'title_asc' as DocumentSort, desc: 'title_desc' as DocumentSort },
-  size: { asc: 'size_asc' as DocumentSort, desc: 'size_desc' as DocumentSort },
-  created_at: { asc: 'created_at_asc' as DocumentSort, desc: 'created_at_desc' as DocumentSort },
-} as const;
+type SortColumn = 'title' | 'size' | 'created_at';
 
-type SortColumn = keyof typeof COLUMN_SORTS;
+const COLUMN_SORTS: Record<SortColumn, { asc: DocumentSort; desc: DocumentSort }> = {
+  title: { asc: 'title_asc', desc: 'title_desc' },
+  size: { asc: 'size_asc', desc: 'size_desc' },
+  created_at: { asc: 'created_at_asc', desc: 'created_at_desc' },
+};
 
 const SORT_TO_COLUMN: Record<DocumentSort, { col: SortColumn; dir: 'asc' | 'desc' }> = {
   title_asc: { col: 'title', dir: 'asc' },
@@ -233,7 +233,7 @@ const DocumentList: React.FC<DocumentListProps> = ({
       case DocumentStatus.QUEUED:
         return (
           <Chip
-            label={t('components.documentLibrary.statusUploaded', 'Hochgeladen')}
+            label={t('components.documentLibrary.statusQueued', 'Wartet')}
             color="default"
             size="small"
           />

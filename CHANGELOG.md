@@ -77,6 +77,18 @@ and this project adheres to
   entfernen, startet sie nicht und wird nach zwei Minuten wiederholt, höchstens
   zweimal. Bisher konnten Textabschnitte aus dem ersten Durchlauf im Suchindex stehen
   bleiben. Scheitert auch der letzte Versuch, zeigt das Dokument den Fehler an.
+- **Dokumentverarbeitung bei Störungen (EXAMCRAFT-457):** Ist während der Verarbeitung
+  ein Dienst nicht erreichbar, etwa Suchindex, Dateispeicher, KI-Gateway, Datenbank oder
+  Redis, folgt der nächste Versuch nach einer Minute, höchstens dreimal. Bei der
+  Texterkennung (OCR) sind es zwei Minuten und höchstens zwei Wiederholungen. Bisher
+  folgten die Versuche innert Sekunden oder gar nicht. Den Fehler zeigt das Dokument
+  erst an, wenn kein weiterer Versuch folgt. Fehler am Dokument selbst erscheinen sofort.
+- **Hängende Dokumente (EXAMCRAFT-460):** Lässt sich die Verarbeitung oder eine
+  Wiederholung nicht einreihen, zeigt das Dokument den Fehler sofort an. Lässt sich nur die Texterkennung nicht
+  einreihen, bleibt das Dokument mit dem bisherigen Text nutzbar und ist entsprechend
+  gekennzeichnet. Eine Wiederholung überschreibt das Ergebnis der Texterkennung nicht mehr.
+- **Wartende Dokumente (EXAMCRAFT-457):** Die Dokumentenbibliothek zeigt sie als
+  «Wartet» statt «Unbekannt» oder «Hochgeladen» und aktualisiert sie von selbst.
 - **Neubewertung blockiert die API nicht mehr (EXAMCRAFT-439):** Während eine Frage oder
   eine einzelne Antwort neu bewertet wird, beantwortet die API andere Anfragen ohne
   Verzögerung. Bewertungen lassen sich in dieser Zeit freigeben und überschreiben. Eine

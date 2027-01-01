@@ -18,6 +18,11 @@ must keep their meaning.
 
 from typing import Any, Dict, Optional
 
+import botocore.exceptions
+import httpx
+import redis.exceptions
+import sqlalchemy.exc
+
 
 # ---------------------------------------------------------------------------
 # Error codes — stable, machine-readable identifiers used by the frontend
@@ -89,6 +94,54 @@ def classify_error(exc: BaseException) -> tuple[str, Dict[str, Any]]:
     if isinstance(exc, DocumentProcessingError):
         return exc.code, exc.details
     return UNKNOWN_ERROR, {}
+
+
+# Failures of a connection, whichever client reports them.
+_TRANSIENT_EXCEPTIONS = (
+    ConnectionError,
+    TimeoutError,
+    httpx.TransportError,
+    botocore.exceptions.ConnectionError,
+    botocore.exceptions.HTTPClientError,
+    redis.exceptions.ConnectionError,
+    redis.exceptions.TimeoutError,
+    sqlalchemy.exc.OperationalError,
+    sqlalchemy.exc.InterfaceError,
+    sqlalchemy.exc.TimeoutError,
+)
+
+
+def _http_status(exc: BaseException) -> Optional[int]:
+    """Status of a failed HTTP call (OpenAI, Qdrant, S3), else None."""
+    if isinstance(exc, botocore.exceptions.ClientError):
+        return exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+    if hasattr(exc, "retry_after_s"):  # qdrant_client's ResourceExhaustedResponse
+        return 429
+    status = getattr(exc, "status_code", None)
+    return status if isinstance(status, int) else None
+
+
+def is_transient_error(exc: BaseException) -> bool:
+    """Whether a later attempt may succeed: a service was unreachable or
+    overloaded, as opposed to a problem with the document (EXAMCRAFT-457).
+
+    Services wrap the original error, so its causes are checked as well.
+    Qdrant keeps the cause in ``source``.
+    """
+    current: Optional[BaseException] = exc
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, DocumentProcessingError):
+            return False
+        if isinstance(current, _TRANSIENT_EXCEPTIONS):
+            return True
+        status = _http_status(current)
+        if status is not None:
+            return status in (408, 429) or status >= 500
+        source = getattr(current, "source", None)
+        current = source if isinstance(source, BaseException) else current.__cause__
+    return False
 
 
 def known_codes() -> tuple[str, ...]:
