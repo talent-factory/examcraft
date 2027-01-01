@@ -40,6 +40,12 @@ and this project adheres to
 - **Fragen über MCP generieren (EXAMCRAFT-446):** Das Werkzeug `questions-generate`
   verlangt die Berechtigung `create_questions` statt `generate_questions`. Für seine
   Fragen gilt ab demselben Zeitpunkt dasselbe Monatskontingent wie für alle anderen.
+- **Chat als Dokument speichern (EXAMCRAFT-459):** Die Aktion verlangt die Berechtigung
+  `create_documents`, wie Datei-Upload und Git-Import, und erscheint nur mit ihr. Der
+  Download als Markdown bleibt unverändert.
+- **Dokument-Chat (EXAMCRAFT-459):** Die API prüft beim Anlegen eines Chats und beim
+  Senden einer Nachricht den Tarif (ab Professional), wie die Oberfläche. Bestehende
+  Chats bleiben über die API lesbar, exportierbar und löschbar.
 
 ### Fixed
 
