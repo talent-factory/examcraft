@@ -40,6 +40,10 @@ and this project adheres to
 - **Fragen über MCP generieren (EXAMCRAFT-446):** Das Werkzeug `questions-generate`
   verlangt die Berechtigung `create_questions` statt `generate_questions`. Für seine
   Fragen gilt ab demselben Zeitpunkt dasselbe Monatskontingent wie für alle anderen.
+- **Bewertung grosser Projektarbeiten (EXAMCRAFT-416):** Umfasst eine Abgabe mehr als
+  rund 300'000 Zeichen, erhält eine Phase zusätzlich kurze Dokumente anderer Phasen,
+  die zu ihren Kriterien passen, solange Platz frei ist. Die eigenen Dokumente haben
+  Vorrang. Bestehende Bewertungen bleiben unverändert.
 - **Chat als Dokument speichern (EXAMCRAFT-459):** Die Aktion verlangt die Berechtigung
   `create_documents`, wie Datei-Upload und Git-Import, und erscheint nur mit ihr. Der
   Download als Markdown bleibt unverändert.
