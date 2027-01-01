@@ -49,7 +49,8 @@ import type {
 } from '../../types/portfolio';
 import { PortfolioMutationError } from './PortfolioMutationError';
 import { PortfolioPhaseOverrideDialog } from './PortfolioPhaseOverrideDialog';
-import { describePortfolioJobEntry, portfolioJobEntryFiles } from './portfolioJobMessages';
+import { PortfolioJobFileList } from './PortfolioJobFileList';
+import { describePortfolioJobEntry } from './portfolioJobMessages';
 import { PHASE_REVIEW_STATUSES, PHASE_STATUSES, portfolioLabel } from './portfolioLabels';
 
 const STATUS_COLOR: Record<PortfolioPhaseStatus, 'default' | 'info' | 'success' | 'error'> = {
@@ -58,21 +59,6 @@ const STATUS_COLOR: Record<PortfolioPhaseStatus, 'default' | 'info' | 'success' 
   completed: 'success',
   failed: 'error',
 };
-
-function FileList({ files }: { files: string[] }) {
-  if (files.length === 0) return null;
-  return (
-    <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
-      {files.map((file) => (
-        <li key={file}>
-          <Typography variant="body2" component="span" sx={{ fontFamily: 'monospace' }}>
-            {file}
-          </Typography>
-        </li>
-      ))}
-    </Box>
-  );
-}
 
 function TextList({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
@@ -460,7 +446,7 @@ export const PortfolioPhaseResultCard: React.FC<PortfolioPhaseResultCardProps> =
           {warnings.map((entry, index) => (
             <Alert key={index} severity="warning">
               {describePortfolioJobEntry(entry, t)}
-              <FileList files={portfolioJobEntryFiles(entry)} />
+              <PortfolioJobFileList entry={entry} />
             </Alert>
           ))}
         </Stack>

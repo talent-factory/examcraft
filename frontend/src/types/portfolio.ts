@@ -172,7 +172,9 @@ export const PORTFOLIO_JOB_CODES = [
   'portfolio_github_unreachable',
   'portfolio_github_untrusted_redirect',
   'portfolio_grading_documents_omitted',
+  'portfolio_grading_documents_with_images',
   'portfolio_grading_documents_without_text',
+  'portfolio_grading_images_not_read',
   'portfolio_grading_internal_error',
   'portfolio_grading_interrupted',
   'portfolio_grading_missing_phase_result',
@@ -187,7 +189,11 @@ export const PORTFOLIO_JOB_CODES = [
   'portfolio_grading_watchdog_reaped',
   'portfolio_ingestion_archive_too_large',
   'portfolio_ingestion_corrupt_archive',
+  'portfolio_ingestion_documents_little_text',
+  'portfolio_ingestion_documents_with_images',
   'portfolio_ingestion_file_too_large',
+  'portfolio_ingestion_files_skipped',
+  'portfolio_ingestion_images_not_read',
   'portfolio_ingestion_internal_error',
   'portfolio_ingestion_interrupted',
   'portfolio_ingestion_no_files',
@@ -224,6 +230,8 @@ export interface PortfolioJobLogEntry {
   document_ids?: string[];
   /** `portfolio_grading_documents_omitted` / `_documents_without_text`. */
   paths?: string[];
+  /** Number of files if `paths` was cut (ingestion warnings). */
+  paths_total?: number;
   /** `portfolio_ingestion_time_budget_exceeded`. */
   skipped_files?: string[];
   [key: string]: unknown;
@@ -363,6 +371,11 @@ export interface PortfolioAssessmentDetail extends PortfolioAssessmentSummary {
    */
   template_phases: PortfolioTemplatePhase[];
   documents: PortfolioDocument[];
+  /**
+   * Warnings of the last successful import. `job` is the latest job of any
+   * type and loses them once the classification starts. Absent on older responses.
+   */
+  ingestion_warnings?: PortfolioJobLogEntry[];
   phase_results: PortfolioPhaseResult[];
   /**
    * Only set once `review_status === 'fully_reviewed'` (TF-947 gate) AND a

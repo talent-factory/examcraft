@@ -10,7 +10,8 @@ import { Alert, Box, Button, Chip, LinearProgress, Paper, Stack, Typography } fr
 import type { Translate } from '../../errors';
 import type { PortfolioAssessmentJob, PortfolioJobStatus } from '../../types/portfolio';
 import type { PortfolioRunningSince } from '../../hooks/usePortfolioAssessment';
-import { describePortfolioJobEntry, portfolioJobEntryFiles } from './portfolioJobMessages';
+import { PortfolioJobFileList } from './PortfolioJobFileList';
+import { describePortfolioJobEntry } from './portfolioJobMessages';
 import { PROFILE_GITHUB_TOKEN_PATH, isGithubTokenJobEntry } from './portfolioGithubToken';
 import { JOB_STATUSES, portfolioLabel } from './portfolioLabels';
 
@@ -150,7 +151,6 @@ export const PortfolioJobPanel: React.FC<PortfolioJobPanelProps> = ({
           </Typography>
           <Stack spacing={1}>
             {entries.map((entry, index) => {
-              const files = portfolioJobEntryFiles(entry);
               return (
                 <Alert
                   key={index}
@@ -169,17 +169,7 @@ export const PortfolioJobPanel: React.FC<PortfolioJobPanelProps> = ({
                   }
                 >
                   {describePortfolioJobEntry(entry, t)}
-                  {files.length > 0 && (
-                    <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
-                      {files.map((file) => (
-                        <li key={file}>
-                          <Typography variant="body2" component="span" sx={{ fontFamily: 'monospace' }}>
-                            {file}
-                          </Typography>
-                        </li>
-                      ))}
-                    </Box>
-                  )}
+                  <PortfolioJobFileList entry={entry} />
                 </Alert>
               );
             })}

@@ -26,6 +26,7 @@ import {
 import { PortfolioClassificationPanel } from '../../components/portfolio/PortfolioClassificationPanel';
 import { PortfolioGradingPanel } from '../../components/portfolio/PortfolioGradingPanel';
 import { PortfolioIngestionPanel } from '../../components/portfolio/PortfolioIngestionPanel';
+import { PortfolioIngestionWarnings } from '../../components/portfolio/PortfolioIngestionWarnings';
 import { PortfolioJobPanel } from '../../components/portfolio/PortfolioJobPanel';
 import { PortfolioTransferControl } from '../../components/portfolio/PortfolioTransferControl';
 import {
@@ -99,6 +100,7 @@ const PortfolioAssessmentDetailPage: React.FC = () => {
               }
             />
           )}
+          <PortfolioIngestionWarnings assessment={assessment} />
           {step === 'upload' &&
           hasPermission('portfolio_assessments:manage') &&
           assessment.created_by === user?.id &&

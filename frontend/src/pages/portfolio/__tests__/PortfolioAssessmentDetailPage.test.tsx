@@ -222,6 +222,17 @@ describe('PortfolioAssessmentDetailPage', () => {
     expect(screen.getByText('plan.pdf')).toBeInTheDocument();
   });
 
+  it('zeigt die Hinweise des Einlesens auch nach der Klassifikation', async () => {
+    getAssessment.mockResolvedValue({
+      ...assessment('classifying', job({ job_type: 'classify', status: 'completed' })),
+      ingestion_warnings: [
+        { code: 'portfolio_ingestion_files_skipped', paths: ['mockup.png'], paths_total: 1 },
+      ],
+    });
+    renderPage();
+    expect(await screen.findByText('mockup.png')).toBeInTheDocument();
+  });
+
   it('zeigt bei einem unbekannten Status einen Hinweis statt einer leeren Seite', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     getAssessment.mockResolvedValue(

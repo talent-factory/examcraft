@@ -6,9 +6,10 @@ Dynamic selection between PyMuPDF and legacy processor
 import os
 import shutil
 import logging
-from typing import Union, TYPE_CHECKING
+from typing import Optional, Union, TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from .image_text import ImageTextReader
     from .pymupdf_processor import PyMuPDFProcessor
     from .legacy_processor import LegacyProcessor
 
@@ -127,11 +128,17 @@ def is_ocr_available() -> bool:
     return os.path.isfile(os.path.join(prefix, f"{primary_lang}.traineddata"))
 
 
-def create_ocr_processor() -> "PyMuPDFProcessor":
-    """Create a PyMuPDF processor with Tesseract OCR enabled (TF-360)."""
+def create_ocr_processor(
+    image_reader: Optional["ImageTextReader"] = None,
+) -> "PyMuPDFProcessor":
+    """Create a PyMuPDF processor with Tesseract OCR enabled (TF-360).
+
+    With ``image_reader`` an OCR problem never fails the document, and the
+    images are counted even if OCR is unavailable (EXAMCRAFT-452).
+    """
     from .pymupdf_processor import PyMuPDFProcessor
 
-    return PyMuPDFProcessor(enable_ocr=True)
+    return PyMuPDFProcessor(enable_ocr=True, image_reader=image_reader)
 
 
 def _init_document_processor() -> Union["PyMuPDFProcessor", "LegacyProcessor"]:

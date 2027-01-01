@@ -38,6 +38,12 @@ and this project adheres to
 
 ### Fixed
 
+- **Portfolio-Bewertung liest Scans und Bilder (EXAMCRAFT-452):** Beim Einlesen einer
+  Projektarbeit wird auch der Text aus gescannten Seiten und Bildern in PDF- und
+  DOCX-Dateien erkannt. Bisher fehlte er ohne Hinweis. Die Bewertung zieht für Bilder,
+  die sie nicht sieht, keine Punkte ab. Beim Einlesen und bei jeder Phase steht, welche
+  Dateien Bilder enthalten, welche kaum lesbar sind und welche nicht übernommen wurden.
+  Für bereits eingelesene Arbeiten gilt das erst nach erneutem Einlesen.
 - **Redis antwortet nicht (EXAMCRAFT-438):** Nimmt Redis Verbindungen an und antwortet
   nicht, steht die API nicht mehr still. Alle Clients warten höchstens eine Sekunde auf
   die Verbindung und auf jede Antwort, und das Ratenlimit hält andere Anfragen nicht

@@ -15,6 +15,7 @@ import re
 
 from services.docling_service import DocumentChunk, ProcessedDocument
 from .chunking import DEFAULT_MAX_CHARS_PER_CHUNK, create_chunks
+from .image_text import ImageTextReader
 from .code_text import (
     CODE_MIME_TYPES,
     NOTEBOOK_MIME,
@@ -112,6 +113,73 @@ def _iter_docx_image_blobs(doc) -> Iterable[Tuple[str, bytes]]:
         yield ext, rel.target_part.blob
 
 
+_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_MC_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
+_VML = "{urn:schemas-microsoft-com:vml}"
+# Elements that refer to an image file, with the attributes that do.
+_DOCX_IMAGE_TAGS = {
+    qn("a:blip"): (_R + "embed", _R + "link"),
+    # Older Word files and previews of embedded objects such as Visio.
+    _VML + "imagedata": (_R + "id", _R + "href"),
+}
+# Fewer single shapes are lines, frames and text boxes, not a drawing.
+_MIN_DOCX_SHAPES = 3
+_WPS_SHAPE = "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}wsp"
+_VML_SHAPES = tuple(_VML + n for n in ("rect", "roundrect", "oval", "line"))
+
+
+def _is_text_box(shape) -> bool:
+    return any(e.get("txBox") == "1" for e in shape.iter())
+
+
+def _iter_docx_images(doc) -> Iterable[Optional[bytes]]:
+    """Every distinct image or drawing of the body, in order (EXAMCRAFT-452).
+
+    ``None`` stands for one that is not embedded as an image file: a linked
+    picture, or a chart, SmartArt or drawing that Word draws from data. Headers
+    and footers are not searched: they typically hold logos.
+    """
+    rels = doc.part.rels
+    seen: set = set()
+    shapes = 0
+    graphic_data, vml_group = qn("a:graphicData"), _VML + "group"
+    for element in doc.element.body.iter(*_DOCX_IMAGE_TAGS, graphic_data, vml_group):
+        # The same picture or drawing once more, for old versions of Word.
+        if next(element.iterancestors(_MC_FALLBACK), None) is not None:
+            continue
+        if element.tag in (graphic_data, vml_group):
+            kind = (element.get("uri") or "").rsplit("/", 1)[-1]
+            if kind == "wordprocessingShape":
+                shapes += not _is_text_box(element)
+            elif kind != "picture":
+                if next(element.iter(*_DOCX_IMAGE_TAGS), None) is None:
+                    yield None
+                else:
+                    # The picture is read by itself. Shapes drawn around it, not
+                    # those of a group inside this one, which comes on its own.
+                    if element.tag == vml_group:
+                        drawn = [e for e in element if e.tag in _VML_SHAPES]
+                    else:
+                        drawn = element.iter(_WPS_SHAPE)
+                    shapes += sum(not _is_text_box(e) for e in drawn)
+            continue
+        rid = next(
+            (v for a in _DOCX_IMAGE_TAGS[element.tag] if (v := element.get(a))), None
+        )
+        if rid is None:
+            continue
+        rel = rels.get(rid)
+        if rel is None or rel.is_external or not rel.reltype.endswith("/image"):
+            key, blob = rid, None
+        else:
+            key, blob = str(rel.target_part.partname), rel.target_part.blob
+        if key not in seen:
+            seen.add(key)
+            yield blob
+    if shapes >= _MIN_DOCX_SHAPES:
+        yield None
+
+
 def _read_docx_page_count(doc) -> Optional[int]:
     """Best-effort rendered page count from ``docProps/app.xml``.
 
@@ -153,6 +221,7 @@ class PyMuPDFProcessor:
         chunk_overlap: int = 200,
         enable_ocr: bool = False,
         max_chars_per_chunk: int = DEFAULT_MAX_CHARS_PER_CHUNK,
+        image_reader: Optional[ImageTextReader] = None,
     ):
         """
         Initialize PyMuPDF Processor
@@ -166,7 +235,11 @@ class PyMuPDFProcessor:
                 (TF-445). Over-long content is split into multiple chunks
                 while preserving content, instead of being truncated at the
                 embedding boundary.
+            image_reader: Reads the images along with the text and never
+                fails the document (EXAMCRAFT-452). Replaces the OCR of
+                ``enable_ocr``; its ``report`` holds the result.
         """
+        self.image_reader = image_reader
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
         self.max_chars_per_chunk = max_chars_per_chunk
@@ -331,9 +404,11 @@ class PyMuPDFProcessor:
             for page_num in range(doc.page_count):
                 try:
                     page = doc[page_num]
-                    if self.enable_ocr:
-                        # full=False -> Tesseract only runs on pages without
-                        # a text layer (scanned pages); existing text is kept.
+                    if self.image_reader:
+                        page_text = self.image_reader.read_pdf_page(page, page_num + 1)
+                    elif self.enable_ocr:
+                        # full=False -> Tesseract reads the images of every
+                        # page, in addition to an existing text layer.
                         ocr_pages_attempted += 1
                         try:
                             page_text = self._ocr_pdf_page(page, page_num, filename)
@@ -361,6 +436,8 @@ class PyMuPDFProcessor:
                     raise
                 except Exception as e:
                     # Page-local decode errors (PDF corruption) are tolerable.
+                    if self.image_reader:
+                        self.image_reader.not_read(e)
                     logger.warning(
                         f"Could not extract text from page {page_num + 1}: {str(e)}"
                     )
@@ -370,7 +447,7 @@ class PyMuPDFProcessor:
             doc.close()
 
             # Surface the OCR discard counters for the quality gate (TF-367).
-            if self.enable_ocr:
+            if self.enable_ocr and not self.image_reader:
                 metadata["ocr_pages_attempted"] = ocr_pages_attempted
                 metadata["ocr_pages_discarded"] = ocr_pages_discarded
 
@@ -517,7 +594,11 @@ class PyMuPDFProcessor:
 
             ocr_pages_attempted = 0
             ocr_pages_discarded = 0
-            if self.enable_ocr and image_blobs:
+            if self.image_reader:
+                for blob in _iter_docx_images(doc):
+                    if image_text := self.image_reader.read_image(blob):
+                        text_content.append(image_text)
+            elif self.enable_ocr and image_blobs:
                 for idx, (ext, blob) in enumerate(image_blobs, start=1):
                     ocr_pages_attempted += 1
                     label = f"{filename}#Bild{idx}"
@@ -566,7 +647,7 @@ class PyMuPDFProcessor:
                 metadata["pages"] = page_count
 
             # Surface the OCR discard counters for the quality gate (TF-367).
-            if self.enable_ocr:
+            if self.enable_ocr and not self.image_reader:
                 metadata["ocr_pages_attempted"] = ocr_pages_attempted
                 metadata["ocr_pages_discarded"] = ocr_pages_discarded
 
