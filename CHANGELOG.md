@@ -69,6 +69,9 @@ and this project adheres to
 - **Löschen eines Dokuments (EXAMCRAFT-436):** Beim Löschen eines einzelnen Dokuments
   werden auch seine Einträge im Suchindex entfernt. Ist der Index gerade nicht
   erreichbar, holt ein stündlicher Auftrag das nach.
+- **Dokument gleichzeitig löschen (EXAMCRAFT-441):** Hat eine andere Anfrage die Datei
+  eines Dokuments gerade schon entfernt, gilt sie als gelöscht. Bisher konnte das
+  gleichzeitige Löschen bei lokalem Speicher mit einem Fehler enden.
 - **Texterkennung nach einem Ausfall des Suchindex (EXAMCRAFT-451):** Lassen sich die
   bisherigen Einträge eines Dokuments vor der automatischen Texterkennung (OCR) nicht
   entfernen, startet sie nicht und wird nach zwei Minuten wiederholt, höchstens

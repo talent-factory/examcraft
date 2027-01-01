@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import time
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -165,6 +166,35 @@ def test_file_is_kept_when_the_marker_cannot_be_written(
     ):
         assert DocumentService().delete_document(document_id, test_db) is False
     assert file.exists()
+    assert _exists(test_db, document_id)
+
+
+def test_file_removed_by_a_concurrent_deletion_counts_as_deleted(
+    test_db, make_document, tmp_path
+):
+    """EXAMCRAFT-441: the file vanishes right before it is removed."""
+    file = tmp_path / "a.pdf"
+    file.write_text("x")
+    document_id = make_document(file_path=str(file))
+    real_remove = os.remove
+
+    def _remove_twice(path):
+        real_remove(path)
+        real_remove(path)
+
+    with patch("services.document_service.os.remove", _remove_twice):
+        assert DocumentService().delete_document(document_id, test_db, strict=True)
+    assert not _exists(test_db, document_id)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_other_file_errors_keep_the_document(test_db, make_document, tmp_path, strict):
+    file = tmp_path / "a.pdf"
+    file.write_text("x")
+    document_id = make_document(file_path=str(file))
+    with patch("services.document_service.os.remove", side_effect=PermissionError):
+        deleted = DocumentService().delete_document(document_id, test_db, strict=strict)
+    assert deleted is False
     assert _exists(test_db, document_id)
 
 

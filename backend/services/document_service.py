@@ -454,10 +454,15 @@ class DocumentService:
                     logger.warning(
                         f"Failed to delete S3 file {document.file_path}: {e}"
                     )
-            elif os.path.exists(document.file_path):
+            else:
                 # Local Storage: Delete from disk
-                os.remove(document.file_path)
-                logger.info(f"Deleted file from disk: {document.file_path}")
+                try:
+                    os.remove(document.file_path)
+                    logger.info(f"Deleted file from disk: {document.file_path}")
+                except FileNotFoundError:
+                    # Already gone, e.g. removed by a concurrent deletion of the
+                    # same document. Checking first would leave a gap.
+                    logger.info(f"File already gone from disk: {document.file_path}")
 
             # Delete from database
             db.delete(document)
