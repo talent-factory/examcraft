@@ -2,9 +2,9 @@
 Strukturierte Document-Processing-Fehler mit stabilen Codes (TF-331).
 
 Background: ``process_document_content`` and the vector-embedding pipeline
-catch arbitrary exceptions and persist the raw English message in
-``metadata.error``. The UI then has only that single string to render — no
-i18n, no actionable hint, no programmatic error handling.
+catch arbitrary exceptions and persist a text in ``metadata.error``. With that
+string alone the UI would have no i18n, no actionable hint, no programmatic
+error handling.
 
 By raising :class:`DocumentProcessingError` with a stable ``code`` (and
 optional ``details`` like the offending filename), the upstream catch-block
@@ -60,8 +60,8 @@ CONTENT_TOO_LARGE = "content_too_large"
 size) the text pipeline accepts (EXAMCRAFT-276)."""
 
 UNKNOWN_ERROR = "unknown_error"
-"""Catch-all fallback when no other code applies. The frontend renders the
-raw error string for these so the user still sees *something*."""
+"""Catch-all fallback when no other code applies. The stored text then
+names the exception type only, see ``public_error_text()``."""
 
 
 class DocumentProcessingError(ValueError):
@@ -73,8 +73,8 @@ class DocumentProcessingError(ValueError):
 
     Args:
         code: One of the module-level constants (``LEGACY_DOC_FORMAT``, …).
-        message: Human-readable English message — goes into logs and into
-            ``metadata.error`` as a fallback.
+        message: Human-readable message — goes into logs and, through the
+            API, to the user: no server paths, no text of other exceptions.
         **details: Arbitrary structured diagnostics (e.g. ``filename=...``).
             Frontend may surface these in tooltips for support diagnosis.
     """
@@ -94,6 +94,17 @@ def classify_error(exc: BaseException) -> tuple[str, Dict[str, Any]]:
     if isinstance(exc, DocumentProcessingError):
         return exc.code, exc.details
     return UNKNOWN_ERROR, {}
+
+
+def public_error_text(exc: BaseException) -> str:
+    """Text for fields that the API returns, e.g. ``error_message``.
+
+    Only messages written for the user are passed on. Any other exception can
+    name internal hosts, paths or statements: log it, and return its type.
+    """
+    if isinstance(exc, DocumentProcessingError):
+        return str(exc)
+    return f"The processing failed ({type(exc).__name__})."
 
 
 # Failures of a connection, whichever client reports them.

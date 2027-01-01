@@ -13,6 +13,8 @@ fully through the pipeline. Specifically:
 * End-to-end: both formats must produce non-empty chunks plus metadata.
 """
 
+from unittest.mock import MagicMock
+
 import fitz
 import pytest
 
@@ -408,6 +410,27 @@ async def test_ocr_pdf_page_converts_runtimeerror_to_engine_failure():
     with pytest.raises(DocumentProcessingError) as exc_info:
         processor._ocr_pdf_page(_FakePage(), page_num=0, filename="x.pdf")
     assert exc_info.value.code == OCR_ENGINE_FAILURE
+
+
+@pytest.mark.parametrize("source", ["page", "image"])
+def test_ocr_engine_failure_does_not_name_the_cause(monkeypatch, source):
+    """The API returns the message; the cause can contain server paths."""
+    page = MagicMock()
+    page.get_textpage_ocr.side_effect = RuntimeError("no tessdata in /srv/tess")
+    processor = PyMuPDFProcessor()
+    with pytest.raises(DocumentProcessingError) as exc_info:
+        if source == "page":
+            processor._ocr_pdf_page(page, 0, "a.pdf")
+        else:
+            image_doc = MagicMock()
+            image_doc.__getitem__.return_value = page
+            monkeypatch.setattr(
+                "services.document_processors.pymupdf_processor.fitz.open",
+                lambda **_: image_doc,
+            )
+            processor._ocr_image_bytes(b"x", "png", "a.docx")
+    assert exc_info.value.code == OCR_ENGINE_FAILURE
+    assert "/srv/tess" not in str(exc_info.value)
 
 
 @pytest.mark.asyncio

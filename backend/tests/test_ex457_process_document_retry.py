@@ -131,7 +131,7 @@ def test_non_retryable_error_is_shown_at_once(test_db, document, update_state, s
     retry.assert_not_called()
     test_db.refresh(document)
     assert document.status == DocumentStatus.ERROR
-    assert "fehlgeschlagen" in document.error_message
+    assert document.error_message == "The processing failed (ValueError)."
 
 
 def test_last_attempt_shows_the_error_despite_a_broken_transaction(
@@ -149,7 +149,7 @@ def test_last_attempt_shows_the_error_despite_a_broken_transaction(
     test_db.rollback()
     test_db.refresh(document)
     assert document.status == DocumentStatus.ERROR
-    assert "division by zero" in document.error_message
+    assert document.error_message == "The processing failed (DataError)."
 
 
 TASKS = ["process_document", "reprocess_document_ocr"]
@@ -181,7 +181,8 @@ def test_lasting_redis_outage_ends_with_a_visible_error(
     assert result.failed()
     test_db.refresh(document)
     assert document.status == DocumentStatus.ERROR
-    assert "redis down" in document.error_message
+    # Without the cause, which can name internal hosts (EXAMCRAFT-414).
+    assert document.error_message == "The processing failed (ConnectionError)."
 
 
 @pytest.mark.parametrize("name", TASKS)
@@ -206,7 +207,8 @@ def test_attempt_runs_when_redis_is_down_from_the_start(
 
     test_db.refresh(document)
     assert document.status == DocumentStatus.ERROR
-    assert "redis down" in document.error_message
+    # Without the cause, which can name internal hosts (EXAMCRAFT-414).
+    assert document.error_message == "The processing failed (ConnectionError)."
 
 
 @pytest.mark.parametrize("retry_can_be_queued", [True, False])
@@ -439,6 +441,11 @@ def test_lasting_outage_ends_with_the_translated_error(test_db, document, pipeli
     test_db.refresh(document)
     assert document.status == DocumentStatus.ERROR
     assert document.doc_metadata["error_code"] == "vectorization_failed"
+    # The cause can name internal hosts: it is in the log only (EXAMCRAFT-414).
+    public = "The processing failed (ConnectError)."
+    assert document.doc_metadata["vector_embedding_error"] == public
+    assert result.get()["error"] == public
+    assert "refused" not in str(result.get())
 
 
 def test_permanent_index_error_is_not_retried(test_db, document, pipeline):

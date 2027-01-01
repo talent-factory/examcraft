@@ -285,6 +285,38 @@ def test_service_classifies_probe_failure_as_connection(
     test_db.refresh(job)
     assert job.status == "failed"
     assert job.error_log[0]["scope"] == "connection"
+    assert "Token ungültig" in job.error_log[0]["reason"]
+
+
+def test_service_does_not_store_the_cause_of_an_unexpected_error(
+    test_db, test_institution, exam_with_reviewed_submission
+):
+    """The API returns the log; the cause can name internal hosts."""
+    test_db.add(
+        MoodleConnection(
+            institution_id=test_institution.id,
+            base_url="https://m",
+            token_encrypted=encrypt_secret("tok"),
+        )
+    )
+    job = MoodleFeedbackPushJob(
+        institution_id=test_institution.id,
+        exam_id=exam_with_reviewed_submission.id,
+    )
+    test_db.add(job)
+    test_db.flush()
+
+    with patch(
+        "services.moodle_feedback.service.select_transport",
+        side_effect=RuntimeError("db.internal down"),
+    ):
+        MoodleFeedbackPushService(test_db).run(job_id=job.id)
+
+    test_db.refresh(job)
+    assert job.status == "failed"
+    assert job.error_log[0]["scope"] == "job"
+    assert job.error_log[0]["error_type"] == "RuntimeError"
+    assert "db.internal" not in str(job.error_log)
 
 
 def test_service_idempotent_skips_non_queued_job(test_db, test_institution):

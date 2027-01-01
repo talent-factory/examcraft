@@ -28,6 +28,7 @@ from math import ceil
 from urllib.parse import quote
 
 from services.access_audit import audited_access, current_access
+from services.document_errors import public_error_text
 from services.document_processors.code_text import NOTEBOOK_MIME, is_code_mime
 from services.document_service import DocumentService
 from services.git_import_service import (
@@ -1758,7 +1759,7 @@ async def get_document_status(
                     "task_id": document.task_id,
                     "state": task.state,
                     "result": task.result if task.successful() else None,
-                    "error": str(task.info) if task.failed() else None,
+                    "error": public_error_text(task.info) if task.failed() else None,
                 }
             except Exception as e:
                 logger.warning(f"Failed to get Celery task status: {str(e)}")

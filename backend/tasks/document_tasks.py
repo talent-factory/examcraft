@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError, ProgrammingError
 from celery_app import celery_app
 from database import SessionLocal
 from models.document import Document, DocumentStatus
+from services.document_errors import public_error_text
 from services.document_service import document_service
 from services.document_processors.processor_factory import (
     create_ocr_processor,
@@ -425,7 +426,7 @@ def process_document(self, document_id: str, user_id: str) -> Dict[str, Any]:
                 )
                 if document and not _is_usable(document):
                     document.status = DocumentStatus.ERROR
-                    document.error_message = str(e)
+                    document.error_message = public_error_text(e)
                     db.commit()
             except Exception as db_err:
                 logger.error(
@@ -629,7 +630,7 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
                     document.processing_info = info
                     flag_modified(document, "processing_info")
                     document.status = DocumentStatus.ERROR
-                    document.error_message = str(e)
+                    document.error_message = public_error_text(e)
                     db.commit()
             except Exception as db_err:
                 logger.error(

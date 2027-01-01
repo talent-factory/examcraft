@@ -98,10 +98,9 @@ def main():
     load_dotenv()
 
     import openai
-    from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
 
-    from database import _normalize_db_url
+    from database import _normalize_db_url, create_app_engine
     from models.question_review import QuestionReview
     from services.question_content import effective_version
     from sqlalchemy.orm import selectinload
@@ -123,7 +122,8 @@ def main():
         logger.error("LLM_GATEWAY_API_KEY not set")
         return
 
-    engine = create_engine(database_url)
+    # Keeps question texts out of the errors logged below
+    engine = create_app_engine(database_url)
     Session = sessionmaker(bind=engine)
     db = Session()
     client = llm_gateway.make_openai_client()

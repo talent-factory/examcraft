@@ -38,6 +38,12 @@ and this project adheres to
 
 ### Fixed
 
+- **Fehlertexte der Datenbank (EXAMCRAFT-414):** Scheitert ein Zugriff auf die Datenbank,
+  enthält der Fehlertext keine Nutzerinhalte mehr. Er nennt die Fehlerart mit SQLSTATE,
+  die Anweisung und, soweit bekannt, Tabelle, Spalte und Constraint.
+- **Fehlermeldungen der API (EXAMCRAFT-414):** Scheitern die Verarbeitung eines Dokuments,
+  die Fragengenerierung oder unerwartet die Moodle-Rückmeldung, liefert die API eine
+  allgemeine Meldung statt des internen Fehlertexts. Hinweise zum Dokument selbst bleiben erhalten, die Ursache steht im Log.
 - **Berichtigte Namen in KI-Bewertungen (EXAMCRAFT-417):** Nach einer Berichtigung
   werden frühere Namen von Studierenden auch aus Portfolio-Unterlagen und aus später
   importierten Antworten entfernt, bevor diese an die KI gehen. Die früheren Namen

@@ -1262,7 +1262,8 @@ async def generate_exam(request: ExamRequest):
         return exam_response
 
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error generating exam: {str(e)}")
+        logger.error("Exam generation failed", exc_info=True)
+        raise HTTPException(status_code=500, detail="Error generating exam") from e
 
 
 class GenerateQuestionsRequest(BaseModel):
@@ -1371,9 +1372,7 @@ async def generate_questions_endpoint(
                 institution_id,
                 exc_info=True,
             )
-            raise HTTPException(
-                status_code=500, detail=f"Fehler bei Generierung: {str(e)}"
-            ) from e
+            raise api_error(500, "rag_generation_failed", locale) from e
         review_ids = await run_to_completion(save, question_data)
     except BaseException:  # also a cancelled request
         release_lease(db, lease, institution_id)

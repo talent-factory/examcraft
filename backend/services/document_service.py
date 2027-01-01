@@ -28,6 +28,7 @@ from services.document_errors import (
     DocumentProcessingError,
     classify_error,
     is_transient_error,
+    public_error_text,
 )
 from services.gdpr_deletion_service import (
     delete_vectors_of_deleted_document,
@@ -695,7 +696,7 @@ class DocumentService:
             if document:
                 document.status = DocumentStatus.ERROR
                 document.doc_metadata = {
-                    "error": str(e),
+                    "error": public_error_text(e),
                     "error_code": error_code,
                     "error_details": error_details,
                     "processing_failed_at": datetime.utcnow().isoformat(),
@@ -886,7 +887,7 @@ class DocumentService:
             else:
                 document.status = DocumentStatus.ERROR
                 metadata = dict(document.doc_metadata or {})
-                metadata["vector_embedding_error"] = str(e)
+                metadata["vector_embedding_error"] = public_error_text(e)
                 metadata["error_code"] = inner_code
                 metadata["error_details"] = inner_details
                 document.doc_metadata = metadata
@@ -925,7 +926,7 @@ class DocumentService:
             return {
                 "document_id": document_id,
                 "extraction": extraction_stats,
-                "vector_embeddings": {"error": str(e)},
+                "vector_embeddings": {"error": public_error_text(e)},
             }
         finally:
             if close_db:

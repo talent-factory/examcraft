@@ -539,9 +539,11 @@ class PyMuPDFProcessor:
                 # pack missing) is fatal for the whole document — propagate it
                 # loudly instead of silently swallowing it as an empty doc
                 # (TF-360).
+                # The API returns the message below, so the cause is logged only.
+                logger.error(f"Tesseract-OCR failed for {page_label}: {ocr_err}")
                 raise DocumentProcessingError(
                     OCR_ENGINE_FAILURE,
-                    f"Tesseract-OCR fehlgeschlagen für {page_label}: {ocr_err}",
+                    f"Tesseract-OCR fehlgeschlagen für {page_label}.",
                     filename=page_label,
                 ) from ocr_err
             return page.get_text("text", textpage=ocr_tp)
@@ -563,9 +565,13 @@ class PyMuPDFProcessor:
                 language=self.ocr_language, dpi=self.ocr_dpi, full=False
             )
         except RuntimeError as ocr_err:
+            # As in _ocr_image_bytes.
+            logger.error(
+                f"Tesseract-OCR failed for {filename}, page {page_num + 1}: {ocr_err}"
+            )
             raise DocumentProcessingError(
                 OCR_ENGINE_FAILURE,
-                f"Tesseract-OCR fehlgeschlagen auf Seite {page_num + 1}: {ocr_err}",
+                f"Tesseract-OCR fehlgeschlagen auf Seite {page_num + 1}.",
                 filename=filename,
             ) from ocr_err
         return page.get_text("text", textpage=ocr_tp)
@@ -826,9 +832,10 @@ class PyMuPDFProcessor:
             raise OSError(f"Latin-1 fallback read failed for {file_path}: {e}") from e
 
         if not _looks_like_text(content):
+            logger.error(f"No text file: {file_path}")
             raise DocumentProcessingError(
                 BINARY_CONTENT,
-                f"File {file_path} does not appear to be a text file "
+                "The file does not appear to be a text file "
                 "(low printable-character ratio after Latin-1 fallback). "
                 "Likely binary content with a misleading extension.",
             )

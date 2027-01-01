@@ -25,6 +25,7 @@ import json
 import os
 from io import BytesIO
 from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi import HTTPException, UploadFile
@@ -467,6 +468,26 @@ def test_get_status_foreigner_private_returns_404(vis_data, test_db):
             )
         )
     assert exc.value.status_code == 404
+
+
+def test_get_status_does_not_return_the_cause_of_a_failed_task(vis_data, test_db):
+    """It can name internal hosts, and the log has it (EXAMCRAFT-414)."""
+    vis_data.doc_private.task_id = "task-1"
+    test_db.commit()
+    task = MagicMock(state="FAILURE", info=ConnectionError("qdrant.internal down"))
+    task.failed.return_value = True
+    task.successful.return_value = False
+    with patch("celery_app.celery_app.AsyncResult", return_value=task):
+        response = _run(
+            get_document_status(
+                document_id=vis_data.doc_private.id,
+                request=None,
+                current_user=vis_data.owner,
+                db=test_db,
+            )
+        )
+    expected = "The processing failed (ConnectionError)."
+    assert response["task_status"]["error"] == expected
 
 
 # ---------------------------------------------------------------------------

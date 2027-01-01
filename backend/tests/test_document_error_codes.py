@@ -134,6 +134,7 @@ async def test_binary_renamed_as_md_raises_binary_content_code(processor, tmp_pa
             mime_type="text/markdown",
         )
     assert excinfo.value.code == BINARY_CONTENT
+    assert str(tmp_path) not in str(excinfo.value)
 
 
 @pytest.mark.asyncio
@@ -243,5 +244,8 @@ async def test_generic_exception_falls_back_to_unknown_error(tmp_path):
 
     assert document.status == DocumentStatus.ERROR
     # File-not-found triggers a generic exception which classify_error
-    # tags as unknown_error — the frontend falls back to the raw message.
+    # tags as unknown_error.
     assert document.doc_metadata.get("error_code") == UNKNOWN_ERROR
+    # The API returns this text: no paths of the server (EXAMCRAFT-414).
+    assert document.doc_metadata["error"].startswith("The processing failed (")
+    assert "nonexistent_path_for_test" not in str(document.doc_metadata)

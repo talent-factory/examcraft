@@ -10,6 +10,7 @@ abgedeckt.
 """
 
 import json
+import sys
 import types
 
 import pytest
@@ -93,3 +94,25 @@ def test_get_bloom_levels_propagates_json_decode_error():
     client, _ = _fake_client("nicht mal ein bisschen JSON")
     with pytest.raises(json.JSONDecodeError):
         get_bloom_levels(client, [{"id": 1, "question": "q", "type": "open_ended"}])
+
+
+def test_main_uses_the_engine_of_the_app(monkeypatch):
+    """Its errors contain no question texts (EXAMCRAFT-414)."""
+    import database
+    from scripts.enrich_question_metadata import main
+    from services import llm_gateway
+
+    class _Reached(Exception):
+        pass
+
+    def fake_engine(url):
+        raise _Reached(url)
+
+    monkeypatch.setattr(sys, "path", list(sys.path))  # main() extends it
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@127.0.0.1:1/x")
+    monkeypatch.setattr(llm_gateway, "gateway_enabled", lambda: True)
+    monkeypatch.setattr(llm_gateway, "gateway_api_key", lambda: "test")
+    monkeypatch.setattr(database, "create_app_engine", fake_engine)
+
+    with pytest.raises(_Reached, match="psycopg2"):
+        main()

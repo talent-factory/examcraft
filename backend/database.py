@@ -5,10 +5,11 @@ SQLAlchemy setup and session management
 
 import logging
 import os
-from sqlalchemy import MetaData, create_engine
+from sqlalchemy import Engine, MetaData, create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 from dotenv import load_dotenv
 
+from config.database_errors import keep_values_out_of_errors
 from config.logging_setup import describe_migration_failure, describe_without_message
 
 load_dotenv()
@@ -57,22 +58,31 @@ DATABASE_URL = _normalize_db_url(
     )
 )
 
-# Engine pool-resilience settings (TF-327): pool_recycle prevents stale
-# connections after Fly internalrouting idle-timeouts (~5-10 min); connect_timeout
-# caps DNS/TCP handshake hangs at 5 s; pool_size=10 + max_overflow=20 give up
-# to 30 concurrent connections PER PROCESS under burst load. With FastAPI
-# workers and Celery workers each opening their own pool, total connections
-# to PG = 30 × (api_workers + celery_workers) — keep this in mind when sizing
-# PG max_connections on Fly. pool_pre_ping (existing) remains as the reactive
-# checkout-time validation.
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-    pool_recycle=1800,
-    pool_size=10,
-    max_overflow=20,
-    connect_args={"connect_timeout": 5},
-)
+
+def create_app_engine(url: str) -> Engine:
+    """Engine with the settings of the API and the workers."""
+    # Engine pool-resilience settings (TF-327): pool_recycle prevents stale
+    # connections after Fly internalrouting idle-timeouts (~5-10 min); connect_timeout
+    # caps DNS/TCP handshake hangs at 5 s; pool_size=10 + max_overflow=20 give up
+    # to 30 concurrent connections PER PROCESS under burst load. With FastAPI
+    # workers and Celery workers each opening their own pool, total connections
+    # to PG = 30 × (api_workers + celery_workers) — keep this in mind when sizing
+    # PG max_connections on Fly. pool_pre_ping (existing) remains as the reactive
+    # checkout-time validation.
+    app_engine = create_engine(
+        url,
+        pool_pre_ping=True,
+        pool_recycle=1800,
+        pool_size=10,
+        max_overflow=20,
+        connect_args={"connect_timeout": 5},
+        hide_parameters=True,
+    )
+    keep_values_out_of_errors(app_engine)
+    return app_engine
+
+
+engine = create_app_engine(DATABASE_URL)
 
 # Create SessionLocal class
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

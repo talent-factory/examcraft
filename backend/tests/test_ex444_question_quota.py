@@ -774,6 +774,18 @@ def test_generate_frees_the_questions_when_the_model_fails(world, error):
     assert _used(world) == 0
 
 
+def test_generate_does_not_return_the_cause_of_a_failure(world):
+    """It can name internal hosts, and the log has it (EXAMCRAFT-414)."""
+    with (
+        _model(world.db, error=RuntimeError("gateway.internal down")),
+        pytest.raises(HTTPException) as caught,
+    ):
+        asyncio.run(_generate(world.db, world.user, 1))
+    assert caught.value.status_code == 500
+    assert caught.value.error_code == "rag_generation_failed"
+    assert "gateway.internal" not in str(caught.value.detail)
+
+
 def test_generate_frees_the_questions_when_saving_fails(world):
     _start_counting(world.db)
     with (

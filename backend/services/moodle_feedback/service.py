@@ -71,8 +71,13 @@ class MoodleFeedbackPushService:
     def _fail(self, job: MoodleFeedbackPushJob, *, scope: str, exc: Exception) -> None:
         logger.exception("Feedback-Push fehlgeschlagen (job_id=%s)", job.id)
         job.status = MoodleFeedbackPushStatus.FAILED.value
+        # The API returns the log. The other scopes carry messages written for
+        # the user; an unexpected error can name internal hosts or statements.
+        reason = (
+            "Unerwarteter Fehler bei der Rückmeldung." if scope == "job" else str(exc)
+        )
         job.error_log = [
-            {"scope": scope, "reason": str(exc), "error_type": type(exc).__name__}
+            {"scope": scope, "reason": reason, "error_type": type(exc).__name__}
         ]
         job.finished_at = datetime.now(timezone.utc)
         self.db.commit()

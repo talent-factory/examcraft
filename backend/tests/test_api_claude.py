@@ -129,6 +129,7 @@ def test_generate_exam_endpoint_service_error_returns_500(client, development):
         )
 
     assert response.status_code == 500
+    assert "gateway down" not in response.text
 
 
 def test_generate_exam_endpoint_missing_topic(client, development):
