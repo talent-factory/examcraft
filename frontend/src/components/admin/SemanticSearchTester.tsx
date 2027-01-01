@@ -19,8 +19,8 @@ import {
   MenuItem,
   SelectChangeEvent
 } from '@mui/material';
-import { Search, TrendingUp } from '@mui/icons-material';
-import { promptsApi, PromptSearchRequest, PromptSearchResult } from '../../api/promptsApi';
+import { Search } from '@mui/icons-material';
+import { promptsApi, PromptSearchRequest, PromptSearchResponse } from '../../api/promptsApi';
 import { translateError } from '../../errors';
 
 export const SemanticSearchTester: React.FC = () => {
@@ -29,12 +29,15 @@ export const SemanticSearchTester: React.FC = () => {
   const [category, setCategory] = useState<string>('');
   const [useCase, setUseCase] = useState('');
   const [limit, setLimit] = useState(5);
-  const [scoreThreshold, setScoreThreshold] = useState(0.7);
-  const [results, setResults] = useState<PromptSearchResult[]>([]);
+  const [response, setResponse] = useState<PromptSearchResponse | null>(null);
+  // Query of `response`: an empty result says nothing about a query still being typed.
+  const [searchedQuery, setSearchedQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSearch = async () => {
+    // Enter also works while a search is running; its answer could arrive last.
+    if (loading) return;
     if (!query.trim()) {
       setError(t('admin.semanticSearch.errorEmpty'));
       return;
@@ -43,11 +46,11 @@ export const SemanticSearchTester: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
+      setResponse(null);
 
       const searchRequest: PromptSearchRequest = {
         query: query.trim(),
-        limit,
-        score_threshold: scoreThreshold
+        limit
       };
 
       if (category) {
@@ -59,7 +62,8 @@ export const SemanticSearchTester: React.FC = () => {
       }
 
       const data = await promptsApi.searchPrompts(searchRequest);
-      setResults(data);
+      setResponse(data);
+      setSearchedQuery(searchRequest.query);
     } catch (err) {
       setError(translateError(err, t, 'admin.semanticSearch.failedSearch'));
     } finally {
@@ -73,12 +77,7 @@ export const SemanticSearchTester: React.FC = () => {
     }
   };
 
-  const getSimilarityColor = (score: number) => {
-    if (score >= 0.9) return 'success';
-    if (score >= 0.7) return 'primary';
-    if (score >= 0.5) return 'warning';
-    return 'default';
-  };
+  const results = response?.results ?? [];
 
   return (
     <Box sx={{ p: 4 }}>
@@ -101,6 +100,7 @@ export const SemanticSearchTester: React.FC = () => {
               onChange={(e) => setQuery(e.target.value)}
               onKeyPress={handleKeyPress}
               placeholder={t('admin.semanticSearch.queryPlaceholder')}
+              inputProps={{ maxLength: 1000 }}
               InputProps={{
                 startAdornment: <Search sx={{ mr: 1, color: 'text.secondary' }} />
               }}
@@ -152,25 +152,6 @@ export const SemanticSearchTester: React.FC = () => {
             />
           </Grid>
 
-          <Grid item xs={12} md={6}>
-            <Typography variant="subtitle2" gutterBottom>
-              {t('admin.semanticSearch.similarityThreshold', { value: scoreThreshold.toFixed(2) })}
-            </Typography>
-            <Slider
-              value={scoreThreshold}
-              onChange={(_, value) => setScoreThreshold(value as number)}
-              min={0}
-              max={1}
-              step={0.05}
-              marks={[
-                { value: 0, label: '0' },
-                { value: 0.5, label: '0.5' },
-                { value: 1, label: '1' }
-              ]}
-              valueLabelDisplay="auto"
-            />
-          </Grid>
-
           {/* Search Button */}
           <Grid item xs={12}>
             <Button
@@ -191,6 +172,12 @@ export const SemanticSearchTester: React.FC = () => {
       {error && (
         <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>
           {error}
+        </Alert>
+      )}
+
+      {response && !response.semantic_available && (
+        <Alert severity="warning" sx={{ mb: 3 }}>
+          {t('admin.semanticSearch.literalOnly')}
         </Alert>
       )}
 
@@ -225,16 +212,16 @@ export const SemanticSearchTester: React.FC = () => {
                           <Chip label={`v${result.version}`} size="small" />
                         </Box>
                       </Box>
-                      {result.similarity_score !== undefined && (
-                        <Box sx={{ display: 'flex', alignItems: 'center', ml: 2 }}>
-                          <TrendingUp sx={{ mr: 0.5, fontSize: 16 }} />
-                          <Chip
-                            label={`${(result.similarity_score * 100).toFixed(1)}%`}
-                            color={getSimilarityColor(result.similarity_score)}
-                            size="small"
-                          />
-                        </Box>
-                      )}
+                      <Chip
+                        label={
+                          result.match_type === 'literal'
+                            ? t('admin.semanticSearch.matchLiteral')
+                            : t('admin.semanticSearch.matchSemantic')
+                        }
+                        color={result.match_type === 'literal' ? 'success' : 'default'}
+                        size="small"
+                        sx={{ ml: 2 }}
+                      />
                     </Box>
 
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -263,7 +250,7 @@ export const SemanticSearchTester: React.FC = () => {
       )}
 
       {/* No Results */}
-      {!loading && results.length === 0 && query && (
+      {!loading && response && results.length === 0 && query.trim() === searchedQuery && (
         <Paper elevation={1} sx={{ p: 8, textAlign: 'center' }}>
           <Typography variant="h6" color="text.secondary" gutterBottom>
             {t('admin.semanticSearch.emptyTitle')}

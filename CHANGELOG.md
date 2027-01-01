@@ -38,6 +38,12 @@ and this project adheres to
 
 ### Fixed
 
+- **Prompt-Suche findet passende Prompts (EXAMCRAFT-465):** Prompts, die alle Wörter
+  der Suchanfrage in Name, Tags oder Inhalt enthalten, stehen zuoberst, danach folgen
+  die inhaltlich ähnlichsten. Schwellenwert und Prozentzahl entfallen in Oberfläche und
+  API; `POST /api/v1/prompts/search` liefert neu ein Objekt mit `results` und
+  `semantic_available`. Ist die semantische Suche gestört, erscheinen die wörtlichen
+  Treffer mit einem Hinweis. «Keine Ergebnisse gefunden» steht erst nach einer Suche da.
 - **Aufwendige PDF-Dateien (EXAMCRAFT-468):** Jedes PDF wird in einem eigenen Prozess
   gelesen, mit höchstens 400 MB Speicher und 2 Minuten, mit Texterkennung 30 Minuten.
   Was darüber liegt, endet mit einer verständlichen Meldung am Dokument; andere

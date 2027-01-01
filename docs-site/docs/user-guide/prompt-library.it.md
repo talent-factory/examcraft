@@ -110,8 +110,7 @@ Trovate Prompt per significato e non solo per parole chiave.
 3. Filtrate se necessario per:
     - **Categoria** – Limitare tipo Prompt
     - **Caso di uso** – Selezionare caso di uso specifico
-    - **Soglia somiglianza** – Impostare rilevanza minima
-4. I risultati sono automaticamente ordinati per rilevanza
+4. Per primi appaiono i Prompt che contengono tutte le parole cercate nel nome, nei tag o nel contenuto, seguiti da quelli più simili per significato. Un'etichetta indica quale caso si applica
 
 La ricerca semantica comprende il significato della vostra richiesta e trova anche Prompt che non corrispondono completamente dal punto di vista testuale.
 

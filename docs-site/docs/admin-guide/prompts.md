@@ -69,5 +69,5 @@ Variablen werden zur Laufzeit ersetzt. Bei RAG-Prüfungen stehen folgende Variab
 
 1. Wechseln Sie zum Tab **Semantic Search**
 2. Geben Sie eine Suchanfrage ein
-3. Filtern Sie nach Kategorie, Use Case oder Similarity Threshold
-4. Ergebnisse werden nach Relevanz sortiert
+3. Filtern Sie nach Kategorie oder Use Case
+4. Zuoberst stehen Prompts mit allen Suchwörtern, danach die inhaltlich ähnlichsten

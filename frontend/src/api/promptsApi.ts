@@ -21,21 +21,25 @@ export interface PromptSearchRequest {
   use_case?: string;
   tags?: string[];
   limit?: number;
-  score_threshold?: number;
 }
 
 export interface PromptSearchResult {
-  id: string;
   prompt_id: string;
   name: string;
-  description?: string;
   category: string;
   use_case?: string;
   tags: string[];
-  content_preview?: string;
-  version?: number;
-  relevanceScore: number;
-  similarity_score?: number;
+  content_preview: string;
+  version: number;
+  /** `literal`: contains the words of the query; `semantic`: only similar in meaning. */
+  match_type: 'literal' | 'semantic';
+  similarity_score: number | null;
+}
+
+export interface PromptSearchResponse {
+  results: PromptSearchResult[];
+  /** false: the semantic search failed, only literal matches are listed. */
+  semantic_available: boolean;
 }
 
 // Re-export Prompt type from types/prompt.ts
@@ -143,7 +147,7 @@ class PromptsApiService {
     });
   }
 
-  async searchPrompts(request: PromptSearchRequest): Promise<PromptSearchResult[]> {
+  async searchPrompts(request: PromptSearchRequest): Promise<PromptSearchResponse> {
     return guarded('prompts_search_failed', async () => {
       const response = await apiClient.post('/api/v1/prompts/search', request);
       return response.data;

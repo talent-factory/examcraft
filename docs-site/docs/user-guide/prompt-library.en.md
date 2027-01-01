@@ -110,8 +110,7 @@ Find prompts by meaning, not just by keywords.
 3. Filter if needed by:
     - **Category** – Narrow down prompt type
     - **Use Case** – Select specific use case
-    - **Similarity Threshold** – Set minimum relevance
-4. Results are automatically sorted by relevance
+4. Prompts that contain all search words in their name, tags or content come first, followed by those most similar in meaning. A label shows which applies
 
 Semantic search understands the meaning of your query and finds prompts even if they don't match textually.
 

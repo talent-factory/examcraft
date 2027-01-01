@@ -114,8 +114,7 @@ Finden Sie Prompts nach Bedeutung und nicht nur nach Schlagworten.
 3. Filtern Sie bei Bedarf nach:
     - **Kategorie** – Prompt-Typ eingrenzen
     - **Anwendungsfall** – Spezifischen Use-Case auswählen
-    - **Ähnlichkeits-Schwellwert** – Mindest-Relevanz einstellen
-4. Ergebnisse werden automatisch nach Relevanz sortiert
+4. Zuoberst stehen Prompts, die alle Suchwörter in Name, Tags oder Inhalt enthalten, danach folgen die inhaltlich ähnlichsten. Ein Etikett zeigt, was zutrifft
 
 Die semantische Suche versteht den Sinn Ihrer Anfrage und findet auch Prompts, die textlich nicht vollständig übereinstimmen.
 

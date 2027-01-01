@@ -110,8 +110,7 @@ Trouvez des prompts par signification et pas seulement par mots-clés.
 3. Filtrez si nécessaire par:
     - **Catégorie** – Affiner le type de prompt
     - **Cas d'utilisation** – Sélectionner un cas d'utilisation spécifique
-    - **Seuil de similarité** – Définir la pertinence minimale
-4. Les résultats sont automatiquement triés par pertinence
+4. Les prompts dont le nom, les tags ou le contenu contiennent tous les mots recherchés apparaissent en premier, suivis des plus proches par le sens. Une étiquette indique le cas
 
 La recherche sémantique comprend le sens de votre requête et trouve également des prompts qui ne correspondent pas exactement textuellement.
 
