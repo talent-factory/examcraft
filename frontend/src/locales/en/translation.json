@@ -1290,6 +1290,8 @@
         "portfolio_ingestion_archive_too_large": "The archive is too large once extracted.",
         "portfolio_ingestion_corrupt_archive": "The archive is corrupt or not a valid ZIP file.",
         "portfolio_ingestion_documents_little_text": "No or hardly any text could be read from these files. Please check them yourself.",
+        "portfolio_ingestion_documents_not_read": "Nothing could be read from these files, for example because they are damaged, use the old Word format (.doc) or contain only images without recognised text. Their content is missing from the grading; please check them yourself.",
+        "portfolio_ingestion_documents_too_complex": "These PDF files are too complex and were not read. Their content is missing from the grading. Split them into smaller files or export them again, or check them yourself.",
         "portfolio_ingestion_documents_with_images": "These files contain images. The AI receives at most the text recognised in them, not the images themselves.",
         "portfolio_ingestion_file_too_large": "A file in the archive exceeds the maximum file size.",
         "portfolio_ingestion_files_skipped": "These files were not imported because their format is not supported, they are in an output folder (build, dist, target) or reading them failed.",

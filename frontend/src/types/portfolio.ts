@@ -190,6 +190,8 @@ export const PORTFOLIO_JOB_CODES = [
   'portfolio_ingestion_archive_too_large',
   'portfolio_ingestion_corrupt_archive',
   'portfolio_ingestion_documents_little_text',
+  'portfolio_ingestion_documents_not_read',
+  'portfolio_ingestion_documents_too_complex',
   'portfolio_ingestion_documents_with_images',
   'portfolio_ingestion_file_too_large',
   'portfolio_ingestion_files_skipped',

@@ -1290,6 +1290,8 @@
         "portfolio_ingestion_archive_too_large": "L'archivio è troppo grande una volta estratto.",
         "portfolio_ingestion_corrupt_archive": "L'archivio è danneggiato o non è un file ZIP valido.",
         "portfolio_ingestion_documents_little_text": "Da questi file non è stato letto alcun testo o quasi. Verificali personalmente.",
+        "portfolio_ingestion_documents_not_read": "Da questi file non è stato possibile leggere nulla, ad esempio perché sono danneggiati, usano il vecchio formato Word (.doc) o contengono solo immagini senza testo riconosciuto. Il loro contenuto manca nella valutazione; verificali personalmente.",
+        "portfolio_ingestion_documents_too_complex": "Questi file PDF sono troppo complessi e non sono stati letti. Il loro contenuto manca nella valutazione. Suddividili in file più piccoli o esportali di nuovo, oppure verificali personalmente.",
         "portfolio_ingestion_documents_with_images": "Questi file contengono immagini. L'IA riceve al massimo il testo riconosciuto al loro interno, non le immagini stesse.",
         "portfolio_ingestion_file_too_large": "Un file dell'archivio supera la dimensione massima consentita.",
         "portfolio_ingestion_files_skipped": "Questi file non sono stati importati perché il formato non è supportato, si trovano in una cartella di output (build, dist, target) o la lettura non è riuscita.",

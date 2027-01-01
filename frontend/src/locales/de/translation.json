@@ -1290,6 +1290,8 @@
         "portfolio_ingestion_archive_too_large": "Das Archiv ist entpackt zu gross.",
         "portfolio_ingestion_corrupt_archive": "Das Archiv ist beschädigt oder keine gültige ZIP-Datei.",
         "portfolio_ingestion_documents_little_text": "Aus diesen Dateien wurde kein oder kaum Text gelesen. Prüfe sie bitte selbst.",
+        "portfolio_ingestion_documents_not_read": "Aus diesen Dateien konnte nichts gelesen werden, z. B. weil sie beschädigt sind, das alte Word-Format (.doc) haben oder nur Bilder ohne erkannten Text enthalten. Ihr Inhalt fehlt in der Bewertung; prüfe sie bitte selbst.",
+        "portfolio_ingestion_documents_too_complex": "Diese PDF-Dateien sind zu aufwendig und wurden nicht gelesen. Ihr Inhalt fehlt in der Bewertung. Teile sie in kleinere Dateien auf oder exportiere sie neu, oder prüfe sie selbst.",
         "portfolio_ingestion_documents_with_images": "Diese Dateien enthalten Bilder. Die KI erhält davon höchstens den darin erkannten Text, nicht die Bilder selbst.",
         "portfolio_ingestion_file_too_large": "Eine Datei im Archiv überschreitet die maximale Dateigrösse.",
         "portfolio_ingestion_files_skipped": "Diese Dateien wurden nicht übernommen, weil ihr Format nicht unterstützt wird, sie in einem Ausgabeordner (build, dist, target) liegen oder das Einlesen fehlschlug.",

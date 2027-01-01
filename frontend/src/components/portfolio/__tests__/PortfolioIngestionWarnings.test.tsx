@@ -35,6 +35,28 @@ describe('PortfolioIngestionWarnings', () => {
     expect(screen.getByText('… und 4 weitere')).toBeInTheDocument();
   });
 
+  it('zeigt neue und früher gespeicherte Codes mit ihren Dateien (EXAMCRAFT-474)', () => {
+    const entry = (code: string, path: string) => ({ code, paths: [path], paths_total: 1 });
+    render(
+      <PortfolioIngestionWarnings
+        assessment={{
+          job: job('classify'),
+          ingestion_warnings: [
+            entry('portfolio_ingestion_documents_too_complex', 'plan.pdf'),
+            entry('portfolio_ingestion_documents_not_read', 'defekt.pdf'),
+            entry('portfolio_ingestion_documents_little_text', 'bericht.pdf'),
+            entry('portfolio_ingestion_images_not_read', 'bericht.pdf'),
+          ],
+        }}
+      />,
+    );
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts[0]).toHaveTextContent(/zu aufwendig.*Ihr Inhalt fehlt in der Bewertung.*plan\.pdf/);
+    expect(alerts[1]).toHaveTextContent(/konnte nichts gelesen werden.*Ihr Inhalt fehlt in der Bewertung.*defekt\.pdf/);
+    expect(alerts[2]).toHaveTextContent(/kein oder kaum Text gelesen.*bericht\.pdf/);
+    expect(alerts[3]).toHaveTextContent(/Der übrige Text wurde übernommen.*bericht\.pdf/);
+  });
+
   it('wiederholt sie nicht, solange das Job-Panel sie zeigt', () => {
     const { container } = render(
       <PortfolioIngestionWarnings

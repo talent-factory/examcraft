@@ -43,6 +43,9 @@ and this project adheres to
 
 ### Fixed
 
+- **Nicht gelesene Dateien einer Projektarbeit (EXAMCRAFT-474):** Konnte eine Datei gar
+  nicht gelesen werden, steht sie in einer eigenen Warnung, die sagt, dass ihr Inhalt in
+  der Bewertung fehlt. Zu aufwendige PDF-Dateien sind separat aufgeführt.
 - **Prompt-Suche findet passende Prompts (EXAMCRAFT-465):** Prompts, die alle Wörter
   der Suchanfrage in Name, Tags oder Inhalt enthalten, stehen zuoberst, danach folgen
   die inhaltlich ähnlichsten. Schwellenwert und Prozentzahl entfallen in Oberfläche und
