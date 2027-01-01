@@ -38,6 +38,9 @@ and this project adheres to
 
 ### Fixed
 
+- **Grössenlimit für Zeichnungen in PDF-Dateien (EXAMCRAFT-462):** Das Limit für die
+  Analyse gezeichneter Diagramme greift schon beim Einlesen einer Seite. Am Ergebnis
+  ändert sich nichts.
 - **Portfolio-Bewertung liest Scans und Bilder (EXAMCRAFT-452):** Beim Einlesen einer
   Projektarbeit wird auch der Text aus gescannten Seiten und Bildern in PDF- und
   DOCX-Dateien erkannt. Bisher fehlte er ohne Hinweis. Die Bewertung zieht für Bilder,

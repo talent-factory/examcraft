@@ -169,9 +169,51 @@ def _mask_pixels(doc, smask: int) -> int:
     return width * height
 
 
-def _drawing_bytes(page) -> int:
-    forms = (page.parent.xref_stream(xref) for xref, *_ in page.get_xobjects())
-    return len(page.read_contents()) + sum(len(form or b"") for form in forms)
+class _PathCounter(fitz.mupdf.FzDevice2):
+    """Counts the filled and stroked paths of a page and stops at ``limit``.
+
+    ``Page.get_bboxlog()`` instead returns a list with an entry for everything
+    that is drawn, which can be much larger than the page content.
+    """
+
+    def __init__(self, limit: int):
+        super().__init__()
+        self.use_virtual_fill_path()
+        self.use_virtual_stroke_path()
+        self.limit = limit
+        self.cookie = fitz.mupdf.FzCookie()
+        self.count = 0
+
+    def _add(self, *_) -> None:
+        self.count += 1
+        if self.count >= self.limit:
+            self.cookie.m_internal.abort = 1
+
+    fill_path = stroke_path = _add
+
+
+def _count_paths(page) -> int:
+    """Number of drawn paths; stops once it is above ``MAX_ANALYSED_PATHS``."""
+    counter = _PathCounter(MAX_ANALYSED_PATHS + 1)
+    fitz.mupdf.fz_run_page(page.this, counter, fitz.mupdf.FzMatrix(), counter.cookie)
+    fitz.mupdf.fz_close_device(counter)
+    return counter.count
+
+
+def _has_too_many_commands(page) -> bool:
+    """Whether the drawing commands exceed ``MAX_ANALYSED_BYTES``. They are
+    decoded piece by piece and only up to the limit, never kept."""
+    pdf = fitz.mupdf.pdf_document_from_fz_document(page.parent.this)
+    left = MAX_ANALYSED_BYTES
+    for xref in [*page.get_contents(), *(xref for xref, *_ in page.get_xobjects())]:
+        # A damaged PDF can refer to something else here; it is not drawn.
+        if not fitz.mupdf.pdf_obj_num_is_stream(pdf, xref):
+            continue
+        stream = fitz.mupdf.pdf_open_stream_number(pdf, xref)
+        left -= fitz.mupdf.fz_skip(stream, left + 1)
+        if left < 0:
+            return True
+    return False
 
 
 def _find_drawing(page, visible) -> Optional["_Area"]:
@@ -180,10 +222,10 @@ def _find_drawing(page, visible) -> Optional["_Area"]:
     Tables, frames and shaded text are drawn as well. Their cells touch each
     other or are as wide as the text, the boxes of a diagram are not.
     """
-    paths = sum("path" in kind for kind, *_ in page.get_bboxlog())
+    paths = _count_paths(page)
     if not paths:
         return None
-    if paths > MAX_ANALYSED_PATHS or _drawing_bytes(page) > MAX_ANALYSED_BYTES:
+    if paths > MAX_ANALYSED_PATHS or _has_too_many_commands(page):
         return _Area(visible, [(0, 0, b"")], 0)
     plots: List[Any] = []
     shapes: Dict[tuple, Any] = {}
@@ -209,11 +251,14 @@ def _find_drawing(page, visible) -> Optional["_Area"]:
                 min(rect.width, rect.height) >= MIN_SHAPE_POINTS
                 and rect.width < MAX_SHAPE_WIDTH * visible.width
             ):
-                shapes[tuple(round(v) for v in rect)] = rect
+                key = tuple(round(v) for v in rect)
+                # A form can be drawn any number of times.
+                if key in shapes or len(shapes) < MAX_ANALYSED_SHAPES:
+                    shapes[key] = rect
 
     # One path at a time: a list of all of them can be large.
     page.get_cdrawings(callback=look_at)
-    candidates = list(shapes.values())[:MAX_ANALYSED_SHAPES]
+    candidates = list(shapes.values())
 
     def is_separate(rect) -> bool:
         near = rect + (-MAX_CELL_GAP, -MAX_CELL_GAP, MAX_CELL_GAP, MAX_CELL_GAP)
@@ -539,8 +584,7 @@ class ImageTextReader:
     def _is_vector_page(page, layer: _TextLayer) -> bool:
         return (
             layer.chars < VECTOR_PAGE_MAX_CHARS
-            and sum("path" in kind for kind, *_ in page.get_bboxlog())
-            >= VECTOR_PAGE_MIN_PATHS
+            and _count_paths(page) >= VECTOR_PAGE_MIN_PATHS
         )
 
     def _image_infos(self, page) -> List[dict]:
