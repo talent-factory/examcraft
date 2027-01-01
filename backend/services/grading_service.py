@@ -30,6 +30,7 @@ from enums import GradeStatus, ScoringStrategy, SubmissionGradeStatus
 from models.exam import ExamQuestion
 from models.question_review import QuestionReview
 from models.question_version import QuestionVersion
+from models.student import Student
 from services.pinned_version import pinned_column
 from models.submission import (
     Attempt,
@@ -250,6 +251,7 @@ class GradingService:
             return {}
 
         lookup = self._load_question_lookup(all_answers)
+        self._reload_students(submission_ids)
         work: list[tuple[int, dict]] = []
         for answer in all_answers:
             existing = answer.grade
@@ -332,6 +334,22 @@ class GradingService:
             grader = LlmGrader(model=model) if model else LlmGrader()
             thread_state.grader = grader
         return grader
+
+    def _reload_students(self, submission_ids: list[int]) -> None:
+        """Read the students again before their names are removed from answers.
+
+        A name may be corrected while an import is running, and the session still
+        holds the values from its start (EXAMCRAFT-472). No lock: the correction
+        must not have to wait for the model calls.
+        """
+        self.db.flush()
+        self.db.query(Student).filter(
+            Student.id.in_(
+                self.db.query(Submission.student_id).filter(
+                    Submission.id.in_(submission_ids)
+                )
+            )
+        ).populate_existing().all()
 
     @staticmethod
     def _open_ended_inputs(qmeta: _QuestionMeta, answer: AttemptAnswer) -> dict:
@@ -416,6 +434,8 @@ class GradingService:
             submission.grade_status = SubmissionGradeStatus.PENDING_REVIEW.value
             self.db.flush()
             return submission
+
+        self._reload_students([submission_id])
 
         # Grade answers across all attempts (not only the graded_attempt).
         # That way 'best' can later switch attempts without re-grading.

@@ -282,6 +282,74 @@ def test_name_corrected_while_an_import_is_running(
         assert _sent_to_llm(answer) == "[NAME]: Kapselung"
 
 
+@pytest.mark.parametrize("graded_in_advance", [True, False])
+def test_name_corrected_just_before_the_grading(
+    test_engine,
+    committed,
+    client_for,  # noqa: F811
+    graded,
+    monkeypatch,
+    graded_in_advance,
+):
+    """The answers are stored; the import still holds the person as it read them."""
+    user_id, student_id, exam_id = committed
+    step = "precompute_open_ended_outcomes" if graded_in_advance else "grade_submission"
+    real_step = getattr(GradingService, step)
+    with Session(test_engine) as importing, Session(test_engine) as db:
+        client = client_for(db, db.get(User, user_id))
+
+        def _correct_then_grade(self, *args, **kwargs):
+            resp = client.patch(f"{URL}/{student_id}", json={"display_name": NEW_NAME})
+            assert resp.status_code == 200
+            return real_step(self, *args, **kwargs)
+
+        if not graded_in_advance:
+            monkeypatch.setattr(
+                GradingService, "precompute_open_ended_outcomes", lambda *_: {}
+            )
+        monkeypatch.setattr(GradingService, step, _correct_then_grade)
+        _import(
+            importing,
+            importing.get(Exam, exam_id),
+            f"{NAME}, heute {NEW_NAME}: Kapselung",
+        )
+
+    assert graded == ["[NAME], heute [NAME]: Kapselung"]
+
+
+@pytest.mark.parametrize("graded_in_advance", [True, False])
+def test_name_can_be_corrected_during_the_model_calls(
+    test_engine,
+    committed,
+    client_for,  # noqa: F811
+    graded,
+    monkeypatch,
+    graded_in_advance,
+):
+    """Reading the person again must not lock them against a correction."""
+    user_id, student_id, exam_id = committed
+    grade = LlmGrader.grade
+    # Checked at the end: the import catches what is raised while grading.
+    statuses: list[int] = []
+    with Session(test_engine) as importing, Session(test_engine) as db:
+        client = client_for(db, db.get(User, user_id))
+
+        def _correct_and_grade(self, **kwargs):
+            resp = client.patch(f"{URL}/{student_id}", json={"display_name": NEW_NAME})
+            statuses.append(resp.status_code)
+            return grade(self, **kwargs)
+
+        if not graded_in_advance:
+            monkeypatch.setattr(
+                GradingService, "precompute_open_ended_outcomes", lambda *_: {}
+            )
+        monkeypatch.setattr(LlmGrader, "grade", _correct_and_grade)
+        _import(importing, importing.get(Exam, exam_id), f"{NAME}: Kapselung")
+
+    assert statuses == [200]
+    assert graded == ["[NAME]: Kapselung"]
+
+
 # -- migration ---------------------------------------------------------------
 
 

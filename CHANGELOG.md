@@ -77,6 +77,9 @@ and this project adheres to
   werden mit dem Eintrag der Person gelöscht. E-Mail-Adressen mit Umlauten werden neu
   vollständig entfernt. API und Celery zusammen aktualisieren,
   ohne laufenden Import, laufende Neubewertung oder Portfolio-Klassifikation.
+- **Namenskorrektur während eines Imports (EXAMCRAFT-472):** Der Resultat-Import liest
+  die Namen der Studierenden unmittelbar vor der KI-Bewertung neu. So berücksichtigt er
+  auch Korrekturen, die seit seinem Start gemacht wurden.
 - **Grössenlimit für Zeichnungen in PDF-Dateien (EXAMCRAFT-462):** Das Limit für die
   Analyse gezeichneter Diagramme greift schon beim Einlesen einer Seite. Am Ergebnis
   ändert sich nichts.
