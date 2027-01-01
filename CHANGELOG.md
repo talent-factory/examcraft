@@ -49,6 +49,10 @@ and this project adheres to
 
 ### Fixed
 
+- **Resultate erneut importieren (EXAMCRAFT-473):** Ein Versuch, dessen Antworten nach
+  Ablauf der Frist gelöscht sind, wird auch nach einer Korrektur der Kennung erkannt und
+  nicht doppelt angelegt, wenn der Moodle-Export keine Startzeit enthält. Die API gibt
+  `source_attempt_id` für solche Versuche nicht mehr aus (`null`).
 - **Standard-Prompts der Institution (EXAMCRAFT-430):** Standard-Prompts für die
   Fragengenerierung werden gleich gefüllt wie in der Vorschau. `{{ topic }}` und
   `{topic}` funktionieren beide, ebenso JSON-Beispiele mit einfachen Klammern.

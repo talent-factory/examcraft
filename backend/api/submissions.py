@@ -1028,7 +1028,10 @@ async def get_submission(
                 started_at=a.started_at,
                 submitted_at=a.submitted_at,
                 source=AttemptSource(a.source),
-                source_attempt_id=a.source_attempt_id,
+                # Derived from the answers: short ones could be found by trying.
+                source_attempt_id=(
+                    None if a.answers_purged_at is not None else a.source_attempt_id
+                ),
                 answers_purged=a.answers_purged_at is not None,
                 answers=[
                     AttemptAnswerOut(

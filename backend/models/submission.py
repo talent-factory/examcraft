@@ -217,7 +217,9 @@ class Attempt(Base):
     source = Column(String(30), nullable=False)
     # Moodle JSON/CSV: ``sha256:<hex>`` of the composed key (TF-749,
     # ``MoodleJsonDriver.hash_source_attempt_key``); moodle_api: Moodle's numeric
-    # attempt id. 512 is historical headroom from the former plain e-mail key.
+    # attempt id. Without a start time the key changes when the answers are deleted
+    # (``source_attempt_id_after_purge``, EXAMCRAFT-473). 512 is historical headroom
+    # from the former plain e-mail key.
     # Changing the format is a data-migration boundary (``tf749_hash_source_attempt_id``).
     source_attempt_id = Column(String(512), nullable=True)
     raw_payload = Column(JSON, nullable=True)

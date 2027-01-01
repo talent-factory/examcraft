@@ -40,6 +40,7 @@ from models.submission import (
 )
 from services.audit_service import AuditService
 from services.grading.llm_grader import LLM_FAILURE_RATIONALE_PREFIXES
+from services.student_correction import detach_keys_from_identifier
 
 DEFAULT_ANSWER_RETENTION_DAYS = 365
 DEFAULT_GRADE_RETENTION_DAYS = 730
@@ -318,6 +319,8 @@ class ResultRetentionService:
         return done
 
     def _empty_answers(self, submission_ids: list[int], now: datetime) -> None:
+        # First: it needs the answers.
+        detach_keys_from_identifier(self.db, submission_ids)
         attempt_ids = select(Attempt.id).where(
             Attempt.submission_id.in_(submission_ids),
             Attempt.answers_purged_at.is_(None),

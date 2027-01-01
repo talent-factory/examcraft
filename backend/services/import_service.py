@@ -693,7 +693,11 @@ class ImportService:
         if not payload.attempts:
             return []
 
+        # In this order: the retention run may replace a key in between.
         existing_source_ids = self._load_existing_source_ids(payload, exam=exam)
+        existing_source_ids |= self._load_purged_source_ids(
+            payload, exam=exam, students_by_external_id=students_by_external_id
+        )
         submissions_by_student: dict[int, Submission] = {}
         touched_submissions: dict[int, Submission] = {}
         attempts_persisted = 0
@@ -1018,6 +1022,42 @@ class ImportService:
             .all()
         )
         return {(row.source, row.source_attempt_id) for row in rows}
+
+    def _load_purged_source_ids(
+        self,
+        payload: ImportPayload,
+        *,
+        exam: Exam,
+        students_by_external_id: dict[str, Student],
+    ) -> set[tuple[str, str]]:
+        """Like ``_load_existing_source_ids``, for attempts with deleted answers.
+
+        The retention run has replaced their stored key (EXAMCRAFT-473). Returned
+        are the keys of the payload, so the caller compares only one kind.
+        """
+        incoming_by_stored: dict[str, str] = {}
+        for record in payload.attempts:
+            student = students_by_external_id.get(record.student_external_id)
+            if student is None or record.started_at or not record.source_attempt_id:
+                continue
+            stored = MoodleJsonDriver.source_attempt_id_after_purge(
+                student.id, record.answers
+            )
+            incoming_by_stored[stored] = record.source_attempt_id
+        if not incoming_by_stored:
+            return set()
+
+        rows = (
+            self.db.query(Attempt.source, Attempt.source_attempt_id)
+            .join(Submission, Submission.id == Attempt.submission_id)
+            .filter(
+                Submission.exam_id == exam.id,
+                Attempt.source == payload.driver_name,
+                Attempt.source_attempt_id.in_(incoming_by_stored),
+            )
+            .all()
+        )
+        return {(row.source, incoming_by_stored[row.source_attempt_id]) for row in rows}
 
     def _get_or_create_submission(
         self,

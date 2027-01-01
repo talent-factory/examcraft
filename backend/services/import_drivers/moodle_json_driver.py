@@ -687,6 +687,20 @@ class MoodleJsonDriver(BaseImportDriver):
         return MoodleJsonDriver.hash_source_attempt_key(key)
 
     @staticmethod
+    def source_attempt_id_after_purge(
+        student_id: int, answers: list[AnswerRecord]
+    ) -> str:
+        """Key of an attempt without start time whose answers are deleted.
+
+        Without the answers the key cannot follow a corrected identifier, so it
+        holds the internal student id instead (EXAMCRAFT-473). Stored by the
+        retention run, looked up on re-import — its format must stay stable.
+        """
+        return MoodleJsonDriver._compose_source_attempt_id(
+            f"student:{student_id}", None, 0, answers
+        )
+
+    @staticmethod
     def hash_source_attempt_key(key: str) -> str:
         """SHA-256 of the composed key, so it never carries the e-mail (TF-749).
 

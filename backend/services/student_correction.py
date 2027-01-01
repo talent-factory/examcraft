@@ -5,6 +5,8 @@ Identifier and name of a student are also needed or stored outside the
 
 * An idempotency key of the Moodle file import is a hash that includes the
   identifier. It has to follow a correction, or a re-import adds attempts twice.
+  Once the answers are deleted it can no longer be computed, so before that it is
+  made independent of the identifier (EXAMCRAFT-473).
 * Before an answer goes to the LLM, identifier and name are removed from it.
   Students write the name they had then, also in portfolios and in answers that
   are imported later. So former values are kept in
@@ -12,9 +14,10 @@ Identifier and name of a student are also needed or stored outside the
   (EXAMCRAFT-417), unless they were entered by mistake (EXAMCRAFT-471).
 * The log of a grade return to Moodle names each student it could not reach.
 
-The functions that write expect the caller to hold the row lock on the student and to have
-set a ``lock_timeout``. Rows are locked before they are written: the write
-carries personal data, and a statement that times out ends up in the server log.
+The functions that write, except ``detach_keys_from_identifier``, expect the caller to
+hold the row lock on the student and to have set a ``lock_timeout``. Rows are locked
+before they are written: the write carries personal data, and a statement that times out
+ends up in the server log.
 """
 
 from __future__ import annotations
@@ -161,6 +164,26 @@ def remove_from_attempts(db: Session, student_id: int, unwanted: list[str]) -> b
     return True
 
 
+def _answers_by_attempt(
+    db: Session, attempt_ids: list[int]
+) -> dict[int, list[AnswerRecord]]:
+    """Stored answers in the order of the import, as the key needs them."""
+    answers: dict[int, list[AnswerRecord]] = {}
+    for attempt_id, question_id, given in db.execute(
+        select(
+            AttemptAnswer.attempt_id,
+            AttemptAnswer.exam_question_id,
+            AttemptAnswer.given_answer,
+        )
+        .where(AttemptAnswer.attempt_id.in_(attempt_ids))
+        .order_by(AttemptAnswer.id)
+    ):
+        answers.setdefault(attempt_id, []).append(
+            AnswerRecord(exam_question_id=question_id, given_answer=given)
+        )
+    return answers
+
+
 def rekey_attempts(
     db: Session, student_id: int, *, old_external_id: str, new_external_id: str
 ) -> None:
@@ -180,20 +203,7 @@ def rekey_attempts(
     if not attempts:
         return
 
-    answers: dict[int, list[AnswerRecord]] = {}
-    for attempt_id, question_id, given in db.execute(
-        select(
-            AttemptAnswer.attempt_id,
-            AttemptAnswer.exam_question_id,
-            AttemptAnswer.given_answer,
-        )
-        .where(AttemptAnswer.attempt_id.in_([a.id for a in attempts]))
-        .order_by(AttemptAnswer.id)
-    ):
-        answers.setdefault(attempt_id, []).append(
-            AnswerRecord(exam_question_id=question_id, given_answer=given)
-        )
-
+    answers = _answers_by_attempt(db, [a.id for a in attempts])
     for attempt in attempts:
         started = attempt.started_at
         rest = (
@@ -212,6 +222,51 @@ def rekey_attempts(
                 .values(
                     source_attempt_id=MoodleJsonDriver._compose_source_attempt_id(
                         new_external_id, *rest
+                    )
+                )
+            )
+
+
+def detach_keys_from_identifier(db: Session, submission_ids: list[int]) -> None:
+    """Make the keys independent of the identifier, before the answers are emptied.
+
+    Only keys without a start time need the answers (EXAMCRAFT-473).
+    """
+    attempts = db.execute(
+        select(Attempt.id, Attempt.submission_id, Attempt.source_attempt_id)
+        .where(
+            Attempt.submission_id.in_(submission_ids),
+            Attempt.answers_purged_at.is_(None),
+            Attempt.started_at.is_(None),
+        )
+        .order_by(Attempt.id)
+        .with_for_update()
+    ).all()
+    if not attempts:
+        return
+    # Read only now: a correction that held the attempts may have changed it.
+    students = {
+        submission_id: (student_id, external_id)
+        for submission_id, student_id, external_id in db.execute(
+            select(Submission.id, Student.id, Student.external_id)
+            .join(Student, Student.id == Submission.student_id)
+            .where(Submission.id.in_({a.submission_id for a in attempts}))
+        )
+    }
+    answers = _answers_by_attempt(db, [a.id for a in attempts])
+    for attempt in attempts:
+        student_id, external_id = students[attempt.submission_id]
+        given = answers.get(attempt.id, [])
+        # As in rekey_attempts: keys of the Moodle API stay as they are.
+        if attempt.source_attempt_id == MoodleJsonDriver._compose_source_attempt_id(
+            external_id, None, 0, given
+        ):
+            db.execute(
+                update(Attempt)
+                .where(Attempt.id == attempt.id)
+                .values(
+                    source_attempt_id=MoodleJsonDriver.source_attempt_id_after_purge(
+                        student_id, given
                     )
                 )
             )

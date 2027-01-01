@@ -456,6 +456,8 @@ def test_regrade_endpoints_reject_emptied_answers(test_db, monkeypatch):
     detail = client.get(f"/api/v1/submissions/{r.submission_id}")
     assert detail.status_code == 200, detail.text
     assert detail.json()["attempts"][0]["answers_purged"] is True
+    # Short answers could be worked out from the key (EXAMCRAFT-473).
+    assert detail.json()["attempts"][0]["source_attempt_id"] is None
 
 
 def test_answers_emptied_during_a_regrade_do_not_get_a_new_rationale(
