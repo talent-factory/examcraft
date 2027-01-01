@@ -63,6 +63,9 @@ PDF_TOO_COMPLEX = "pdf_too_complex"
 """Reading the PDF took more memory or time than allowed, or crashed
 (EXAMCRAFT-468)."""
 
+DOCX_TOO_COMPLEX = "docx_too_complex"
+"""The same for a DOCX (EXAMCRAFT-476)."""
+
 UNKNOWN_ERROR = "unknown_error"
 """Catch-all fallback when no other code applies. The stored text then
 names the exception type only, see ``public_error_text()``."""
@@ -89,9 +92,9 @@ class DocumentProcessingError(ValueError):
         self.details: Dict[str, Any] = dict(details)
 
 
-class PdfProcessInterrupted(Exception):
-    """The process that reads a PDF did not start, or ended for a reason that
-    lies in the machine and not in the PDF (EXAMCRAFT-468)."""
+class DocumentProcessInterrupted(Exception):
+    """The process that reads a document did not start, or ended for a reason
+    that lies in the machine and not in the document (EXAMCRAFT-468)."""
 
 
 def classify_error(exc: BaseException) -> tuple[str, Dict[str, Any]]:
@@ -118,7 +121,7 @@ def public_error_text(exc: BaseException) -> str:
 
 # Failures of a connection, whichever client reports them.
 _TRANSIENT_EXCEPTIONS = (
-    PdfProcessInterrupted,
+    DocumentProcessInterrupted,
     ConnectionError,
     TimeoutError,
     httpx.TransportError,
@@ -177,6 +180,7 @@ def known_codes() -> tuple[str, ...]:
         OCR_ENGINE_FAILURE,
         CONTENT_TOO_LARGE,
         PDF_TOO_COMPLEX,
+        DOCX_TOO_COMPLEX,
         UNKNOWN_ERROR,
     )
 

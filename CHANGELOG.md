@@ -62,6 +62,9 @@ and this project adheres to
   Was darüber liegt, endet mit einer verständlichen Meldung am Dokument; andere
   Dokumente und die API laufen weiter. Scheitert die Texterkennung eines bereits
   gelesenen Dokuments, bleiben sein Text und die Suche darin erhalten.
+- **Aufwendige Word-Dateien (EXAMCRAFT-476):** Für DOCX-Dateien gelten dieselben Grenzen
+  für Speicher und Laufzeit wie für PDFs. Grosse Bilder darin werden vor der
+  Texterkennung verkleinert.
 - **Fehlertexte der Datenbank (EXAMCRAFT-414):** Scheitert ein Zugriff auf die Datenbank,
   enthält der Fehlertext keine Nutzerinhalte mehr. Er nennt die Fehlerart mit SQLSTATE,
   die Anweisung und, soweit bekannt, Tabelle, Spalte und Constraint.

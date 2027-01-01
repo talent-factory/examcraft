@@ -12,7 +12,8 @@ These tests cover both gaps:
 2. With OCR enabled, embedded images are recognized via Tesseract and
    included in the extracted text (analogous to the PDF escalation).
 
-As with the PDF OCR tests, the actual Tesseract engine is mocked — the real
+As with the PDF OCR tests, the actual Tesseract engine is mocked, without the
+process of its own that a mock does not reach — the real
 round trip is verified manually in the image (no Tesseract binary in CI).
 """
 
@@ -106,7 +107,7 @@ async def test_docx_ocr_extracts_image_text_when_enabled(tmp_path, monkeypatch):
         lambda image_bytes, ext, page_label: "GESCANNTER SEITENTEXT",
     )
 
-    result = await processor.process_document(
+    result = await processor.process_in_this_process(
         document_id=2, file_path=path, filename="scanned.docx", mime_type=DOCX_MIME
     )
 
@@ -129,7 +130,7 @@ async def test_docx_ocr_not_run_when_disabled(tmp_path, monkeypatch):
 
     monkeypatch.setattr(processor, "_ocr_image_bytes", _spy)
 
-    result = await processor.process_document(
+    result = await processor.process_in_this_process(
         document_id=3, file_path=path, filename="scanned.docx", mime_type=DOCX_MIME
     )
 
@@ -152,7 +153,7 @@ async def test_docx_ocr_preserves_image_order(tmp_path, monkeypatch):
 
     monkeypatch.setattr(processor, "_ocr_image_bytes", _fake)
 
-    result = await processor.process_document(
+    result = await processor.process_in_this_process(
         document_id=4, file_path=path, filename="scanned.docx", mime_type=DOCX_MIME
     )
 
@@ -177,7 +178,7 @@ async def test_docx_ocr_engine_failure_propagates(tmp_path, monkeypatch):
     monkeypatch.setattr(processor, "_ocr_image_bytes", _boom)
 
     with pytest.raises(DocumentProcessingError) as exc_info:
-        await processor.process_document(
+        await processor.process_in_this_process(
             document_id=5, file_path=path, filename="scanned.docx", mime_type=DOCX_MIME
         )
     assert exc_info.value.code == OCR_ENGINE_FAILURE
@@ -194,7 +195,7 @@ async def test_docx_ocr_skips_unreadable_image_but_keeps_text(tmp_path, monkeypa
 
     monkeypatch.setattr(processor, "_ocr_image_bytes", _unsupported)
 
-    result = await processor.process_document(
+    result = await processor.process_in_this_process(
         document_id=6, file_path=path, filename="scanned.docx", mime_type=DOCX_MIME
     )
 
@@ -218,7 +219,7 @@ async def test_docx_ocr_discarded_images_counted(tmp_path, monkeypatch):
 
     monkeypatch.setattr(processor, "_ocr_image_bytes", _fake)
 
-    result = await processor.process_document(
+    result = await processor.process_in_this_process(
         document_id=10, file_path=path, filename="scanned.docx", mime_type=DOCX_MIME
     )
 

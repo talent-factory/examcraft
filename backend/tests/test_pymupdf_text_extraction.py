@@ -416,6 +416,7 @@ async def test_ocr_pdf_page_converts_runtimeerror_to_engine_failure():
 def test_ocr_engine_failure_does_not_name_the_cause(monkeypatch, source):
     """The API returns the message; the cause can contain server paths."""
     page = MagicMock()
+    page.rect.get_area.return_value = 1
     page.get_textpage_ocr.side_effect = RuntimeError("no tessdata in /srv/tess")
     processor = PyMuPDFProcessor()
     with pytest.raises(DocumentProcessingError) as exc_info:
@@ -427,6 +428,10 @@ def test_ocr_engine_failure_does_not_name_the_cause(monkeypatch, source):
             monkeypatch.setattr(
                 "services.document_processors.pymupdf_processor.fitz.open",
                 lambda **_: image_doc,
+            )
+            monkeypatch.setattr(
+                "services.document_processors.pymupdf_processor.decoding_bytes",
+                lambda _: 0,
             )
             processor._ocr_image_bytes(b"x", "png", "a.docx")
     assert exc_info.value.code == OCR_ENGINE_FAILURE

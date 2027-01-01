@@ -4,6 +4,7 @@ Fast and efficient PDF processing using PyMuPDF (fitz)
 """
 
 import logging
+import math
 import os
 import time
 from functools import partial
@@ -16,8 +17,14 @@ import re
 
 from services.docling_service import DocumentChunk, ProcessedDocument
 from .chunking import DEFAULT_MAX_CHARS_PER_CHUNK, create_chunks
-from .image_text import ImageTextReader
-from .pdf_process import process_pdf
+from .document_process import TOO_COMPLEX_CODES, process_in_own_process
+from .image_text import (
+    MAX_DECODED_BYTES,
+    MAX_OCR_PIXELS,
+    ImageTextReader,
+    decoding_bytes,
+    release_decoded_images,
+)
 from .code_text import (
     CODE_MIME_TYPES,
     NOTEBOOK_MIME,
@@ -266,7 +273,7 @@ class PyMuPDFProcessor:
         self, document_id: int, file_path: str, filename: str, mime_type: str
     ) -> ProcessedDocument:
         """
-        Process document using PyMuPDF, a PDF in a process of its own
+        Process document using PyMuPDF, a PDF or DOCX in a process of its own
 
         Args:
             document_id: ID of the document in the database
@@ -278,8 +285,8 @@ class PyMuPDFProcessor:
             ProcessedDocument with extended metadata
         """
         process = (
-            partial(process_pdf, self)
-            if mime_type == "application/pdf"
+            partial(process_in_own_process, self)
+            if mime_type in TOO_COMPLEX_CODES
             else self.process_in_this_process
         )
         return await process(
@@ -543,11 +550,26 @@ class PyMuPDFProcessor:
 
         Opens the image as a single-page PyMuPDF document and OCRs the whole
         page (``full=True`` — an embedded image has no text layer that needs
-        to be preserved). Engine errors are marked as fatal.
+        to be preserved). Engine errors are marked as fatal. A large image is
+        made smaller first: the page size follows from the resolution stored in
+        the file, and with it the pixels that the OCR would render. Raises
+        ``ValueError`` for an image that takes too much memory to decode: only
+        this one is skipped, instead of the limit ending the whole document.
         """
+        if decoding_bytes(image_bytes) > MAX_DECODED_BYTES:
+            raise ValueError("image too large for OCR")
         image_doc = fitz.open(stream=image_bytes, filetype=ext)
         try:
             page = image_doc[0]
+            area = page.rect.get_area()
+            if area * (self.ocr_dpi / 72) ** 2 > MAX_OCR_PIXELS:
+                zoom = math.sqrt(MAX_OCR_PIXELS / area)
+                pixmap = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+                pixmap.set_dpi(self.ocr_dpi, self.ocr_dpi)
+                image_doc.close()
+                release_decoded_images()
+                image_doc = fitz.open(stream=pixmap.tobytes("png"), filetype="png")
+                page = image_doc[0]
             try:
                 ocr_tp = page.get_textpage_ocr(
                     language=self.ocr_language, dpi=self.ocr_dpi, full=True
@@ -567,6 +589,7 @@ class PyMuPDFProcessor:
             return page.get_text("text", textpage=ocr_tp)
         finally:
             image_doc.close()
+            release_decoded_images()
 
     def _ocr_pdf_page(self, page, page_num: int, filename: str) -> str:
         """OCR a single PDF page via PyMuPDF/Tesseract.

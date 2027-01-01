@@ -18,7 +18,7 @@ from services.document_errors import (
     DocumentProcessingError,
     is_transient_error,
 )
-from services.document_processors import pdf_process
+from services.document_processors import document_process
 from services.document_processors.image_text import ImageTextReader
 from services.document_processors.pymupdf_processor import PyMuPDFProcessor
 
@@ -70,7 +70,7 @@ def children(monkeypatch):
             if kwargs.get("start_new_session"):
                 started.append(self)
 
-    monkeypatch.setattr(pdf_process.subprocess, "Popen", Recorded)
+    monkeypatch.setattr(document_process.subprocess, "Popen", Recorded)
     return started
 
 
@@ -95,7 +95,7 @@ async def test_result_is_the_same_as_without_a_process(tmp_path):
 async def test_memory_limit_stops_only_this_document(
     tmp_path, much_text, monkeypatch, children
 ):
-    monkeypatch.setattr(pdf_process, "MAX_MEMORY_BYTES", 200 * MB)
+    monkeypatch.setattr(document_process, "MAX_MEMORY_BYTES", 200 * MB)
     error = await _error(much_text)
     assert error.code == PDF_TOO_COMPLEX
     assert "memory" in str(error)
@@ -109,7 +109,7 @@ async def test_memory_limit_stops_only_this_document(
 
 @pytest.mark.asyncio
 async def test_time_limit(much_text, monkeypatch, children):
-    monkeypatch.setattr(pdf_process, "TEXT_SECONDS", 0.1)
+    monkeypatch.setattr(document_process, "TEXT_SECONDS", 0.1)
     error = await _error(much_text)
     assert error.code == PDF_TOO_COMPLEX
     assert "time" in str(error)
@@ -118,7 +118,7 @@ async def test_time_limit(much_text, monkeypatch, children):
 
 @pytest.mark.asyncio
 async def test_too_much_text_is_not_loaded(tmp_path, monkeypatch):
-    monkeypatch.setattr(pdf_process, "MAX_RESULT_BYTES", 100)
+    monkeypatch.setattr(document_process, "MAX_RESULT_BYTES", 100)
     error = await _error(_pdf(tmp_path, "Text"))
     assert error.code == PDF_TOO_COMPLEX
 
@@ -141,10 +141,10 @@ async def test_process_that_ends_without_a_result(
     assert (getattr(error, "code", None) == PDF_TOO_COMPLEX) is not transient
     # What it had started is gone as well.
     for _ in range(100):
-        if not pdf_process._memory_bytes(children[0].pid):
+        if not document_process._memory_bytes(children[0].pid):
             break
         time.sleep(0.05)
-    assert not pdf_process._memory_bytes(children[0].pid)
+    assert not document_process._memory_bytes(children[0].pid)
 
 
 @pytest.mark.asyncio
@@ -216,7 +216,7 @@ def test_soft_time_limit_stops_the_process(much_text, monkeypatch, children):
     def interrupted(_):
         raise SoftTimeLimitExceeded()
 
-    monkeypatch.setattr(pdf_process, "_memory_bytes", interrupted)
+    monkeypatch.setattr(document_process, "_memory_bytes", interrupted)
     reader = ImageTextReader(ocr_available=False)
 
     @shared_task
@@ -239,25 +239,25 @@ async def test_api_reads_one_pdf_at_a_time(monkeypatch):
         time.sleep(0.05)
         running.pop()
 
-    monkeypatch.setattr(pdf_process, "_run", run)
+    monkeypatch.setattr(document_process, "_run", run)
     await asyncio.gather(
-        *(pdf_process.process_pdf(PyMuPDFProcessor()) for _ in range(3))
+        *(document_process.process_in_own_process(PyMuPDFProcessor()) for _ in range(3))
     )
     assert most == [1, 1, 1]
 
 
 def test_invalid_unicode_is_written(tmp_path, monkeypatch):
-    from services.document_processors import pdf_child
+    from services.document_processors import document_child
 
     async def process(*_, **__):
         raise ValueError("\ud800")
 
-    monkeypatch.setattr(pdf_child, "_protect_the_others", lambda _: None)
+    monkeypatch.setattr(document_child, "_protect_the_others", lambda _: None)
     monkeypatch.setattr(PyMuPDFProcessor, "process_in_this_process", process)
     (tmp_path / "request.json").write_text(
         '{"document": {}, "processor": {}, "image_reader": null, "cpu_seconds": 1}'
     )
-    pdf_child.main(str(tmp_path))
+    document_child.main(str(tmp_path))
     answer = (tmp_path / "result.json").read_bytes().decode("utf-8", "surrogatepass")
     assert "\ud800" in answer
 
@@ -265,7 +265,7 @@ def test_invalid_unicode_is_written(tmp_path, monkeypatch):
 def test_process_limits_itself():
     code = """
 import os, resource
-from services.document_processors.pdf_child import _protect_the_others
+from services.document_processors.document_child import _protect_the_others
 _protect_the_others(77)
 print(resource.getrlimit(resource.RLIMIT_CPU)[0])
 path = "/proc/self/oom_score_adj"
@@ -273,8 +273,8 @@ print(open(path).read().strip() if os.path.exists(path) else 1000)
 """
     output = subprocess.run(
         [sys.executable, "-c", code],
-        cwd=pdf_process._BACKEND_DIR,
-        env={**os.environ, "PYTHONPATH": str(pdf_process._BACKEND_DIR)},
+        cwd=document_process._BACKEND_DIR,
+        env={**os.environ, "PYTHONPATH": str(document_process._BACKEND_DIR)},
         capture_output=True,
         text=True,
         check=True,
@@ -289,8 +289,8 @@ def test_process_about_to_start_tesseract_counts_once(monkeypatch):
         (3, 1, "tesseract", 100),
         (4, 4, "other", 999),
     ]
-    monkeypatch.setattr(pdf_process, "_processes", lambda: iter(listing))
-    assert pdf_process._memory_bytes(1) == 400
+    monkeypatch.setattr(document_process, "_processes", lambda: iter(listing))
+    assert document_process._memory_bytes(1) == 400
 
 
 @pytest.mark.asyncio
@@ -315,12 +315,12 @@ def test_celery_waits_in_the_thread_of_the_task(monkeypatch):
 
     threads = []
     monkeypatch.setattr(
-        pdf_process, "_run", lambda *_: threads.append(threading.current_thread())
+        document_process, "_run", lambda *_: threads.append(threading.current_thread())
     )
 
     @shared_task
     def read():
-        run_async(pdf_process.process_pdf(PyMuPDFProcessor()))
+        run_async(document_process.process_in_own_process(PyMuPDFProcessor()))
 
     read.apply().get()
     assert threads == [threading.current_thread()]
@@ -335,7 +335,7 @@ def test_started_programs_count_towards_the_memory():
         stdout=subprocess.PIPE,
     ) as shell:
         shell.stdout.readline()
-        assert 150 * MB < pdf_process._memory_bytes(shell.pid) < 250 * MB
+        assert 150 * MB < document_process._memory_bytes(shell.pid) < 250 * MB
         shell.communicate(b"\n")
 
 
@@ -353,12 +353,12 @@ def test_time_limit_follows_the_ocr_deadline(ocr_available, seconds_left, expect
     deadline = None if seconds_left is None else time.monotonic() + seconds_left
     reader = ImageTextReader(ocr_available=ocr_available, deadline=deadline)
     processor = PyMuPDFProcessor(enable_ocr=True, image_reader=reader)
-    assert pdf_process._time_limit(processor) == pytest.approx(expected, abs=1)
+    assert document_process._time_limit(processor) == pytest.approx(expected, abs=1)
 
 
 def test_time_limit_without_image_reader():
-    assert pdf_process._time_limit(PyMuPDFProcessor()) == 120
-    assert pdf_process._time_limit(PyMuPDFProcessor(enable_ocr=True)) == 1800
+    assert document_process._time_limit(PyMuPDFProcessor()) == 120
+    assert document_process._time_limit(PyMuPDFProcessor(enable_ocr=True)) == 1800
 
 
 def test_worker_memory_is_frozen_before_the_pool_starts():

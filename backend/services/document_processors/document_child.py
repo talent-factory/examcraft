@@ -1,4 +1,4 @@
-"""The process that reads one PDF, started by ``pdf_process`` (EXAMCRAFT-468)."""
+"""The process that reads one document, for ``document_process`` (EXAMCRAFT-468)."""
 
 import asyncio
 import dataclasses
@@ -12,8 +12,8 @@ from typing import Any, Dict
 
 from services.document_errors import DocumentProcessingError
 
+from .document_process import REQUEST_FILE, RESULT_FILE
 from .image_text import ImageTextReader
-from .pdf_process import REQUEST_FILE, RESULT_FILE
 from .pymupdf_processor import PyMuPDFProcessor
 
 

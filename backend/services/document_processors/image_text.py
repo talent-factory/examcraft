@@ -15,6 +15,7 @@ sure it is. Only this tells text from the garbage of a scan fed in upside down.
 
 import csv
 import hashlib
+import io
 import logging
 import math
 import os
@@ -27,6 +28,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import fitz  # PyMuPDF
 from celery.exceptions import SoftTimeLimitExceeded
+from PIL import Image
 
 logger = logging.getLogger(__name__)
 
@@ -37,10 +39,10 @@ MAX_OCR_PIXELS = 4_000_000
 # Decoding needs memory for the full size, whatever size is rendered. Applies to
 # all images, with their masks, that are decoded together.
 MAX_DECODED_BYTES = 160_000_000
-# Measured at the peak, rounded up. Transparency is not told apart for files.
+# Measured at the peak, rounded up. For image files see ``decoding_bytes``; the
+# second value is for an image of a PDF with its separate transparency mask.
 BYTES_PER_PIXEL = 4
 BYTES_PER_PIXEL_FILE = 9
-BYTES_PER_PIXEL_FILE_16_BIT = 13
 # (shorter side, longer side): smaller ones are icons, bullets and lines. The
 # second pair is for a screenshot of a single line.
 MIN_AREA_POINTS = ((36, 36), (10, 72))
@@ -118,18 +120,71 @@ def looks_like_recognised_text(text: str) -> bool:
     return total > 0 and sum(len(t) for t in tokens if _is_plausible(t)) >= total / 2
 
 
-def _release_decoded_images() -> None:
+def release_decoded_images() -> None:
     """MuPDF otherwise keeps up to 256 MB of them."""
     fitz.TOOLS.store_shrink(100)
 
 
-def _file_bytes_per_pixel(blob: bytes, filetype: str) -> int:
-    if filetype == "jpeg":
-        return BYTES_PER_PIXEL
-    # Byte 24 of a PNG is the bit depth.
-    if filetype == "tiff" or (filetype == "png" and blob[24:25] == b"\x10"):
-        return BYTES_PER_PIXEL_FILE_16_BIT
-    return BYTES_PER_PIXEL_FILE
+def decoding_bytes(blob: bytes) -> float:
+    """Memory MuPDF takes to open and draw an image file, from its header only:
+    some formats are decoded when they are opened. Measured per format."""
+    try:
+        with Image.open(io.BytesIO(blob)) as image:
+            per_pixel = _bytes_per_pixel(image, blob)
+            return 2 * len(blob) + image.width * image.height * per_pixel
+    except Image.DecompressionBombError:
+        return math.inf
+    except Exception:
+        pass
+    # Not a raster image, or damaged. MuPDF still reads some of these.
+    try:
+        with fitz.open(stream=blob) as image_doc:
+            info = image_doc[0].get_image_info()[0]
+            return 2 * len(blob) + info["width"] * info["height"] * BYTES_PER_PIXEL_FILE
+    except Exception:
+        return 0  # the caller finds out that it cannot be read
+
+
+def _is_icon(blob: bytes) -> bool:
+    try:
+        with Image.open(io.BytesIO(blob)) as image:
+            return not _is_large(*image.size, MIN_IMAGE_PIXELS)
+    except Exception:  # not readable: report it rather than leave it out
+        return False
+
+
+def _has_one_scan(jpeg: bytes, bands: int) -> bool:
+    """Whether the first scan of the file holds all colours."""
+    position = 2
+    while jpeg[position] == 0xFF:
+        if jpeg[position + 1] == 0xDA:
+            return jpeg[position + 4] == bands
+        length = jpeg[position + 2 : position + 4]
+        position += 2 + int.from_bytes(length, "big")
+    return False
+
+
+def _bytes_per_pixel(image: Image.Image, blob: bytes) -> float:
+    bands = len(image.getbands())
+    # MPO: a JPEG with further images after it, as many phones write it.
+    if image.format in ("JPEG", "MPO"):
+        if not image.info.get("progressive") and _has_one_scan(blob, bands):
+            return 2.5  # decoded in parts, at a reduced size
+        # Kept as a whole, with two bytes for every sample.
+        areas = [h * v for _, h, v, _ in image.layer]
+        return 2 * sum(areas) / max(areas) + 2
+    if image.format == "JPEG2000":
+        return 6 * bands
+    if image.mode == "P":
+        bands = 4 if "transparency" in image.info else 3
+    if image.format == "TIFF":
+        depth = max(image.tag_v2.get(258, (1,)))  # BitsPerSample
+    elif image.format == "PNG":
+        image.fp.seek(24)
+        depth = image.fp.read(1)[0]
+    else:
+        depth = 8
+    return 2 * bands * (2 if depth > 8 else 1) + 1
 
 
 def _run_tesseract(image: bytes, *, language: str, dpi: int) -> Tuple[str, float]:
@@ -437,6 +492,14 @@ class ImageTextReader:
         if filetype is None:
             self.report.ocr_complete = False
             return ""
+        if not self.ocr_available:
+            # Not opened with MuPDF, which would decode some formats.
+            if _is_icon(blob):
+                return None
+            self.report.ocr_complete = False
+            return ""
+        if self._is_too_big(decoding_bytes(blob)):
+            return ""
         try:
             with fitz.open(stream=blob, filetype=filetype) as image_doc:
                 page = image_doc[0]
@@ -444,9 +507,6 @@ class ImageTextReader:
                 width, height = info["width"], info["height"]
                 if not _is_large(width, height, MIN_IMAGE_PIXELS):
                     return None
-                needed = width * height * _file_bytes_per_pixel(blob, filetype)
-                if self.ocr_available and self._is_too_big(needed):
-                    return ""
                 return self._read_area(
                     page,
                     _Area(page.rect, [(width, height, b"")], width / page.rect.width),
@@ -494,7 +554,7 @@ class ImageTextReader:
             colours = fitz.Pixmap(colours, 0)
         return fitz.Pixmap(colours, fitz.Pixmap(doc, smask)).tobytes("png")
 
-    def _is_too_big(self, decoded_bytes: int) -> bool:
+    def _is_too_big(self, decoded_bytes: float) -> bool:
         if decoded_bytes <= MAX_DECODED_BYTES:
             return False
         self.report.ocr_complete = False
@@ -600,7 +660,7 @@ class ImageTextReader:
         try:
             return page.get_image_info(hashes=True, xrefs=True)
         finally:
-            _release_decoded_images()
+            release_decoded_images()
 
     def _time_is_up(self) -> bool:
         return self.deadline is not None and time.monotonic() >= self.deadline
@@ -657,7 +717,7 @@ class ImageTextReader:
             self.not_read(exc)
             return ""
         finally:
-            _release_decoded_images()
+            release_decoded_images()
         if confidence < PROBABLY_TEXT and (
             confidence < UNUSABLE or not looks_like_recognised_text(text)
         ):

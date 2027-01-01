@@ -2091,6 +2091,7 @@
         "unsupported_format": "Format wird nicht unterstützt. Erlaubt: .pdf, .doc, .docx, .txt, .md, Code-Dateien (z. B. .py, .java, .ts) und .ipynb.",
         "content_too_large": "Die Datei ist zu gross (zu viele Zeilen, Zellen oder zu grosse Datei). Bitte in kleinere Dateien aufteilen.",
         "pdf_too_complex": "Das PDF ist zu aufwendig für die Verarbeitung. Bitte in kleinere Dateien aufteilen oder aus dem Ursprungsprogramm neu exportieren.",
+        "docx_too_complex": "Das Word-Dokument ist zu aufwendig für die Verarbeitung. Bitte in kleinere Dateien aufteilen oder grosse Bilder darin verkleinern.",
         "ocr_engine_failure": "Die Texterkennung (OCR) ist fehlgeschlagen. Bitte später erneut versuchen oder Support kontaktieren.",
         "vectorization_failed": "Vektorisierung fehlgeschlagen. Bitte später erneut versuchen oder Support kontaktieren.",
         "file_corrupt": "Datei konnte nicht geöffnet werden — möglicherweise beschädigt.",
