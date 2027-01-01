@@ -10,10 +10,12 @@ from celery.signals import (
     beat_init,
     celeryd_init,
     task_failure,
+    worker_before_create_process,
     worker_process_init,
 )
 from kombu import Exchange, Queue
 from celery_control import ReconnectSafeControl
+import gc
 import os
 import logging
 import threading
@@ -209,6 +211,18 @@ def _check_gateway_key_scope(**_kwargs):
         logger.warning(
             "LLM gateway key scope check failed in worker (ignored)", exc_info=True
         )
+
+
+@worker_before_create_process.connect
+def _keep_memory_shared(**_kwargs):
+    """Let the pool children share the memory of the parent (EXAMCRAFT-468).
+
+    The garbage collector writes to every object it looks at, which gives each
+    child a copy of it. Measured with two children: 620 MB instead of 1000 MB
+    after their first full collection.
+    """
+    gc.collect()
+    gc.freeze()
 
 
 @worker_process_init.connect

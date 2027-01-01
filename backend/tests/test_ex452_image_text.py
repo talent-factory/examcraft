@@ -76,7 +76,7 @@ def _docx(tmp_path, text, *images) -> str:
 
 
 async def _read(path, reader) -> str:
-    result = await create_ocr_processor(reader).process_document(
+    result = await create_ocr_processor(reader).process_in_this_process(
         1, path, path, MIME[path.rsplit(".", 1)[1]]
     )
     return result.raw_text

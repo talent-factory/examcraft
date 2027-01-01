@@ -143,6 +143,22 @@ describe('DocumentOcrQualityBadges', () => {
     expect(screen.queryByTestId('ocr-reprocessing-badge')).not.toBeInTheDocument();
   });
 
+  it('nennt im Hinweis den Grund, wenn das Ergebnis ohne OCR bleibt (EXAMCRAFT-468)', () => {
+    render(
+      wrap(
+        <DocumentOcrQualityBadges
+          document={makeDoc({
+            escalation: 'failed',
+            metadata: { ocr_error_code: 'pdf_too_complex' },
+          })}
+        />,
+      ),
+    );
+    expect(screen.getByTestId('ocr-failed-badge')).toHaveAccessibleName(
+      /fehlgeschlagen\. components\.documentLibrary\.errorMessages\.pdf_too_complex/,
+    );
+  });
+
   it('zeigt bei escalation "exhausted" die bestehenden OCR-+Qualitäts-Badges (kein Reprocessing/Fehler)', () => {
     // OCR ran, quality still insufficient: no further escalation, hence no
     // reprocessing notice and no error chip — only OCR badge + quality warning.

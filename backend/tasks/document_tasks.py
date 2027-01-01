@@ -485,8 +485,8 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
     """Reprocessing with PyMuPDF + Tesseract OCR after a negative quality verdict.
 
     Enqueued by ``process_document`` when the initial extraction was
-    insufficient and OCR is available. Deletes old vectors idempotently,
-    reprocesses with OCR, and sets loop-protection flags. Does NOT
+    insufficient and OCR is available. Reprocesses with OCR, replaces the old
+    vectors, and sets loop-protection flags. Does NOT
     escalate any further itself (exactly one attempt).
     """
     db = SessionLocal()
@@ -502,31 +502,27 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
             mark_vectors_of_vanished_document(db, int(document_id))
             raise ValueError(f"Dokument {document_id} nicht gefunden")
 
-        # 1. Remove old vectors (idempotent) — otherwise stale points with
-        #    higher chunk_index values are left behind in Qdrant.
-        self.update_progress(2, 10, "Alte Vektoren werden gelöscht...")
-        vector_service = get_vector_service()
+        # 1. Is the vector database there? OCR can take many minutes, and its
+        #    result is lost without one. No document has the ID 0.
+        self.update_progress(2, 10, "Vektordatenbank wird geprüft...")
         try:
-            # raise_on_error: without it the service reports an outage as
-            # "0 deleted" and the OCR would run on top of the old chunks.
             run_async(
-                vector_service.delete_document_chunks(
-                    int(document_id), raise_on_error=True
-                )
+                get_vector_service().delete_document_chunks(0, raise_on_error=True)
             )
-        except Exception as delete_err:
-            # Distinct context so a vector-deletion error (e.g. Qdrant
-            # unreachable) doesn't look like an OCR error in the log.
+        except Exception as check_err:
+            # Distinct context so that it doesn't look like an OCR error.
             logger.error(
-                f"Alte Vektoren konnten nicht gelöscht werden für {document_id}: "
-                f"{delete_err}. OCR-Neuverarbeitung wird abgebrochen.",
+                f"Vektordatenbank nicht erreichbar für {document_id}: {check_err}. "
+                f"OCR-Neuverarbeitung wird abgebrochen.",
                 exc_info=True,
             )
             raise
 
-        # 2. Reprocess with OCR
+        # 2. Reprocess with OCR. The old vectors are deleted once the text is
+        #    there (EXAMCRAFT-468).
         self.update_progress(3, 10, "OCR-Verarbeitung läuft...")
         ocr_started = True
+        first_metadata = document.doc_metadata
         ocr_processor = create_ocr_processor()
         result = run_async(
             document_service.process_document_with_vectors(
@@ -534,10 +530,43 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
                 db,
                 processor=ocr_processor,
                 raise_transient=self.request.retries < REPROCESS_MAX_RETRIES,
+                replace_vectors=True,
             )
         )
         if result is None:
-            raise ValueError(f"OCR-Neuverarbeitung fehlgeschlagen für {document_id}")
+            # None as well if it was deleted meanwhile.
+            document = (
+                db.query(Document).filter(Document.id == int(document_id)).first()
+            )
+            if document is None or not document.has_vectors:
+                raise ValueError(
+                    f"OCR-Neuverarbeitung fehlgeschlagen für {document_id}"
+                )
+            # The text and vectors of the first run are still there and usable.
+            error_code = (document.doc_metadata or {}).get("error_code")
+            logger.error(
+                f"OCR-Neuverarbeitung für {document_id} fehlgeschlagen "
+                f"(error_code={error_code}); das Ergebnis ohne OCR bleibt."
+            )
+            document.status = DocumentStatus.PROCESSED
+            # The reason, for the hint on the document.
+            document.doc_metadata = {
+                **(first_metadata or {}),
+                "ocr_error_code": error_code,
+            }
+            document.processing_info = {
+                **(document.processing_info or {}),
+                "ocr_attempted": True,
+                "escalation": "failed",
+            }
+            db.commit()
+            return {
+                "success": False,
+                "document_id": document_id,
+                "status": document.status.value,
+                "error_code": error_code,
+                "escalation": "failed",
+            }
 
         # 3. Set loop-protection and status flags
         db.refresh(document)
@@ -622,7 +651,7 @@ def reprocess_document_ocr(self, document_id: str, user_id: str) -> Dict[str, An
                 )
                 if document:
                     info = dict(document.processing_info or {})
-                    # Not when the vector deletion failed: the OCR never ran, and
+                    # Not without the vector database: the OCR never ran, and
                     # the flag would block it for good (EXAMCRAFT-451).
                     if ocr_started:
                         info["ocr_attempted"] = True

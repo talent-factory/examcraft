@@ -735,6 +735,7 @@ class DocumentService:
         processor: Optional[Any] = None,
         *,
         raise_transient: bool = False,
+        replace_vectors: bool = False,
     ) -> Optional[Dict[str, Any]]:
         """
         Process document AND create vector embeddings (processor-agnostic)
@@ -746,6 +747,8 @@ class DocumentService:
                 falls back to the configured default processor
                 (see process_document_content).
             raise_transient: See process_document_content.
+            replace_vectors: Delete the vectors of an earlier run, once the new
+                text is there: if reading fails, the document keeps them.
 
         Returns:
             Dictionary with processing and embedding statistics
@@ -773,6 +776,17 @@ class DocumentService:
             # Create vector embeddings
             logger.info(f"Creating vector embeddings for document {document_id}")
             vector_service = get_vector_service()
+            if replace_vectors:
+                # First, because a deletion that reports an error may still have
+                # happened.
+                if document := self.get_document_by_id(document_id, db):
+                    document.has_vectors = False
+                    db.commit()
+                # Otherwise old chunks with a higher chunk_index are left behind.
+                # raise_on_error: an outage would be reported as "0 deleted".
+                await vector_service.delete_document_chunks(
+                    document_id, raise_on_error=True
+                )
             embedding_stats = await vector_service.add_document_chunks(processed_doc)
 
             # Update document with vector collection info

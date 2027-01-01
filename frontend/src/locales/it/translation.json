@@ -2070,6 +2070,7 @@
         "binary_content": "Il file non sembra essere di testo. Verifica il formato del file.",
         "unsupported_format": "Formato non supportato. Consentiti: .pdf, .doc, .docx, .txt, .md, file di codice (ad es. .py, .java, .ts) e .ipynb.",
         "content_too_large": "Il file è troppo grande (troppe righe o celle, oppure dimensione eccessiva). Suddividerlo in file più piccoli.",
+        "pdf_too_complex": "Il PDF è troppo complesso per essere elaborato. Suddividerlo in file più piccoli o esportarlo di nuovo dal programma originale.",
         "ocr_engine_failure": "Il riconoscimento del testo (OCR) non è riuscito. Riprovare più tardi o contattare il supporto.",
         "vectorization_failed": "Vettorizzazione fallita. Riprova più tardi o contatta il supporto.",
         "file_corrupt": "Impossibile aprire il file — potrebbe essere danneggiato.",

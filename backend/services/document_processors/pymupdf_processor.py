@@ -6,6 +6,7 @@ Fast and efficient PDF processing using PyMuPDF (fitz)
 import logging
 import os
 import time
+from functools import partial
 from typing import Dict, Iterable, List, Any, Optional, Tuple
 import fitz  # PyMuPDF
 from docx import Document as DocxDocument
@@ -16,6 +17,7 @@ import re
 from services.docling_service import DocumentChunk, ProcessedDocument
 from .chunking import DEFAULT_MAX_CHARS_PER_CHUNK, create_chunks
 from .image_text import ImageTextReader
+from .pdf_process import process_pdf
 from .code_text import (
     CODE_MIME_TYPES,
     NOTEBOOK_MIME,
@@ -264,7 +266,7 @@ class PyMuPDFProcessor:
         self, document_id: int, file_path: str, filename: str, mime_type: str
     ) -> ProcessedDocument:
         """
-        Process document using PyMuPDF
+        Process document using PyMuPDF, a PDF in a process of its own
 
         Args:
             document_id: ID of the document in the database
@@ -275,6 +277,22 @@ class PyMuPDFProcessor:
         Returns:
             ProcessedDocument with extended metadata
         """
+        process = (
+            partial(process_pdf, self)
+            if mime_type == "application/pdf"
+            else self.process_in_this_process
+        )
+        return await process(
+            document_id=document_id,
+            file_path=file_path,
+            filename=filename,
+            mime_type=mime_type,
+        )
+
+    async def process_in_this_process(
+        self, document_id: int, file_path: str, filename: str, mime_type: str
+    ) -> ProcessedDocument:
+        """``process_document`` without a limit on memory and time."""
         start_time = time.time()
 
         try:

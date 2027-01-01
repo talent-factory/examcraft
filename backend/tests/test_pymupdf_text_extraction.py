@@ -365,7 +365,7 @@ async def test_pdf_ocr_page_failure_counted_not_fatal(tmp_path, monkeypatch):
 
     monkeypatch.setattr(processor, "_ocr_pdf_page", _fake_ocr)
 
-    result = await processor.process_document(
+    result = await processor.process_in_this_process(
         document_id=1, file_path=path, filename="scan.pdf", mime_type="application/pdf"
     )
 
@@ -389,7 +389,7 @@ async def test_pdf_ocr_engine_failure_still_fatal(tmp_path, monkeypatch):
     monkeypatch.setattr(processor, "_ocr_pdf_page", _boom)
 
     with pytest.raises(DocumentProcessingError) as exc_info:
-        await processor.process_document(
+        await processor.process_in_this_process(
             document_id=2,
             file_path=path,
             filename="scan.pdf",

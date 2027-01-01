@@ -38,6 +38,11 @@ and this project adheres to
 
 ### Fixed
 
+- **Aufwendige PDF-Dateien (EXAMCRAFT-468):** Jedes PDF wird in einem eigenen Prozess
+  gelesen, mit höchstens 400 MB Speicher und 2 Minuten, mit Texterkennung 30 Minuten.
+  Was darüber liegt, endet mit einer verständlichen Meldung am Dokument; andere
+  Dokumente und die API laufen weiter. Scheitert die Texterkennung eines bereits
+  gelesenen Dokuments, bleiben sein Text und die Suche darin erhalten.
 - **Fehlertexte der Datenbank (EXAMCRAFT-414):** Scheitert ein Zugriff auf die Datenbank,
   enthält der Fehlertext keine Nutzerinhalte mehr. Er nennt die Fehlerart mit SQLSTATE,
   die Anweisung und, soweit bekannt, Tabelle, Spalte und Constraint.

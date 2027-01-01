@@ -13,7 +13,7 @@ async def test_placeholder_delete_document_chunks_raises_not_implemented():
         await placeholder.delete_document_chunks(123)
 
 
-def test_reprocess_document_ocr_deletes_old_vectors_and_sets_flags():
+def test_reprocess_document_ocr_replaces_vectors_and_sets_flags():
     from tasks import document_tasks
 
     document = MagicMock()
@@ -53,9 +53,12 @@ def test_reprocess_document_ocr_deletes_old_vectors_and_sets_flags():
     ):
         result = document_tasks.reprocess_document_ocr(str(7), str(99))
 
+    # Only the check whether the database is there: the service deletes the old
+    # vectors once it has the new text.
     vector_service.delete_document_chunks.assert_awaited_once_with(
-        7, raise_on_error=True
+        0, raise_on_error=True
     )
+    assert mock_pdwv.call_args.kwargs["replace_vectors"] is True
     assert mock_pdwv.call_args.kwargs["processor"] is ocr_processor
     assert document.processing_info["ocr_attempted"] is True
     assert document.processing_info["processed_with_ocr"] is True
@@ -512,3 +515,31 @@ def test_process_document_marks_no_verdict_without_error():
 
     mock_enqueue.assert_not_called()
     assert document.processing_info["escalation"] == "no_verdict"
+
+
+@pytest.mark.parametrize("readable", [True, False])
+def test_old_vectors_are_deleted_only_once_the_new_text_is_there(readable):
+    """EXAMCRAFT-468."""
+    import asyncio
+
+    from services import document_service as module
+
+    service = module.document_service
+    vectors = MagicMock()
+    vectors.delete_document_chunks = AsyncMock()
+    vectors.add_document_chunks = AsyncMock(side_effect=ValueError("stop here"))
+    processed = MagicMock() if readable else None
+    with (
+        patch.object(module, "get_vector_service", return_value=vectors),
+        patch.object(
+            service, "process_document_content", AsyncMock(return_value=processed)
+        ),
+        patch.object(service, "get_document_by_id", return_value=MagicMock()),
+    ):
+        asyncio.run(
+            service.process_document_with_vectors(7, MagicMock(), replace_vectors=True)
+        )
+
+    calls = [name for name, *_ in vectors.mock_calls]
+    expected = ["delete_document_chunks", "add_document_chunks"]
+    assert calls == (expected if readable else [])

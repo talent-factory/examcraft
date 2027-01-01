@@ -114,6 +114,8 @@ export interface Document {
     processing_time?: number;
     error?: string;
     error_code?: string;
+    // Why OCR failed, if the result of the first run was kept (EXAMCRAFT-468).
+    ocr_error_code?: string | null;
     error_details?: { filename?: string; mime_type?: string; [key: string]: any };
     vector_embedding_error?: string;
     [key: string]: any;
