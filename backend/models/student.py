@@ -15,6 +15,7 @@ from sqlalchemy import (
     ForeignKey,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -35,6 +36,10 @@ class Student(Base):
     )
     external_id = Column(String(255), nullable=False)
     display_name = Column(String(255), nullable=True)
+    # Names and identifiers from before a correction (EXAMCRAFT-417). Only for
+    # removing them from texts before these go to an LLM; never returned by the
+    # API. Kept as long as the row, see ``services.student_correction``.
+    former_identifiers = Column(JSONB(none_as_null=True), nullable=True)
 
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -63,6 +68,12 @@ class Student(Base):
             "institution_id", "external_id", name="uq_students_institution_external"
         ),
     )
+
+    @property
+    def known_identifiers(self) -> list[str]:
+        """Current and former name and identifier, for ``redact_known``."""
+        current = (self.display_name, self.external_id)
+        return [v for v in (*current, *(self.former_identifiers or [])) if v]
 
     def __repr__(self):
         return (

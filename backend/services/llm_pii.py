@@ -37,9 +37,8 @@ logger = logging.getLogger(__name__)
 
 # The look-behind anchors the match at the start of a local part; without it a
 # long run of local-part characters without "@" costs quadratic time.
-_EMAIL_RE = re.compile(
-    r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}"
-)
+# ``\w`` and not ASCII: of "müller@example.org" the "mü" would stay behind.
+_EMAIL_RE = re.compile(r"(?<![\w.%+\-])[\w.%+\-]+@[\w\-]+(?:\.[\w\-]+)*\.[^\W\d_]{2,}")
 # Swiss social security number (AHV/AVS): 756 + 10 digits, optionally grouped
 # as 756.XXXX.XXXX.XX. The digit boundaries keep longer numbers untouched.
 _AHV_RE = re.compile(r"(?<!\d)756[.\s]?\d{4}[.\s]?\d{4}[.\s]?\d{2}(?!\d)")
@@ -94,23 +93,25 @@ def redact_known(text: str, identifiers: Iterable[str | None]) -> str:
     extractors deliver decomposed umlauts.
 
     Longest first: "Anna Meier" would otherwise cut "Anna Meier-Huber" in two
-    and leave "-Huber" behind.
+    and leave "-Huber" behind. Addresses before names: the name pattern also
+    matches inside "anna.meier@example.org", and the general rule no longer
+    recognises what is left of it.
     """
     text = unicodedata.normalize("NFC", text)
-    normalized = (
-        unicodedata.normalize("NFC", (identifier or "").strip())
-        for identifier in identifiers
+    known = sorted(
+        (unicodedata.normalize("NFC", (i or "").strip()) for i in identifiers),
+        key=len,
+        reverse=True,
     )
-    for identifier in sorted(normalized, key=len, reverse=True):
-        if not identifier:
-            continue
+    for identifier in known:
         if "@" in identifier:
             text = re.sub(re.escape(identifier), EMAIL_PLACEHOLDER, text, flags=re.I)
-            continue
-        pattern = _name_pattern(identifier)
+    text = redact_text(text)
+    for identifier in known:
+        pattern = None if "@" in identifier else _name_pattern(identifier)
         if pattern is not None:
             text = pattern.sub(NAME_PLACEHOLDER, text)
-    return redact_text(text)
+    return text
 
 
 def _redact_content(content: Any) -> Any:

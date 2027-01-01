@@ -26,12 +26,12 @@ from services.session_service import SESSION_MAX_AGE
 # content changes — two independent literals that must not drift apart.
 REVIEW_NOTICE = (
     "Freigegeben durch die interne Datenschutzbeauftragte der Talent "
-    "Factory GmbH (Stand: Dezember 2026). Dieses Dokument basiert auf "
+    "Factory GmbH (Stand: Januar 2027). Dieses Dokument basiert auf "
     "gängigen DSGVO-Vorlagen (u. a. DSK-Struktur) und ersetzt keine "
     "individuelle Rechtsberatung für den Einzelfall."
 )
 
-_LAST_UPDATED = "Stand: Dezember 2026"
+_LAST_UPDATED = "Stand: Januar 2027"
 
 
 @dataclass(frozen=True)
@@ -491,6 +491,11 @@ def _build_tom() -> ComplianceDocument:
                 "löschen, zu denen weder Prüfungsresultate noch "
                 "Portfolio-Bewertungen vorhanden sind. Das Audit-Protokoll "
                 "hält den Vorgang ohne Kennung und Namen fest. "
+                "Nach einer Berichtigung bleiben frühere Namen beim Eintrag "
+                "gespeichert, soweit sie nötig sind, um sie vor der "
+                "Übermittlung an KI-Dienste aus Texten der Person zu "
+                "entfernen. Sie werden in der Anwendung nicht angezeigt und "
+                "mit dem Eintrag gelöscht. "
                 "Datenbank-Sicherungen (siehe Abschnitt 3) können gelöschte "
                 "Einträge bis zu ihrem Ablauf weiterhin enthalten.",
                 "Löschung auf Verlangen (Art. 17 DSGVO): Dieselben Personen, "

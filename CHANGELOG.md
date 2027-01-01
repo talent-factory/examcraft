@@ -38,6 +38,12 @@ and this project adheres to
 
 ### Fixed
 
+- **Berichtigte Namen in KI-Bewertungen (EXAMCRAFT-417):** Nach einer Berichtigung
+  werden frühere Namen von Studierenden auch aus Portfolio-Unterlagen und aus später
+  importierten Antworten entfernt, bevor diese an die KI gehen. Die früheren Namen
+  werden mit dem Eintrag der Person gelöscht. E-Mail-Adressen mit Umlauten werden neu
+  vollständig entfernt. API und Celery zusammen aktualisieren,
+  ohne laufenden Import, laufende Neubewertung oder Portfolio-Klassifikation.
 - **Grössenlimit für Zeichnungen in PDF-Dateien (EXAMCRAFT-462):** Das Limit für die
   Analyse gezeichneter Diagramme greift schon beim Einlesen einer Seite. Am Ergebnis
   ändert sich nichts.

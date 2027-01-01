@@ -470,7 +470,7 @@ def test_statements_that_may_fail_hold_no_personal_data(
     statements = "\n".join(seen)
     assert "UPDATE students" in statements
     assert "INSERT INTO students" in statements
-    for secret in (NEW, "Ex408 Neuname", "ex408.dritte"):
+    for secret in (NEW, NAME, "Ex408 Neuname", "ex408.dritte"):
         assert secret not in statements
 
 
@@ -810,8 +810,8 @@ def test_former_values_are_still_removed_before_grading(test_db: Session, setup)
         answer,
     )["given_answer"]
     assert sent == "[NAME], danach [NAME], [E-MAIL]: Kapselung"
-    assert kept.raw_payload["quelle"] == "x"
-    # Nothing personal comes back to an attempt the retention run has emptied.
+    # Nothing personal is added to an attempt (EXAMCRAFT-417).
+    assert kept.raw_payload == {"quelle": "x"}
     assert purged.raw_payload is None
 
 

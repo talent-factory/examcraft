@@ -350,6 +350,9 @@ def test_no_llm_client_is_built_outside_the_gateway_factories():
     [
         (["Anna Meier", "Anna Meier-Huber"], "Anna Meier-Huber", "[NAME]"),
         (["meier@x.ch", "anna.meier@x.ch"], "anna.meier@x.ch", "[E-MAIL]"),
+        # An address nobody told us about, e.g. from before a correction.
+        (["Anna Meier"], "anna.meier@x.ch, Anna Meier", "[E-MAIL], [NAME]"),
+        (["Jürg Müller"], "jürg.müller@x.ch, Jürg Müller", "[E-MAIL], [NAME]"),
     ],
 )
 def test_redact_known_removes_the_longest_identifier_first(identifiers, text, expected):

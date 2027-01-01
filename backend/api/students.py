@@ -24,6 +24,7 @@ Note: kein ``from __future__ import annotations`` (FastAPI/Pydantic
 brauchen reale Typen für die OpenAPI-Generierung).
 """
 
+import json
 import logging
 from datetime import date, datetime
 
@@ -31,8 +32,8 @@ from typing import Literal
 
 from fastapi import APIRouter, Cookie, Depends, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import delete, func as sa_func, or_, select, text, update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import cast, delete, func as sa_func, or_, select, text, update
+from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -46,7 +47,11 @@ from services.audit_service import AuditService
 from services.auswertung_quotas import assert_class_history_allowed
 from services.statistics_service import StatisticsService
 from services import session_service, student_erasure
-from services.student_correction import carry_over_to_attempts, remove_from_push_logs
+from services.student_correction import (
+    rekey_attempts,
+    remove_from_push_logs,
+    with_former_identifiers,
+)
 from services.student_erasure import (
     CHANGE_LOCK_TIMEOUT as _CHANGE_LOCK_TIMEOUT,
     count_linked_rows as _count_linked_rows,
@@ -607,7 +612,9 @@ def update_student(
         # name alone does not conflict with new results of an import, only with
         # an import that is filling in a missing name of this student.
         current = db.execute(
-            select(Student.external_id, Student.display_name)
+            select(
+                Student.external_id, Student.display_name, Student.former_identifiers
+            )
             .where(Student.id == student_id, Student.institution_id == institution_id)
             .with_for_update(key_share="external_id" not in requested)
         ).one_or_none()
@@ -615,6 +622,7 @@ def update_student(
             raise api_error(404, "students_not_found", locale)
 
         values = dict(current._mapping)
+        known = values.pop("former_identifiers")
         changes = {k: v for k, v in requested.items() if v != values[k]}
         if "external_id" in changes and not _claim_external_id(
             db, institution_id, changes["external_id"]
@@ -622,18 +630,23 @@ def update_student(
             db.rollback()
             raise api_error(409, "students_external_id_exists", locale)
         if changes:
-            db.execute(
-                update(Student)
-                .where(Student.id == student_id)
-                .values(_without_literals(db, changes))
-            )
-            carry_over_to_attempts(
-                db,
-                student_id,
-                old={k: values[k] for k in changes},
-                new_external_id=changes.get("external_id", values["external_id"]),
-            )
+            columns = _without_literals(db, changes)
+            former = with_former_identifiers(known, (values[k] for k in changes))
+            if former:
+                hidden = _without_literals(
+                    db, {"former_identifiers": json.dumps(former)}
+                )
+                columns["former_identifiers"] = cast(
+                    hidden["former_identifiers"], JSONB
+                )
+            db.execute(update(Student).where(Student.id == student_id).values(columns))
             if "external_id" in changes:
+                rekey_attempts(
+                    db,
+                    student_id,
+                    old_external_id=values["external_id"],
+                    new_external_id=changes["external_id"],
+                )
                 remove_from_push_logs(db, institution_id, values["external_id"])
             entry = AuditService.log_action(
                 db=db,

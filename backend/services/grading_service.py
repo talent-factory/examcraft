@@ -44,7 +44,6 @@ from services.grading.deterministic_grader import (
 )
 from services.grading.llm_grader import LlmGradeOutcome, LlmGrader
 from services.llm_pii import redact_known
-from services.student_correction import former_identifiers
 
 
 logger = logging.getLogger(__name__)
@@ -339,20 +338,13 @@ class GradingService:
         """Keyword args for ``LlmGrader.grade`` — shared by the parallel and
         inline paths so they stay in lockstep.
 
-        The student's own name and e-mail are removed from the answer before
+        The student's own name and e-mail, also former ones, are removed from the answer before
         it goes to the LLM (TF-749); grading never needs them.
         """
         student = answer.attempt.submission.student
         given_answer = answer.given_answer
         if given_answer and student is not None:
-            given_answer = redact_known(
-                given_answer,
-                [
-                    student.display_name,
-                    student.external_id,
-                    *former_identifiers(answer.attempt),
-                ],
-            )
+            given_answer = redact_known(given_answer, student.known_identifiers)
         return dict(
             question_text=qmeta.question_text or "",
             correct_answer=qmeta.correct_answer or "",
