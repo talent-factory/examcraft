@@ -4115,6 +4115,8 @@
     "tags_rename_failed": "Rename failed.",
     "tags_restore_failed": "Restore failed.",
     "tags_still_in_use": "The tag is still used by questions or documents.",
+    "tenant_document_limit_reached": "Document limit reached ({{limit}} documents). Please upgrade your subscription.",
+    "tenant_storage_limit_reached": "Storage limit exceeded ({{used}} MB used of {{limit}} MB). Please upgrade your subscription.",
     "upload_too_large": "The upload is too large and was rejected by the server. Please upload a smaller file or fewer files at once.",
     "validation_error": "The request is invalid. Please check your input.",
     "vector_search_document_not_processed": "The document must be processed before it can be reindexed.",

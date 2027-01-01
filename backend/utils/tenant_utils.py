@@ -230,6 +230,54 @@ class SubscriptionLimits:
             )
 
     @staticmethod
+    def reserve_document(
+        user: User,
+        db: Session,
+        file_size_bytes: int,
+        locale: str = DEFAULT_LOCALE,
+    ) -> None:
+        """
+        Check both limits for one more document, and keep others out until commit.
+
+        ``check_document_limit`` and ``check_storage_limit`` alone lock nothing:
+        two simultaneous uploads would both see the last free place
+        (EXAMCRAFT-440). This one locks the institution row, so the caller adds
+        the document (with its ``institution_id``) and commits right away: no
+        file transfer and no ``await`` in between. Waiting for the lock blocks,
+        so an ``async`` caller runs the whole block in a thread. A rejection
+        rolls back, which ends the lock.
+
+        Superusers pass without an audit entry: every caller runs the two
+        checks with ``user`` before the upload, and they write it.
+
+        Raises:
+            HTTPException: 403 if a limit would be exceeded.
+        """
+        institution = user.institution
+        if user.is_superuser or (
+            institution.max_documents == -1
+            and SubscriptionLimits._storage_limit_mb(institution, db) is None
+        ):
+            return
+
+        # FOR NO KEY UPDATE: a plain FOR UPDATE would also block every insert
+        # with a foreign key to the institution. The checks count in statements
+        # of their own, which see what the previous holder of the lock committed.
+        db.refresh(
+            institution,
+            attribute_names=["max_documents", "subscription_tier"],
+            with_for_update={"key_share": True},
+        )
+        try:
+            SubscriptionLimits.check_document_limit(institution, db, locale=locale)
+            SubscriptionLimits.check_storage_limit(
+                institution, db, file_size_bytes, locale=locale
+            )
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
     def get_usage_stats(institution: Institution, db: Session) -> dict:
         """
         Get current usage statistics for institution
@@ -297,6 +345,22 @@ class SubscriptionLimits:
         }
 
     @staticmethod
+    def _storage_limit_mb(institution: Institution, db: Session) -> Optional[int]:
+        """Storage quota of the institution's tier, None if there is no limit."""
+        from models.rbac import TierQuota
+
+        limit = (
+            db.query(TierQuota.quota_limit)
+            .filter(
+                TierQuota.tier_id == f"tier_{institution.subscription_tier}",
+                TierQuota.resource_type == "storage_mb",
+            )
+            .limit(1)
+            .scalar()
+        )
+        return None if limit == -1 else limit
+
+    @staticmethod
     def check_storage_limit(
         institution: Institution,
         db: Session,
@@ -323,20 +387,10 @@ class SubscriptionLimits:
             HTTPException: If adding this file would exceed the storage limit
                           (and user is not superuser).
         """
-        from models.rbac import TierQuota
         from sqlalchemy import func as sqlfunc
 
-        tier_id = f"tier_{institution.subscription_tier}"
-        storage_quota = (
-            db.query(TierQuota)
-            .filter(
-                TierQuota.tier_id == tier_id,
-                TierQuota.resource_type == "storage_mb",
-            )
-            .first()
-        )
-
-        if not storage_quota or storage_quota.quota_limit == -1:
+        limit_mb = SubscriptionLimits._storage_limit_mb(institution, db)
+        if limit_mb is None:
             return  # No limit or unlimited
 
         if user is not None and getattr(user, "is_superuser", False):
@@ -359,7 +413,7 @@ class SubscriptionLimits:
             .scalar()
         )
 
-        limit_bytes = storage_quota.quota_limit * 1024 * 1024
+        limit_bytes = limit_mb * 1024 * 1024
         if current_bytes + file_size_bytes > limit_bytes:
             current_mb = round(current_bytes / (1024 * 1024), 1)
             raise api_error(
@@ -367,7 +421,7 @@ class SubscriptionLimits:
                 "tenant_storage_limit_reached",
                 locale,
                 used=current_mb,
-                limit=storage_quota.quota_limit,
+                limit=limit_mb,
             )
 
 

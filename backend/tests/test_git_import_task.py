@@ -645,6 +645,28 @@ def test_real_document_quota_limits_the_batch(test_db, user):
     assert _docs(test_db, user).count() == 1
 
 
+@pytest.mark.parametrize(
+    "status, code",
+    [(403, "documents_git_quota_exceeded"), (413, "documents_upload_failed")],
+)
+def test_rejection_on_entry_is_recorded_per_file(test_db, user, status, code):
+    """Another upload took the last place after the check (EXAMCRAFT-440)."""
+    job = _job(test_db, user, ["a.md", "b.md"])
+    real = _FakeDocService.upload_document
+    calls = []
+
+    async def upload(self, *args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise HTTPException(status_code=status, detail="rejected")
+        return await real(self, *args, **kwargs)
+
+    with patch.object(_FakeDocService, "upload_document", upload):
+        _run(test_db, job, _workspace([("a.md", 5), ("b.md", 5)]))
+    assert [r.get("error_code") for r in job.results] == [code, None]
+    assert job.status == "partial"
+
+
 def test_unreadable_blob_keeps_its_git_error_code(test_db, user):
     job = _job(test_db, user, ["a.md"])
     ws = _workspace([("a.md", 5)])

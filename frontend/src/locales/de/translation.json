@@ -4115,6 +4115,8 @@
     "tags_rename_failed": "Umbenennen fehlgeschlagen.",
     "tags_restore_failed": "Wiederherstellen fehlgeschlagen.",
     "tags_still_in_use": "Tag wird noch von Fragen oder Dokumenten verwendet.",
+    "tenant_document_limit_reached": "Dokumentlimit erreicht ({{limit}} Dokumente). Bitte erweitere dein Abonnement.",
+    "tenant_storage_limit_reached": "Speicherlimit überschritten ({{used}} MB von {{limit}} MB belegt). Bitte erweitere dein Abonnement.",
     "upload_too_large": "Der Upload ist zu gross und wurde vom Server abgelehnt. Bitte lade eine kleinere Datei oder weniger Dateien auf einmal hoch.",
     "validation_error": "Die Anfrage ist ungültig. Bitte prüf deine Eingaben.",
     "vector_search_document_not_processed": "Das Dokument muss verarbeitet sein, bevor es neu indexiert werden kann.",

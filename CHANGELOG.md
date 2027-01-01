@@ -84,6 +84,11 @@ and this project adheres to
 - **Fragen anlegen (EXAMCRAFT-427):** Für alle API-Endpunkte zum Anlegen von Fragen
   gelten einheitlich die Berechtigung `create_questions` und das Monatskontingent der
   Institution.
+- **Dokument- und Speicherlimit (EXAMCRAFT-440):** Gleichzeitige Uploads derselben
+  Institution überschreiten die Limits nicht mehr: Wer den letzten Platz nicht bekommt,
+  wird abgelehnt (403), und die Datei wird wieder entfernt. Die Limits gelten neu auch für
+  Dokumente, die aus einem Chat oder über MCP entstehen. Die Oberfläche nennt neu das
+  erreichte Limit statt einer allgemeinen Fehlermeldung.
 - **Monatskontingent bei gleichzeitigen Anfragen (EXAMCRAFT-444):** Laufende
   Generierungen zählen zum Kontingent, bis sie fertig sind. Schlägt eine fehl oder
   liefert sie weniger Fragen, ist der Rest wieder frei.

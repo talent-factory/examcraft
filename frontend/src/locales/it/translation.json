@@ -4115,6 +4115,8 @@
     "tags_rename_failed": "Rinomina non riuscita.",
     "tags_restore_failed": "Ripristino non riuscito.",
     "tags_still_in_use": "Il tag è ancora utilizzato da domande o documenti.",
+    "tenant_document_limit_reached": "Limite di documenti raggiunto ({{limit}} documenti). Aggiorna il tuo abbonamento.",
+    "tenant_storage_limit_reached": "Limite di spazio superato ({{used}} MB usati su {{limit}} MB). Aggiorna il tuo abbonamento.",
     "upload_too_large": "Il caricamento è troppo grande ed è stato rifiutato dal server. Carica un file più piccolo o meno file alla volta.",
     "validation_error": "La richiesta non è valida. Controlla i dati inseriti.",
     "vector_search_document_not_processed": "Il documento deve essere elaborato prima di poter essere reindicizzato.",

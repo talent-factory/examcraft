@@ -132,4 +132,9 @@ export const DOCUMENT_ERROR_CODES = [
   // called by DocumentService.getAvailableDocuments — so it belongs to this
   // service's accept-list, not to the RAG package.
   'rag_get_documents_failed',
+  // The limits of the institution, checked for every new document: upload and,
+  // through the premium ChatService, saving a chat as a document
+  // (EXAMCRAFT-440).
+  'tenant_document_limit_reached',
+  'tenant_storage_limit_reached',
 ] as const;

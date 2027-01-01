@@ -4,6 +4,7 @@ Manages file upload, validation, and storage
 Supports both local filesystem and S3-compatible storage
 """
 
+import asyncio
 import os
 import uuid
 import tempfile
@@ -11,9 +12,9 @@ import aiofiles
 import magic
 from typing import List, Optional, Dict, Any
 from fastapi import UploadFile, HTTPException
-from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from errors import api_error
+from models.auth import User
 from models.document import Document, DocumentStatus
 from services.docling_service import DoclingService, ProcessedDocument
 from services.document_processors.code_text import (
@@ -35,6 +36,8 @@ from services.gdpr_deletion_service import (
 from services.vector_service_factory import get_vector_service
 from services.storage_service import storage_service
 from services.translation_service import DEFAULT_LOCALE
+from utils.tenant_utils import SubscriptionLimits
+from utils.thread_completion import run_to_completion
 from datetime import datetime
 import logging
 
@@ -91,17 +94,61 @@ class DocumentService:
         Returns:
             Document: Created Document object
 
-        ``offload_storage``: write to S3 in the threadpool, so that the event
-        loop of the API goes on answering (EXAMCRAFT-433). Celery tasks pass
+        A regular document (no ``managed_by``) of a user is entered for the
+        user's institution, and only if it still fits the document and storage
+        limits; otherwise the stored file is removed again (EXAMCRAFT-440).
+
+        ``offload_storage``: write to S3 and enter the document, which may wait
+        for other uploads of the institution, in the threadpool, so that the
+        event loop of the API goes on answering (EXAMCRAFT-433). Celery tasks pass
         False: ``SoftTimeLimitExceeded`` is raised in the main thread, and while
         that waits for a pool thread it would skip this method's cleanup and
         the error handling of the task.
 
         Raises:
-            HTTPException: On validation errors
+            HTTPException: On validation errors, 403 if a limit is reached
         """
+
+        async def blocking(func, *args, undo=None, **kwargs):
+            if offload_storage:
+                return await run_to_completion(func, *args, undo=undo, **kwargs)
+            return func(*args, **kwargs)
+
+        def enter() -> None:
+            self._enter_document(db, document, locale)
+            try:
+                db.refresh(document)
+            except Exception:
+                withdraw()
+                raise
+
+        def withdraw(_=None) -> None:
+            nonlocal keep_file
+            try:
+                db.rollback()
+                db.delete(document)
+                db.commit()
+            except Exception:
+                # A complete document is better than a row without its file.
+                keep_file = True
+                logger.exception("Could not withdraw the document of %s", file_path)
+
+        async def remove_stored_file() -> None:
+            if keep_file:
+                return
+            try:
+                if object_key:
+                    await blocking(storage_service.delete_file, object_key)
+                elif file_path and os.path.exists(file_path):
+                    os.remove(file_path)
+            except Exception:
+                logger.exception(
+                    "Could not remove stored file: %s", object_key or file_path
+                )
+
         file_path = None
         object_key = None
+        keep_file = False
 
         try:
             # 1. File Validation
@@ -123,15 +170,12 @@ class DocumentService:
             if self.use_s3:
                 # S3 Storage: Upload to S3
                 object_key = f"uploads/{unique_filename}"
-                upload_args = {
-                    "file_data": content,
-                    "object_key": object_key,
-                    "content_type": actual_mime_type,
-                }
-                if offload_storage:
-                    await run_in_threadpool(storage_service.upload_file, **upload_args)
-                else:
-                    storage_service.upload_file(**upload_args)
+                await blocking(
+                    storage_service.upload_file,
+                    file_data=content,
+                    object_key=object_key,
+                    content_type=actual_mime_type,
+                )
                 # Store S3 object key as file_path
                 file_path = object_key
                 logger.info(f"File uploaded to S3: {object_key}")
@@ -155,30 +199,38 @@ class DocumentService:
             )
 
             if db:
-                db.add(document)
-                db.commit()
-                db.refresh(document)
+                await blocking(enter, undo=withdraw)
 
             logger.info(f"Document uploaded successfully: {document.id}")
             return document
 
-        except HTTPException:
-            # Rejected by the checks above, before anything was stored
+        except (HTTPException, asyncio.CancelledError):
+            # Rejected by a check, or the request was cancelled
+            await remove_stored_file()
             raise
         except Exception as e:
             logger.exception("Document upload failed")
-            # Cleanup on failure
-            if self.use_s3 and object_key:
-                try:
-                    if offload_storage:
-                        await run_in_threadpool(storage_service.delete_file, object_key)
-                    else:
-                        storage_service.delete_file(object_key)
-                except Exception:
-                    logger.exception("Could not remove stored file: %s", object_key)
-            elif file_path and os.path.exists(file_path):
-                os.remove(file_path)
+            await remove_stored_file()
             raise api_error(500, "documents_upload_failed", locale) from e
+
+    @staticmethod
+    def _enter_document(db: Session, document: Document, locale: str) -> None:
+        """Check the limits and add the row in one short transaction."""
+        try:
+            if document.managed_by is None and document.user_id is not None:
+                # Reloaded: the user may have moved to another institution while
+                # the file was being stored.
+                user = db.get(User, document.user_id, populate_existing=True)
+                if user is not None:
+                    SubscriptionLimits.reserve_document(
+                        user, db, document.file_size, locale
+                    )
+                    document.institution_id = user.institution_id
+            db.add(document)
+            db.commit()
+        except Exception:
+            db.rollback()  # ends the lock before the file is removed
+            raise
 
     def _check_file_size(self, size: int, locale: str) -> None:
         if size > self.max_file_size:

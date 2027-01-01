@@ -214,11 +214,22 @@ def _import_one(
         logger.warning("git import %s: cannot read %s (%s)", job.id, path, exc.code)
         return {"path": path, "status": "failed", "error_code": exc.code}
     upload = UploadFile(file=io.BytesIO(content), filename=filename, size=len(content))
-    document: Document = run_async(
-        service.upload_document(
-            file=upload, user_id=job.user_id, db=db, offload_storage=False
+    try:
+        document: Document = run_async(
+            service.upload_document(
+                file=upload, user_id=job.user_id, db=db, offload_storage=False
+            )
         )
-    )
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+        # Another upload took the last free place after the check above.
+        logger.info("git import %s: quota rejected %s on entry", job.id, path)
+        return {
+            "path": path,
+            "status": "failed",
+            "error_code": "documents_git_quota_exceeded",
+        }
     # upload_document already committed the row (visibility 'private') and stored
     # the file; if the remaining steps fail, the row must not linger as a
     # half-set-up document that looks queued but never runs.
