@@ -43,6 +43,11 @@ and this project adheres to
 
 ### Fixed
 
+- **Standard-Prompts der Institution (EXAMCRAFT-430):** Standard-Prompts für die
+  Fragengenerierung werden gleich gefüllt wie in der Vorschau. `{{ topic }}` und
+  `{topic}` funktionieren beide, ebenso JSON-Beispiele mit einfachen Klammern.
+  JSON-Beispiele mit doppelten Klammern (`{{"question": …}}`) bitte auf einfache
+  umstellen, sonst schlägt die Generierung mit diesem Standard-Prompt fehl.
 - **Nicht gelesene Dateien einer Projektarbeit (EXAMCRAFT-474):** Konnte eine Datei gar
   nicht gelesen werden, steht sie in einer eigenen Warnung, die sagt, dass ihr Inhalt in
   der Bewertung fehlt. Zu aufwendige PDF-Dateien sind separat aufgeführt.
