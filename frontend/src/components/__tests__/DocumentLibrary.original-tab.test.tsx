@@ -21,7 +21,6 @@ jest.mock('../../services/DocumentService', () => {
       getDocument: jest.fn(),
       getDocumentRaw: jest.fn(),
       getDocumentChunksPaginated: jest.fn(),
-      getDocumentChunks: jest.fn(),
       getDocumentContent: jest.fn(),
       downloadDocument: jest.fn(),
       deleteDocument: jest.fn(),
@@ -31,7 +30,6 @@ jest.mock('../../services/DocumentService', () => {
       uploadDocument: jest.fn(),
       uploadMultipleDocuments: jest.fn(),
       batchProcessDocuments: jest.fn(),
-      reindexDocument: jest.fn(),
       getAvailableDocuments: jest.fn(),
     },
   };

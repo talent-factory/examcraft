@@ -58,13 +58,12 @@ class AccessRecord:
     result_document_ids: Optional[set[int]] = None
 
     def scope(self, document_ids: Optional[Iterable[int]]) -> None:
-        """Document filter of the call; ``None`` means it ran without one."""
-        self.requested(document_ids)
-        self.unscoped = document_ids is None
+        """Document filter of the call; ``None`` means it ran without one.
 
-    def requested(self, document_ids: Optional[Iterable[int]]) -> None:
-        """Documents the client named, each once: repeating an id must neither
-        inflate the count nor push other ids out of the capped list."""
+        Each id is kept once: repeating one must neither inflate the count nor
+        push other ids out of the capped list.
+        """
+        self.unscoped = document_ids is None
         self.document_ids = (
             None if document_ids is None else list(dict.fromkeys(document_ids))
         )

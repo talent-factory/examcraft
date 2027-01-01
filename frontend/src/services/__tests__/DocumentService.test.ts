@@ -550,62 +550,6 @@ describe('DocumentService', () => {
     });
   });
 
-  describe('getDocumentChunks', () => {
-    it('retrieves document chunks successfully', async () => {
-      const mockChunks = [
-        {
-          chunk_id: 'chunk_1',
-          content: 'Test content',
-          metadata: { page: 1 }
-        }
-      ];
-
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockChunks
-      } as Response);
-
-      const result = await DocumentService.getDocumentChunks(1);
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:8000/api/v1/search/document/1/chunks',
-        {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json'
-          }
-        }
-      );
-
-      expect(result).toEqual(mockChunks);
-    });
-  });
-
-  describe('reindexDocument', () => {
-    it('reindexes document successfully', async () => {
-      const mockResponse = { message: 'Reindexing started' };
-
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockResponse
-      } as Response);
-
-      const result = await DocumentService.reindexDocument(1);
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:8000/api/v1/search/reindex/1',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          }
-        }
-      );
-
-      expect(result).toEqual(mockResponse);
-    });
-  });
-
   describe('getProcessingStatus', () => {
     it('retrieves processing status successfully', async () => {
       const mockStatus = { status: 'processing', progress: 50 };

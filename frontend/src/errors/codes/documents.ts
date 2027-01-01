@@ -17,17 +17,8 @@
  * have been a regression, not a translation: the four-eyes message, the
  * owner-only message and the quota message would all have collapsed into one.
  *
- * FRONTEND-ONLY CODES — three codes below have no backend counterpart, and a
- * fourth was one until TF-773 PR 2b:
+ * FRONTEND-ONLY CODES — two codes below have no backend counterpart:
  *
- *   documents_reindex_failed          POST /api/v1/search/reindex/{id} lives in
- *                                     the premium vector-search router. Since
- *                                     TF-773 PR 2b that router sends this very
- *                                     name for its generic failure (identity
- *                                     beats the router prefix, ADR 0006), so it
- *                                     is now a backend code as well; its one
- *                                     specific precondition is in
- *                                     `vectorSearch.ts`.
  *   documents_tags_load_failed        GET /api/v1/documents/tags has no error
  *                                     handler; a failure arrives as a framework
  *                                     500, i.e. `internal_error`.
@@ -110,7 +101,6 @@ export const DOCUMENT_ERROR_CODES = [
   'documents_page_out_of_range',
   'documents_preview_failed',
   'documents_processing_failed',
-  'documents_reindex_failed',
   'documents_rename_failed',
   'documents_rename_owner_only',
   'documents_status_failed',

@@ -25,8 +25,8 @@ die betroffenen Schlüssel dann als unbenutzt. Die Antwort darauf ist, den
 Aufruf auf die erkannte Form umzubauen, nicht, die Schlüssel zu löschen.
 
 Core-Schlüssel gelten als benutzt, wenn irgendein vorhandenes Tier sie nennt:
-Premium wirft Core-Codes (``documents_not_found`` in
-``premium/backend/api/v1/vector_search.py``), und die Übersetzung kommt aus den
+Premium wirft Core-Codes (``review_question_not_found`` in
+``premium/backend/api/v1/ai_assist.py``), und die Übersetzung kommt aus den
 Core-Locales. Premium- und Enterprise-Schlüssel zählen nur gegen den eigenen
 Code — Core darf die anderen Tiers nicht referenzieren. Die Präfixliste gilt
 tier-übergreifend. Im ``core/``-Mirror fehlen Premium und Enterprise; dort

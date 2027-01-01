@@ -431,22 +431,6 @@ export class DocumentService {
   }
 
   /**
-   * Get document chunks (for preview)
-   */
-  static async getDocumentChunks(documentId: number): Promise<any[]> {
-    const response = await fetch(`${API_BASE_URL}/api/v1/search/document/${documentId}/chunks`, {
-      method: 'GET',
-      headers: this.getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw await appErrorFromResponse(response, 'documents_chunks_load_failed');
-    }
-
-    return response.json();
-  }
-
-  /**
    * Get document chunks with pagination (for large documents)
    */
   static async getDocumentChunksPaginated(
@@ -471,22 +455,6 @@ export class DocumentService {
 
     if (!response.ok) {
       throw await appErrorFromResponse(response, 'documents_chunks_load_failed');
-    }
-
-    return response.json();
-  }
-
-  /**
-   * Reindex document vectors
-   */
-  static async reindexDocument(documentId: number): Promise<any> {
-    const response = await fetch(`${API_BASE_URL}/api/v1/search/reindex/${documentId}`, {
-      method: 'POST',
-      headers: this.getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw await appErrorFromResponse(response, 'documents_reindex_failed');
     }
 
     return response.json();

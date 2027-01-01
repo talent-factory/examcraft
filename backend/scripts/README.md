@@ -155,7 +155,7 @@ python scripts/performance_test_qdrant.py
 
 # 4. Backend mit Qdrant starten
 export VECTOR_SERVICE_TYPE=qdrant
-docker compose restart backend
+docker compose restart api
 ```
 
 ### Performance Benchmarking
@@ -179,14 +179,13 @@ cat performance_results.json | jq '.comparison'
 ```bash
 # 1. Service Status prüfen
 curl http://localhost:6333/health
-curl http://localhost:8000/api/v1/search/health
 
 # 2. Performance Tests ausführen
 python scripts/performance_test_qdrant.py --docs 3 --chunks 5
 
 # 3. Logs analysieren
 docker compose logs qdrant
-docker compose logs backend
+docker compose logs api
 ```
 
 ## Monitoring & Debugging
@@ -213,8 +212,8 @@ curl http://localhost:6333/health
 # Collection Info
 curl http://localhost:6333/collections/examcraft_documents
 
-# Backend Service Info
-curl http://localhost:8000/api/v1/search/service-info
+# Aktiver Vektor-Dienst (QdrantVectorService, oder VectorService für den Mock)
+docker compose exec api python -c "from services.vector_service_factory import vector_service; print(type(vector_service).__name__)"
 ```
 
 ## Error Handling

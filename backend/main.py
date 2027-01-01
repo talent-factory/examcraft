@@ -274,7 +274,7 @@ async def lifespan(app: FastAPI):
             logger.error(f"Error loading Premium RAG Service: {e}", exc_info=True)
 
     # Startup: Load API routers (Core Package)
-    # Premium features (vector_search, chat, prompts) are available in Premium
+    # Premium features (chat, prompts) are available in Premium
     # package. The router modules live in core/backend/api/ and are loaded here
     # rather than at module import time to keep app-creation cheap.
     import importlib

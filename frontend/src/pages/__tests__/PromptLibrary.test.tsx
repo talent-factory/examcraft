@@ -10,6 +10,10 @@ jest.mock('../../components/admin/PromptManagement', () => ({
   PromptManagement: () => <div data-testid="prompt-management" />,
 }));
 
+// `just` loads `.env`: with REACT_APP_DEPLOYMENT_MODE=full the page would show
+// the premium library instead of the core heading under test.
+jest.mock('../../utils/deploymentMode', () => ({ isFullDeployment: () => false }));
+
 describe('PromptLibrary page', () => {
   it('renders the heading via the shared sidebar i18n key (TF-506)', () => {
     // Regression: this heading previously used its own pages.promptLibrary.title

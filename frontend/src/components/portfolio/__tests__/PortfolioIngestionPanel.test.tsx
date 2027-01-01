@@ -226,7 +226,10 @@ describe('PortfolioIngestionPanel', () => {
     chooseFile(zip());
     fireEvent.click(screen.getByTestId('portfolio-ingestion-upload'));
     expect(await screen.findByText(text)).toBeInTheDocument();
-    expect(screen.queryByTestId('portfolio-ingestion-upload-progress')).not.toBeInTheDocument();
+    // The message can be rendered just before the progress is cleared.
+    await waitFor(() =>
+      expect(screen.queryByTestId('portfolio-ingestion-upload-progress')).not.toBeInTheDocument()
+    );
   });
 
   it('lädt nach einer abgelehnten Upload-Anfrage neu, damit ein fremder Auftrag erscheint', async () => {

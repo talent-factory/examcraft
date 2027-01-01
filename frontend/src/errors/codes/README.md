@@ -36,16 +36,15 @@ in `AppError.ts` grows by one import line.
    legitimate — a network failure produces no `error_code` at all, and some
    endpoints have no generic 500 code — but it must be visible as such, because
    it is the one kind of code that can silently drift out of sync with the
-   backend. See the `documents.ts` block comment for the original three.
+   backend. See the `documents.ts` block comment for two of them.
 
    `prompts.ts`, `chat.ts` and `wizard.ts` were fallback-only when TF-772 PR 4
    wrote them: the premium routers behind them had no `locales/` directory.
    TF-773 PR 2b added `premium/backend/locales/` (ADR 0006); all three files
    now mix backend codes — copied verbatim from `premium/backend/locales/
    t.*.json` — with the fallbacks, and the premium routers' generic 500s reuse
-   the fallback names on purpose. `vectorSearch.ts` holds the one premium
-   vector-search code a frontend service can receive. The MCP OAuth codes
-   (`mcp_auth_*`) are not registered: no frontend code calls those endpoints.
+   the fallback names on purpose. The MCP OAuth codes (`mcp_auth_*`) are not
+   registered: no frontend code calls those endpoints.
    `dashboard.ts` is fallback-only because `dashboard.py` raises no
    `HTTPException` at all today. `features.ts` and `compliance.ts` (TF-996)
    are fallback-only too: `GET /api/auth/features` and the public compliance
