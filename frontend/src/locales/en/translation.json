@@ -349,6 +349,7 @@
       "colAvg": "Average",
       "noClasses": "—",
       "actionCreate": "Add student",
+      "actionFormerName": "Remove former name",
       "createDialog": {
         "title": "Add student",
         "externalIdLabel": "External ID",
@@ -362,7 +363,21 @@
       "editDialog": {
         "title": "Edit student",
         "externalIdWarning": "The import of exam results and the return of grades to Moodle find the student by this ID. If it does not exactly match the value from Moodle, the import creates a second entry and the grade return does not find the student.",
+        "mistaken": "The previous entry was a mistake (e.g. another person's name). It will then not be stored as a former name.",
+        "mistakenBoth": "Applies to both previous entries: “{{externalId}}” and “{{name}}”. If only one of them is wrong, correct them in two steps.",
+        "mistakenHint": "Do not tick this if the person used to have this name: otherwise the old name is no longer removed from their texts before these are sent to the AI.",
         "submit": "Save"
+      },
+      "formerNameDialog": {
+        "title": "Remove former name",
+        "text": "After a correction, the former name stays stored so that it can be removed from the person's texts before these are sent to the AI. If it was entered by mistake, you can remove it here. The person's name, ID and results stay unchanged.",
+        "nameLabel": "Former name or e-mail address",
+        "nameHelper": "Enter it in full. Parts of a name are not found.",
+        "search": "Search",
+        "found": "It is stored as a former entry for these people:",
+        "remove": "Remove",
+        "empty": "Exactly this entry is not stored as a former one for anybody. Also check other spellings, e.g. with a middle name.",
+        "done": "The former entry has been removed."
       },
       "deleteDialog": {
         "title": "Delete student?",
@@ -381,6 +396,7 @@
         "noteAccess": "If the person has also asked for access to their data, provide it first. Afterwards this is no longer possible.",
         "noteStatistics": "Averages and statistics of past exams will change.",
         "noteImport": "Remove the person in Moodle as well. Importing the same file again creates them anew, with their results.",
+        "noteFormerNames": "The person's name may be stored as a former name in other entries if it was entered there by mistake. Check this with “Remove former name”.",
         "noteCopies": "Exported files and grades transferred to Moodle remain. Backups of the database and the files contain the data until they expire. Import logs may contain them for up to 90 days, AI providers for as long as their own periods provide.",
         "retention": "No retention obligation prevents the deletion, or the grades are archived outside ExamCraft.",
         "identifierLabel": "Enter the identifier to confirm",

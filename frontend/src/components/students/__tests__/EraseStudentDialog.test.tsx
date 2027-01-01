@@ -185,6 +185,12 @@ describe('Einstiege', () => {
     expect(onErase).toHaveBeenCalledWith(5);
   });
 
+  it('öffnet für den Inhaber «Früheren Namen entfernen»', () => {
+    wrap(<StudentErasure />);
+    fireEvent.click(screen.getByTestId('erasure-former-name'));
+    expect(screen.getByTestId('former-name-input')).toBeInTheDocument();
+  });
+
   it('lässt den Inhaber einer persönlichen Institution suchen und löschen', async () => {
     wrap(<StudentErasure />);
     mockFetch.mockResolvedValueOnce(

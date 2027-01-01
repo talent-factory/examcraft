@@ -349,6 +349,7 @@
       "colAvg": "Media",
       "noClasses": "—",
       "actionCreate": "Aggiungi studente",
+      "actionFormerName": "Rimuovi nome precedente",
       "createDialog": {
         "title": "Aggiungi studente",
         "externalIdLabel": "Identificativo esterno",
@@ -362,7 +363,21 @@
       "editDialog": {
         "title": "Modifica studente",
         "externalIdWarning": "L'importazione dei risultati d'esame e la restituzione dei voti a Moodle trovano la persona tramite questo identificativo. Se non coincide esattamente con il valore di Moodle, l'importazione crea una seconda voce e la restituzione non trova la persona.",
+        "mistaken": "Il dato precedente era stato inserito per errore (ad es. il nome di un'altra persona). In tal caso non viene conservato come nome precedente.",
+        "mistakenBoth": "Vale per entrambi i dati precedenti: «{{externalId}}» e «{{name}}». Se solo uno è sbagliato, correggili in due passaggi.",
+        "mistakenHint": "Non selezionare se la persona si chiamava così in passato: altrimenti il vecchio nome non viene più rimosso dai suoi testi prima dell'invio all'IA.",
         "submit": "Salva"
+      },
+      "formerNameDialog": {
+        "title": "Rimuovi nome precedente",
+        "text": "Dopo una correzione il nome precedente resta memorizzato, per poterlo rimuovere dai testi della persona prima dell'invio all'IA. Se era stato inserito per errore, puoi rimuoverlo qui. Nome, identificativo e risultati della persona restano invariati.",
+        "nameLabel": "Nome precedente o indirizzo e-mail",
+        "nameHelper": "Inserirlo per intero. Parti di un nome non danno risultati.",
+        "search": "Cerca",
+        "found": "Il dato è conservato come precedente per queste persone:",
+        "remove": "Rimuovi",
+        "empty": "Questo dato esatto non è conservato come precedente per nessuno. Verifica anche altre grafie, ad es. con il secondo nome.",
+        "done": "Il dato precedente è stato rimosso."
       },
       "deleteDialog": {
         "title": "Eliminare lo studente?",
@@ -381,6 +396,7 @@
         "noteAccess": "Se la persona chiede anche l'accesso ai propri dati, forniscilo prima. In seguito non sarà più possibile.",
         "noteStatistics": "Le medie e le statistiche degli esami passati cambieranno.",
         "noteImport": "Rimuovi la persona anche in Moodle. Se lo stesso file viene importato di nuovo, viene ricreata con i suoi risultati.",
+        "noteFormerNames": "Il nome della persona può essere conservato come nome precedente in altre voci, se vi era stato inserito per errore. Verificalo con «Rimuovi nome precedente».",
         "noteCopies": "I file esportati e i voti trasmessi a Moodle rimangono. I backup del database e dei file contengono i dati fino alla loro scadenza. I registri di importazione possono contenerli fino a 90 giorni, i fornitori di IA secondo i propri termini.",
         "retention": "Nessun obbligo di conservazione impedisce l'eliminazione, oppure i voti sono archiviati fuori da ExamCraft.",
         "identifierLabel": "Inserisci l'identificativo per confermare",

@@ -222,6 +222,9 @@ describe("AuswertungenStudierende", () => {
     expect(staleKeys()).toEqual(cachedKeys);
     expect(screen.getByTestId("studi-4")).toBeInTheDocument();
     expect(screen.queryByTestId("detail-page")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("studi-former-name"));
+    expect(screen.getByTestId("former-name-input")).toBeInTheDocument();
   });
 
   it("shows only the error when loading fails", async () => {

@@ -9,10 +9,10 @@ Identifier and name of a student are also needed or stored outside the
   Students write the name they had then, also in portfolios and in answers that
   are imported later. So former values are kept in
   ``students.former_identifiers`` as long as the student exists
-  (EXAMCRAFT-417).
+  (EXAMCRAFT-417), unless they were entered by mistake (EXAMCRAFT-471).
 * The log of a grade return to Moodle names each student it could not reach.
 
-The functions expect the caller to hold the row lock on the student and to have
+The functions that write expect the caller to hold the row lock on the student and to have
 set a ``lock_timeout``. Rows are locked before they are written: the write
 carries personal data, and a statement that times out ends up in the server log.
 """
@@ -20,13 +20,15 @@ carries personal data, and a statement that times out ends up in the server log.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable
 from datetime import timezone
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import Text, cast, select, update
 from sqlalchemy.orm import Session
 
+from models.student import Student
 from models.submission import (
     Attempt,
     AttemptAnswer,
@@ -38,6 +40,13 @@ from services.import_drivers.payloads import AnswerRecord
 from services.llm_pii import redact_known, redact_text
 
 _REMOVED = "[…]"
+# Corrections before EXAMCRAFT-417 left the values here, and its migration kept
+# them. Ordinary e-mail addresses are only here.
+_PAYLOAD_KEY = "examcraft_former_identifiers"
+# On the text: PostgreSQL rejects an escaped NUL when it takes JSON apart.
+_HAS_PAYLOAD_KEY = cast(Attempt.raw_payload, Text).contains(
+    _PAYLOAD_KEY, autoescape=True
+)
 
 
 def with_former_identifiers(
@@ -50,6 +59,106 @@ def with_former_identifiers(
     """
     needed = [v for v in replaced if v and redact_known(v, [v]) != redact_text(v)]
     return list(dict.fromkeys([*(known or []), *needed]))
+
+
+# Word processors and PDF files have other dashes and apostrophes than a keyboard.
+_SEPARATORS = re.compile(r"[\s_.,\-\u2010-\u2015\u2212]+")
+_APOSTROPHES = str.maketrans(dict.fromkeys("\u2018\u2019\u02bc\u00b4`", "'"))
+
+
+def _match_key(value: str) -> tuple[str, ...]:
+    """Equal for the same full name in any case, order and separation."""
+    value = unicodedata.normalize("NFC", value).translate(_APOSTROPHES)
+    value = value.strip().casefold()
+    if "@" in value:
+        return (value,)
+    return tuple(sorted(t for t in _SEPARATORS.split(value) if t))
+
+
+def without_values(known: Any, unwanted: Iterable[str | None]) -> list[str]:
+    """``known`` without the values that equal one of ``unwanted``.
+
+    Whole values only: a match on a part would let users find out stored names
+    by trying.
+    """
+    keys = {_match_key(v) for v in unwanted if v}
+    if not isinstance(known, list):
+        return []
+    return [v for v in known if not isinstance(v, str) or _match_key(v) not in keys]
+
+
+def _payload_values(raw: Any) -> list:
+    values = raw.get(_PAYLOAD_KEY) if isinstance(raw, dict) else None
+    return values if isinstance(values, list) else []
+
+
+def _holds(known: Any, unwanted: list[str]) -> bool:
+    return isinstance(known, list) and len(without_values(known, unwanted)) < len(known)
+
+
+def find_by_former_identifier(
+    db: Session, institution_id: int, value: str
+) -> list[int]:
+    """Ids of the students for whom ``value`` is stored as a former one.
+
+    Compared here and not in SQL: the value must not show up in a statement.
+    """
+    found = {
+        student_id
+        for student_id, known in db.execute(
+            select(Student.id, Student.former_identifiers).where(
+                Student.institution_id == institution_id,
+                Student.former_identifiers.is_not(None),
+            )
+        )
+        if _holds(known, [value])
+    }
+    found.update(
+        student_id
+        for student_id, raw in db.execute(
+            select(Submission.student_id, Attempt.raw_payload)
+            .join(Submission, Submission.id == Attempt.submission_id)
+            .join(Student, Student.id == Submission.student_id)
+            .where(Student.institution_id == institution_id, _HAS_PAYLOAD_KEY)
+        )
+        if _holds(_payload_values(raw), [value])
+    )
+    return sorted(found)
+
+
+def remove_from_attempts(db: Session, student_id: int, unwanted: list[str]) -> bool:
+    """Take former values out of the attempts; True if there were any.
+
+    What Moodle itself delivered stays as it is.
+    """
+    affected = [
+        attempt_id
+        for attempt_id, raw in db.execute(
+            select(Attempt.id, Attempt.raw_payload)
+            .join(Submission, Submission.id == Attempt.submission_id)
+            .where(Submission.student_id == student_id, _HAS_PAYLOAD_KEY)
+        )
+        if _holds(_payload_values(raw), unwanted)
+    ]
+    if not affected:
+        return False
+    for attempt_id, raw in db.execute(
+        select(Attempt.id, Attempt.raw_payload)
+        .where(Attempt.id.in_(affected))
+        .order_by(Attempt.id)
+        .with_for_update()
+    ).all():
+        # Emptied by the retention run in the meantime.
+        if not isinstance(raw, dict):
+            continue
+        kept = without_values(raw.get(_PAYLOAD_KEY), unwanted)
+        rest = {k: v for k, v in raw.items() if k != _PAYLOAD_KEY}
+        db.execute(
+            update(Attempt)
+            .where(Attempt.id == attempt_id)
+            .values(raw_payload={**rest, _PAYLOAD_KEY: kept} if kept else rest)
+        )
+    return True
 
 
 def rekey_attempts(

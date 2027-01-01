@@ -349,6 +349,7 @@
       "colAvg": "Durchschnitt",
       "noClasses": "—",
       "actionCreate": "Studierende/n erfassen",
+      "actionFormerName": "Früheren Namen entfernen",
       "createDialog": {
         "title": "Studierende/n erfassen",
         "externalIdLabel": "Externe Kennung",
@@ -362,7 +363,21 @@
       "editDialog": {
         "title": "Studierende/n bearbeiten",
         "externalIdWarning": "Der Import von Prüfungsresultaten und die Noten-Rückgabe an Moodle finden die Person über diese Kennung. Stimmt sie nicht genau mit dem Wert aus Moodle überein, entsteht beim Import ein zweiter Eintrag, und die Rückgabe findet die Person nicht.",
+        "mistaken": "Die bisherige Angabe war irrtümlich eingetragen (z. B. Name einer anderen Person). Sie wird dann nicht als früherer Name gespeichert.",
+        "mistakenBoth": "Gilt für beide bisherigen Angaben: «{{externalId}}» und «{{name}}». Ist nur eine davon falsch, korrigiere sie in zwei Schritten.",
+        "mistakenHint": "Nicht ankreuzen, wenn die Person früher so hiess: Sonst wird der alte Name nicht mehr aus ihren Texten entfernt, bevor diese an die KI gehen.",
         "submit": "Speichern"
+      },
+      "formerNameDialog": {
+        "title": "Früheren Namen entfernen",
+        "text": "Nach einer Korrektur bleibt der frühere Name gespeichert, damit er aus Texten der Person entfernt wird, bevor diese an die KI gehen. War er irrtümlich eingetragen, kannst du ihn hier entfernen. Name, Kennung und Resultate der Person bleiben unverändert.",
+        "nameLabel": "Früherer Name oder E-Mail-Adresse",
+        "nameHelper": "Vollständig eingeben. Teile eines Namens ergeben keinen Treffer.",
+        "search": "Suchen",
+        "found": "Bei diesen Personen ist die Angabe als frühere gespeichert:",
+        "remove": "Entfernen",
+        "empty": "Genau diese Angabe ist bei niemandem als frühere gespeichert. Prüfe auch andere Schreibweisen, z. B. mit zweitem Vornamen.",
+        "done": "Die frühere Angabe ist entfernt."
       },
       "deleteDialog": {
         "title": "Studierende/n löschen?",
@@ -381,6 +396,7 @@
         "noteAccess": "Verlangt die Person auch Auskunft über ihre Daten, erteile sie vorher. Danach ist es nicht mehr möglich.",
         "noteStatistics": "Durchschnitte und Statistiken früherer Prüfungen ändern sich.",
         "noteImport": "Entferne die Person auch in Moodle. Wird dieselbe Datei erneut importiert, entsteht sie samt Resultaten neu.",
+        "noteFormerNames": "Der Name der Person kann bei anderen Einträgen als früherer Name gespeichert sein, wenn er dort irrtümlich eingetragen war. Prüfe das mit «Früheren Namen entfernen».",
         "noteCopies": "Exportierte Dateien und an Moodle übertragene Noten bleiben bestehen. Sicherungen der Datenbank und der Dateien enthalten die Daten bis zu ihrem Ablauf. Importprotokolle können sie bis 90 Tage enthalten, KI-Anbieter gemäss ihren eigenen Fristen.",
         "retention": "Der Löschung steht keine Aufbewahrungspflicht entgegen, oder die Noten sind ausserhalb von ExamCraft archiviert.",
         "identifierLabel": "Kennung zur Bestätigung eingeben",

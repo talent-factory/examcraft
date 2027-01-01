@@ -37,7 +37,10 @@ export interface StudentRecord {
 }
 
 /** A field left out stays unchanged; `display_name: null` removes the name. */
-export type StudentUpdatePayload = Partial<StudentCreatePayload>;
+export type StudentUpdatePayload = Partial<StudentCreatePayload> & {
+  /** Previous values that never belonged to this person and are not kept. */
+  mistaken_values?: string[];
+};
 
 export interface StudentList {
   items: StudentListItem[];

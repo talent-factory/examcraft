@@ -56,6 +56,15 @@ export class StudentsService {
     );
   }
 
+  /** Who has exactly this name stored as a former one; it is never returned. */
+  static async searchFormerName(name: string): Promise<ErasureCandidate[]> {
+    return postJson<ErasureCandidate[]>(`${ROOT}/former-names/search`, { name });
+  }
+
+  static async removeFormerName(studentId: number, name: string): Promise<void> {
+    return postVoid(`${ROOT}/${studentId}/former-names/remove`, { name });
+  }
+
   static async getErasurePreview(studentId: number): Promise<ErasurePreview> {
     return getJson<ErasurePreview>(`${ROOT}/${studentId}/erasure`);
   }

@@ -65,6 +65,7 @@ describe('EditStudentDialog', () => {
 
     type('external-id', ' lea@x.ch ');
     expect(screen.getByTestId('edit-student-warning')).toHaveTextContent('Moodle');
+    expect(screen.getByTestId('edit-student-mistaken')).not.toBeChecked();
     submit();
 
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(updated));
@@ -84,6 +85,50 @@ describe('EditStudentDialog', () => {
     expect(JSON.parse(String(mockFetch.mock.calls[0][1]?.body))).toEqual({
       display_name: null,
     });
+  });
+
+  it('sendet «irrtümlich eingetragen» nur, wenn es angekreuzt ist', async () => {
+    open();
+    mockFetch.mockResolvedValue(respond(200, { ...student, display_name: 'Lia' }));
+    expect(screen.queryByTestId('edit-student-mistaken')).not.toBeInTheDocument();
+    type('display-name', 'Lia');
+    expect(screen.getByTestId('edit-student-mistaken')).not.toBeChecked();
+    fireEvent.click(screen.getByTestId('edit-student-mistaken'));
+    submit();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(JSON.parse(String(mockFetch.mock.calls[0][1]?.body))).toEqual({
+      display_name: 'Lia',
+      mistaken_values: ['Lea'],
+    });
+  });
+
+  it('übernimmt das Häkchen nicht für andere Angaben', () => {
+    open();
+    const box = () => screen.getByTestId('edit-student-mistaken');
+    type('external-id', 'lea@x.ch');
+    fireEvent.click(box());
+    expect(box()).toBeChecked();
+    expect(screen.queryByText(/Gilt für beide/)).not.toBeInTheDocument();
+
+    type('display-name', 'Lia');
+    expect(box()).not.toBeChecked();
+    expect(screen.getByText(/Gilt für beide.*«lae@x\.ch» und «Lea»/)).toBeInTheDocument();
+
+    type('external-id', student.external_id);
+    expect(box()).not.toBeChecked();
+  });
+
+  it('fragt beim Ergänzen eines fehlenden Namens nicht nach einem Irrtum', () => {
+    render(
+      <EditStudentDialog
+        student={{ ...student, display_name: null }}
+        onClose={jest.fn()}
+        onUpdated={onDone}
+        onGone={onGone}
+      />,
+    );
+    type('display-name', 'Lea');
+    expect(screen.queryByTestId('edit-student-mistaken')).not.toBeInTheDocument();
   });
 
   it('lässt sich ohne Änderung oder ohne Kennung nicht speichern', () => {

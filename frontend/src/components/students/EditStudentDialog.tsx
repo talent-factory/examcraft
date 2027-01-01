@@ -7,10 +7,13 @@ import React, { useState } from 'react';
 import {
   Alert,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
+  FormHelperText,
   Stack,
   TextField,
 } from '@mui/material';
@@ -38,6 +41,8 @@ const EditStudentDialog: React.FC<Props> = ({ student, onClose, onUpdated, onGon
   const { t } = useTranslation();
   const [externalId, setExternalId] = useState(student.external_id);
   const [displayName, setDisplayName] = useState(student.display_name ?? '');
+  // The values the box was ticked for, see `mistaken`.
+  const [tickedFor, setTickedFor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,6 +55,16 @@ const EditStudentDialog: React.FC<Props> = ({ student, onClose, onUpdated, onGon
   if ((displayName.trim() || null) !== student.display_name) {
     changes.display_name = displayName.trim() || null;
   }
+
+  // What would be kept as former values, as the user sees them here.
+  const replaced: string[] = [];
+  if (changes.external_id !== undefined) replaced.push(student.external_id);
+  if (changes.display_name !== undefined && student.display_name) {
+    replaced.push(student.display_name);
+  }
+  // A tick does not carry over to values that were not affected at the time.
+  const replacedKey = JSON.stringify(replaced);
+  const mistaken = replaced.length > 0 && tickedFor === replacedKey;
 
   const canSubmit =
     externalId.trim() !== '' && Object.keys(changes).length > 0 && !saving;
@@ -65,7 +80,10 @@ const EditStudentDialog: React.FC<Props> = ({ student, onClose, onUpdated, onGon
     setError(null);
     let updated: StudentRecord;
     try {
-      updated = await StudentsService.update(student.id, changes);
+      updated = await StudentsService.update(
+        student.id,
+        mistaken ? { ...changes, mistaken_values: replaced } : changes,
+      );
     } catch (err) {
       setError(studentErrorText(err, 'students_update_failed', t));
       setSaving(false);
@@ -109,6 +127,37 @@ const EditStudentDialog: React.FC<Props> = ({ student, onClose, onUpdated, onGon
               autoComplete="off"
               inputProps={{ 'data-testid': 'edit-student-display-name', maxLength: MAX_LENGTH }}
             />
+            {replaced.length > 0 && (
+              <div>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={mistaken}
+                      onChange={(e) => setTickedFor(e.target.checked ? replacedKey : null)}
+                      disabled={saving}
+                      inputProps={
+                        {
+                          'data-testid': 'edit-student-mistaken',
+                          'aria-describedby': 'edit-student-mistaken-hint',
+                        } as React.InputHTMLAttributes<HTMLInputElement>
+                      }
+                    />
+                  }
+                  label={t('auswertungen.studierende.editDialog.mistaken')}
+                />
+                <FormHelperText id="edit-student-mistaken-hint" sx={{ overflowWrap: 'anywhere' }}>
+                  {replaced.length > 1 && (
+                    <strong>
+                      {t('auswertungen.studierende.editDialog.mistakenBoth', {
+                        externalId: student.external_id,
+                        name: student.display_name,
+                      })}{' '}
+                    </strong>
+                  )}
+                  {t('auswertungen.studierende.editDialog.mistakenHint')}
+                </FormHelperText>
+              </div>
+            )}
           </Stack>
         </DialogContent>
         <DialogActions>

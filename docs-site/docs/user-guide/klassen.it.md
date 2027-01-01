@@ -53,14 +53,16 @@ Ogni identificativo è possibile una sola volta per istituto.
 
 Con le icone **Modifica** ed **Elimina** nell'elenco si modifica o si rimuove una persona. È necessaria l'autorizzazione `students:manage`.
 
-- **Correggere l'identificativo o il nome:** risultati, classi e valutazioni di portfolio restano collegati alla persona. L'importazione dei risultati e la restituzione dei voti a Moodle trovano la persona tramite l'identificativo; inserire quindi esattamente il valore fornito dall'importazione utilizzata (vedi «Identificativo esterno» sopra). Gli identificativi e i nomi precedenti restano salvati con i risultati importati fino all'eliminazione delle risposte; ExamCraft può così continuare a rimuoverli dalle risposte prima dell'invio all'IA.
+- **Correggere l'identificativo o il nome:** risultati, classi e valutazioni di portfolio restano collegati alla persona. L'importazione dei risultati e la restituzione dei voti a Moodle trovano la persona tramite l'identificativo; inserire quindi esattamente il valore fornito dall'importazione utilizzata (vedi «Identificativo esterno» sopra). I nomi precedenti restano salvati nella voce della persona, senza essere mostrati; ExamCraft può così continuare a rimuoverli dalle risposte e dai documenti di portfolio prima dell'invio all'IA.
+- **Inserito per errore:** se il dato precedente era sbagliato, ad esempio il nome di un'altra persona, selezionare questa casella durante la correzione. Il dato non viene allora conservato come nome precedente. Vale per tutto ciò che si modifica in quel passaggio. Non selezionarla se la persona si chiamava così in passato.
+- **Rimuovi nome precedente:** inserire il nome completo o l'indirizzo e-mail. ExamCraft mostra per quali persone il dato è conservato come precedente e lo si rimuove singolarmente. Parti di un nome non danno risultati. Nome, identificativo e risultati della persona restano invariati.
 - **Eliminare:** è possibile solo finché la persona non ha né risultati d'esame né valutazioni di portfolio; altrimenti il messaggio ne indica il numero. Vengono eliminate anche le assegnazioni alle classi. L'eliminazione non può essere annullata.
 - **Eliminare con tutti i dati su richiesta:** se una persona chiede la cancellazione dei propri dati, scegliere **Eliminare con tutti i dati** dopo questo messaggio. La finestra mostra che cosa verrà eliminato. Si conferma che nessun obbligo di conservazione lo impedisce o che i voti sono archiviati fuori da ExamCraft, e si inserisce l'identificativo. Se l'ultimo accesso risale a più di 10 minuti prima, occorre prima accedere di nuovo.
 
 !!! warning "Prima di eliminare su richiesta"
     Esportare i voti da conservare e rispondere prima a un'eventuale richiesta di accesso. Le medie e le statistiche degli esami passati cambieranno. Rimuovere la persona anche in Moodle: una nuova importazione dello stesso file la ricrea con i suoi risultati. I file esportati e i voti trasmessi a Moodle rimangono, e i backup del database e dei file contengono i dati fino alla loro scadenza. I registri di importazione possono contenerli fino a 90 giorni, i fornitori di IA secondo i propri termini.
 
-In un istituto personale questa funzione si trova nel menu sotto **Cancellare studenti**.
+In un istituto personale questa funzione si trova nel menu sotto **Cancellare studenti**, insieme a **Rimuovi nome precedente**.
 
 Durante un'importazione che utilizza la persona, l'eliminazione e la modifica dell'identificativo sono possibili solo al termine. Se l'importazione sta aggiungendo un nome mancante, ciò vale anche per la modifica del nome.
 

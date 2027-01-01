@@ -11,13 +11,16 @@ Endpoints:
 * ``GET /api/v1/students/erasure-candidates`` — Suche für die Löschung auf Verlangen
 * ``GET /api/v1/students/{id}/erasure``   — Vorschau dazu (EXAMCRAFT-410)
 * ``POST /api/v1/students/{id}/erasure``  — Person samt allen Daten löschen
+* ``POST /api/v1/students/former-names/search`` — bei wem ist ein früherer Name
+  gespeichert (EXAMCRAFT-471)
+* ``POST /api/v1/students/{id}/former-names/remove`` — ihn dort entfernen
 
 Multi-Tenancy: jeder Endpoint filtert auf ``current_user.institution_id``.
 RBAC: ``students:manage`` — gemäss Spec ist die Stammdatenpflege
 ausschliesslich Admin-Aufgabe. Ausnahme: Zum Anlegen genügt auch
 ``portfolio_assessments:manage``, denn eine Portfolio-Bewertung braucht eine
 Person. Lesen dürfen Inhaber dieser Berechtigung hier weiterhin nichts.
-Die Löschung auf Verlangen steht zudem dem Inhaber einer persönlichen
+Die Löschung auf Verlangen und das Entfernen früherer Namen stehen zudem dem Inhaber einer persönlichen
 Institution offen, siehe ``_may_erase``.
 
 Note: kein ``from __future__ import annotations`` (FastAPI/Pydantic
@@ -28,7 +31,7 @@ import json
 import logging
 from datetime import date, datetime
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Cookie, Depends, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -48,9 +51,12 @@ from services.auswertung_quotas import assert_class_history_allowed
 from services.statistics_service import StatisticsService
 from services import session_service, student_erasure
 from services.student_correction import (
+    find_by_former_identifier,
+    remove_from_attempts,
     rekey_attempts,
     remove_from_push_logs,
     with_former_identifiers,
+    without_values,
 )
 from services.student_erasure import (
     CHANGE_LOCK_TIMEOUT as _CHANGE_LOCK_TIMEOUT,
@@ -123,6 +129,20 @@ class StudentUpdateIn(StudentCreateIn):
     external_id: str = Field(
         default="", min_length=1, max_length=255, pattern=r"^[^\x00]*$"
     )
+    # Previous values, as shown to the user, that never belonged to this person.
+    # They are not kept. Values and not a flag: after a lost answer or a faster
+    # colleague, the row no longer holds what the user meant.
+    mistaken_values: list[
+        Annotated[str, Field(min_length=1, max_length=255, pattern=r"^[^\x00]*$")]
+    ] = Field(default_factory=list, max_length=2)
+
+
+class FormerNameIn(BaseModel):
+    """In the body, because URLs end up in logs."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=255, pattern=r"^[^\x00]*$")
 
 
 class StudentOut(BaseModel):
@@ -317,6 +337,14 @@ def _without_literals(db: Session, values: dict[str, str | None]) -> dict:
     return hidden
 
 
+def _former_identifiers_column(db: Session, former: list[str]) -> dict:
+    """Column value for an UPDATE of ``students``; NULL means none."""
+    if not former:
+        return {"former_identifiers": None}
+    hidden = _without_literals(db, {"former_identifiers": json.dumps(former)})
+    return {"former_identifiers": cast(hidden["former_identifiers"], JSONB)}
+
+
 def _insert_unless_taken(
     db: Session, institution_id: int, external_id: str, display_name: str | None = None
 ) -> int | None:
@@ -477,6 +505,110 @@ def search_erasure_candidates(
     ]
 
 
+@router.post("/former-names/search", response_model=list[ErasureCandidateOut])
+def search_former_name(
+    body: FormerNameIn,
+    http_request: Request,
+    current_user: User = Depends(_may_erase),
+    db: Session = Depends(get_db),
+    _guard: None = Depends(block_during_impersonation),
+) -> list[ErasureCandidateOut]:
+    """Students for whom exactly this name is stored as a former one.
+
+    The answer holds their current name and identifier only. Former names are
+    not shown in the application (TOM section 5).
+    """
+    user_id = current_user.id
+    locale = get_request_locale(http_request, current_user)
+    try:
+        ids = find_by_former_identifier(db, current_user.institution_id, body.name)
+        students = (
+            db.query(Student.id, Student.external_id, Student.display_name)
+            .filter(Student.id.in_(ids))
+            .order_by(Student.display_name.nullslast(), Student.external_id)
+            .all()
+        )
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error(
+            "Searching a former name failed [user_id=%s]: %s",
+            user_id,
+            describe_without_message(exc),
+        )
+        raise api_error(500, "students_list_failed", locale) from None
+    return [
+        ErasureCandidateOut(
+            id=s.id, external_id=s.external_id, display_name=s.display_name
+        )
+        for s in students
+    ]
+
+
+@router.post(
+    "/{student_id}/former-names/remove", status_code=status.HTTP_204_NO_CONTENT
+)
+def remove_former_name(
+    student_id: int,
+    body: FormerNameIn,
+    http_request: Request,
+    current_user: User = Depends(_may_erase),
+    db: Session = Depends(get_db),
+    _guard: None = Depends(block_during_impersonation),
+) -> None:
+    """Forget a former name of this student; current name and results stay.
+
+    Safe to repeat: without a match nothing changes and nothing is audited.
+    Plain ``def``, because it may wait for a lock.
+    """
+    locale = get_request_locale(http_request, current_user)
+    user_id = current_user.id
+    institution_id = current_user.institution_id
+    try:
+        db.execute(text(f"SET LOCAL lock_timeout = '{_CHANGE_LOCK_TIMEOUT}'"))
+        student = db.execute(
+            select(Student.former_identifiers)
+            .where(Student.id == student_id, Student.institution_id == institution_id)
+            .with_for_update(key_share=True)
+        ).one_or_none()
+        if student is None:
+            raise api_error(404, "students_not_found", locale)
+        known = student.former_identifiers or []
+        kept = without_values(known, [body.name])
+        if kept != known:
+            db.execute(
+                update(Student)
+                .where(Student.id == student_id)
+                .values(_former_identifiers_column(db, kept))
+            )
+        in_attempts = remove_from_attempts(db, student_id, [body.name])
+        if kept != known or in_attempts:
+            entry = AuditService.log_action(
+                db=db,
+                action=AuditService.ACTION_UPDATE_STUDENT,
+                user_id=user_id,
+                resource_type=AuditService.RESOURCE_STUDENT,
+                resource_id=str(student_id),
+                additional_data={"changed_fields": ["former_identifiers"]},
+                request=http_request,
+                commit=False,
+            )
+            if entry is None:
+                # log_action has logged the cause and rolled back the change.
+                raise api_error(500, "students_update_failed", locale)
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        if _is_lock_timeout(exc):
+            raise api_error(409, "students_busy", locale) from None
+        logger.error(
+            "Removing a former name failed [user_id=%s, student_id=%s]: %s",
+            user_id,
+            student_id,
+            describe_without_message(exc),
+        )
+        raise api_error(500, "students_update_failed", locale) from None
+
+
 @router.post("", response_model=StudentOut, status_code=status.HTTP_201_CREATED)
 def create_student(
     body: StudentCreateIn,
@@ -600,11 +732,18 @@ def update_student(
     import, holds the row or the new identifier.
     Change and audit entry are committed together; without a change there is no
     audit entry. Plain ``def``, because it may wait for a lock.
+
+    Replaced names are kept for redaction (EXAMCRAFT-417), except
+    ``mistaken_values``. Those are also removed where an earlier correction
+    stored them, even if nothing else changes.
     """
     locale = get_request_locale(http_request, current_user)
     user_id = current_user.id
     institution_id = current_user.institution_id
-    requested = body.model_dump(include=body.model_fields_set)
+    if body.mistaken_values:
+        # As for remove_former_name: cannot be undone.
+        block_during_impersonation(http_request, current_user)
+    requested = body.model_dump(include=body.model_fields_set - {"mistaken_values"})
     try:
         db.execute(text(f"SET LOCAL lock_timeout = '{_CHANGE_LOCK_TIMEOUT}'"))
         # A new identifier needs the full row lock, as the column is unique.
@@ -629,32 +768,39 @@ def update_student(
         ):
             db.rollback()
             raise api_error(409, "students_external_id_exists", locale)
-        if changes:
-            columns = _without_literals(db, changes)
-            former = with_former_identifiers(known, (values[k] for k in changes))
-            if former:
-                hidden = _without_literals(
-                    db, {"former_identifiers": json.dumps(former)}
-                )
-                columns["former_identifiers"] = cast(
-                    hidden["former_identifiers"], JSONB
-                )
+        columns = _without_literals(db, changes)
+        former = without_values(
+            with_former_identifiers(known, (values[k] for k in changes)),
+            body.mistaken_values,
+        )
+        if former != (known or []):
+            columns.update(_former_identifiers_column(db, former))
+        if columns:
             db.execute(update(Student).where(Student.id == student_id).values(columns))
-            if "external_id" in changes:
-                rekey_attempts(
-                    db,
-                    student_id,
-                    old_external_id=values["external_id"],
-                    new_external_id=changes["external_id"],
-                )
-                remove_from_push_logs(db, institution_id, values["external_id"])
+        if "external_id" in changes:
+            rekey_attempts(
+                db,
+                student_id,
+                old_external_id=values["external_id"],
+                new_external_id=changes["external_id"],
+            )
+            remove_from_push_logs(db, institution_id, values["external_id"])
+        # After rekey_attempts, which locks all attempts by id. Locking only some
+        # of them first would break that order and could end in a deadlock.
+        removed = bool(body.mistaken_values) and remove_from_attempts(
+            db, student_id, body.mistaken_values
+        )
+        if columns or removed:
             entry = AuditService.log_action(
                 db=db,
                 action=AuditService.ACTION_UPDATE_STUDENT,
                 user_id=user_id,
                 resource_type=AuditService.RESOURCE_STUDENT,
                 resource_id=str(student_id),
-                additional_data={"changed_fields": sorted(changes)},
+                additional_data={
+                    "changed_fields": sorted(changes) or ["former_identifiers"],
+                    **({"entered_by_mistake": True} if body.mistaken_values else {}),
+                },
                 request=http_request,
                 commit=False,
             )

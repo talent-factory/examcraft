@@ -21,6 +21,7 @@ import {
 } from '@mui/material';
 
 import EraseStudentDialog from '../components/students/EraseStudentDialog';
+import RemoveFormerNameDialog from '../components/students/RemoveFormerNameDialog';
 import { takePendingErasure } from '../components/students/pendingErasure';
 import { studentErrorText } from '../components/students/studentErrorText';
 import { useAuth } from '../contexts/AuthContext';
@@ -38,6 +39,7 @@ const StudentErasure: React.FC = () => {
   const [found, setFound] = useState<ErasureCandidate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [erasingId, setErasingId] = useState<number | null>(null);
+  const [formerNameOpen, setFormerNameOpen] = useState(false);
   const [erased, setErased] = useState(false);
 
   const userId = user?.id;
@@ -136,6 +138,16 @@ const StudentErasure: React.FC = () => {
             ))}
           </List>
         </Paper>
+      )}
+      <Button
+        sx={{ mt: 3 }}
+        onClick={() => setFormerNameOpen(true)}
+        data-testid="erasure-former-name"
+      >
+        {t('auswertungen.studierende.actionFormerName')}
+      </Button>
+      {formerNameOpen && (
+        <RemoveFormerNameDialog onClose={() => setFormerNameOpen(false)} />
       )}
       {erasingId !== null && (
         <EraseStudentDialog

@@ -54,6 +54,7 @@ import DeleteStudentDialog from '../components/students/DeleteStudentDialog';
 import EraseStudentDialog from '../components/students/EraseStudentDialog';
 import { takePendingErasure } from '../components/students/pendingErasure';
 import EditStudentDialog from '../components/students/EditStudentDialog';
+import RemoveFormerNameDialog from '../components/students/RemoveFormerNameDialog';
 
 const SEARCH_DEBOUNCE_MS = 250;
 // The list endpoint rejects longer search terms; identifiers may be longer.
@@ -75,6 +76,7 @@ const AuswertungenStudierende: React.FC = () => {
   const [editing, setEditing] = useState<StudentListItem | null>(null);
   const [deleting, setDeleting] = useState<StudentListItem | null>(null);
   const [erasingId, setErasingId] = useState<number | null>(null);
+  const [formerNameOpen, setFormerNameOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const { user } = useAuth();
   const userId = user?.id;
@@ -180,6 +182,9 @@ const AuswertungenStudierende: React.FC = () => {
           {t('auswertungen.studierende.title')}
         </Typography>
         <Box sx={{ flexGrow: 1 }} />
+        <Button onClick={() => setFormerNameOpen(true)} data-testid="studi-former-name">
+          {t('auswertungen.studierende.actionFormerName')}
+        </Button>
         <Button
           variant="contained"
           startIcon={<AddIcon />}
@@ -339,6 +344,9 @@ const AuswertungenStudierende: React.FC = () => {
         onClose={() => setCreateOpen(false)}
         onCreated={handleCreated}
       />
+      {formerNameOpen && (
+        <RemoveFormerNameDialog onClose={() => setFormerNameOpen(false)} />
+      )}
       {editing && (
         <EditStudentDialog
           student={editing}

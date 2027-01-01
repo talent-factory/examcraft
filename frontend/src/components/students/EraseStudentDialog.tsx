@@ -37,7 +37,7 @@ interface Props {
 }
 
 const COUNTS = ['results', 'assessments', 'documents', 'classes'] as const;
-const NOTES = ['noteExport', 'noteAccess', 'noteStatistics', 'noteImport', 'noteCopies'] as const;
+const NOTES = ['noteExport', 'noteAccess', 'noteStatistics', 'noteImport', 'noteFormerNames', 'noteCopies'] as const;
 
 const EraseStudentDialog: React.FC<Props> = ({ studentId, onClose, onErased }) => {
   const { t } = useTranslation();

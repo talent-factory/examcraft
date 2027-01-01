@@ -17,6 +17,11 @@ and this project adheres to
   Institution genügt deren Inhaber), eine frische Anmeldung, die getippte Kennung und
   die Bestätigung, dass keine Aufbewahrungspflicht entgegensteht. Statistiken früherer
   Prüfungen ändern sich dadurch.
+- **Irrtümlich eingetragene Namen (EXAMCRAFT-471):** Beim Korrigieren von Studierenden
+  lässt sich angeben, dass die bisherige Angabe irrtümlich eingetragen war. Sie wird
+  dann nicht als früherer Name gespeichert. Bereits gespeicherte frühere Namen lassen
+  sich mit «Früheren Namen entfernen» über den vollständigen Namen finden und bei
+  einzelnen Personen entfernen.
 
 ### Changed
 
