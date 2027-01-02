@@ -16,12 +16,15 @@ new import of the same Moodle file creates the student again.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Protocol
 
 from sqlalchemy import and_, delete, exists, func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from config.logging_setup import describe_without_message
 from models.student import Student, StudentClassMembership
 from models.submission import ImportJob, Submission
 from services.result_retention_service import ACTIVE_JOBS
@@ -33,6 +36,10 @@ logger = logging.getLogger(__name__)
 # wait for each other, the request gives up first. Otherwise the import could be
 # the one to detect the deadlock and abort. Applies to each lock wait.
 CHANGE_LOCK_TIMEOUT = "900ms"
+
+# First key of the advisory locks that keep erasure and merge apart; the second
+# one is the id of the student.
+_ERASURE_OR_MERGE = 409
 
 
 class StudentErasureError(Exception):
@@ -76,7 +83,7 @@ class LinkedData(Protocol):
     """Owner of a table that refers to ``students``."""
 
     def counts(self, db: Session, student_id: int) -> dict[str, int]:
-        """What will be deleted, by kind. Numbers only."""
+        """How much there is, by kind. Numbers only."""
 
     def is_busy(self, db: Session, student_id: int) -> bool:
         """Whether a job is working on the data."""
@@ -85,6 +92,14 @@ class LinkedData(Protocol):
         """Delete rows and files, and commit. Safe to repeat.
 
         Raises ``JobRunning`` or ``LinkedDataNotErased``.
+        """
+
+    def reassign(self, db: Session, from_student_id: int, to_student_id: int) -> None:
+        """Move the rows to another student, without a commit (EXAMCRAFT-409).
+
+        Raises ``JobRunning``. A job must not start until the caller commits: it
+        could look for a student who is gone and then find no name to remove
+        from the texts for the LLM.
         """
 
 
@@ -146,7 +161,7 @@ def count_linked_rows(db: Session, student_id: int) -> dict[str, int]:
 
 
 def preview(db: Session, student_id: int) -> dict[str, int]:
-    """What ``erase_student`` would delete, by kind.
+    """What hangs off the student, by kind: an erasure deletes it, a merge moves it.
 
     Raises ``UnknownLinkedData``.
     """
@@ -160,7 +175,7 @@ def preview(db: Session, student_id: int) -> dict[str, int]:
         # ERROR: the log forwarder drops warnings, and only this entry names
         # the table.
         logger.error(
-            "Student %s not erased, rows in other tables: %s", student_id, unknown
+            "Student %s has rows in tables without an owner: %s", student_id, unknown
         )
         raise UnknownLinkedData
     counts = {
@@ -177,7 +192,18 @@ def preview(db: Session, student_id: int) -> dict[str, int]:
     return counts
 
 
-def _job_running(db: Session, institution_id: int, student_id: int) -> bool:
+def reassign_linked_data(db: Session, from_student_id: int, to_student_id: int) -> None:
+    """Move what other tiers hold for one student to another; no commit.
+
+    Raises ``JobRunning``.
+    """
+    linked = count_linked_rows(db, from_student_id)
+    for table, owner in _linked_data.items():
+        if table in linked:
+            owner.reassign(db, from_student_id, to_student_id)
+
+
+def job_running(db: Session, institution_id: int, student_id: int) -> bool:
     """Any import of the institution counts: a queued one may hold the student.
 
     The other jobs count only for exams with a result of the student.
@@ -197,6 +223,58 @@ def _job_running(db: Session, institution_id: int, student_id: int) -> bool:
     return any(owner.is_busy(db, student_id) for owner in _linked_data.values())
 
 
+@contextmanager
+def _merges_excluded(db: Session, student_id: int) -> Iterator[Callable[[], None]]:
+    """Keep merges away until the erasure is over (EXAMCRAFT-409).
+
+    The commits of the owners release the row lock. A merge in between would
+    move results to an entry that is not erased, or add some nobody has asked
+    to erase. The lock has a connection of its own, as those commits would end
+    it too. It is shared: two erasures do not exclude each other.
+
+    Yields a check that the lock is still held. It is lost with its connection,
+    which is idle while files are being deleted.
+    """
+    connection = db.get_bind().engine.connect()
+
+    def ensure_held() -> None:
+        try:
+            connection.execute(select(1))
+        except SQLAlchemyError as exc:
+            logger.error(
+                "Erasure of student %s stopped, lock against merges lost: %s",
+                student_id,
+                describe_without_message(exc),
+            )
+            raise JobRunning from None
+
+    try:
+        lock = func.pg_try_advisory_xact_lock_shared(_ERASURE_OR_MERGE, student_id)
+        if not connection.scalar(select(lock)):
+            raise JobRunning
+        yield ensure_held
+    finally:
+        try:
+            connection.close()
+        except SQLAlchemyError as exc:
+            # The lock is gone either way. The outcome of the erasure stands.
+            logger.error(
+                "Closing the lock connection failed [student_id=%s]: %s",
+                student_id,
+                describe_without_message(exc),
+            )
+
+
+def exclude_erasure(db: Session, student_id: int) -> None:
+    """Counterpart for a merge, until the end of the transaction.
+
+    Raises ``JobRunning`` if an erasure of the student is under way.
+    """
+    lock = func.pg_try_advisory_xact_lock(_ERASURE_OR_MERGE, student_id)
+    if not db.scalar(select(lock)):
+        raise JobRunning
+
+
 def _lock_and_check(
     db: Session, institution_id: int, student_id: int, external_id: str
 ) -> None:
@@ -211,7 +289,7 @@ def _lock_and_check(
         raise StudentNotFound
     if current != external_id:
         raise IdentifierMismatch
-    if _job_running(db, institution_id, student_id):
+    if job_running(db, institution_id, student_id):
         raise JobRunning
 
 
@@ -232,37 +310,39 @@ def erase_student(
     Raises ``StudentErasureError``, as ``PartlyErased`` if data of other owners
     is gone by then.
     """
-    _lock_and_check(db, institution_id, student_id, external_id)
-    counts = preview(db, student_id)
-    owners = [
-        _linked_data[table]
-        for table in count_linked_rows(db, student_id)
-        if table != _RESULTS
-    ]
-    before = _owned_counts(db, owners, student_id)
-    try:
-        if owners:
-            for owner in owners:
-                owner.erase(db, student_id)
-            # Their commits have released the lock.
-            _lock_and_check(db, institution_id, student_id, external_id)
-            if set(count_linked_rows(db, student_id)) - {_RESULTS}:
-                raise JobRunning
+    with _merges_excluded(db, student_id) as ensure_no_merge:
+        _lock_and_check(db, institution_id, student_id, external_id)
+        counts = preview(db, student_id)
+        owners = [
+            _linked_data[table]
+            for table in count_linked_rows(db, student_id)
+            if table != _RESULTS
+        ]
+        before = _owned_counts(db, owners, student_id)
+        try:
+            if owners:
+                for owner in owners:
+                    owner.erase(db, student_id)
+                # Their commits have released the lock.
+                _lock_and_check(db, institution_id, student_id, external_id)
+                ensure_no_merge()
+                if set(count_linked_rows(db, student_id)) - {_RESULTS}:
+                    raise JobRunning
 
-        # Not db.delete(): the ORM would load everything. Attempts, answers,
-        # grades and grade history follow by cascade.
-        db.execute(delete(Submission).where(Submission.student_id == student_id))
-        db.execute(delete(Student).where(Student.id == student_id))
-        remove_from_push_logs(db, institution_id, external_id)
-        on_erased(counts)
-        db.commit()
-    except Exception as exc:
-        db.rollback()
-        after = _owned_counts(db, owners, student_id)
-        deleted = {k: n - after.get(k, 0) for k, n in before.items()}
-        if any(n > 0 for n in deleted.values()):
-            raise PartlyErased(deleted, exc) from None
-        raise
+            # Not db.delete(): the ORM would load everything. Attempts, answers,
+            # grades and grade history follow by cascade.
+            db.execute(delete(Submission).where(Submission.student_id == student_id))
+            db.execute(delete(Student).where(Student.id == student_id))
+            remove_from_push_logs(db, institution_id, external_id)
+            on_erased(counts)
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            after = _owned_counts(db, owners, student_id)
+            deleted = {k: n - after.get(k, 0) for k, n in before.items()}
+            if any(n > 0 for n in deleted.values()):
+                raise PartlyErased(deleted, exc) from None
+            raise
 
 
 def _owned_counts(

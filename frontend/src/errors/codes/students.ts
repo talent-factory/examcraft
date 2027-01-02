@@ -36,6 +36,17 @@
  *   students_erasure_job_running  409, an import, grading or transfer is active
  *   students_erasure_mismatch     400, typed identifier is not the student's
  *
+ * Merging two entries of the same person (EXAMCRAFT-409):
+ *
+ *   students_merge_blocked_other    409, rows in a table core does not know
+ *   students_merge_changed          409, identifier or name is no longer the confirmed one
+ *   students_merge_deleted_answers  409, both have attempts without a start time whose
+ *                                   answers were deleted by retention
+ *   students_merge_failed           500, also the fallback of the operation
+ *   students_merge_job_running      409, an import, grading or transfer is active
+ *   students_merge_same_entry       400, both ids are the same
+ *   students_merge_shared_exams     409, param `count`
+ *
  * FRONTEND-ONLY FALLBACKS, one per operation:
  *
  *   students_history_load_failed
@@ -54,6 +65,13 @@ export const STUDENTS_ERROR_CODES = [
   'students_external_id_exists',
   'students_history_load_failed',
   'students_list_failed',
+  'students_merge_blocked_other',
+  'students_merge_changed',
+  'students_merge_deleted_answers',
+  'students_merge_failed',
+  'students_merge_job_running',
+  'students_merge_same_entry',
+  'students_merge_shared_exams',
   'students_not_found',
   'students_update_failed',
 ] as const;

@@ -508,6 +508,13 @@ def _build_tom() -> ComplianceDocument:
                 "frühere Namen mit dem Eintrag gelöscht. "
                 "Datenbank-Sicherungen (siehe Abschnitt 3) können gelöschte "
                 "Einträge bis zu ihrem Ablauf weiterhin enthalten.",
+                "Zusammenführen: Berechtigte Personen können zwei Einträge "
+                "derselben Person zusammenführen. Prüfungsresultate, "
+                "Klassenzuordnungen und Portfolio-Bewertungen gehen auf den "
+                "verbleibenden Eintrag über, der andere wird gelöscht. Für die "
+                "Namen des gelöschten Eintrags gilt dasselbe wie nach einer "
+                "Berichtigung. Der Vorgang lässt sich nicht rückgängig machen. "
+                "Das Audit-Protokoll hält ihn ohne Kennung und Namen fest.",
                 "Löschung auf Verlangen (Art. 17 DSGVO): Dieselben Personen, "
                 "bei persönlichen Institutionen deren Inhaberin oder Inhaber, "
                 "können Studierende samt Prüfungsresultaten (Antworten, "

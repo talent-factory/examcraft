@@ -11,6 +11,9 @@ Endpoints:
 * ``GET /api/v1/students/erasure-candidates`` — Suche für die Löschung auf Verlangen
 * ``GET /api/v1/students/{id}/erasure``   — Vorschau dazu (EXAMCRAFT-410)
 * ``POST /api/v1/students/{id}/erasure``  — Person samt allen Daten löschen
+* ``GET /api/v1/students/{id}/merge``     — Vorschau zum Zusammenführen
+* ``POST /api/v1/students/{id}/merge``    — einen zweiten Eintrag derselben Person
+  übernehmen und löschen (EXAMCRAFT-409)
 * ``POST /api/v1/students/former-names/search`` — bei wem ist ein früherer Name
   gespeichert (EXAMCRAFT-471)
 * ``POST /api/v1/students/{id}/former-names/remove`` — ihn dort entfernen
@@ -27,7 +30,6 @@ Note: kein ``from __future__ import annotations`` (FastAPI/Pydantic
 brauchen reale Typen für die OpenAPI-Generierung).
 """
 
-import json
 import logging
 from datetime import date, datetime
 
@@ -35,8 +37,8 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Cookie, Depends, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import cast, delete, func as sa_func, or_, select, text, update
-from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
+from sqlalchemy import delete, func as sa_func, or_, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -49,13 +51,15 @@ from models.submission import Submission
 from services.audit_service import AuditService
 from services.auswertung_quotas import assert_class_history_allowed
 from services.statistics_service import StatisticsService
-from services import session_service, student_erasure
+from services import session_service, student_erasure, student_merge
 from services.student_correction import (
     find_by_former_identifier,
+    former_identifiers_column,
     remove_from_attempts,
     rekey_attempts,
     remove_from_push_logs,
     with_former_identifiers,
+    without_literals,
     without_values,
 )
 from services.student_erasure import (
@@ -248,6 +252,41 @@ class ErasureIn(BaseModel):
     retention_confirmed: Literal[True]
 
 
+class MergePreviewOut(BaseModel):
+    """What the duplicate brings along, and what stands in the way."""
+
+    model_config = _STRICT_OUT
+
+    student: ErasureCandidateOut
+    duplicate: ErasureCandidateOut
+    results: int
+    classes: int
+    # Reported by other tiers, see ``student_erasure.register_linked_data``.
+    assessments: int = 0
+    documents: int = 0
+    # Exams in which both have results: merging is refused.
+    shared_exams: list[str]
+    # Both have results with deleted answers that a re-import could no longer
+    # recognise: merging is refused.
+    blocked_by_deleted_answers: bool
+
+
+class MergeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    duplicate_id: int
+    # Both entries as shown to the user: the merge cannot be undone. The names
+    # are required too, ``null`` if there is none.
+    external_id: str = Field(min_length=1, max_length=255)
+    display_name: str | None = Field(max_length=255)
+    duplicate_external_id: str = Field(min_length=1, max_length=255)
+    duplicate_display_name: str | None = Field(max_length=255)
+    # As in StudentUpdateIn: values that never belonged to this person.
+    mistaken_values: list[
+        Annotated[str, Field(min_length=1, max_length=255, pattern=r"^[^\x00]*$")]
+    ] = Field(default_factory=list, max_length=2)
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -318,38 +357,11 @@ def _is_lock_timeout(exc: Exception) -> bool:
     return getattr(getattr(exc, "orig", None), "pgcode", None) == _LOCK_NOT_AVAILABLE
 
 
-def _without_literals(db: Session, values: dict[str, str | None]) -> dict:
-    """Same values, passed to the next statement through transaction settings.
-
-    The database server logs a failing statement in full, including one that
-    gives up waiting for a lock, and the driver puts parameters into its text.
-    Setting a value takes no lock, so the statement that may fail holds only
-    ``current_setting(...)`` instead of identifier and name.
-    """
-    hidden: dict = {}
-    for field, value in values.items():
-        if value is None:
-            hidden[field] = None
-            continue
-        setting = f"examcraft.student_{field}"
-        db.execute(select(sa_func.set_config(setting, value, True)))
-        hidden[field] = sa_func.current_setting(setting)
-    return hidden
-
-
-def _former_identifiers_column(db: Session, former: list[str]) -> dict:
-    """Column value for an UPDATE of ``students``; NULL means none."""
-    if not former:
-        return {"former_identifiers": None}
-    hidden = _without_literals(db, {"former_identifiers": json.dumps(former)})
-    return {"former_identifiers": cast(hidden["former_identifiers"], JSONB)}
-
-
 def _insert_unless_taken(
     db: Session, institution_id: int, external_id: str, display_name: str | None = None
 ) -> int | None:
     """Id of the new row, or None if the institution has the identifier already."""
-    values = _without_literals(
+    values = without_literals(
         db, {"external_id": external_id, "display_name": display_name}
     )
     return db.execute(
@@ -578,7 +590,7 @@ def remove_former_name(
             db.execute(
                 update(Student)
                 .where(Student.id == student_id)
-                .values(_former_identifiers_column(db, kept))
+                .values(former_identifiers_column(db, kept))
             )
         in_attempts = remove_from_attempts(db, student_id, [body.name])
         if kept != known or in_attempts:
@@ -768,13 +780,13 @@ def update_student(
         ):
             db.rollback()
             raise api_error(409, "students_external_id_exists", locale)
-        columns = _without_literals(db, changes)
+        columns = without_literals(db, changes)
         former = without_values(
             with_former_identifiers(known, (values[k] for k in changes)),
             body.mistaken_values,
         )
         if former != (known or []):
-            columns.update(_former_identifiers_column(db, former))
+            columns.update(former_identifiers_column(db, former))
         if columns:
             db.execute(update(Student).where(Student.id == student_id).values(columns))
         if "external_id" in changes:
@@ -908,6 +920,143 @@ def delete_student(
             describe_without_message(exc),
         )
         raise api_error(500, "students_delete_failed", locale) from None
+
+
+def _reject_same_student(student_id: int, duplicate_id: int, locale: str) -> None:
+    if student_id == duplicate_id:
+        raise api_error(400, "students_merge_same_entry", locale)
+
+
+@router.get("/{student_id}/merge", response_model=MergePreviewOut)
+def preview_student_merge(
+    student_id: int,
+    http_request: Request,
+    duplicate_id: int = Query(),
+    current_user: User = Depends(_require_manage),
+    db: Session = Depends(get_db),
+) -> MergePreviewOut:
+    """What the duplicate has, and what stands in the way of a merge."""
+    locale = get_request_locale(http_request, current_user)
+    _reject_same_student(student_id, duplicate_id, locale)
+    student, duplicate = (
+        _load_student_for_user(db=db, user=current_user, student_id=i, locale=locale)
+        for i in (student_id, duplicate_id)
+    )
+    try:
+        found = student_merge.preview(db, student_id, duplicate_id)
+    except student_erasure.UnknownLinkedData:
+        raise api_error(409, "students_merge_blocked_other", locale) from None
+    return MergePreviewOut(
+        student=ErasureCandidateOut(
+            id=student.id,
+            external_id=student.external_id,
+            display_name=student.display_name,
+        ),
+        duplicate=ErasureCandidateOut(
+            id=duplicate.id,
+            external_id=duplicate.external_id,
+            display_name=duplicate.display_name,
+        ),
+        shared_exams=found.shared_exams,
+        blocked_by_deleted_answers=found.keys_of_both_fixed,
+        **found.moved,
+    )
+
+
+@router.post("/{student_id}/merge", response_model=StudentOut)
+def merge_students(
+    student_id: int,
+    body: MergeIn,
+    http_request: Request,
+    current_user: User = Depends(_require_manage),
+    db: Session = Depends(get_db),
+    _guard: None = Depends(block_during_impersonation),
+) -> StudentOut:
+    """Move everything of the duplicate to this student and delete the duplicate.
+
+    Identifier and name of this student remain; a missing name is taken from the
+    duplicate, unless it is marked as mistaken. The ``id`` in the answer may be that of the duplicate, see
+    ``services.student_merge``. Cannot be undone. Merge and audit entry are
+    committed together. Plain ``def``, because it waits for locks.
+    """
+    locale = get_request_locale(http_request, current_user)
+    user_id = current_user.id
+    institution_id = current_user.institution_id
+    _reject_same_student(student_id, body.duplicate_id, locale)
+
+    classes: dict[int, list[tuple[int, str]]] = {}
+
+    def _before_commit(result: student_merge.MergeResult) -> None:
+        # Read here: an error after the commit would look like a failed merge.
+        classes.update(_classes_for_students(db, institution_id, [result.student_id]))
+        entry = AuditService.log_action(
+            db=db,
+            action=AuditService.ACTION_MERGE_STUDENTS,
+            user_id=user_id,
+            resource_type=AuditService.RESOURCE_STUDENT,
+            resource_id=str(result.student_id),
+            additional_data={
+                "removed_student_id": result.removed_student_id,
+                **result.moved,
+                **({"entered_by_mistake": True} if body.mistaken_values else {}),
+            },
+            request=http_request,
+            commit=False,
+        )
+        if entry is None:
+            # log_action has logged the cause and rolled back the merge.
+            raise student_erasure.NotAudited
+
+    try:
+        result = student_merge.merge_students(
+            db,
+            institution_id=institution_id,
+            student_id=student_id,
+            external_id=body.external_id,
+            display_name=body.display_name,
+            duplicate_id=body.duplicate_id,
+            duplicate_external_id=body.duplicate_external_id,
+            duplicate_display_name=body.duplicate_display_name,
+            mistaken_values=body.mistaken_values,
+            on_merged=_before_commit,
+        )
+    except Exception as exc:
+        db.rollback()
+        if isinstance(exc, student_merge.StudentNotFound):
+            raise api_error(404, "students_not_found", locale) from None
+        if isinstance(exc, student_merge.EntriesChanged):
+            raise api_error(409, "students_merge_changed", locale) from None
+        if isinstance(exc, student_merge.SharedExams):
+            raise api_error(
+                409, "students_merge_shared_exams", locale, count=exc.count
+            ) from None
+        if isinstance(exc, student_merge.KeysOfBothFixed):
+            raise api_error(409, "students_merge_deleted_answers", locale) from None
+        if isinstance(exc, student_erasure.JobRunning):
+            raise api_error(409, "students_merge_job_running", locale) from None
+        if isinstance(exc, student_erasure.UnknownLinkedData):
+            raise api_error(409, "students_merge_blocked_other", locale) from None
+        if _is_lock_timeout(exc):
+            raise api_error(409, "students_busy", locale) from None
+        # As in create_student: the message could contain identifier and name.
+        logger.error(
+            "Merging two students failed [user_id=%s, student_id=%s, duplicate_id=%s]: %s",
+            user_id,
+            student_id,
+            body.duplicate_id,
+            describe_without_message(exc),
+        )
+        raise api_error(500, "students_merge_failed", locale) from None
+
+    return StudentOut(
+        id=result.student_id,
+        external_id=body.external_id,
+        display_name=result.display_name,
+        classes=[
+            StudentClassRefOut(class_id=cid, class_name=cname)
+            for cid, cname in classes.get(result.student_id, [])
+        ],
+    )
 
 
 @router.get("/{student_id}/erasure", response_model=ErasurePreviewOut)

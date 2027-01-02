@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterable
 
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, object_session
 
 from enums import GradeStatus, ScoringStrategy, SubmissionGradeStatus
 from models.exam import ExamQuestion
@@ -359,10 +359,18 @@ class GradingService:
         The student's own name and e-mail, also former ones, are removed from the answer before
         it goes to the LLM (TF-749); grading never needs them.
         """
-        student = answer.attempt.submission.student
+        submission = answer.attempt.submission
         given_answer = answer.given_answer
-        if given_answer and student is not None:
-            given_answer = redact_known(given_answer, student.known_identifiers)
+        if given_answer:
+            if submission.student is None:
+                # Merged into another entry since the submission was read
+                # (EXAMCRAFT-409). Without the student no name would be removed.
+                object_session(submission).refresh(
+                    submission, ["student_id", "student"]
+                )
+            given_answer = redact_known(
+                given_answer, submission.student.known_identifiers
+            )
         return dict(
             question_text=qmeta.question_text or "",
             correct_answer=qmeta.correct_answer or "",

@@ -123,6 +123,8 @@ class AuditService:
     ACTION_DELETE_STUDENT = "delete_student"
     # EXAMCRAFT-410: with all results, on request of the person. Counts only.
     ACTION_ERASE_STUDENT = "erase_student"
+    # EXAMCRAFT-409: two entries of one person. Internal ids and counts only.
+    ACTION_MERGE_STUDENTS = "merge_students"
 
     # Ops-Dashboard KI-Chat-Widget (TF-787) — tool-call trail, never the
     # chat wording itself. Explicitly categorized as "security" (not left
@@ -735,6 +737,7 @@ ACTIONS_BY_CATEGORY: dict[str, frozenset[str]] = {
             AuditService.ACTION_UPDATE_STUDENT,
             AuditService.ACTION_DELETE_STUDENT,
             AuditService.ACTION_ERASE_STUDENT,
+            AuditService.ACTION_MERGE_STUDENTS,
             # GDPR data actions (api/gdpr.py, tasks/gdpr_tasks.py — TF-745)
             "data_export",
             "deletion_requested",

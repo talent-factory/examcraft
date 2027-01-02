@@ -1,12 +1,13 @@
-"""Follow-up of a corrected or deleted student (EXAMCRAFT-408).
+"""Follow-up of a corrected, merged or deleted student (EXAMCRAFT-408, -409).
 
 Identifier and name of a student are also needed or stored outside the
 ``students`` row:
 
 * An idempotency key of the Moodle file import is a hash that includes the
   identifier. It has to follow a correction, or a re-import adds attempts twice.
-  Once the answers are deleted it can no longer be computed, so before that it is
-  made independent of the identifier (EXAMCRAFT-473).
+  Without a start time it also includes the answers. Once these are deleted it can
+  no longer be computed, so before that it is made independent of the identifier
+  (EXAMCRAFT-473).
 * Before an answer goes to the LLM, identifier and name are removed from it.
   Students write the name they had then, also in portfolios and in answers that
   are imported later. So former values are kept in
@@ -22,13 +23,15 @@ ends up in the server log.
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from collections.abc import Iterable
 from datetime import timezone
 from typing import Any
 
-from sqlalchemy import Text, cast, select, update
+from sqlalchemy import Text, cast, func, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from models.student import Student
@@ -50,6 +53,33 @@ _PAYLOAD_KEY = "examcraft_former_identifiers"
 _HAS_PAYLOAD_KEY = cast(Attempt.raw_payload, Text).contains(
     _PAYLOAD_KEY, autoescape=True
 )
+
+
+def without_literals(db: Session, values: dict[str, str | None]) -> dict:
+    """Same values, passed to the next statement through transaction settings.
+
+    The database server logs a failing statement in full, including one that
+    gives up waiting for a lock, and the driver puts parameters into its text.
+    Setting a value takes no lock, so the statement that may fail holds only
+    ``current_setting(...)`` instead of identifier and name.
+    """
+    hidden: dict = {}
+    for field, value in values.items():
+        if value is None:
+            hidden[field] = None
+            continue
+        setting = f"examcraft.student_{field}"
+        db.execute(select(func.set_config(setting, value, True)))
+        hidden[field] = func.current_setting(setting)
+    return hidden
+
+
+def former_identifiers_column(db: Session, former: list[str]) -> dict:
+    """Column value for an UPDATE of ``students``; NULL means none."""
+    if not former:
+        return {"former_identifiers": None}
+    hidden = without_literals(db, {"former_identifiers": json.dumps(former)})
+    return {"former_identifiers": cast(hidden["former_identifiers"], JSONB)}
 
 
 def with_former_identifiers(
@@ -196,7 +226,11 @@ def rekey_attempts(
             Attempt.attempt_number,
         )
         .join(Submission, Submission.id == Attempt.submission_id)
-        .where(Submission.student_id == student_id, Attempt.answers_purged_at.is_(None))
+        .where(
+            Submission.student_id == student_id,
+            # With a start time the key does not need the answers.
+            or_(Attempt.answers_purged_at.is_(None), Attempt.started_at.is_not(None)),
+        )
         .order_by(Attempt.id)
         .with_for_update(of=Attempt)
     ).all()

@@ -219,6 +219,28 @@ COVERED: dict[str, str] = {
     "students_erasure_mismatch": (
         "tests/test_ex410_student_erasure.py::test_wrong_identifier"
     ),
+    "students_merge_blocked_other": (
+        "tests/test_ex409_merge_students.py::test_unknown_table_stops_the_merge"
+    ),
+    "students_merge_changed": (
+        "tests/test_ex409_merge_students.py::test_entry_changed_since_it_was_shown"
+    ),
+    "students_merge_deleted_answers": (
+        "tests/test_ex409_merge_students.py::"
+        "test_deleted_answers_on_both_sides_are_refused"
+    ),
+    "students_merge_failed": (
+        "tests/test_ex409_merge_students.py::test_row_left_behind_stops_the_merge"
+    ),
+    "students_merge_job_running": (
+        "tests/test_ex409_merge_students.py::test_running_jobs_block"
+    ),
+    "students_merge_same_entry": (
+        "tests/test_ex409_merge_students.py::test_same_entry"
+    ),
+    "students_merge_shared_exams": (
+        "tests/test_ex409_merge_students.py::test_results_in_the_same_exam_are_refused"
+    ),
     # -- stats.py
     "stats_submission_not_found": "test_stats_submission_not_found",
     # -- activity.py
