@@ -57,6 +57,11 @@ and this project adheres to
 
 ### Fixed
 
+- **Fehler in Prompt-Vorlagen (EXAMCRAFT-431):** Scheitert eine Vorlage erst beim
+  Ausfüllen, etwa an einer Division durch null, antwortet die Vorschau mit 400 statt
+  500. Die Fragengenerierung mit einem gewählten Prompt nutzt dann wie bei anderen
+  Fehlern in Vorlagen das Default-Template und bricht nicht mehr ab. Jinja2 wird ab
+  Version 3.1.6 vorausgesetzt.
 - **Resultate erneut importieren (EXAMCRAFT-473):** Ein Versuch, dessen Antworten nach
   Ablauf der Frist gelöscht sind, wird auch nach einer Korrektur der Kennung erkannt und
   nicht doppelt angelegt, wenn der Moodle-Export keine Startzeit enthält. Die API gibt
