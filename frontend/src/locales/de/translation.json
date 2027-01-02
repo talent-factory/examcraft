@@ -3617,6 +3617,7 @@
     "chat_create_session_failed": "Unterhaltung konnte nicht erstellt werden",
     "chat_delete_session_failed": "Unterhaltung konnte nicht gelöscht werden",
     "chat_documents_not_found": "Diese Dokumente wurden nicht gefunden: {{document_ids}}",
+    "chat_documents_not_processed": "Diese Dokumente sind noch in Verarbeitung oder konnten nicht verarbeitet werden: {{document_titles}}. Versuche es später erneut oder starte einen neuen Chat ohne sie.",
     "chat_download_failed": "Unterhaltung konnte nicht heruntergeladen werden",
     "chat_export_failed": "Unterhaltung konnte nicht als Dokument gespeichert werden",
     "chat_export_format_invalid": "Ungültiges Format. Erlaubt sind markdown und json.",

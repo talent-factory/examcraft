@@ -50,6 +50,10 @@ and this project adheres to
 - **Dokument-Chat (EXAMCRAFT-459):** Die API prüft beim Anlegen eines Chats und beim
   Senden einer Nachricht den Tarif (ab Professional), wie die Oberfläche. Bestehende
   Chats bleiben über die API lesbar, exportierbar und löschbar.
+- **Dokument-Chat (EXAMCRAFT-461):** Ein Chat nutzt nur fertig verarbeitete Dokumente.
+  Ist eines noch in Verarbeitung oder fehlgeschlagen, lassen sich damit weder ein Chat
+  anlegen noch in einem bestehenden Chat Nachrichten senden. Die Meldung nennt die
+  betroffenen Dokumente. Lesen, Export, Download und Löschen bleiben möglich.
 
 ### Fixed
 

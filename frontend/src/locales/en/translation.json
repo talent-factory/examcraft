@@ -3617,6 +3617,7 @@
     "chat_create_session_failed": "Failed to create the conversation",
     "chat_delete_session_failed": "Failed to delete the conversation",
     "chat_documents_not_found": "These documents were not found: {{document_ids}}",
+    "chat_documents_not_processed": "These documents are still being processed or could not be processed: {{document_titles}}. Try again later, or start a new chat without them.",
     "chat_download_failed": "Failed to download the conversation",
     "chat_export_failed": "Failed to save the conversation as a document",
     "chat_export_format_invalid": "Invalid format. Allowed: markdown and json.",

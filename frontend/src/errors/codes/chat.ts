@@ -30,12 +30,16 @@
  *
  * `chat_ai_unavailable` (503) answers a message while the AI is not reachable
  * (EXAMCRAFT-428).
+ *
+ * `chat_documents_not_processed` (400, with `{{document_titles}}`) answers a new
+ * chat or a message while a document is not fully processed (EXAMCRAFT-461).
  */
 export const CHAT_ERROR_CODES = [
   'chat_ai_unavailable',
   'chat_create_session_failed',
   'chat_delete_session_failed',
   'chat_documents_not_found',
+  'chat_documents_not_processed',
   'chat_download_failed',
   'chat_export_failed',
   'chat_export_format_invalid',

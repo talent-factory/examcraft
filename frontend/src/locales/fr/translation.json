@@ -3617,6 +3617,7 @@
     "chat_create_session_failed": "Impossible de créer la conversation",
     "chat_delete_session_failed": "Impossible de supprimer la conversation",
     "chat_documents_not_found": "Ces documents sont introuvables : {{document_ids}}",
+    "chat_documents_not_processed": "Ces documents sont en cours de traitement ou n'ont pas pu être traités : {{document_titles}}. Réessaie plus tard ou démarre un nouveau chat sans eux.",
     "chat_download_failed": "Impossible de télécharger la conversation",
     "chat_export_failed": "Impossible d'enregistrer la conversation comme document",
     "chat_export_format_invalid": "Format invalide. Valeurs autorisées : markdown et json.",
